@@ -67,6 +67,8 @@ export const OPEN_PAGES = [
   // the address move (APPHOST1, lib/site.ts): a lock page in their place
   // would never answer, and every family would wait out the timer
   "moving.html", "handoff.html",
+  // the clinicians' front door at / and the packet it gives (17 Nov 2026)
+  "packet.html", "home-practice-packet.html",
 ];
 export function lockedPage(pathname: string): boolean {
   const m = /^\/([a-z0-9-]+\.html)$/i.exec(pathname || "");
