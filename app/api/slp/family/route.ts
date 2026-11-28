@@ -39,7 +39,7 @@ function error(message: string, status: number, extra: Record<string, unknown> =
   return NextResponse.json({ ok: false, error: message, ...extra }, { status });
 }
 
-// POST { parentEmail, label?, age?, sounds? }
+// POST { parentEmail?, label?, age?, sounds?, interests?, repsPerDay? }
 //   → { ok, invite, link, user, password, emailed, emailError? }
 export async function POST(req: NextRequest) {
   const s = await liveSession(readSession(req));
@@ -61,12 +61,14 @@ export async function POST(req: NextRequest) {
 
   // Checked before anything exists, so a typo is fixed in the panel.
   const parentEmail = parentEmailOf(body.parentEmail);
-  if (parentEmail === "") return error("Add the parent's email.", 400);
   if (parentEmail === null) return error("That email doesn't look right. Check it and try again.", 400);
 
   const fields = normalizeInvite(familyInvite(body));
   if ("error" in fields) return error(fields.error, 400);
-  const invite = await createInvite(code, fields);
+  let invite;
+  try { invite = await createInvite(code, fields); } catch {
+    return error("Couldn't save this family. Try again.", 503);
+  }
   if (!invite) return error("Too many families are waiting to join. Cancel some in Caseload first.", 429);
 
   // An unused login lives no longer than its invite, as /api/slp/login sets it.
@@ -85,6 +87,8 @@ export async function POST(req: NextRequest) {
 
   // The login exists and works whatever happens below: an email that fails
   // is reported, and the panel offers the message to copy or text instead.
+  const result = { ok: true, invite, link, user: made.user, password: made.password };
+  if (!parentEmail) return NextResponse.json({ ...result, emailed: false }, { headers: { "Cache-Control": "no-store" } });
   let emailed = false;
   let emailError = "";
   const n = await bumpDaily("slpinvmail", s.email);
@@ -101,7 +105,7 @@ export async function POST(req: NextRequest) {
     emailed = sent.sent;
     if (!sent.sent) emailError = sent.error || "The email didn't go through.";
   }
-  const out: Record<string, unknown> = { ok: true, invite, link, user: made.user, password: made.password, emailed };
+  const out: Record<string, unknown> = { ...result, emailed };
   if (emailError) out.emailError = emailError;
-  return NextResponse.json(out);
+  return NextResponse.json(out, { headers: { "Cache-Control": "no-store" } });
 }

@@ -15,6 +15,7 @@ export async function GET(req: NextRequest) {
   // GETDEL is atomic: a magic link can't be verified twice concurrently (the
   // old GET-then-DEL could mint two sessions from one single-use token).
   const stored = key ? await kvCmd(["GETDEL", key]) : null;
+  if (stored === undefined) return NextResponse.redirect(url.origin + "/slp-login.html?err=store");
   const done = await finishSignIn(url.origin, stored);
   if (!done.ok) return NextResponse.redirect(url.origin + "/slp-login.html?err=" + done.err);
   // The code sent with this link is spent with it: one email, one sign-in.

@@ -98,7 +98,10 @@ export async function POST(req: NextRequest) {
   const fields = normalizeInvite(body);
   if ("error" in fields) return NextResponse.json({ ok: false, error: fields.error }, { status: 400 });
 
-  const invite = await createInvite(g.code, fields);
+  let invite;
+  try { invite = await createInvite(g.code, fields); } catch {
+    return NextResponse.json({ ok: false, error: "Couldn't save this invite. Try again." }, { status: 503 });
+  }
   if (!invite) {
     return NextResponse.json({ ok: false, error: "too many pending invites — delete some first" }, { status: 429 });
   }

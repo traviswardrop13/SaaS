@@ -270,7 +270,7 @@ const CACHE = (over) => `localStorage.setItem(Sona.kkey("sona.homework.v1"), JSO
   ok("the device reports today's rep TOTAL against the assignment it holds",
     lastHwBody && lastHwBody.reps === st.reps && lastHwBody.forId === "hw1", JSON.stringify(lastHwBody));
   ok("…and sends only the credential, the child id and a count — no audio, no name",
-    lastHwBody && Object.keys(lastHwBody).sort().join() === "childId,code,forId,reps,ticket",
+    lastHwBody && Object.keys(lastHwBody).sort().join() === "childId,code,day,forId,reps,ticket" && /^\d{4}-\d{2}-\d{2}$/.test(lastHwBody.day),
     JSON.stringify(Object.keys(lastHwBody || {})));
   await ctx.close();
 }
@@ -400,6 +400,71 @@ const CACHE = (over) => `localStorage.setItem(Sona.kkey("sona.homework.v1"), JSO
   const sibHw = await pg.evaluate(() => Sona.homework());
   ok("…and the sibling's assignment is their own",
     !!(sibHw && sibHw.id === "for-the-sibling"), JSON.stringify(sibHw));
+  await ctx.close();
+}
+
+// Fetch a plan through Home's actual boot, including a fresh response that
+// arrives after the catalog was already drawn from the offline cache.
+{
+  const { ctx, pg } = await page();
+  const defaults = await pg.evaluate(() => {
+    Sona.startPilot("synthetic-clinic");
+    Sona.saveProfile({ wordPosition: "m", interests: ["sports"] });
+    localStorage.setItem("sona.slpticket", "synthetic.ticket");
+    return Sona.activityLibrary().groups.flatMap(g => g.games.filter(x => !x.comingSoon).map(x => x.key));
+  });
+  let plan = { id: "plan-interest", title: "For this week", sounds: [], pos: "", words: null,
+    repsPerDay: 0, interests: ["dinosaurs"], start: "2000-01-01", due: "2999-01-01", note: "", by: "A clinician" };
+  await pg.route("**/api/homework", route => route.fulfill({ json: { ok: true, hw: plan } }));
+  async function visit() {
+    const reply = pg.waitForResponse(r => new URL(r.url()).pathname === "/api/homework");
+    await pg.goto("http://localhost:8191/today.html?view=arcade");
+    await (await reply).finished();
+    await pg.waitForFunction(() => JSON.parse(localStorage.getItem(Sona.kkey("sona.homework.v1")) || "{}").at > 0);
+  }
+  await visit();
+  const state = await pg.evaluate(() => {
+    const dino = document.querySelector('#activityGroups [data-game="dino"]');
+    return { active: !!Sona.homework(), first: dino && dino.parentElement.firstElementChild.dataset.game,
+      all: Array.from(document.querySelectorAll("#activityGroups [data-game]"), el => el.dataset.game),
+      familyInterests: Sona.getProfile().interests, sound: Sona.targetSound(), position: Sona.practicePos(), goal: Sona.repGoal() };
+  });
+  ok("interests-only plan brings Dino Dig to the front of its live shelf", state.active && state.first === "dino", JSON.stringify(state));
+  ok("ordering preserves every game and the family's own sounds, position, goal and interests",
+    defaults.sort().join() === state.all.sort().join() && state.sound === "R" && state.position === "m" &&
+    state.goal === 15 && state.familyInterests.join() === "sports", JSON.stringify(state));
+  plan = { ...plan, id: "plan-goal", repsPerDay: 27, interests: [] };
+  await visit();
+  await pg.waitForFunction(() => JSON.parse(localStorage.getItem(Sona.kkey("sona.homework.v1"))).hw.id === "plan-goal");
+  const goal = await pg.evaluate(() => ({ goal: Sona.repGoal(), sound: Sona.targetSound(), label: document.getElementById("giftBtn").getAttribute("aria-label") }));
+  ok("a goal-only edit reaches the displayed goal while retaining the child's own sound",
+    goal.goal === 27 && goal.sound === "R" && goal.label.includes("of 27 reps"), JSON.stringify(goal));
+  await pg.evaluate(() => Sona.saveProfile({ slpShare: false }));
+  ok("withdrawing sharing leaves only the family settings", await pg.evaluate(() => !Sona.homework() && Sona.repGoal() === 15));
+  await ctx.close();
+}
+
+// Each child may have a different login on the same device, even for the same clinic.
+{
+  const {ctx, pg} = await page();
+  await pg.route("**/api/family/login", route => {
+    const req = route.request().postDataJSON();
+    return route.fulfill({json:{ok:true, valid:true, code:"synthetic-clinic", user:req.username, ticket:"proof-" + req.childId}});
+  });
+  const checks = await pg.evaluate(async () => {
+    async function enroll(user) {
+      const login = await Sona.familyLogin(user, "synthetic-only");
+      Sona.slpJoinCaseload(login.code);
+      return Sona.pilotInfo().childId;
+    }
+    const first = await enroll("one");
+    const sibling = Sona.addKid("Sibling"), second = await enroll("two");
+    return {first,second,sibling};
+  });
+  for (const [slot, id] of [["", checks.first],[checks.sibling, checks.second]]) {
+    const user = await pg.evaluate(async slot => { Sona.switchKid(slot); await Sona.syncHomework(true); return Sona.loginUser(); }, slot);
+    ok("a shared-device child uses the proof and username from their own login", lastHwBody.childId === id && lastHwBody.ticket === "proof-" + id && user === (slot ? "two" : "one"));
+  }
   await ctx.close();
 }
 

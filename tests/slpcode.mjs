@@ -269,8 +269,9 @@ for (const [cred, isCovered] of [[CRED, true], [CRED2, false]]) {
   ok("…and a covered family is told every game is included", /every game/i.test(st.msg), st.msg);
   ok("but nothing is shared until they say so", st.pilot === false, JSON.stringify(st));
   ok("join.html asks the grown-up about sharing", st.consentShown, JSON.stringify(st));
+  await pg.locator("#jYes").click();
+  await pg.locator("#jEmail").waitFor();
   const yes = await pg.evaluate(() => {
-    document.getElementById("jYes").click();
     return { pilot: Sona.isPilot(), code: (Sona.pilotInfo() || {}).code, share: Sona.getProfile().slpShare, gated: Sona.gated() };
   });
   ok("saying yes puts the child on the SLP's dashboard", yes.pilot === true && yes.code === "RACHEL-K4", JSON.stringify(yes));
@@ -331,8 +332,9 @@ for (const [cred, isCovered] of [[CRED, true], [CRED2, false]]) {
   const pg = await ctx.newPage();
   await pg.goto("http://localhost:8155/join.html?slp=rachel-k4&k=RACHELKEY");
   await pg.waitForTimeout(900);
+  await pg.locator("#jNo").click();
+  await pg.locator("#jEmail").waitFor();
   const no = await pg.evaluate(() => {
-    document.getElementById("jNo").click();
     localStorage.setItem(Sona.kkey("sona.trial.v1"), JSON.stringify({ start: Date.now() - 40 * 86400000, days: 3 })); localStorage.setItem("sona.demo.v1", JSON.stringify({ started: 1, done: 1 }));
     return { pilot: Sona.isPilot(), share: Sona.getProfile().slpShare, gated: Sona.gated(), covered: Sona.caseCovered() };
   });
@@ -1216,10 +1218,10 @@ for (const [cred, isCovered] of [[CRED, true], [CRED2, false]]) {
     /r\.valid[\s\S]{0,700}askConsent\(/.test(joinCode) && /Sona\.caseRefresh\(true\)/.test(joinCode) && !/earlyAdopter/.test(joinCode),
     "consent must never be the price of access");
   ok("join.html's email box is optional, after the sharing answer, and carries the list line",
-    /jYes[\s\S]{0,400}askEmail\(\)/.test(joinCode) && /jNo[\s\S]{0,1000}askEmail\(\)/.test(joinCode) &&
+    /function done\([\s\S]{0,250}askEmail\(\)/.test(joinCode) && /yes\.onclick[\s\S]+done\("All set!/.test(joinCode) && /no\.onclick[\s\S]+done\("No problem!/.test(joinCode) &&
     /We'll also send occasional tips from Rachel\. Unsubscribe anytime\./.test(joinSrc));
   ok("join.html only enrols behind an explicit Yes",
-    /jYes[\s\S]{0,200}slpJoinCaseload/.test(joinSrc) && /jNo/.test(joinSrc));
+    /yes\.onclick[\s\S]+Sona\.slpJoinCaseload/.test(joinSrc) && /jNo/.test(joinSrc));
   // 24 Sep 2026: the profile strip now removes every free-era mark a sweep
   // writes (ERA_MARKS), not just earlyAdopter — same promise, whole set.
   ok("a backup can never carry entitlement",

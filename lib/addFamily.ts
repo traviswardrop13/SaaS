@@ -3,7 +3,7 @@
 // may export only its handlers) so tests can run it.
 //
 // The panel sends the parent's email (required) and, only if the clinician
-// gave them, initials or a nickname, an age and up to three sounds. Nothing
+// gave them, initials or a nickname, an age and a practice plan (sounds, daily goal and game interests). Nothing
 // else is read: the invite is built from these alone (lib/roster's
 // normalizeInvite clamps each), so no child's name, note or anything else
 // the page might send rides along.
@@ -24,8 +24,9 @@ export function parentEmailOf(v: unknown): string | null {
   return e;
 }
 
-/** The invite's fields, from the panel's three optional ones only. */
-export function familyInvite(body: Record<string, unknown>): { label: unknown; age: unknown; sounds: unknown; pos: string; repsPerDay: number; note: string } {
+/** The invite's fields, from the fields the dashboard offers. */
+export function familyInvite(body: Record<string, unknown>) {
   const label = typeof body.label === "string" && body.label.trim() ? body.label : DEFAULT_LABEL;
-  return { label, age: body.age, sounds: Array.isArray(body.sounds) ? body.sounds : [], pos: "mix", repsPerDay: 20, note: "" };
+  return { label, age: body.age, sounds: Array.isArray(body.sounds) ? body.sounds : [], pos: "mix",
+    repsPerDay: body.repsPerDay, interests: body.interests, useFamilySounds: body.useFamilySounds === true, note: "" };
 }

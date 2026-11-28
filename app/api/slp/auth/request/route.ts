@@ -171,10 +171,7 @@ export async function POST(req: NextRequest) {
     const n = await kvCmd(["INCR", rl]);
     if (n === 1) await kvCmd(["EXPIRE", rl, 3600]);
     if (typeof n === "number" && n > 5) {
-      if (signupFlow) {
-        return NextResponse.json({ ok: false, error: "Too many links requested. Try again in an hour." }, { status: 429 });
-      }
-      return NextResponse.json({ ok: true, sent: true, devLink: null }); // silently cap
+      return NextResponse.json({ ok: false, error: "Too many links requested. Try again in an hour." }, { status: 429 });
     }
   }
 
@@ -232,11 +229,14 @@ export async function POST(req: NextRequest) {
   const name = acct ? String(acct.name || "").trim().slice(0, 60) : "";
 
   const token = randomToken();
-  await kvCmd(["SET", "slptok:" + hashToken(token), email, "EX", 900]); // 15 min
+  if (await kvCmd(["SET", "slptok:" + hashToken(token), email, "EX", 900]) !== "OK") {
+    return NextResponse.json({ ok: false, error: "Couldn't make your sign-in link. Try again." }, { status: 503 });
+  }
   const tokKey = "slptok:" + hashToken(token);
   const link = origin + "/api/slp/auth/verify?token=" + encodeURIComponent(token);
   const code = wantCode ? makeSignInCode() : "";
   if (code && !(await storeSignInCode(email, code, email, tokKey))) {
+    await kvCmd(["DEL", tokKey]);
     return NextResponse.json({ ok: false, error: "Couldn't make your sign-in code. Try again." }, { status: 503 });
   }
   // AN ADDRESS WITH NO ACCOUNT YET gets the sign-up's words (18 Nov 2026,

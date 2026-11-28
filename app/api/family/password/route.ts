@@ -24,6 +24,7 @@ export async function POST(req: NextRequest) {
   } catch {
     return NextResponse.json({ ok: false, error: "Bad request." }, { status: 400 });
   }
+  if (!body || typeof body !== "object" || Array.isArray(body)) return NextResponse.json({ ok: false, error: "Bad request." }, { status: 400 });
   const v = await verifyLogin(body.username, body.password);
   if ("error" in v) {
     return v.error === "locked"
@@ -34,7 +35,7 @@ export async function POST(req: NextRequest) {
   const problem = ownPasswordProblem(next, v.rec.user);
   if (problem) return NextResponse.json({ ok: false, error: problem }, { status: 400 });
   if (!(await setOwnPassword(v.rec, next))) {
-    return NextResponse.json({ ok: false, error: "That login is gone. Ask your speech therapist for a new one." }, { status: 404 });
+    return NextResponse.json({ ok: false, error: "Couldn't save the new password. Try again with your current login." }, { status: 409 });
   }
   return NextResponse.json({ ok: true });
 }

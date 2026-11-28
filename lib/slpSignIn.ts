@@ -131,7 +131,7 @@ export async function finishSignIn(origin: string, stored: unknown): Promise<Sig
   // not answer (undefined) nothing is written: an existing account rewritten
   // from scratch would lose its code, its family key and — the absent `terms`
   // field being the whole of it — its grandfathered caseload. They are
-  // signed in regardless; the dashboard reads the account itself.
+  // asked to try again until the account can be confirmed.
   if (!acct && raw === null) {
     const newAccount = {
       email, name: "", clinic: "", code: "", createdAt: new Date().toISOString(),
@@ -164,14 +164,13 @@ export async function finishSignIn(origin: string, stored: unknown): Promise<Sig
       try { if (typeof winner === "string") acct = JSON.parse(winner); } catch { acct = null; }
     }
   }
-  if (signup && !acct) return { ok: false, err: "store" };
-  if (!acct) acct = { code: "" };
+  if (!acct) return { ok: false, err: "store" };
 
   // The first sign-in that proved the inbox ends every session issued before
   // it (liveSession in lib/slpAuth). NX: a later sign-in on another device
   // never logs this one out. Its own key, so the account is never rewritten.
   const now = Date.now();
-  await kvCmd(["SET", "slpsessfrom:" + email, String(now), "NX"]);
+  if (await kvCmd(["SET", "slpsessfrom:" + email, String(now), "NX"]) === undefined) return { ok: false, err: "store" };
   const session = signSession({
     email,
     code: (acct.code as string) || "",
