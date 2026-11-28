@@ -29,7 +29,7 @@ async function phone(opts = {}) {
     }
     if (u.pathname === "/handoff.html" && u.hostname === "www.speaksona.com" && opts.handoff) return opts.handoff(route);
     if (u.pathname.startsWith("/api/")) return route.fulfill({ status: 404, contentType: "application/json", body: "{}" });
-    const p = u.pathname === "/" ? "/packet.html" : u.pathname;
+    const p = u.pathname === "/" ? "/start.html" : u.pathname;
     try {
       const body = readFileSync(ROOT + decodeURIComponent(p));
       return route.fulfill({ body, contentType: TYPES[(p.split(".").pop() || "").toLowerCase()] || "application/octet-stream" });
