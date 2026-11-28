@@ -672,9 +672,26 @@ for (const [cred, isCovered] of [[CRED, true], [CRED2, false]]) {
     "startPilot() off a URL parameter is a free subscription for anyone with the link");
   ok("pilot.html separates the required recording consent from SLP sharing",
     /id="shareSlp"/.test(pilot) && /shareSlp[\s\S]{0,200}checked/.test(pilot));
-  const dash = readFileSync(ROOT + "/slp.html", "utf8");
+  const ctx = await browser.newContext();
+  await ctx.route("**/api/slp/**", (route) => {
+    const path = new URL(route.request().url()).pathname;
+    if (path === "/api/slp/auth/me") {
+      return route.fulfill({ json: { ok: true, code: CRED.code, familyKey: CRED.key } });
+    }
+    if (path === "/api/slp/plan") {
+      return route.fulfill({ json: { ok: true, dashboard: { open: true } } });
+    }
+    return route.fulfill({ json: { ok: true, configured: true, kids: [], invites: [] } });
+  });
+  const pg = await ctx.newPage();
+  await pg.goto("http://localhost:8155/slp.html#invite");
+  await pg.locator("#generalInvite summary").click();
+  const familyLink = new URL(await pg.locator("#famLink").inputValue());
   ok("the dashboard's family link carries the key (an entitlement, not an honor system)",
-    /familyKey[\s\S]{0,200}"&k="/.test(dash), "a keyless link unlocked Sona for anyone it was forwarded to");
+    familyLink.searchParams.get("k") === CRED.key && familyLink.searchParams.get("slp") === CRED.code.toUpperCase());
+  ok("SLP share links use the preview's join page locally and bypass the analytics-loading home page",
+    familyLink.origin === new URL(pg.url()).origin && familyLink.pathname === "/join.html");
+  await ctx.close();
   const succ = readFileSync(ROOT + "/../app/subscribe/success/page.tsx", "utf8");
   // ORDER, not distance. This measured character windows (900, then 200) and
   // a four-line comment added between the key and the flag pushed the grant
@@ -1167,13 +1184,6 @@ for (const [cred, isCovered] of [[CRED, true], [CRED2, false]]) {
     /api\/slp\/auth\/request/.test(ob2) && !/api\/slp\/register/.test(ob2));
   ok("a child's name is never shipped to the CRM for an SLP signup",
     /isSlp[\s\S]{0,200}role:"slp"/.test(ob2) && /New SLP signup/.test(ob2));
-  // The share link is built on the dashboard alone since 22 Oct 2026 (Settings'
-  // clinician card is only a door to it), so this pin moved there with it.
-  {
-    const dash = readFileSync(ROOT + "/slp.html", "utf8");
-    ok("SLP share links point at /join.html, never the analytics-loading '/'",
-      /function familyLink\(\)\{[\s\S]{0,400}return location\.origin\+"\/join\.html\?slp="/.test(dash) && !/["'`]\/\?slp=/.test(dash));
-  }
   const sona = readFileSync(ROOT + "/sona.js", "utf8");
   ok("the funnel event fires only on a VALID redemption",
     /valid[\s\S]{0,700}track\("slp code redeemed"/.test(sona),
