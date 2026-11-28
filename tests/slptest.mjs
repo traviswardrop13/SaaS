@@ -128,7 +128,7 @@ const srv = createServer((req, res) => {
     // ADD A FAMILY (SLPCLEAN1): the route's own shape, an invite with its login
     if (u.pathname === "/api/slp/family" && req.method === "POST") {
       const inv = { token: "FAMTOKEN2345", label: b.label || "New family", age: b.age || "", sounds: b.sounds || [], pos: "mix", repsPerDay: 20, note: "", createdAt: new Date().toISOString(), expiresAt: day(-30), login: { user: "otter4827", own: false } }; DATA.invites.push(inv);
-      const mail = /bounce/.test(b.parentEmail || "") ? { emailed: false, emailError: "That's 30 emails today, the daily limit." } : { emailed: true };
+      const mail = !b.parentEmail ? { emailed: false } : /bounce/.test(b.parentEmail || "") ? { emailed: false, emailError: "That's 30 emails today, the daily limit." } : { emailed: true };
       return json({ ok: true, invite: inv, link: "http://localhost:" + PORT + "/join.html?slp=RACHEL-K4&k=ABCD2345&inv=FAMTOKEN2345", user: "otter4827", password: "k7mpqx2a", ...mail });
     }
     if (u.pathname === "/api/slp/team" && req.method === "GET") return json(TEAM);
@@ -791,11 +791,10 @@ async function open(hash) {
   const form = await famText(pg);
   ok("it opens a panel: the parent's email, initials or a nickname (not a name), age, sounds, and one button",
     await pg.evaluate(() => document.getElementById("famDialog").open) && /Parent's email/.test(form) && /initials or a nickname/i.test(form) && /not their name/.test(form) &&
-    /Age/.test(form) && /Target sound/.test(form) && (await pg.locator("#famGo").innerText()).trim() === "Create login and email it" && await pg.evaluate(() => document.activeElement && document.activeElement.id === "famEmail"), form.slice(0, 300));
+    /Age/.test(form) && /Target sound/.test(form) && (await pg.locator("#famGo").innerText()).trim() === "Create login" && await pg.evaluate(() => document.activeElement && document.activeElement.id === "famEmail"), form.slice(0, 300));
   ok("…and, with nothing covering the caseload, still no trial line, price or button to buy (18 Nov 2026: the dashboard sells nothing)",
     !(await pg.locator("#famPro").count()) && !/trial|\$\d|Sona Pro/i.test(form) && !(await pg.locator("#famGo").isDisabled()), form);
-  await pg.click("#famGo"); await pg.waitForTimeout(150);
-  ok("no email: nothing is sent, and the panel says what is missing", !log.some((l) => l.p === "/api/slp/family") && /Add the parent's email/.test(await pg.locator("#famErr").innerText()));
+
   await pg.fill("#famEmail", "not-an-email"); await pg.click("#famGo"); await pg.waitForTimeout(150);
   ok("a wrong-looking email: nothing is sent", !log.some((l) => l.p === "/api/slp/family") && /doesn't look right/.test(await pg.locator("#famErr").innerText()));
   await pg.fill("#famEmail", "  parent@example.com ");
@@ -823,6 +822,16 @@ async function open(hash) {
   ok("the new family waits in the list with its login", await pg.evaluate(() => typeof INVITES !== "undefined" && INVITES.some((i) => i.token === "FAMTOKEN2345")));
   await pg.click("#famAnother"); await pg.waitForTimeout(100);
   ok("Add another family starts a clean form", await pg.locator("#famForm").isVisible() && (await pg.inputValue("#famLabel")) === "" && !(await pg.locator("#famSounds button.on").count()));
+  ok("another family clears the previous password and share message",!(await pg.inputValue("#famMsg")) && !(await pg.locator("#famPass").textContent()) && !(await pg.getAttribute("#famText","href")));
+  if(await pg.locator("#famPractice").count()){
+    await pg.locator("#famPractice summary").click();
+    await pg.selectOption("#famReps","30");
+    await pg.locator("#famInterests").getByRole("button",{name:"Dinosaurs"}).click();
+    await pg.click("#famGo");await pg.waitForSelector("#famDone:not([hidden])");
+    const body=log.filter(l=>l.p==="/api/slp/family").at(-1).b;
+    ok("copy-only login includes the chosen goal and interests, without an invented sound",!body.parentEmail&&body.useFamilySounds===true&&body.repsPerDay===30&&body.interests?.join()==="dinosaurs"&&!body.sounds?.length);
+    ok("copy-only success explains how to share without claiming email",/copy/i.test(await pg.locator("#famSent").innerText())&&!/sent to|didn't go out/i.test(await pg.locator("#famSent").innerText()));
+  }else ok("Add a family supports optional practice preferences",false);
   await pg.keyboard.press("Escape"); await pg.waitForTimeout(100);
   ok("Escape closes the panel and hands focus back to the button", !(await pg.evaluate(() => document.getElementById("famDialog").open)) && await pg.evaluate(() => document.activeElement && document.activeElement.id === "addFamilyTop"));
   ok("no page errors", errs.length === 0, errs.join(" | "));

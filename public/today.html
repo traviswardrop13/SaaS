@@ -628,6 +628,32 @@
         soundWrap.setAttribute("aria-label","Current sound: "+label+(assigned?". From your speech therapist.":". Sounds can be changed in Grown-ups Settings."));
       }
       paintHomeSound();
+      // Reconcile the existing game buttons so access, focus and click handlers
+      // survive an assignment arriving after Home's initial offline paint.
+      var paintedHomework = JSON.stringify(S.homework ? S.homework() : null);
+      function refreshHomework() {
+        if (!S.syncHomework) return;
+        S.syncHomework().then(function() {
+          if (S.kkey && S.kkey("sona.profile.v1") !== soundOwner) return;
+          var next = JSON.stringify(S.homework ? S.homework() : null);
+          if (next === paintedHomework) return;
+          paintedHomework = next;
+          library = S.activityLibrary();
+          var focused = document.activeElement;
+          library.groups.forEach(function(group) {
+            var grid = host.querySelector('[data-group="' + group.id + '"] .game-grid');
+            if (!grid) return;
+            shown(group.games).forEach(function(game, index) {
+              var card = grid.querySelector('[data-game="' + game.key + '"]');
+              if (card && grid.children[index] !== card) grid.insertBefore(card, grid.children[index] || null);
+            });
+          });
+          if (focused && host.contains(focused) && document.activeElement !== focused) focused.focus({preventScroll:true});
+          paintHomeSound(); paintBooksTags(); paintQuest();
+          if (typeof paintGiftSafe === "function") paintGiftSafe();
+        }).catch(function(){});
+      }
+      refreshHomework();
       function openBooks(){clearMessage();location.href="/library.html";}
       homeBooksBtn.onclick=openBooks;
       // ── the two views ──
@@ -715,6 +741,7 @@
         if(document.hidden)return;
         if(S.kkey&&S.kkey("sona.profile.v1")!==soundOwner){location.reload();return;}
         if(library.picks&&S.localDay&&S.localDay()!==library.picks.day){location.reload();return;}
+        refreshHomework();
         paintBests();
         try{paintQuest();}catch(e){}
         try{paintHomeSound();}catch(e){}
@@ -752,7 +779,6 @@
     function toast(t){var el=$("toast");el.textContent=t;el.classList.add("show");clearTimeout(toast._t);toast._t=setTimeout(function(){el.classList.remove("show");},1800);}
     if(S&&S.buddyMarkup)$("buddyBtn").innerHTML=SonaCraftedBuddies.markup(P.character||"fox",36);
     try{if(S&&S.repsBeacon)S.repsBeacon();}catch(e){}
-    try{if(S&&S.syncHomework)S.syncHomework();}catch(e){}
     try{if(S&&S.iapRefresh)S.iapRefresh();}catch(e){}
     // Refresh clinician coverage without delaying the library. A changed
     // cached answer refreshes card access; unchanged coverage never reloads.
@@ -926,7 +952,11 @@
       var dayAgo=!st.last || (Date.now()-st.last)>20*3600*1000;
       var cooling=!!st.cool && Date.now()<st.cool;
       var due=st.visits>=3 && st.visits%3===0 && dayAgo && !cooling;
-      if(due) setTimeout(function(){ showPulse(false); var s2=pulseState(); s2.last=Date.now(); pulseSave(s2); },900);
+      if(due) setTimeout(function(){
+        if(document.hidden || document.querySelector(".ovl.show")) return;
+        showPulse(false);
+        var s2=pulseState(); s2.last=Date.now(); pulseSave(s2);
+      },900);
     })();
   </script>
 </body>

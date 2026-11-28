@@ -433,6 +433,8 @@
     .fam-row { display:flex; gap:12px; }
     .fam-row > div { flex:1; min-width:0; }
     .fam-row > .fam-age { flex:0 0 108px; }
+    .practice-options { margin-top:14px; }
+    .practice-options summary { color:var(--accent-d); cursor:pointer; font-weight:500; }
     .fam-go { width:100%; margin-top:16px; }
     #famErr:empty { min-height:0; margin:0; }
     .fam-sent { font-size:14px; font-weight:500; color:var(--accent-d); margin:4px 0 12px; overflow-wrap:anywhere; }
@@ -773,11 +775,11 @@
         <div class="page-header">
           <div><h1>Caseload</h1><p>Home practice, progress notes, and what comes next.</p></div>
           <div class="spacer"></div>
-          <button class="btn ghost sm noprint" id="clAdd"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg> Add a child</button>
+          <button class="btn ghost sm noprint" id="clAdd"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg> Create a web invite</button>
         </div>
         <div class="card" id="invComposer" style="display:none;">
           <div class="cardtop"><h2>Add a child</h2><div class="spacer"></div><button class="btn ghost sm noprint" id="invClose">Close</button></div>
-          <p class="sub">Their homework is waiting the moment the family opens the link. Use initials or a nickname here — the family enters the name when they join, so nobody at your school or clinic ever sends Sona a child's name.</p>
+          <p class="sub">Their homework is ready once the family chooses to share progress. Use initials or a nickname here — the family enters the name when they join, so nobody at your school or clinic ever sends Sona a child's name.</p>
           <div class="row">
             <div class="grow"><label class="fl" for="invName">Initials or a nickname <span class="opt-note">(not their name)</span></label><input id="invName" type="text" maxlength="40" placeholder="e.g. MK" /></div>
             <div style="width:110px;max-width:34%;"><label class="fl" for="invAge">Age <span class="opt-note">(optional)</span></label><select id="invAge"></select></div>
@@ -789,6 +791,8 @@
             <div class="grow"><label class="fl" for="invPos">Where in the word</label><select id="invPos"></select></div>
             <div class="grow"><label class="fl" for="invReps">Reps a day</label><select id="invReps"></select></div>
           </div>
+          <div class="fl" id="invInterestsLabel">Interests <span class="opt-note">(optional)</span></div>
+          <div class="sndpick" id="invInterests" role="group" aria-labelledby="invInterestsLabel"></div>
           <label class="fl" for="invNote">Note to the parent <span class="opt-note">(optional)</span></label>
           <textarea id="invNote" maxlength="240" placeholder="e.g. Two minutes after breakfast is plenty."></textarea>
           <p class="sub">This goes to the parent's phone and is stored with the assignment. Practice instructions only — nothing from the plan, nothing you wouldn't write on a fridge note.</p>
@@ -802,7 +806,7 @@
           <p class="sub">We'll email them the link once. Our email service, GoHighLevel, keeps their address as a contact.</p>
           <button class="btn green" id="invCreate" style="margin-top:14px;">Create their link →</button>
           <div class="err" id="invErr"></div>
-          <p class="sub" style="margin-top:8px;">If the family never opens the link, it deletes itself in 30 days and nothing about them is kept.</p>
+          <p class="sub" style="margin-top:8px;">An unclaimed invite expires after 30 days.</p>
           <div id="invResult" style="display:none;margin-top:14px;">
             <div class="preview">
               <p class="sub" id="invEmailed" role="status" hidden></p>
@@ -910,7 +914,7 @@
               <label class="fl" for="quickNote">A little note for the family (optional)</label><textarea id="quickNote" maxlength="240" placeholder="Your practice instructions for home…"></textarea>
               <p class="sub">Practice instructions only — nothing from the plan, nothing you wouldn't write on a fridge note.</p>
               <div class="warn" id="quickNorm" style="display:none;"></div>
-              <button class="btn ghost sm" id="quickCustomize" style="margin-top:18px;">Change targets or choose words</button>
+              <button class="btn ghost sm" id="quickCustomize" style="margin-top:18px;">Edit sounds, interests or words</button>
             </div>
             <div class="workflow-preview">
               <div class="eyebrow">What the family gets</div><div id="quickPreview"></div>
@@ -940,6 +944,8 @@
               <select id="hwPos"></select>
               <label class="fl" for="hwReps">Reps a day</label>
               <select id="hwReps"></select>
+              <div class="fl" id="hwInterestsLabel">Interests <span class="opt-note">(optional)</span></div>
+          <div class="sndpick" id="hwInterests" role="group" aria-labelledby="hwInterestsLabel"></div>
               <label class="fl" for="hwWords">Specific words <span class="opt-note">(optional, comma separated — leave blank to use Sona's word bank)</span></label>
               <input id="hwWords" type="text" placeholder="e.g. carrot, arrow, mirror" />
               <p class="sub" id="hwWordsNote" style="margin-top:5px;"></p>
@@ -1126,7 +1132,7 @@
                signed up. Where the families are not covered, one link to the
                website's plans (18 Nov 2026: the dashboard sells nothing). -->
           <p class="sub">Families who join through your link get Sona's free version — daily practice and free games — at no cost. <span id="linkCoverage"><span data-sells>With Sona Pro they get every game. <a href="/plans#pricing">See plans</a></span></span></p>
-          <p class="sub" style="margin-top:8px;">Create a child's link or copy your general link in Caseload → Add a child.</p>
+          <p class="sub" style="margin-top:8px;">Create a web invite for one child or copy the link for your whole caseload.</p>
           <a class="btn ghost sm" href="#invite" style="margin-top:12px;">Invite a family →</a>
 
         </div>
@@ -1230,17 +1236,22 @@
     <div class="fam-head"><h2 id="famTitle">Add a family</h2><button class="fam-close" id="famClose" type="button" aria-label="Close">×</button></div>
     <div class="fam-body">
       <div id="famForm">
-        <p class="sub">We'll email the parent the app, a username and a password. They open Sona, tap Log in, and their child can start.</p>
+        <p class="sub">Enter an email to send the family their login, or leave it blank and copy the message yourself.</p>
         <div id="famNeedCode" hidden><p class="warn">Finish your profile first: pick the short code that goes in your family links.</p><button class="btn ghost sm" id="famSetup" type="button" style="margin-top:10px;">Set up my profile</button></div>
-        <label class="fl" for="famEmail">Parent's email</label>
-        <input id="famEmail" type="email" inputmode="email" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="254" placeholder="parent@example.com" required />
+        <label class="fl" for="famEmail">Parent's email <span class="opt-note">(optional)</span></label>
+        <input id="famEmail" type="email" inputmode="email" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="254" placeholder="parent@example.com" />
         <div class="fam-row">
           <div><label class="fl" for="famLabel">Child's initials or a nickname <span class="opt-note">(optional, not their name)</span></label><input id="famLabel" type="text" maxlength="40" placeholder="e.g. MK" autocomplete="off" /></div>
           <div class="fam-age"><label class="fl" for="famAge">Age <span class="opt-note">(optional)</span></label><select id="famAge"></select></div>
         </div>
         <label class="fl" id="famSoundsLabel">Target sound <span class="opt-note">(optional, up to 3)</span></label>
         <div class="sndpick" id="famSounds" role="group" aria-labelledby="famSoundsLabel"></div>
-        <button class="btn fam-go" id="famGo" type="button">Create login and email it</button>
+        <details id="famPractice" class="practice-options"><summary>Daily goal and interests</summary>
+          <label class="fl" for="famReps">Daily practice goal</label><select id="famReps"></select>
+          <div class="fl" id="famInterestsLabel">Interests <span class="opt-note">(optional)</span></div>
+          <div class="sndpick" id="famInterests" role="group" aria-labelledby="famInterestsLabel"></div>
+        </details>
+        <button class="btn fam-go" id="famGo" type="button">Create login</button>
         <div class="err" id="famErr" role="status"></div>
         <p class="workflow-note">Our email service, GoHighLevel, keeps the parent's address as a contact.</p>
       </div>
@@ -1250,7 +1261,7 @@
         <p class="sub">This password shows only now. The family can change it in Sona's Settings, and you can make a new one from Caseload.</p>
         <label class="fl" for="famMsg">Ready-to-send message</label>
         <textarea class="fam-msg" id="famMsg" readonly></textarea>
-        <div class="fam-actions"><button class="btn" id="famCopy" type="button">Copy message</button><a class="btn ghost" id="famText" href="#" hidden>Text it</a><button class="btn ghost" id="famAnother" type="button">Add another family</button></div>
+        <div class="fam-actions"><button class="btn" id="famCopy" type="button">Copy message</button><a class="btn ghost" id="famText" hidden>Text it</a><button class="btn ghost" id="famAnother" type="button">Add another family</button></div>
       </div>
     </div>
   </dialog>
@@ -1302,6 +1313,45 @@
     var ALL=(window.Sona&&Sona.ALL_SOUNDS)?Sona.ALL_SOUNDS:["R","S","L","K","SH","CH","TH","G","F"];
     var NORM=(window.Sona&&Sona.SOUND_NORM)?Sona.SOUND_NORM:{};
     var POSLIST=(window.Sona&&Sona.POSITIONS)?Sona.POSITIONS:[{id:"i",name:"Beginning"},{id:"m",name:"Middle"},{id:"f",name:"End"},{id:"mix",name:"Mixed"}];
+
+    var INTEREST_LABELS={sports:"Sports",music:"Music",dinosaurs:"Dinosaurs",animals:"Animals",space:"Space",building:"Building",food:"Food"};
+    function knownInterests(values){
+      return Array.isArray(values)?values.filter(function(id,i){return Object.prototype.hasOwnProperty.call(INTEREST_LABELS,id)&&values.indexOf(id)===i;}):[];
+    }
+    function interestNames(values){return knownInterests(values).map(function(id){return INTEREST_LABELS[id];}).join(", ");}
+    function interestPicker(id,values,onChange){
+      var host=$(id), selected=knownInterests(values);
+      host.innerHTML="";host.selectedInterests=selected;
+      Object.keys(INTEREST_LABELS).forEach(function(key){
+        var button=document.createElement("button");button.type="button";button.textContent=INTEREST_LABELS[key];
+        function paint(){var on=selected.indexOf(key)>=0;button.setAttribute("aria-pressed",String(on));button.classList.toggle("on",on);}
+        button.onclick=function(){
+          var at=selected.indexOf(key);if(at<0)selected.push(key);else selected.splice(at,1);
+          paint();if(onChange)onChange();
+        };
+        paint();host.appendChild(button);
+      });
+    }
+    function goalOptions(id,selected,defaultLabel){
+      var values=[10,15,20,30,40,60], goal=Number(selected)||0;
+      if(goal&&values.indexOf(goal)<0)values.push(goal);
+      values.sort(function(a,b){return a-b;});
+      $(id).innerHTML='<option value="0">'+esc(defaultLabel)+'</option>'+values.map(function(n){return '<option value="'+n+'">'+n+' a day</option>';}).join("");
+      $(id).value=String(goal);
+    }
+    function practiceFields(body,sounds,interests,goal){
+      if(interests.length)body.interests=interests.slice();
+      if(goal)body.repsPerDay=goal;
+      if(!sounds.length&&(goal||interests.length))body.useFamilySounds=true;
+      return body;
+    }
+    function planSummary(hw){
+      var sounds=hw.sounds||[], parts=[sounds.length?sounds.map(sLabel).join(", "):"Family’s sounds"];
+      if(sounds.length&&hw.pos)parts.push(posName(hw.pos));
+      parts.push(hw.repsPerDay?hw.repsPerDay+" a day":"Family’s goal");
+      var names=interestNames(hw.interests);if(names)parts.push(names);
+      return parts.join(" · ");
+    }
 
     var code="", account=null, KIDS=[], INVITES=[], CONFIGURED=true, CURRENT=null, BULK=null, LOADED=false, LOADING=false, LOAD_QUEUE=[];
     // Under this many attempts a pass rate is "too few to read" and no
@@ -1528,7 +1578,7 @@
       var host=$("todayBody"), html="", pending=INVITES.filter(function(i){return !i.claimedBy;});
       if(!LOADED){host.innerHTML="";return;}
       if(!KIDS.length&&!pending.length){
-        html+='<div class="card empty"><h2>Send your first child home with Sona</h2><p class="sub">Add a child and their homework is waiting the moment the family opens the link — or copy your general caseload link from the same panel.</p><div class="row" style="justify-content:center;margin-top:14px;"><button class="btn green" onclick="go(\'caseload\');setTimeout(function(){$(\'clAdd\').click();},60);">Add a child →</button><a class="btn ghost" href="#invite">Caseload link</a></div>'+(CONFIGURED?"":'<div class="banner">Your caseload is temporarily unavailable. Please try again later.</div>')+'</div>';
+        html+='<div class="card empty"><h2>Send your first child home with Sona</h2><p class="sub">Create a login for the family. They appear on your caseload when they choose to share progress.</p><div class="row" style="justify-content:center;margin-top:14px;"><button class="btn green" onclick="$(\'addFamilyTop\').click();">Add a family →</button><a class="btn ghost" href="#invite">Caseload link</a></div>'+(CONFIGURED?"":'<div class="banner">Your caseload is temporarily unavailable. Please try again later.</div>')+'</div>';
         host.innerHTML=html; return;
       }
       var week=live.filter(function(k){return k.d.week.days>0;}).sort(function(a,b){return b.d.week.days-a.d.week.days;});
@@ -1588,7 +1638,7 @@
     }
     function hwCell(k){
       var hw=k.hw&&k.hw.hw; if(!hw||k.d.hwst==="none")return '<span class="muted">none</span>';
-      return '<span class="pill '+esc(k.d.hwst)+'">'+esc(k.d.hwst)+'</span> <span class="muted">'+esc(hw.sounds.map(sLabel).join("/"))+' · to '+esc(niceDate(hw.due))+'</span>';
+      return '<span class="pill '+esc(k.d.hwst)+'">'+esc(k.d.hwst)+'</span> <span class="muted">'+esc((hw.sounds||[]).map(sLabel).join("/")||"Family’s sounds")+' · to '+esc(niceDate(hw.due))+'</span>';
     }
     function renderCaseload(){
       var q=($("clSearch").value||"").trim().toLowerCase(), showArch=$("clArchived").checked;
@@ -1602,7 +1652,7 @@
       var host=$("clTable");
       renderInvite();paintBulk();
       if(!LOADED){host.innerHTML="";$("clResultCount").textContent="";return;}
-      if(!KIDS.length){host.innerHTML='<div class="empty"><h2>No children yet</h2><p class="sub">Add a child, or share your caseload link — they appear here the moment a family joins.</p><div class="row" style="justify-content:center;margin-top:12px;"><button class="btn green" onclick="go(\'invite\')">Add a child →</button></div></div>';return;}
+      if(!KIDS.length){host.innerHTML='<div class="empty"><h2>No children yet</h2><p class="sub">Create a login for the family. They appear here when they choose to share progress.</p><div class="row" style="justify-content:center;margin-top:12px;"><button class="btn green" onclick="$(\'addFamilyTop\').click();">Add a family →</button></div></div>';return;}
       var html='<table class="tbl"><thead><tr><th class="noprint" style="width:28px;"></th><th>Child</th><th>Target</th><th>Practiced</th><th class="opt">Last 7 days</th><th>Pass rate</th><th class="opt">Homework</th><th class="noprint"></th></tr></thead><tbody>';
       list.forEach(function(k){
         var d=k.d, r=d.two.rate;
@@ -1656,10 +1706,10 @@
     }
     // Count only dates in this assignment; an active window stops at today.
     function homeworkProgress(k){
-      var hw=k.hw&&k.hw.hw;if(!hw)return null;
+      var hw=k.hw&&k.hw.hw;if(!hw||!hw.repsPerDay||k.d.hwst==="scheduled")return null;
       var t=isoToday(), to=hw.due<t?hw.due:t, soFar=k.d.hwst==="active"&&t<=hw.due;
       var span=Math.max(0,daysBetween(hw.start,soFar?to:hw.due)+1), days=k.hw.days||{};
-      var hit=Object.keys(days).filter(function(day){return day>=hw.start&&day<=to&&days[day]>=(hw.repsPerDay||1);}).length;
+      var hit=Object.keys(days).filter(function(day){return day>=hw.start&&day<=to&&days[day]>=hw.repsPerDay;}).length;
       return {hit:hit,span:span,soFar:soFar};
     }
     // Position totals have no date window. Keep their sample sizes and name
@@ -1679,9 +1729,9 @@
       var hw=k.hw&&k.hw.hw, st=k.d.hwst;
       if(!hw||st==="none")return '<p class="sub" style="margin-top:8px;">No homework set. Assign one and it becomes what the app practices next.</p>';
       var progress=homeworkProgress(k);
-      var html='<div style="margin-top:8px;"><b>'+esc(hw.title||"Practice at home")+'</b><div class="sub">'+esc(hw.sounds.map(sLabel).join(", "))+' · '+esc(posName(hw.pos))+' · '+esc(String(hw.repsPerDay))+' a day · '+esc(niceDate(hw.start))+' – '+esc(niceDate(hw.due))+'</div>';
-      html+='<div class="sub" style="margin-top:6px;">Hit the daily target on <b>'+progress.hit+'</b> of '+progress.span+' days'+(progress.soFar?' so far':'')+'.'+(hw.note?' Note to the parent: “'+esc(hw.note)+'”':'')+'</div>';
-      html+='<div class="row noprint" style="margin-top:10px;">'+(st==="active"?'<button class="btn ghost sm" id="hwEndBtn">End early</button>':'')+'<button class="btn ghost sm" id="hwAgainBtn">'+(st==="active"?"Change it":"Assign the next one")+'</button></div></div>';
+      var html='<div style="margin-top:8px;"><b>'+esc(hw.title||"Practice at home")+'</b><div class="sub">'+esc(planSummary(hw))+' · '+esc(niceDate(hw.start))+' – '+esc(niceDate(hw.due))+'</div>';
+      html+='<div class="sub" style="margin-top:6px;">'+(progress?"Hit the daily target on <b>"+progress.hit+"</b> of "+progress.span+" days"+(progress.soFar?" so far":"")+".":"")+(hw.note?' Note to the parent: “'+esc(hw.note)+'”':'')+'</div>';
+      html+='<div class="row noprint" style="margin-top:10px;">'+((st==="active"||st==="scheduled")?'<button class="btn ghost sm" id="hwEndBtn">End early</button>':'')+'<button class="btn ghost sm" id="hwAgainBtn">'+(st==="active"||st==="scheduled"?"Change it":"Assign the next one")+'</button></div></div>';
       return html;
     }
     // THE PROGRESS NOTE. One paragraph in the honest register: days, words,
@@ -1708,18 +1758,19 @@
           return label+" "+(cell.rate==null?"too few to read":cell.rate+"%")+" (n="+cell.attempts+")";
         }).join(" · ")+".");
       });
-      if(hw&&(d.hwst==="completed"||d.hwst==="missed")){var progress=homeworkProgress(k);lines.push("Home practice target ("+hw.repsPerDay+" a day) was met on "+progress.hit+" of "+progress.span+" days.");}
+      if(hw&&hw.repsPerDay&&(d.hwst==="completed"||d.hwst==="missed")){var progress=homeworkProgress(k);lines.push("Home practice target ("+hw.repsPerDay+" a day) was met on "+progress.hit+" of "+progress.span+" days.");}
       lines.push("A practice snapshot from at-home listening on the family's device; not an evaluation.");
       return lines.join(" ");
     }
     function renderChild(id){
+      composerVersion++;
       var k=kidById(id); CURRENT=k;
       $("childSaved").hidden=true;renderChildNav(id);
       $("quickHomework").hidden=true;
       $("composer").style.display="none";BULK=null;
       ["chNoteBtn","chNoteCopy","chPrint","chAssignBtn","chRemove"].forEach(function(id){$(id).disabled=!k;});
       $("chAvg").textContent="—";$("chLast").textContent="";$("chHwPill").textContent="";
-      if(!k){$("chName").textContent="Not on your caseload";$("chSub").textContent="";$("chStrip").innerHTML="";$("chGrid").innerHTML="";$("chHw").innerHTML="";$("chNote").value="";return;}
+      if(!k){paintChildLogin(null);$("chName").textContent="Not on your caseload";$("chSub").textContent="";$("chStrip").innerHTML="";$("chGrid").innerHTML="";$("chHw").innerHTML="";$("chNote").value="";return;}
       $("chName").textContent=k.d.name+(k.d.age?", age "+k.d.age:"");
       $("chSub").textContent=(k.d.targets.length?"Working on "+k.d.targets.map(sLabel).join(", ")+". ":"")+(k.synced===false?"Joined through your link — their first practice has not come back yet, so Sona has no name for them.":(joined(k)?(k.d.last?"Last practiced "+agoText(k.d.last)+".":"Joined, no practice yet."):"Invited — the family has not opened their link yet."));
       $("chLast").textContent=k.d.week.days?k.d.week.days+" of the last 7 days":"";
@@ -1733,7 +1784,10 @@
       $("composer").style.display="none"; BULK=null;
       renderQuick(k);setChildView(CHILD_VIEW);
       paintChildLogin(k);
-      var end=$("hwEndBtn"); if(end)end.onclick=function(){ end.disabled=true; postHw({childId:k.childId,action:"clear"},function(){loadAll(function(){renderChild(id);});}); };
+      var end=$("hwEndBtn"); if(end)end.onclick=function(){ end.disabled=true; postHw({childId:k.childId,action:"clear"}).then(function(j){
+        if(!j||!j.ok)throw new Error((j&&j.error)||"Couldn’t end this homework.");
+        loadAll(function(){if(CURRENT&&CURRENT.childId===id)renderChild(id);});
+      }).catch(function(e){end.disabled=false;notify(e.message||"Couldn’t end this homework. Try again.");}); };
       var again=$("hwAgainBtn"); if(again)again.onclick=function(){openComposer(false,k.hw&&k.hw.hw);};
     }
     // A child who joined with a login keeps it: a new password for a family
@@ -1745,7 +1799,7 @@
       $("chLoginLine").innerHTML='Username: <b>'+esc(lg.user)+'</b>. '+(lg.own?"The family chose their own password, so you don't know it. ":"")+"They can log in to Sona with it on another phone or tablet, which shows up here as its own row.";
       $("chLoginNew").disabled=false; $("chLoginDel").disabled=false;
       $("chLoginNew").onclick=function(){ makeLogin({childId:k.childId},$("chLoginOut"),$("chLoginNew"),function(){ k.login={user:lg.user,own:false}; }); };
-      $("chLoginDel").onclick=function(){ dropLogin({childId:k.childId},$("chLoginDel"),function(){ loadAll(function(){renderChild(k.childId);}); }); };
+      $("chLoginDel").onclick=function(){ dropLogin({childId:k.childId},$("chLoginDel"),function(){ loadAll(function(){if(CURRENT&&CURRENT.childId===k.childId)renderChild(k.childId);}); }); };
     }
     $("chAssignBtn").onclick=function(){openComposer(false);};
     $("chNoteBtn").onclick=function(){copy($("chNote").value,$("chNoteBtn"));};
@@ -1763,38 +1817,45 @@
     };
 
     /* ── Composer (v1's, bound to the open child; bulk = same to several) ── */
-    var HW_SEL={}, hwReady=false;
+    var HW_SEL={}, hwReady=false, composerVersion=0;
     function hwInit(){
       if(hwReady)return; hwReady=true;
       var wrap=$("hwSounds"); wrap.innerHTML="";
       ALL.forEach(function(x){
-        var b=document.createElement("button"); b.type="button";
+        var b=document.createElement("button"); b.type="button"; b.dataset.sound=x; b.setAttribute("aria-pressed","false");
         b.innerHTML=esc(sLabel(x))+(NORM[x]?'<span class="norm">'+NORM[x]+'+</span>':"");
         b.onclick=function(){
           if(HW_SEL[x]){delete HW_SEL[x];b.classList.remove("on");}
           // three is the cap the server enforces; say so rather than silently dropping the fourth
           else if(Object.keys(HW_SEL).length>=3){$("hwErr").textContent="Three sounds is the most one assignment can carry.";return;}
           else{HW_SEL[x]=1;b.classList.add("on");}
-          $("hwErr").textContent="";paintHw();
+          b.setAttribute("aria-pressed",String(!!HW_SEL[x]));$("hwErr").textContent="";paintHw();
         };
         wrap.appendChild(b);
       });
       $("hwPos").innerHTML=POSLIST.map(function(p){return'<option value="'+p.id+'"'+(p.id==="mix"?" selected":"")+'>'+esc(p.name)+'</option>';}).join("");
-      $("hwReps").innerHTML=[10,15,20,30,40,60].map(function(n){return'<option value="'+n+'"'+(n===20?" selected":"")+'>'+n+' a day</option>';}).join("");
       ["hwTitle","hwNote","hwPos","hwReps","hwWords","hwStart","hwDue"].forEach(function(id){var el=$(id);if(el){el.oninput=paintHw;el.onchange=paintHw;}});
     }
-    function setSel(sounds){ HW_SEL={}; (sounds||[]).forEach(function(s){HW_SEL[s]=1;}); document.querySelectorAll("#hwSounds button").forEach(function(b){ b.classList.toggle("on",!!HW_SEL[b.textContent.replace(/\d+\+$/,"").trim()]||!!HW_SEL[b.firstChild&&b.firstChild.nodeValue?b.firstChild.nodeValue.trim():""]); }); }
+    function setSel(sounds){
+      HW_SEL={};(sounds||[]).forEach(function(s){HW_SEL[s]=1;});
+      $("hwSounds").querySelectorAll("button").forEach(function(b){
+        var on=!!HW_SEL[b.dataset.sound];b.classList.toggle("on",on);b.setAttribute("aria-pressed",String(on));
+      });
+    }
     // prefill from the previous assignment when there is one — "the next one" is usually the same sound, a step on
     function openComposer(bulk,prev){
-      hwInit();
+      hwInit();composerVersion++;$("hwSave").disabled=false;
       $("quickHomework").hidden=true;
       $("composer").style.display="";
       $("hwHeading").textContent=bulk?"Same homework for "+BULK.length+" children":(prev?"Next homework for "+(CURRENT?CURRENT.d.name:"")+"":"New homework for "+(CURRENT?CURRENT.d.name:""));
       $("hwBulkNote").style.display=bulk?"":"none";
       if(bulk)$("hwBulkNote").textContent="Assigning to: "+BULK.map(function(id){var k=kidById(id);return k?k.d.name:id;}).join(", ")+". Each child gets their own copy.";
       var t=isoToday();
-      if(prev){ $("hwTitle").value=prev.title||""; $("hwNote").value=prev.note||""; setSel(prev.sounds||[]); $("hwPos").value=prev.pos||"mix"; $("hwReps").value=String(prev.repsPerDay||20); $("hwWords").value=(prev.words||[]).join(", "); var st=prev.due&&prev.due>=t?addDays(prev.due,1):t; $("hwStart").value=st; $("hwDue").value=addDays(st,13); }
-      else { $("hwTitle").value="";$("hwNote").value="";setSel(CURRENT&&!bulk?CURRENT.d.targets.slice(0,3):[]);$("hwPos").value="mix";$("hwReps").value="20";$("hwWords").value="";$("hwStart").value=t;$("hwDue").value=addDays(t,13); }
+      if(prev){ $("hwTitle").value=prev.title||""; $("hwNote").value=prev.note||""; setSel(prev.sounds||[]); $("hwPos").value=prev.pos||"mix"; $("hwWords").value=(prev.words||[]).join(", "); var st=prev.start>t?prev.start:t; $("hwStart").value=st; $("hwDue").value=prev.due>=st?prev.due:addDays(st,13); }
+      else { $("hwTitle").value="";$("hwNote").value="";setSel(CURRENT&&!bulk?CURRENT.d.targets.slice(0,3):[]);$("hwPos").value="mix";$("hwWords").value="";$("hwStart").value=t;$("hwDue").value=addDays(t,13); }
+      var base=prev||(!bulk&&CURRENT&&CURRENT.hw&&CURRENT.hw.hw);
+      interestPicker("hwInterests",base&&base.interests,paintHw);
+      goalOptions("hwReps",base?base.repsPerDay:(Object.keys(HW_SEL).length?20:0),"Use default");
       $("hwErr").textContent=""; paintHw();
       $("composer").scrollIntoView({behavior:"smooth",block:"start"});
     }
@@ -1805,7 +1866,9 @@
       var sounds=Object.keys(HW_SEL), kid=BULK?null:CURRENT;
       $("pvTitle").textContent=$("hwTitle").value.trim()||"Practice at home";
       var note=$("hwNote").value.trim(); $("pvNote").textContent=note; $("pvNote").style.display=note?"":"none";
-      $("pvMeta").textContent=sounds.length?sounds.map(sLabel).join(", ")+" — "+posName($("hwPos").value)+" · "+$("hwReps").value+" a day":"Pick at least one sound.";
+      $("hwPos").disabled=!sounds.length;$("hwWords").disabled=!sounds.length;
+      $("hwReps").options[0].text=sounds.length?"20 a day (default)":"Family’s goal";
+      $("pvMeta").textContent=planSummary({sounds:sounds,pos:$("hwPos").value,repsPerDay:Number($("hwReps").value)||(sounds.length?20:0),interests:$("hwInterests").selectedInterests});
       // developmental norms: FLAG, never block. An SLP assigning above the norm
       // may be exactly right in a way a parent picking it off a menu is not.
       var age=kid?parseInt(kid.d.age,10):0, over=age?sounds.filter(function(x){return NORM[x]>age;}):[];
@@ -1825,22 +1888,36 @@
       var sounds=Object.keys(HW_SEL),err=$("hwErr"); err.style.color="";
       var ids=BULK?BULK.slice():(CURRENT?[CURRENT.childId]:[]);
       if(!ids.length){err.textContent="Pick a child first.";return;}
-      if(!sounds.length){err.textContent="Pick at least one sound to practice.";return;}
+      var interests=$("hwInterests").selectedInterests||[],goal=Number($("hwReps").value);
+      if(!sounds.length&&!goal&&!interests.length){err.textContent="Choose a sound, daily goal or interest first.";return;}
+      if(!$("hwStart").value||!$("hwDue").value){err.textContent="Choose a start and end date.";return;}
       if(daysBetween($("hwStart").value,$("hwDue").value)<0){err.textContent="The end date is before the start date.";return;}
       $("hwSave").disabled=true; err.style.color="var(--muted)"; err.textContent="Assigning…";
-      var hw={title:$("hwTitle").value.trim(),note:$("hwNote").value.trim(),sounds:sounds,pos:$("hwPos").value,repsPerDay:parseInt($("hwReps").value,10),words:$("hwWords").value.split(",").map(function(w){return w.trim();}).filter(Boolean),start:$("hwStart").value,due:$("hwDue").value};
-      var i=0, failed=[];
+      var hw={title:$("hwTitle").value.trim(),note:$("hwNote").value.trim(),sounds:sounds,pos:sounds.length?$("hwPos").value:"",repsPerDay:goal||(sounds.length?20:0),words:sounds.length?$("hwWords").value.split(",").map(function(w){return w.trim();}).filter(Boolean):[],start:$("hwStart").value,due:$("hwDue").value};
+      practiceFields(hw,sounds,interests,goal);
+      var i=0,failed=[],isBulk=!!BULK,version=composerVersion,owner=CURRENT&&CURRENT.childId;
       (function next(){
         if(i>=ids.length){
+          var here=version===composerVersion&&CURRENT&&CURRENT.childId===owner&&$("composer").style.display!=="none";
+          var names=failed.map(function(id){var k=kidById(id);return k?k.d.name:id;});
+          if(!here){notify(names.length?"Couldn’t assign for "+names.join(", "):"Homework assigned.");return;}
           $("hwSave").disabled=false;
-          if(failed.length){err.style.color="var(--pink)";err.textContent="Couldn't assign for "+failed.join(", ")+" — try again.";return;}
-          err.style.color="var(--green-d)";err.textContent="Assigned ✓ It lands the next time they open Sona.";
-          var keep=CURRENT?CURRENT.childId:null; SELECTED={}; BULK=null;
-          loadAll(function(){ $("composer").style.display="none"; if(keep)renderChild(keep); });
+          if(failed.length){
+            if(BULK){BULK=failed.slice();$("hwHeading").textContent="Retry homework";$("hwBulkNote").textContent="Still to assign: "+names.join(", ");}
+            err.style.color="var(--pink)";err.textContent="Couldn't assign for "+names.join(", ")+" — try again.";return;
+          }
+          BULK=null;notify("Homework assigned.");
+          loadAll(function(){if(version===composerVersion&&CURRENT&&CURRENT.childId===owner)renderChild(owner);});
           return;
         }
-        var id=ids[i++];
-        postHw({childId:id,hw:hw}).then(function(j){ if(!j||!j.ok){var k=kidById(id);failed.push(k?k.d.name:id);} next(); }).catch(function(){var k=kidById(id);failed.push(k?k.d.name:id);next();});
+        var id=ids[i++], plan=hw, child=kidById(id);
+        if(isBulk&&!interests.length&&child&&child.hw&&child.hw.hw){
+          plan=Object.assign({},hw,{interests:knownInterests(child.hw.hw.interests)});
+        }
+        postHw({childId:id,hw:plan}).then(function(j){
+          if(j&&j.ok)delete SELECTED[id];else failed.push(id);
+          next();
+        }).catch(function(){failed.push(id);next();});
       })();
     };
 
@@ -1882,30 +1959,36 @@
       host.hidden=false;
     }
     function makeLogin(ref,host,btn,done){
+      function stillHere(){
+        if(ref.childId)return CURRENT&&CURRENT.childId===ref.childId&&$("page-child").classList.contains("active");
+        return host===$("invLoginOut")?LAST_INV===ref.inv:host.isConnected;
+      }
       btn.disabled=true; host.hidden=false; host.innerHTML='<p class="sub">Making a login…</p>';
       fetch("/api/slp/login",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(ref)}).then(function(r){return r.json();}).then(function(j){
+        if(!stillHere())return;
         btn.disabled=false;
         if(!j||!j.ok){host.innerHTML='<div class="err">'+esc((j&&j.error)||"Couldn't make a login — try again.")+'</div>';return;}
         showLogin(host,j.user,j.password); if(done)done(j);
-      }).catch(function(){btn.disabled=false;host.innerHTML='<div class="err">Network hiccup — try again.</div>';});
+      }).catch(function(){if(!stillHere())return;btn.disabled=false;host.innerHTML='<div class="err">Network hiccup — try again.</div>';});
     }
     function dropLogin(ref,btn,done){
       if(!confirm("Delete this login? The family can't use it to log in again. Phones already set up keep working."))return;
       btn.disabled=true;
-      fetch("/api/slp/login",{method:"DELETE",headers:{"Content-Type":"application/json"},body:JSON.stringify(ref)}).then(function(r){return r.json();}).then(function(){done();}).catch(function(){btn.disabled=false;});
+      fetch("/api/slp/login",{method:"DELETE",headers:{"Content-Type":"application/json"},body:JSON.stringify(ref)}).then(function(r){return r.json();}).then(function(j){btn.disabled=false;if(!j||!j.ok){notify((j&&j.error)||"Couldn’t delete the login. Try again.");return;}done();}).catch(function(){btn.disabled=false;notify("Couldn’t delete the login. Try again.");});
     }
     var LAST_INV="";
     $("invMakeLogin").onclick=function(){ if(LAST_INV)makeLogin({inv:LAST_INV},$("invLoginOut"),$("invMakeLogin"),function(){$("invMakeLogin").textContent="New password";}); };
     function invInit(){
       if(invReady)return; invReady=true;
+      interestPicker("invInterests",[]);
       $("invAge").innerHTML='<option value="">—</option>'+[3,4,5,6,7,8,9,10,11,12].map(function(a){return'<option value="'+a+'">'+a+'</option>';}).join("");
       var wrap=$("invSounds"); wrap.innerHTML="";
       ALL.forEach(function(x){ var b=document.createElement("button"); b.type="button"; b.innerHTML=esc(sLabel(x))+(NORM[x]?'<span class="norm">'+NORM[x]+'+</span>':""); b.onclick=function(){ if(INV_SEL[x]){delete INV_SEL[x];b.classList.remove("on");} else if(Object.keys(INV_SEL).length>=3){$("invErr").textContent="Three sounds is the most one assignment can carry.";return;} else {INV_SEL[x]=1;b.classList.add("on");} $("invErr").textContent=""; invNorm(); }; wrap.appendChild(b); });
       $("invPos").innerHTML=POSLIST.map(function(p){return'<option value="'+p.id+'"'+(p.id==="mix"?" selected":"")+'>'+esc(p.name)+'</option>';}).join("");
-      $("invReps").innerHTML=[10,15,20,30,40,60].map(function(n){return'<option value="'+n+'"'+(n===20?" selected":"")+'>'+n+' a day</option>';}).join("");
+      goalOptions("invReps",0,"Family’s goal");
       $("invAge").onchange=invNorm;
     }
-    function invNorm(){ var age=parseInt($("invAge").value,10)||0, over=age?Object.keys(INV_SEL).filter(function(x){return NORM[x]>age;}):[]; if(over.length){$("invNorm").style.display="block";$("invNorm").innerHTML="Heads up: "+esc(over.map(sLabel).join(", "))+(over.length>1?" are":" is")+" typically acquired later than age "+age+". Sona will assign it because you did — noting it, not blocking it.";} else $("invNorm").style.display="none"; }
+    function invNorm(){ $("invReps").options[0].text=Object.keys(INV_SEL).length?"20 a day (default)":"Family’s goal"; var age=parseInt($("invAge").value,10)||0, over=age?Object.keys(INV_SEL).filter(function(x){return NORM[x]>age;}):[]; if(over.length){$("invNorm").style.display="block";$("invNorm").innerHTML="Heads up: "+esc(over.map(sLabel).join(", "))+(over.length>1?" are":" is")+" typically acquired later than age "+age+". Sona will assign it because you did — noting it, not blocking it.";} else $("invNorm").style.display="none"; }
     // Both family link paths live in Add a child; the same words are used
     // wherever the link is shown
     function paintLinkCard(){
@@ -1916,24 +1999,26 @@
       invInit();
       var pending=INVITES.filter(function(i){return !i.claimedBy;}), host=$("invList");
       $("invCount").textContent=pending.length?pending.length+" waiting":"";
-      if(!pending.length){host.innerHTML='<p class="sub">Nobody is waiting. Children you add appear here until their family opens the link, then move to your caseload. An invite nobody opens deletes itself after 30 days.</p>';return;}
-      host.innerHTML=pending.map(function(i){ return '<div class="kid"><div class="kidtop"><span class="kidname">'+esc(i.label||i.child||"—")+'</span>'+(i.age?'<span class="sub" style="display:inline;">age '+esc(i.age)+'</span>':'')+'<span class="kidwhen">invited '+esc(agoText(i.createdAt))+(i.expiresAt?' · deletes itself '+esc(niceDate(i.expiresAt)):'')+'</span></div><div class="sub">'+(i.sounds&&i.sounds.length?esc(i.sounds.map(sLabel).join(", "))+' · '+esc(posName(i.pos))+' · '+esc(String(i.repsPerDay||""))+' a day':'no target set')+'</div>'+(i.login?'<div class="sub login-line">Login: <b>'+esc(i.login.user)+'</b>'+(i.login.own?' · the family chose their own password':'')+'</div>':'')+'<div class="row" style="margin-top:8px;"><button class="btn ghost sm" data-copy="'+esc(i.token)+'">Copy link</button><button class="btn ghost sm" data-msg="'+esc(i.token)+'">Copy message</button><button class="btn ghost sm" data-login="'+esc(i.token)+'">'+(i.login?'New password':'Make a login')+'</button>'+(i.login?'<button class="btn ghost sm" data-unlogin="'+esc(i.token)+'">Delete login</button>':'')+'<button class="btn danger sm" data-del="'+esc(i.token)+'">Cancel invite</button></div><div class="login-out" data-loginout="'+esc(i.token)+'" hidden></div></div>'; }).join("");
+      if(!pending.length){host.innerHTML='<p class="sub">Nobody is waiting. Children you add appear here until their family chooses to share progress. An unused invite expires after 30 days.</p>';return;}
+      host.innerHTML=pending.map(function(i){ return '<div class="kid"><div class="kidtop"><span class="kidname">'+esc(i.label||i.child||"—")+'</span>'+(i.age?'<span class="sub" style="display:inline;">age '+esc(i.age)+'</span>':'')+'<span class="kidwhen">invited '+esc(agoText(i.createdAt))+(i.expiresAt?' · deletes itself '+esc(niceDate(i.expiresAt)):'')+'</span></div><div class="sub">'+(((i.sounds&&i.sounds.length)||i.useFamilySounds)?esc(planSummary(i)):'no target set')+'</div>'+(i.login?'<div class="sub login-line">Login: <b>'+esc(i.login.user)+'</b>'+(i.login.own?' · the family chose their own password':'')+'</div>':'')+'<div class="row" style="margin-top:8px;"><button class="btn ghost sm" data-copy="'+esc(i.token)+'">Copy link</button><button class="btn ghost sm" data-msg="'+esc(i.token)+'">Copy message</button><button class="btn ghost sm" data-login="'+esc(i.token)+'">'+(i.login?'New password':'Make a login')+'</button>'+(i.login?'<button class="btn ghost sm" data-unlogin="'+esc(i.token)+'">Delete login</button>':'')+'<button class="btn danger sm" data-del="'+esc(i.token)+'">Cancel invite</button></div><div class="login-out" data-loginout="'+esc(i.token)+'" hidden></div></div>'; }).join("");
       host.querySelectorAll("[data-copy]").forEach(function(b){b.onclick=function(){copy(inviteLink(b.dataset.copy),b);};});
       host.querySelectorAll("[data-msg]").forEach(function(b){b.onclick=function(){copy(inviteMsg("",inviteLink(b.dataset.msg)),b);};});
       host.querySelectorAll("[data-login]").forEach(function(b){b.onclick=function(){ var t=b.dataset.login; makeLogin({inv:t},host.querySelector('[data-loginout="'+t+'"]'),b,function(j){ INVITES.forEach(function(x){if(x.token===t)x.login={user:j.user,own:false};}); b.textContent="New password"; }); };});
       host.querySelectorAll("[data-unlogin]").forEach(function(b){b.onclick=function(){ dropLogin({inv:b.dataset.unlogin},b,function(){loadAll(function(){renderCaseload();});}); };});
-      host.querySelectorAll("[data-del]").forEach(function(b){b.onclick=function(){ b.disabled=true; fetch("/api/slp/invite",{method:"DELETE",headers:{"Content-Type":"application/json"},body:JSON.stringify({token:b.dataset.del})}).then(function(){loadAll(function(){renderCaseload();});}).catch(function(){b.disabled=false;}); };});
+      host.querySelectorAll("[data-del]").forEach(function(b){b.onclick=function(){ b.disabled=true; fetch("/api/slp/invite",{method:"DELETE",headers:{"Content-Type":"application/json"},body:JSON.stringify({token:b.dataset.del})}).then(function(r){return r.json();}).then(function(j){if(!j||!j.ok)throw new Error((j&&j.error)||"Couldn’t cancel this invite.");loadAll(function(){renderCaseload();});}).catch(function(e){b.disabled=false;notify(e.message||"Couldn’t cancel this invite. Try again.");}); };});
     }
     $("invCreate").onclick=function(){
       var name=$("invName").value.trim(), err=$("invErr"); err.style.color="";
       if(!name){err.textContent="Initials or a nickname, so you know whose link this is.";return;}
-      var body={label:name.slice(0,40),age:$("invAge").value,sounds:Object.keys(INV_SEL),pos:$("invPos").value,repsPerDay:parseInt($("invReps").value,10),note:$("invNote").value.trim()};
+      var body={label:name.slice(0,40),age:$("invAge").value,sounds:Object.keys(INV_SEL),pos:$("invPos").value,note:$("invNote").value.trim()};
+      practiceFields(body,body.sounds,$("invInterests").selectedInterests,Number($("invReps").value));
       // Checked here as well as on the server so a typo is fixed in the
       // composer, before an invite exists that the email never reached. A
       // blank box sends no key at all.
       var parentEmail=$("invParentEmail").value.trim();
       if(parentEmail&&(parentEmail.length>254||!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(parentEmail))){err.textContent="That email doesn't look right — check it, or leave it blank.";$("invParentEmail").focus();return;}
       if(parentEmail)body.parentEmail=parentEmail;
+      $("invResult").style.display="none";LAST_INV="";
       $("invEmailed").hidden=true;
       $("invCreate").disabled=true; err.style.color="var(--muted)"; err.textContent="Creating…";
       fetch("/api/slp/invite",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)}).then(function(r){return r.json();}).then(function(j){
@@ -1946,7 +2031,7 @@
         if(parentEmail)paintEmailed(j);
         // The address has done its one job; the page lets go of it too.
         $("invParentEmail").value="";
-        $("invName").value="";$("invNote").value="";INV_SEL={};document.querySelectorAll("#invSounds button").forEach(function(b){b.classList.remove("on");});invNorm();
+        $("invName").value="";$("invNote").value="";$("invAge").value="";$("invReps").value="0";$("invPos").value="mix";interestPicker("invInterests",[]);INV_SEL={};document.querySelectorAll("#invSounds button").forEach(function(b){b.classList.remove("on");});invNorm();
         loadAll(function(){renderCaseload();$("invComposer").style.display="";$("invResult").style.display="";$("invLink").value=link;$("invMsg").value=inviteMsg("",link);});
       }).catch(function(){$("invCreate").disabled=false;err.style.color="var(--pink)";err.textContent="Network hiccup — try again.";});
     };
@@ -1987,37 +2072,40 @@
     function quickBase(k){
       var previous=k.hw&&k.hw.hw, sounds=previous&&previous.sounds?previous.sounds.slice():String(k.focus||"").toUpperCase().split(/[,\s]+/);
       sounds=sounds.filter(function(x,i,a){return ALL.indexOf(x)>=0&&a.indexOf(x)===i;}).slice(0,3);
-      var reps=parseInt(previous?previous.repsPerDay:k.goal,10)||20;
-      return {sounds:sounds,pos:previous&&POSN[previous.pos]?previous.pos:"mix",reps:Math.max(5,Math.min(200,reps)),note:previous&&previous.note||"",words:previous&&previous.words?previous.words.slice():[],title:previous&&previous.title||"Practice at home",previous:!!previous};
+      var reps=parseInt(previous?previous.repsPerDay:(sounds.length?k.goal:0),10)||(sounds.length?20:0);
+      return {sounds:sounds,pos:previous&&POSN[previous.pos]?previous.pos:"mix",reps:reps?Math.max(5,Math.min(200,reps)):0,interests:knownInterests(previous&&previous.interests),note:previous&&previous.note||"",words:previous&&previous.words?previous.words.slice():[],title:previous&&previous.title||"Practice at home",previous:!!previous};
     }
     function renderQuick(k){
       var b=quickBase(k),draft=QUICK_DRAFTS[k.childId];
       if(!draft)draft=QUICK_DRAFTS[k.childId]={days:14,reps:b.reps,note:b.note};
-      var options=[10,15,20,30,40,60];if(options.indexOf(draft.reps)<0)options.push(draft.reps);options.sort(function(a,b){return a-b;});
-      $("quickReps").innerHTML=options.map(function(n){return '<option value="'+n+'">'+n+' words a day</option>';}).join("");
+      goalOptions("quickReps",draft.reps,b.sounds.length?"20 a day (default)":"Family’s goal");
       $("quickDays").value=String(draft.days);$("quickReps").value=String(draft.reps);$("quickNote").value=draft.note;
       $("quickErr").textContent="";paintQuick();
     }
-    function quickPayload(k){var b=quickBase(k),n=parseInt($("quickDays").value,10)||14;return {title:b.title,note:$("quickNote").value.trim(),sounds:b.sounds,pos:b.pos,repsPerDay:parseInt($("quickReps").value,10)||b.reps,words:b.words,start:isoToday(),due:addDays(isoToday(),n-1)};}
+    function quickPayload(k){
+      var b=quickBase(k),n=parseInt($("quickDays").value,10)||14,goal=Number($("quickReps").value);
+      return practiceFields({title:b.title,note:$("quickNote").value.trim(),sounds:b.sounds,pos:b.sounds.length?b.pos:"",
+        repsPerDay:goal||(b.sounds.length?20:0),words:b.words,start:isoToday(),due:addDays(isoToday(),n-1)},b.sounds,b.interests,goal);
+    }
     function paintQuick(){
       var k=CURRENT;if(!k)return;var b=quickBase(k),hw=quickPayload(k),busy=!!QUICK_BUSY[k.childId];
-      $("quickTarget").innerHTML=b.sounds.length?b.sounds.map(function(x){return '<span class="chip">'+esc(sLabel(x))+'</span>';}).join(" ")+' <span class="sub">'+esc(posName(b.pos))+'</span>':'<p class="sub">No target has been chosen yet. Choose a sound before assigning home practice.</p>';
+      $("quickTarget").innerHTML=b.sounds.length?b.sounds.map(function(x){return '<span class="chip">'+esc(sLabel(x))+'</span>';}).join(" ")+' <span class="sub">'+esc(posName(b.pos))+'</span>':'<p class="sub">Keep the family’s sounds, or choose a target below.</p>';
       $("quickSource").textContent=b.previous?"Reuses the sounds, position, and words from their most recent homework.":"Uses the family's existing focus. You can change it before assigning.";
       var age=parseInt(k.d.age,10)||0,over=age?b.sounds.filter(function(x){return NORM[x]>age;}):[];
       $("quickNorm").style.display=over.length?"":"none";
       $("quickNorm").textContent=over.length?"Heads up: "+over.map(sLabel).join(", ")+" is typically acquired later than age "+age+". Review these targets before assigning.":"";
-      $("quickPreview").innerHTML='<h3>'+esc(hw.title)+'</h3><p>'+esc(b.sounds.length?b.sounds.map(sLabel).join(", ")+" · "+posName(b.pos):"Choose a target to get started.")+'</p><dl class="workflow-meta"><div><dt>Daily practice</dt><dd>'+hw.repsPerDay+' words</dd></div><div><dt>Starts today</dt><dd>'+esc(niceDate(hw.start))+" – "+esc(niceDate(hw.due))+'</dd></div></dl><p><strong>Words:</strong> '+esc(hw.words.length?hw.words.join(", "):"Sona's word bank for these targets")+'</p>'+(hw.note?'<p><strong>Your note:</strong> '+esc(hw.note)+'</p>':'')+(k.d.hwst==="active"?'<p><strong>This replaces the current homework from today.</strong> Sona holds one assignment at a time.</p>':'');
-      $("quickAssign").disabled=!b.sounds.length||busy;
+      $("quickPreview").innerHTML='<h3>'+esc(hw.title)+'</h3><p>'+esc(b.sounds.length?b.sounds.map(sLabel).join(", ")+" · "+posName(b.pos):"Family’s sounds")+'</p><dl class="workflow-meta"><div><dt>Daily practice</dt><dd>'+(hw.repsPerDay?hw.repsPerDay+' words':'Family’s goal')+'</dd></div><div><dt>Starts today</dt><dd>'+esc(niceDate(hw.start))+" – "+esc(niceDate(hw.due))+'</dd></div></dl><p><strong>Words:</strong> '+esc(hw.words.length?hw.words.join(", "):"Sona's word bank for these targets")+'</p>'+(hw.interests&&hw.interests.length?'<p><strong>Interests:</strong> '+esc(interestNames(hw.interests))+'</p>':'')+(hw.note?'<p><strong>Your note:</strong> '+esc(hw.note)+'</p>':'')+(k.d.hwst==="active"?'<p><strong>This replaces the current homework from today.</strong> Sona holds one assignment at a time.</p>':'');
+      $("quickAssign").disabled=(!b.sounds.length&&!hw.useFamilySounds)||busy;
       ["quickDays","quickReps","quickNote","quickCustomize"].forEach(function(id){$(id).disabled=busy;});
       $("quickAssign").textContent=busy?"Assigning…":"Assign to their app →";
     }
     ["quickDays","quickReps","quickNote"].forEach(function(id){$(id).oninput=$(id).onchange=function(){if(!CURRENT)return;QUICK_DRAFTS[CURRENT.childId]={days:parseInt($("quickDays").value,10),reps:parseInt($("quickReps").value,10),note:$("quickNote").value};paintQuick();};});
     $("quickCustomize").onclick=function(){
       if(!CURRENT)return;var hw=quickPayload(CURRENT);openComposer(false);
-      $("hwTitle").value=hw.title;$("hwNote").value=hw.note;setSel(hw.sounds);$("hwPos").value=hw.pos;$("hwReps").value=String(hw.repsPerDay);$("hwWords").value=hw.words.join(", ");$("hwStart").value=hw.start;$("hwDue").value=hw.due;paintHw();
+      $("hwTitle").value=hw.title;$("hwNote").value=hw.note;setSel(hw.sounds);$("hwPos").value=hw.pos||"mix";goalOptions("hwReps",hw.repsPerDay,"Family’s goal");interestPicker("hwInterests",hw.interests,paintHw);$("hwWords").value=hw.words.join(", ");$("hwStart").value=hw.start;$("hwDue").value=hw.due;paintHw();
     };
     $("quickAssign").onclick=function(){
-      var k=CURRENT;if(!k||QUICK_BUSY[k.childId])return;var id=k.childId,hw=quickPayload(k);if(!hw.sounds.length)return;
+      var k=CURRENT;if(!k||QUICK_BUSY[k.childId])return;var id=k.childId,hw=quickPayload(k);if(!hw.sounds.length&&!hw.useFamilySounds)return;
       QUICK_BUSY[id]=true;$("quickErr").textContent="";paintQuick();
       function failed(message){delete QUICK_BUSY[id];if(CURRENT&&CURRENT.childId===id){paintQuick();$("quickErr").textContent=message;}else notify(message);}
       postHw({childId:id,hw:hw}).then(function(j){
@@ -2541,7 +2629,7 @@
       for(var i=0;i<KIDS.length;i++){
         var n=String(KIDS[i].child||(KIDS[i].meta&&KIDS[i].meta.child)||"").trim();
         if(n.length<2)continue;
-        var re=new RegExp("(^|[^A-Za-z\\u00C0-\\u024F])"+n.replace(/[.*+?^${}()|[\]\\]/g,"\\$&")+"($|[^A-Za-z\\u00C0-\\u024F])");
+        var re=new RegExp("(^|[^A-Za-z\\u00C0-\\u024F])"+n.replace(/[.*+?^${}()|[\]\\]/g,"\\$&")+"($|[^A-Za-z\\u00C0-\\u024F])","i");
         if(re.test(text))return n;
       }
       return "";
@@ -2568,9 +2656,14 @@
     // child, and never their name.
     function playSeed(k){
       var b=quickBase(k), sounds=b.sounds.length?b.sounds:(k.d.targets||[]).slice(0,3), sound=sounds.filter(function(x){return ALL.indexOf(x)>=0;})[0];
-      if(sound){$("playSound").value=sound;paintPos();}
-      var pos=b.sounds.length?b.pos:"i"; if(posFits($("playSound").value,pos))$("playPos").value=pos;
-      var band=AGE_BAND_OF(k.d.age); if(band)$("playAge").value=band;
+      $("playSound").value=sound||"";paintPos();
+      var pos=b.sounds.length?b.pos:"i"; $("playPos").value=posFits($("playSound").value,pos)?pos:"i";
+      $("playAge").value=AGE_BAND_OF(k.d.age);
+      $("playLoves").value=interestNames(k.hw&&k.hw.status==="active"&&k.hw.hw&&k.hw.hw.interests);
+      playCount();
+      PLAY_GEN++;PLAY_BUSY=false;PLAY_GOING=false;PLAY_PICKS=[];PLAY_LAST=null;
+      $("playPicks").textContent="";$("playResult").hidden=true;$("playWait").hidden=true;$("playIdle").hidden=false;
+      $("playGo").disabled=false;$("playAgain").disabled=false;$("playGo").removeAttribute("aria-busy");$("playGo").textContent="Find Sona games";playError("",false);
     }
     function renderPlayPage(){
       paintPlayForm();
@@ -2601,11 +2694,12 @@
     }
     function playAsk(c){
       if(PLAY_BUSY)return;
+      if(!c.sound){playError("Choose a target sound first.",false);$("playSound").focus();return;}
       if(!c.age){playError("Choose the child's age first.",false);$("playAge").focus();return;}
       if(c.loves.length>LOVES_MAX){playError("Keep what they love under "+LOVES_MAX+" characters.",false);return;}
       var named=playNameIn(c.loves);
       if(named){playError("Take out “"+named+"” first: Sona doesn't send a child's name to the AI. What they love is plenty.",false);$("playLoves").focus();return;}
-      var gen=++PLAY_GEN;PLAY_BUSY=true;playError("",false);
+      var gen=++PLAY_GEN;PLAY_GOING=false;PLAY_BUSY=true;playError("",false);
       ["playGo","playAgain"].forEach(function(id){$(id).disabled=true;});$("playGo").textContent="Finding games…";$("playGo").setAttribute("aria-busy","true");
       $("playIdle").hidden=true;$("playResult").hidden=true;$("playWait").hidden=false;
       function done(){if(gen!==PLAY_GEN)return;PLAY_BUSY=false;["playGo","playAgain"].forEach(function(id){$(id).disabled=false;});$("playGo").textContent="Find Sona games";$("playGo").removeAttribute("aria-busy");
@@ -2619,15 +2713,16 @@
       }).catch(function(){if(gen!==PLAY_GEN)return;done();playError("Couldn't reach Sona. Check your connection and try again.",true);});
     }
     $("playGo").onclick=function(){playAsk(playChoice());};
-    $("playRetry").onclick=function(){playAsk(PLAY_LAST||playChoice());};
+    $("playRetry").onclick=function(){playAsk(playChoice());};
     $("playAgain").onclick=function(){if(PLAY_LAST)playAsk(PLAY_LAST);};
     // PLAY NOW (SESSPLAY1): the server's yes first, then this tab's record,
     // a fresh box for the temporary child, and the game.
     function playNow(key,btn){
       if(PLAY_GOING||!PLAY_LAST)return;
-      var c=PLAY_LAST;PLAY_GOING=true;btn.disabled=true;btn.textContent="Opening…";playError("",false);
-      function back(msg){PLAY_GOING=false;btn.disabled=false;btn.textContent="Play now";if(msg)playError(msg,false);}
+      var c=PLAY_LAST,gen=PLAY_GEN;PLAY_GOING=true;btn.disabled=true;btn.textContent="Opening…";playError("",false);
+      function back(msg){if(gen!==PLAY_GEN)return;PLAY_GOING=false;btn.disabled=false;btn.textContent="Play now";if(msg)playError(msg,false);}
       fetch("/api/slp/play",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({key:key,sound:c.sound,pos:c.pos,age:c.age})}).then(answer).then(function(res){
+        if(gen!==PLAY_GEN)return;
         var j=res.j;
         if(!j.ok||typeof j.go!=="string"||j.go.charAt(0)!=="/"||j.go.charAt(1)==="/"||!(j.exp>Date.now())){if(j.needPlan)loadPlan();back(j.error||"Couldn't open the game. Try again.");return;}
         try{
@@ -2665,9 +2760,10 @@
        its message history (Travis's accepted trade-off; the family can
        change it in Sona's Settings). The parent's address is posted once
        and let go of. */
-    var FAM_SEL={}, FAM_BUSY=false, famReady=false, FAM_LAST=null;
+    var FAM_SEL={}, FAM_BUSY=false, famReady=false;
     function famInit(){
       if(famReady)return;famReady=true;
+      interestPicker("famInterests",[]);goalOptions("famReps",0,"Family’s goal");
       $("famAge").innerHTML='<option value="">—</option>'+[3,4,5,6,7,8,9,10,11,12].map(function(a){return '<option value="'+a+'">'+a+'</option>';}).join("");
       var wrap=$("famSounds");wrap.innerHTML="";
       ALL.forEach(function(x){var b=document.createElement("button");b.type="button";b.setAttribute("aria-pressed","false");b.textContent=sLabel(x);b.onclick=function(){
@@ -2675,21 +2771,23 @@
         else if(Object.keys(FAM_SEL).length>=3){$("famErr").textContent="Three sounds is the most one child can start with.";return;}
         else{FAM_SEL[x]=1;b.classList.add("on");b.setAttribute("aria-pressed","true");}
         $("famErr").textContent="";
+        $("famReps").options[0].text=Object.keys(FAM_SEL).length?"20 a day (default)":"Family’s goal";
       };wrap.appendChild(b);});
     }
     function famForm(){
+      $("famMsg").value="";$("famPass").textContent="";$("famUser").textContent="";$("famSent").textContent="";$("famText").removeAttribute("href");
+      $("famPractice").open=false;interestPicker("famInterests",[]);goalOptions("famReps",0,"Family’s goal");
       $("famForm").hidden=false;$("famDone").hidden=true;$("famErr").textContent="";
-      $("famEmail").value="";$("famLabel").value="";$("famAge").value="";FAM_SEL={};
+      $("famEmail").value="";$("famLabel").value="";$("famAge").value="";FAM_SEL={};$("famGo").textContent=famAction();
       document.querySelectorAll("#famSounds button").forEach(function(b){b.classList.remove("on");b.setAttribute("aria-pressed","false");});
     }
     function openFamily(){
       if(!account)return;
       famInit();
-      if(!$("famDone").hidden)famForm();
       $("famNeedCode").hidden=!!code;$("famGo").disabled=!code||FAM_BUSY;
       var d=$("famDialog");
       if(typeof d.showModal==="function"){if(!d.open)d.showModal();}else d.setAttribute("open","");
-      setTimeout(function(){try{$(code?"famEmail":"famSetup").focus();}catch(e){}},0);
+      setTimeout(function(){try{$(!$("famDone").hidden?"famCopy":(code?"famEmail":"famSetup")).focus();}catch(e){}},0);
     }
     function closeFamily(){var d=$("famDialog");if(typeof d.close==="function"&&d.open)d.close();else{d.removeAttribute("open");$("addFamilyTop").focus();}}
     // A closed dashboard adds no family: the locked screen opens instead
@@ -2697,32 +2795,34 @@
     // it anyway.
     $("addFamilyTop").onclick=function(){if(dashLocked()){go(SLP_APP?"applock":"locked");return;}openFamily();};
     $("famClose").onclick=closeFamily;
-    $("famDialog").addEventListener("close",function(){try{$("addFamilyTop").focus();}catch(e){}});
+    $("famDialog").addEventListener("close",function(){if(!$("famDone").hidden)famForm();try{$("addFamilyTop").focus();}catch(e){}});
     $("famDialog").addEventListener("click",function(e){if(e.target===this)closeFamily();});
     $("famSetup").onclick=function(){closeFamily();go("today");};
+    function famAction(){return $("famEmail").value.trim()?"Create login and email it":"Create login";}
+    $("famEmail").oninput=function(){if(!FAM_BUSY)$("famGo").textContent=famAction();};
     function famMessage(user,pass,link){return loginMsg(user,pass)+"\n\nNo iPhone or iPad? Start here instead:\n"+link;}
     $("famGo").onclick=function(){
       if(FAM_BUSY||!code)return;
       var err=$("famErr"), email=$("famEmail").value.trim();
-      if(!email){err.textContent="Add the parent's email.";$("famEmail").focus();return;}
-      if(email.length>254||!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)){err.textContent="That email doesn't look right. Check it and try again.";$("famEmail").focus();return;}
-      // The parent's address, and initials, an age and sounds only if given:
-      // never a child's name or anything the page knows about a child.
-      var body={parentEmail:email}, label=$("famLabel").value.trim(), age=$("famAge").value, sounds=Object.keys(FAM_SEL);
+      if(email&&(email.length>254||!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email))){err.textContent="That email doesn't look right. Check it and try again.";$("famEmail").focus();return;}
+      // Send only what the clinician entered in this form.
+      var body={}, label=$("famLabel").value.trim(), age=$("famAge").value, sounds=Object.keys(FAM_SEL);
+      if(email)body.parentEmail=email;
       if(label)body.label=label.slice(0,40);
       if(age)body.age=age;
       if(sounds.length)body.sounds=sounds;
+      practiceFields(body,sounds,$("famInterests").selectedInterests,Number($("famReps").value));
       FAM_BUSY=true;err.textContent="";$("famGo").disabled=true;$("famGo").textContent="Creating the login…";
       fetch("/api/slp/family",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)}).then(answer).then(function(res){
-        FAM_BUSY=false;$("famGo").disabled=false;$("famGo").textContent="Create login and email it";
+        FAM_BUSY=false;$("famGo").disabled=false;$("famGo").textContent=famAction();
         var j=res.j;
         if(!j.ok||!j.user||!j.password){err.textContent=j.error||"Couldn't create the login. Try again.";if(j.needPlan)loadPlan();return;}
-        FAM_LAST={user:j.user,password:j.password,link:j.link||(j.invite&&j.invite.token?inviteLink(j.invite.token):familyLink())};
+        var link=j.link||(j.invite&&j.invite.token?inviteLink(j.invite.token):familyLink());
         var sent=!!j.emailed;
-        $("famSent").textContent=sent?"Sent to "+email+".":(j.emailError||"The email didn't go out.")+" Copy the message below or text it instead.";
-        $("famSent").classList.toggle("bad",!sent);
+        $("famSent").textContent=!email?"Login ready. Copy the message to share with the family.":sent?"Sent to "+email+".":(j.emailError||"The email didn't go out.")+" Copy the message below or text it instead.";
+        $("famSent").classList.toggle("bad",!!email&&!sent);
         $("famUser").textContent=j.user;$("famPass").textContent=j.password;
-        var msg=famMessage(j.user,j.password,FAM_LAST.link);
+        var msg=famMessage(j.user,j.password,link);
         $("famMsg").value=msg;
         var phone=window.matchMedia&&(matchMedia("(pointer:coarse)").matches||matchMedia("(max-width:768px)").matches);
         $("famText").hidden=!phone;$("famText").href="sms:?&body="+encodeURIComponent(msg);
@@ -2731,7 +2831,7 @@
         $("famForm").hidden=true;$("famDone").hidden=false;
         try{$("famCopy").focus();}catch(e){}
         loadAll(function(){if($("page-caseload").classList.contains("active"))renderCaseload();if($("page-today").classList.contains("active"))renderToday();});
-      }).catch(function(){FAM_BUSY=false;$("famGo").disabled=false;$("famGo").textContent="Create login and email it";err.textContent="Network hiccup. Try again.";});
+      }).catch(function(){FAM_BUSY=false;$("famGo").disabled=false;$("famGo").textContent=famAction();err.textContent="Network hiccup. Try again.";});
     };
     $("famCopy").onclick=function(){copy($("famMsg").value,$("famCopy"));};
     $("famAnother").onclick=function(){famForm();try{$("famEmail").focus();}catch(e){}};

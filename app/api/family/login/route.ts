@@ -40,6 +40,7 @@ export async function POST(req: NextRequest) {
   } catch {
     return NextResponse.json({ ok: false, error: "Bad request." }, { status: 400 });
   }
+  if (!body || typeof body !== "object" || Array.isArray(body)) return NextResponse.json({ ok: false, error: "Bad request." }, { status: 400 });
   // The device's own opaque child id, minted before the request, so the
   // ticket is bound to this child as redeem binds it.
   const childId = cleanChildId(body.childId);
@@ -62,16 +63,29 @@ export async function POST(req: NextRequest) {
   if (!owner || String(owner).trim().toLowerCase() !== rec.owner) {
     return NextResponse.json({ ok: true, valid: false });
   }
-  let acct: { name?: string; clinic?: string } = {};
-  try { acct = JSON.parse(String((await kvCmd(["GET", "slpacct:" + String(owner)])) || "{}")); } catch { acct = {}; }
+  const account = await kvCmd(["GET", "slpacct:" + String(owner)]);
+  if (account === null) return NextResponse.json({ ok: true, valid: false });
+  let acct: { name?: string; clinic?: string };
+  try {
+    acct = JSON.parse(String(account));
+    if (!acct || typeof acct !== "object") throw new Error();
+  } catch {
+    return NextResponse.json({ ok: false, error: "Couldn't load the clinician's account. Try again." }, { status: 503 });
+  }
 
   if (await countSignup(rec.code, rec.owner)) {
     return NextResponse.json({ ok: false, error: CAPPED_LOGIN_ERROR }, { status: 429 });
   }
-  await markUsed(rec);
+  if (!await markUsed(rec)) {
+    return NextResponse.json({ ok: false, error: "Couldn't finish signing in. Try again with your current login." }, { status: 503 });
+  }
 
   let inv = "";
-  if (rec.inv && !rec.cid && (await readInviteData(rec.code, rec.inv))) inv = rec.inv;
+  if (rec.inv && !rec.cid) {
+    try { if (await readInviteData(rec.code, rec.inv)) inv = rec.inv; } catch {
+      return NextResponse.json({ ok: false, error: "Couldn't load your family invite. Try again." }, { status: 503 });
+    }
+  }
 
   return NextResponse.json({
     ok: true,

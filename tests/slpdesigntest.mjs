@@ -540,11 +540,11 @@ try {
     DATA={kids:[],invites:fixture().invites};failRoster=false;
     const {ctx,pg}=await open("#caseload");
     ok("pending invites render with zero joined children",/M.K./.test(await pg.locator("#invList").textContent()),await pg.locator("#invList").textContent());
-    const button=pg.locator("#clTable button").filter({hasText:/Add a child/});
-    ok("empty caseload offers Add a child",await button.count()>0);
+    const button=pg.locator("#clTable button").filter({hasText:/Add a family/});
+    ok("empty caseload offers Add a family",await button.count()>0);
     if(await button.count()){
       await button.first().click();await pg.waitForTimeout(150);
-      ok("empty caseload Add a child opens invite composer",await visible(pg,"#invComposer"),await pg.evaluate(()=>location.hash));
+      ok("empty caseload Add a family opens the login dialog",await visible(pg,"#famDialog"),await pg.evaluate(()=>location.hash));
     }
     await ctx.close();
   });

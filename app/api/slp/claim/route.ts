@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { readTicket, kvCmd, kvConfigured } from "@/lib/slpAuth";
-import { normalizeHomework, readHomework, writeHomework, isoDay, type Homework, type HomeworkRecord } from "@/lib/homework";
+import { readTicket, kvCmd, kvConfigured, hashToken } from "@/lib/slpAuth";
+import { normalizeHomework, readHomework, readHomeworkRow, writeHomework, familyDay, type Homework, type HomeworkRecord } from "@/lib/homework";
 import { rateLimit } from "@/lib/rateLimit";
 import { moveLoginToChild } from "@/lib/familyLogin";
 import {
@@ -43,7 +43,7 @@ const FIRST_ASSIGNMENT_DAYS = 14;   // today through today+13: two weeks, the us
 
 function plusDays(day: string, n: number): string {
   const [y, m, d] = day.split("-").map(Number);
-  return isoDay(new Date(Date.UTC(y, m - 1, d + n)));
+  return new Date(Date.UTC(y, m - 1, d + n)).toISOString().slice(0, 10);
 }
 
 export async function POST(req: NextRequest) {
@@ -78,12 +78,21 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ ok: false, error: "not your child" }, { status: 403 });
   }
 
+  try {
+    return await acceptInvite(code, inv, childId, familyDay(body.day));
+  } catch {
+    return NextResponse.json({ ok: false, error: "Couldn't finish connecting. Try again." }, { status: 503 });
+  }
+}
+
+async function acceptInvite(code: string, inv: string, childId: string, today: string) {
   const data = await readInviteData(code, inv);
   if (!data) {
     // The data key is gone: the 30 days ran out, the clinician deleted it, or
     // it was claimed and its label discarded. Only the last of those can be
     // THIS device tapping its own link again, and that is not an error.
     if ((await claimHolder(code, inv)) === childId) {
+      await moveLoginToChild(code, inv, childId);
       const rec = await readHomework(code, childId);
       return NextResponse.json({ ok: true, claimed: true, again: true, sounds: rec.hw?.sounds || [], pos: rec.hw?.pos || "" });
     }
@@ -105,21 +114,22 @@ export async function POST(req: NextRequest) {
   // The invite's target becomes the child's first assignment, on a fresh
   // ledger, so the device picks it up on its next sync and tomorrow's words
   // are the clinician's — the same rule /api/slp/homework applies when a
-  // clinician assigns by hand. An invite with no sounds sets no homework.
+  // clinician assigns by hand. A goal or game preferences can also stand alone.
   let hw: Homework | null = null;
-  if (data.sounds.length) {
+  if (data.sounds.length || (data.useFamilySounds && (data.interests?.length || data.repsPerDay > 0))) {
     // The byline the parent sees: the clinician's account name, resolved
     // from the code the way /api/slp/redeem does (slpcode:<code> names the
     // account). Never from the request.
     let by = "";
     const owner = await kvCmd(["GET", "slpcode:" + code]);
     if (owner && typeof owner === "string") by = (await readAccount(owner)).name;
-    const today = isoDay();
     hw = normalizeHomework(
       {
         title: "",
         note: data.note,
         sounds: data.sounds,
+        interests: data.interests,
+        useFamilySounds: data.useFamilySounds,
         pos: data.pos,
         repsPerDay: data.repsPerDay,
         start: today,
@@ -127,8 +137,15 @@ export async function POST(req: NextRequest) {
       },
       { by, childAge: parseInt(data.age, 10) || 0 },
     );
-    const rec: HomeworkRecord = { hw, progress: { id: hw.id, days: {}, updatedAt: now } };
-    await writeHomework(code, childId, rec);
+    // A retry after a partial claim must keep practice already reported
+    // against this assignment. Keep its ID stable across concurrent retries.
+    hw.id = "hw" + hashToken(inv).slice(0, 30);
+    const existing = await readHomeworkRow(code, childId);
+    const current = existing.record.hw;
+    if (!current || (current.id !== hw.id && (race === "won" || current.createdAt < data.createdAt))) {
+      const rec: HomeworkRecord = { hw, progress: { id: hw.id, days: {}, updatedAt: now } };
+      await writeHomework(code, childId, rec, existing.raw);
+    }
   }
 
   // Only WHEN: joined now, invited then. No label, no age — the enrol beacon
@@ -142,8 +159,9 @@ export async function POST(req: NextRequest) {
 
   // A login the clinician made for this invite now belongs to the child, so
   // taking the child off the caseload takes the login too (lib/familyLogin).
-  // The claim stands whatever happens here.
-  try { await moveLoginToChild(code, inv, childId); } catch { /* the claim is done */ }
+  // If this last write fails, the same phone can finish it on its next claim
+  // without replacing the assignment or its practice history.
+  await moveLoginToChild(code, inv, childId);
 
   return NextResponse.json({ ok: true, claimed: true, sounds: data.sounds, pos: data.pos });
 }
