@@ -716,19 +716,31 @@ async function waitSpoke(pg, ms) {
     await pg.waitForTimeout(500);
     return { ctx, pg, errs, got };
   };
-  // Which of the book's six scenes the page is showing, found by looking:
-  // the page's picture and each sixth of the sheet, shrunk to 16 x 16 and
-  // compared, so the pin holds however the reader cuts them out.
+  // Compare the decoded page with the six regions of its source sheet at
+  // their original size. Shrinking the JPEG and WebP for comparison can
+  // apply different filters to the same detail and change the verdict.
   const scene = (pg, id) => pg.evaluate(async (id) => {
     const img = document.querySelector("#bkStage .bkart.scene img, #bkStage img.bkcover");
     if (!img) return null;
-    await img.decode().catch(() => {});
+    await img.decode();
     const sheet = new Image(); sheet.src = "/assets/books/painted/" + id + ".webp"; await sheet.decode();
-    const px = (src, sx, sy, sw, sh) => { const c = document.createElement("canvas"); c.width = c.height = 16; const g = c.getContext("2d"); g.drawImage(src, sx, sy, sw, sh, 0, 0, 16, 16); return g.getImageData(0, 0, 16, 16).data; };
-    const mine = px(img, 0, 0, img.naturalWidth, img.naturalHeight), W = sheet.naturalWidth / 3, H = sheet.naturalHeight / 2;
-    const diff = [0, 1, 2, 3, 4, 5].map((i) => { const d = px(sheet, (i % 3) * W, Math.floor(i / 3) * H, W, H); let t = 0; for (let k = 0; k < d.length; k++) t += Math.abs(d[k] - mine[k]); return t / d.length; });
+    const W = sheet.naturalWidth / 3, H = sheet.naturalHeight / 2;
+    const pixels = (source, x, y) => {
+      const canvas = document.createElement("canvas");
+      canvas.width = W; canvas.height = H;
+      const g = canvas.getContext("2d", { willReadFrequently: true });
+      g.drawImage(source, -x, -y);
+      return g.getImageData(0, 0, W, H).data;
+    };
+    const mine = pixels(img, 0, 0);
+    const diff = [0, 1, 2, 3, 4, 5].map(i => {
+      const expected = pixels(sheet, (i % 3) * W, Math.floor(i / 3) * H);
+      let total = 0;
+      for (let k = 0; k < expected.length; k++) total += Math.abs(expected[k] - mine[k]);
+      return total / expected.length;
+    });
     const best = diff.indexOf(Math.min(...diff)), b = img.getBoundingClientRect(), book = document.getElementById("book");
-    return { best, close: diff[best] < 12, fullSize: img.naturalWidth === W && img.naturalHeight === H, cover: img.classList.contains("bkcover"),
+    return { best, difference: diff[best], close: diff[best] < 12, fullSize: img.naturalWidth === W && img.naturalHeight === H, cover: img.classList.contains("bkcover"),
       fullWidth: Math.abs(Math.min(b.width, b.height * img.naturalWidth / img.naturalHeight) - innerWidth) < 2, edges: book.classList.contains("edges"), tall: book.classList.contains("tall"), mode: window.__book && window.__book.mode };
   }, id);
   const fitsNow = (pg) => pg.evaluate(() => { const t = document.querySelector(".bktext").getBoundingClientRect(), n = document.getElementById("bkNext").getBoundingClientRect(), c = document.querySelector(".bkcard").getBoundingClientRect(), img = document.querySelector("#bkStage .bkart.scene img"), a = img && img.getBoundingClientRect();
