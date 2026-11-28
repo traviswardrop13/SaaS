@@ -46,14 +46,27 @@ export function cleanGames(v: unknown): string[] | null {
 
 export async function readGames(code: string, childId: string, kv: Kv = kvCmd): Promise<string[] | null> {
   const raw = await kv(["HGET", gamesKey(code), String(childId)]);
-  if (!raw) return null;
-  try { return cleanGames(JSON.parse(String(raw))); } catch { return null; }
+  if (raw === null) return null;
+  if (typeof raw !== "string") throw new Error("Game choices unavailable");
+  const stored: unknown = JSON.parse(raw);
+  if (stored === null) return null;
+  if (!Array.isArray(stored)) throw new Error("Game choices unavailable");
+  return cleanGames(stored);
 }
 
-/** `null` (every game) deletes the row. */
-export async function writeGames(code: string, childId: string, games: string[] | null, kv: Kv = kvCmd): Promise<void> {
-  const g = cleanGames(games);
-  if (!g) { await kv(["HDEL", gamesKey(code), String(childId)]); return; }
-  await kv(["HSET", gamesKey(code), String(childId), JSON.stringify(g)]);
-  await kv(["EXPIRE", gamesKey(code), TTL]);
+async function saveGames(code: string, childId: string, games: string[] | null, command: "HSET" | "HSETNX", kv: Kv) {
+  const key = gamesKey(code);
+  const result = await kv([command, key, childId, JSON.stringify(cleanGames(games))]);
+  if ((result !== 0 && result !== 1) || await kv(["EXPIRE", key, TTL]) !== 1) {
+    throw new Error("Game choices could not be saved");
+  }
+}
+
+// An explicit All games choice must survive a retry of an earlier invite.
+export function writeGames(code: string, childId: string, games: string[] | null, kv: Kv = kvCmd): Promise<void> {
+  return saveGames(code, childId, games, "HSET", kv);
+}
+
+export function setInitialGames(code: string, childId: string, games: string[], kv: Kv = kvCmd): Promise<void> {
+  return saveGames(code, childId, games, "HSETNX", kv);
 }

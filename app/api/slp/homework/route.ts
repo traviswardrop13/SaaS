@@ -93,8 +93,12 @@ export async function POST(req: NextRequest) {
   if (!row) return NextResponse.json({ ok: false, error: "not on your caseload" }, { status: 404 });
 
   if (body.action === "clear") {
-    const prev = await readHomework(code, childId);
-    await writeHomework(code, childId, { hw: null, progress: prev.progress });
+    try {
+      const prev = await readHomework(code, childId);
+      await writeHomework(code, childId, { hw: null, progress: prev.progress });
+    } catch {
+      return NextResponse.json({ ok: false, error: "Couldn’t clear the plan. Try again." }, { status: 503 });
+    }
     return NextResponse.json({ ok: true, cleared: true });
   }
 
@@ -115,7 +119,15 @@ export async function POST(req: NextRequest) {
   // A new assignment starts its own progress ledger. Keeping the old one would
   // credit last month's practice against this week's plan.
   const rec: HomeworkRecord = { hw, progress: { id: hw.id, days: {}, updatedAt: new Date().toISOString() } };
-  await writeHomework(code, childId, rec);
+  const keepFamilySounds = (body.hw as { useFamilySounds?: boolean } | null)?.useFamilySounds === true;
+  if (!hw.sounds.length && (!keepFamilySounds || (!hw.repsPerDay && !hw.interests?.length))) {
+    return NextResponse.json({ ok: false, error: "Choose a sound, daily goal or game interest." }, { status: 400 });
+  }
+  try {
+    await writeHomework(code, childId, rec);
+  } catch {
+    return NextResponse.json({ ok: false, error: "Couldn’t save the plan. Try again." }, { status: 503 });
+  }
 
   return NextResponse.json({
     ok: true,

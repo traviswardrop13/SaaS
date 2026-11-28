@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { linkOrigin } from "@/lib/site";
 import { readSession, liveSession, kvConfigured, kvCmd, makeFamilyKey, replaceSlpAccount, sendFamilyLoginEmail } from "@/lib/slpAuth";
 import { rateLimit } from "@/lib/rateLimit";
 import { foreignOrigin } from "@/lib/origin";
@@ -39,7 +40,7 @@ function error(message: string, status: number, extra: Record<string, unknown> =
   return NextResponse.json({ ok: false, error: message, ...extra }, { status });
 }
 
-// POST { parentEmail, label?, age?, sounds? }
+// POST { parentEmail?, label?, age?, sounds?, interests?, repsPerDay? }
 //   → { ok, invite, link, user, password, emailed, emailError? }
 export async function POST(req: NextRequest) {
   const s = await liveSession(readSession(req));
@@ -80,12 +81,14 @@ export async function POST(req: NextRequest) {
 
   // Checked before anything exists, so a typo is fixed in the panel.
   const parentEmail = parentEmailOf(body.parentEmail);
-  if (parentEmail === "") return error("Add the parent's email.", 400);
   if (parentEmail === null) return error("That email doesn't look right. Check it and try again.", 400);
 
   const fields = normalizeInvite(familyInvite(body));
   if ("error" in fields) return error(fields.error, 400);
-  const invite = await createInvite(code, fields);
+  let invite;
+  try { invite = await createInvite(code, fields); } catch {
+    return error("Couldn't save this family. Try again.", 503);
+  }
   if (!invite) return error("Too many families are waiting to join. Cancel some in Caseload first.", 429);
 
   // An unused login lives no longer than its invite, as /api/slp/login sets it.
@@ -97,20 +100,22 @@ export async function POST(req: NextRequest) {
     return error("Couldn't make a login just now. Try again.", 503);
   }
   const link =
-    new URL(req.url).origin +
+    linkOrigin(new URL(req.url).origin) +
     "/join.html?slp=" + encodeURIComponent(code.toUpperCase()) +
     "&k=" + encodeURIComponent(familyKey) +
     "&inv=" + encodeURIComponent(invite.token);
 
   // The login exists and works whatever happens below: an email that fails
   // is reported, and the panel offers the message to copy or text instead.
-  let emailed = false;
-  let emailError = "";
   // The Premium line only when the caseload is covered right now; if that
   // cannot be confirmed, the email (and the Swift app's message, which reads
   // `covered` from this answer) promises less, not more.
   let isCovered = false;
   try { isCovered = await covered(s.email); } catch { isCovered = false; }
+  const result = { ok: true, invite, link, user: made.user, password: made.password, covered: isCovered };
+  if (!parentEmail) return NextResponse.json({ ...result, emailed: false }, { headers: { "Cache-Control": "no-store" } });
+  let emailed = false;
+  let emailError = "";
   const n = await bumpDaily("slpinvmail", s.email);
   if (n === null) {
     emailError = "Couldn't send the email just now.";
@@ -121,7 +126,7 @@ export async function POST(req: NextRequest) {
     emailed = sent.sent;
     if (!sent.sent) emailError = sent.error || "The email didn't go through.";
   }
-  const out: Record<string, unknown> = { ok: true, invite, link, user: made.user, password: made.password, emailed, covered: isCovered };
+  const out: Record<string, unknown> = { ...result, emailed };
   if (emailError) out.emailError = emailError;
-  return NextResponse.json(out);
+  return NextResponse.json(out, { headers: { "Cache-Control": "no-store" } });
 }

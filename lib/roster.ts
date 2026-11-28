@@ -1,7 +1,7 @@
 import crypto from "node:crypto";
 import { kvCmd, rosterKey } from "@/lib/slpAuth";
-import { hwKey, SOUND_NORM, POSITIONS, HW_MAX_SOUNDS, NOTE_MAX } from "@/lib/homework";
 import { cleanGames, gamesKey } from "@/lib/childGames";
+import { hwKey, planSettings, SOUND_NORM, POSITIONS, HW_MAX_SOUNDS, NOTE_MAX } from "@/lib/homework";
 
 /**
  * The clinician's side of the roster: what an SLP knows about a child that the
@@ -55,6 +55,14 @@ import { cleanGames, gamesKey } from "@/lib/childGames";
  */
 
 export type Kv = (cmd: (string | number)[]) => Promise<unknown>;
+
+// A missing key returns null. An unavailable store returns undefined. Only the
+// former is safe to use when checking a revoked family or acknowledging a save.
+export async function rosterCommand(cmd: (string | number)[]): Promise<unknown> {
+  const result = await kvCmd(cmd);
+  if (result === undefined) throw new Error("Roster unavailable");
+  return result;
+}
 
 export const HASH_TTL = 60 * 60 * 24 * 150;   // ~5 months, same as the roster and hw hashes
 export const TOMB_TTL = 60 * 60 * 24 * 400;   // as long as a ticket can live
@@ -110,8 +118,8 @@ export function cleanToken(v: unknown): string {
  * mutation, so no key in this file can outlive the roster it describes or —
  * worse — be left with no expiry at all by a code path that forgot.
  */
-async function touch(key: string, kv: Kv, ttl = HASH_TTL): Promise<void> {
-  await kv(["EXPIRE", key, ttl]);
+async function touch(key: string, kv: Kv, ttl = HASH_TTL): Promise<unknown> {
+  return kv(["EXPIRE", key, ttl]);
 }
 
 // ── per-child meta ──────────────────────────────────────────────────────────
@@ -146,13 +154,9 @@ export async function readMeta(code: string, kv: Kv = kvCmd): Promise<Record<str
  */
 export async function writeMeta(code: string, childId: string, patch: Partial<ChildMeta>, kv: Kv = kvCmd): Promise<ChildMeta> {
   const key = metaKey(code);
-  let cur: Partial<ChildMeta> = {};
-  try {
-    const raw = await kv(["HGET", key, childId]);
-    if (raw) cur = JSON.parse(String(raw)) as ChildMeta;
-  } catch {
-    cur = {};
-  }
+  const raw = await kv(["HGET", key, childId]);
+  if (raw === undefined) throw new Error("Couldn't read the client record.");
+  const cur: Partial<ChildMeta> = raw ? JSON.parse(String(raw)) as ChildMeta : {};
   const next: ChildMeta = { updatedAt: new Date().toISOString() };
   const joinedAt = patch.joinedAt !== undefined ? patch.joinedAt : cur.joinedAt;
   const invitedAt = patch.invitedAt !== undefined ? patch.invitedAt : cur.invitedAt;
@@ -160,8 +164,8 @@ export async function writeMeta(code: string, childId: string, patch: Partial<Ch
   if (invitedAt) next.invitedAt = String(invitedAt).slice(0, 40);
   const archived = patch.archived !== undefined ? patch.archived : cur.archived;
   if (archived) next.archived = true;
-  await kv(["HSET", key, childId, JSON.stringify(next)]);
-  await touch(key, kv);
+  const saved = await kv(["HSET", key, childId, JSON.stringify(next)]);
+  if (typeof saved !== "number" || await touch(key, kv) !== 1) throw new Error("Couldn't save the client record.");
   return next;
 }
 
@@ -170,21 +174,19 @@ export async function writeMeta(code: string, childId: string, patch: Partial<Ch
 export type InviteFields = {
   label: string;        // initials or a nickname — NOT the child's name; the family types that when they join
   age: string;
+  games: string[] | null;
+  interests?: string[];
+  useFamilySounds?: boolean;
   sounds: string[];     // may be empty: an invite with no first target is still an invite
   pos: string;
   repsPerDay: number;
   note: string;         // to the parent, capped like homework's note
-  games: string[] | null; // the games the therapist picked; null = every game (CHILDGAMES1)
 };
 /** The data key: what the clinician typed, plus when it was made and when it dies. */
 export type Invite = InviteFields & { token: string; createdAt: string; expiresAt: string };
 /** The index row: timestamps and who claimed it. Never any child data. */
 export type InviteIndexEntry = { createdAt: string; expiresAt: string; claimedBy?: string; claimedAt?: string };
 
-function clampInt(v: unknown, lo: number, hi: number, dflt: number): number {
-  const n = parseInt(String(v), 10);
-  return Number.isFinite(n) ? Math.max(lo, Math.min(hi, n)) : dflt;
-}
 function cleanLabel(v: unknown): string {
   return String(v || "").replace(/[\u0000-\u001f<>]/g, "").trim().slice(0, LABEL_MAX);
 }
@@ -213,9 +215,9 @@ export function normalizeInvite(input: unknown): InviteFields | { error: string 
     age: cleanAge(b.age),
     sounds,
     pos: POSITIONS.indexOf(String(b.pos || "")) >= 0 ? String(b.pos) : "mix",
-    repsPerDay: clampInt(b.repsPerDay, 5, 200, 20),
-    note: String(b.note || "").replace(/[\u0000-\u001f]/g, " ").slice(0, NOTE_MAX).trim(),
     games: cleanGames(b.games),
+    ...planSettings(b, sounds),
+    note: String(b.note || "").replace(/[\u0000-\u001f]/g, " ").slice(0, NOTE_MAX).trim(),
   };
 }
 
@@ -239,6 +241,7 @@ function parseJson<T>(raw: unknown): T | null {
 
 export async function readInviteIndex(code: string, kv: Kv = kvCmd): Promise<Record<string, InviteIndexEntry>> {
   const flat = await kv(["HGETALL", invIndexKey(code)]);
+  if (!Array.isArray(flat)) throw new Error("Couldn't read family invites.");
   const out: Record<string, InviteIndexEntry> = {};
   if (Array.isArray(flat)) {
     for (let i = 0; i < flat.length; i += 2) {
@@ -261,10 +264,11 @@ export async function readInvites(code: string, kv: Kv = kvCmd): Promise<Invite[
   const pending = Object.keys(index).filter((t) => !index[t].claimedBy);
   if (!pending.length) return [];
   const vals = await kv(["MGET", ...pending.map((t) => invDataKey(code, t))]);
+  if (!Array.isArray(vals) || vals.length !== pending.length) throw new Error("Couldn't read family invites.");
   const out: Invite[] = [];
   let dropped = 0;
   for (let i = 0; i < pending.length; i++) {
-    const inv = parseJson<Invite>(Array.isArray(vals) ? vals[i] : null);
+    const inv = parseJson<Invite>(vals[i]);
     if (inv && !isExpiredInvite(inv)) {
       out.push(inv);
     } else {
@@ -279,7 +283,9 @@ export async function readInvites(code: string, kv: Kv = kvCmd): Promise<Invite[
 
 /** One invite's data by token; expired reads as gone (and is removed). */
 export async function readInviteData(code: string, token: string, kv: Kv = kvCmd): Promise<Invite | null> {
-  const inv = parseJson<Invite>(await kv(["GET", invDataKey(code, token)]));
+  const raw = await kv(["GET", invDataKey(code, token)]);
+  if (raw === undefined) throw new Error("Couldn't read the family invite.");
+  const inv = parseJson<Invite>(raw);
   if (!inv) return null;
   if (isExpiredInvite(inv)) {
     await kv(["DEL", invDataKey(code, token)]);
@@ -303,10 +309,18 @@ export async function createInvite(code: string, fields: InviteFields, kv: Kv = 
     createdAt: now.toISOString(),
     expiresAt: new Date(now.getTime() + INVITE_TTL * 1000).toISOString(),
   };
-  await kv(["SET", invDataKey(code, inv.token), JSON.stringify(inv), "EX", INVITE_TTL]);
+  const dataKey = invDataKey(code, inv.token);
+  const indexKey = invIndexKey(code);
   const entry: InviteIndexEntry = { createdAt: inv.createdAt, expiresAt: inv.expiresAt };
-  await kv(["HSET", invIndexKey(code), inv.token, JSON.stringify(entry)]);
-  await touch(invIndexKey(code), kv);
+  if (await kv(["SET", dataKey, JSON.stringify(inv), "NX", "EX", INVITE_TTL]) !== "OK") {
+    throw new Error("Couldn't save the family invite.");
+  }
+  const indexed = await kv(["HSET", indexKey, inv.token, JSON.stringify(entry)]);
+  if (typeof indexed !== "number" || await touch(indexKey, kv) !== 1) {
+    await kv(["HDEL", indexKey, inv.token]);
+    await kv(["DEL", dataKey]);
+    throw new Error("Couldn't save the family invite.");
+  }
   return inv;
 }
 
@@ -326,14 +340,17 @@ export async function deleteInvite(code: string, token: string, kv: Kv = kvCmd):
  */
 export async function claimInvite(code: string, token: string, childId: string, kv: Kv = kvCmd): Promise<"won" | "mine" | "used"> {
   const won = await kv(["SET", invClaimKey(code, token), childId, "NX", "EX", CLAIM_TTL]);
+  if (won === undefined) throw new Error("Couldn't accept the family invite.");
   if (won) return "won";
   const holder = await kv(["GET", invClaimKey(code, token)]);
+  if (holder === undefined) throw new Error("Couldn't read the family invite.");
   return String(holder || "") === childId ? "mine" : "used";
 }
 
 /** Who holds the lock on a token, if anyone. */
 export async function claimHolder(code: string, token: string, kv: Kv = kvCmd): Promise<string> {
   const holder = await kv(["GET", invClaimKey(code, token)]);
+  if (holder === undefined) throw new Error("Couldn't read the family invite.");
   return holder ? String(holder) : "";
 }
 
@@ -350,9 +367,10 @@ export async function finishClaim(code: string, token: string, childId: string, 
     claimedBy: childId,
     claimedAt: new Date().toISOString(),
   };
-  await kv(["HSET", invIndexKey(code), token, JSON.stringify(entry)]);
-  await touch(invIndexKey(code), kv);
-  await kv(["DEL", invDataKey(code, token)]);
+  const key = invIndexKey(code);
+  if (typeof await kv(["HSET", key, token, JSON.stringify(entry)]) !== "number" ||
+      await touch(key, kv) !== 1 ||
+      typeof await kv(["DEL", invDataKey(code, token)]) !== "number") throw new Error("Couldn't finish the family invite.");
 }
 
 // ── gone: children taken off the roster ─────────────────────────────────────
@@ -457,8 +475,8 @@ export type SlpAccount = { code: string; familyKey: string; name: string; clinic
 /** The signed-in clinician's code, key and display name — from the account the session names. */
 export async function readAccount(email: string, kv: Kv = kvCmd): Promise<SlpAccount> {
   const out: SlpAccount = { code: "", familyKey: "", name: "", clinic: "" };
+  const raw = await kv(["GET", "slpacct:" + email]);
   try {
-    const raw = await kv(["GET", "slpacct:" + email]);
     if (raw) {
       const a = JSON.parse(String(raw)) as Partial<SlpAccount>;
       out.code = String(a.code || "");

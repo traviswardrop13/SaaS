@@ -104,7 +104,7 @@ async function world(browser, cfg = {}) {
       if (u.pathname.startsWith("/api/")) { w.api.push({ path: u.pathname, body: req.postData() }); return route.fulfill({ status: 503, contentType: "application/json", body: "{}" }); }
       if (cfg.stubs && cfg.stubs[u.pathname]) return route.fulfill({ status: 200, contentType: "text/html", body: cfg.stubs[u.pathname] });
       if (u.pathname.indexOf("/vendor/posthog/") === 0) w.vendor.push(u.pathname);
-      const p = { "/": "/for-slps.html", "/for-parents": "/parents.html", "/try": "/try.html" }[u.pathname] || u.pathname;
+      const p = { "/": "/start.html", "/plans": "/for-slps.html", "/for-parents": "/parents.html", "/try": "/try.html" }[u.pathname] || u.pathname;
       const f = file(p);
       if (!f) return route.fulfill({ status: 404, body: "" });
       return route.fulfill({ status: 200, headers: { "content-type": MIME[f.split(".").pop().toLowerCase()] || "application/octet-stream" }, body: readFileSync(f) });
@@ -488,6 +488,7 @@ try {
       ["the offer Home opens by itself (?from=home)", "https://app.speaksona.com/subscribe.html?from=home", { phone: { app: "buy", stamp: "post", setUp: true } }, "offer"],
       ["the speech check", "https://app.speaksona.com/check.html", {}, null],
       ["the clinician homepage", "https://speaksona.com/?utm_source=meta&fbclid=ABC987", {}, "clinician"],
+      ["the clinician plans page", "https://app.speaksona.com/plans?utm_source=meta&fbclid=ABC987", {}, "clinician"],
       ["a clinician's own setup (?slp=1)", "https://app.speaksona.com/onboarding.html?slp=1", {}, "slp"],
       ["setup on a test server (not speaksona.com)", "http://127.0.0.1:1/onboarding.html", {}, "local"],
     ]) {
@@ -497,7 +498,8 @@ try {
       if (ready === "offer") await w.page.locator("body.offer").waitFor();
       if (ready === "clinician") {
         // /plans has no email box since 26 Nov 2026: type where there is one.
-        if (await w.page.locator("#fEmail").count()) await w.page.locator("#fEmail").fill("doctor.test@example.com");
+        const email = w.page.locator("input[type=email]:visible").first();
+        if (await email.count()) await email.fill("doctor.test@example.com");
       }
       if (ready === "slp" || ready === "local") {
         await w.page.waitForFunction(() => window.Sona && document.getElementById("nextBtn"));

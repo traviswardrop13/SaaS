@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { linkOrigin } from "@/lib/site";
 import { readSession, liveSession, kvConfigured } from "@/lib/slpAuth";
 import { rateLimit } from "@/lib/rateLimit";
 import { readAccount } from "@/lib/roster";
@@ -106,9 +107,7 @@ export async function POST(req: NextRequest) {
     // invite that will really be sent.
     const r = await addMember(s.email, email, undefined, undefined, () => bumpDaily("slpteammail", s.email));
     if (!r.ok) return NextResponse.json({ ok: false, error: r.error }, { status: r.status });
-    // The link's host is this deployment's own, never a header's: it goes
-    // out in an email under Sona's name.
-    const link = url.origin + "/api/slp/team/accept?token=" + encodeURIComponent(r.token);
+    const link = linkOrigin(url.origin) + "/api/slp/team/accept?token=" + encodeURIComponent(r.token);
     const me = await readAccount(s.email);
     const mail = await sendTeamInviteEmail(email, link, me.name, me.clinic);
     return NextResponse.json({ ok: true, sent: mail.sent, resent: r.resent, ...(mail.devLink ? { devLink: mail.devLink } : {}) });

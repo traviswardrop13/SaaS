@@ -64,6 +64,18 @@ function kvExec(cmd) {
     case "GETDEL": { const v = KV.K.has(key) ? KV.K.get(key) : null; KV.K.delete(key); return v; }
     case "INCR": { const n = Number(KV.K.get(key) || 0) + 1; KV.K.set(key, String(n)); return n; }
     case "EVAL": {
+      if (c[1].startsWith("-- homework:report\n")) {
+        const [, , , key, childId, expected, next, ttl] = c;
+        if (hash(key).get(childId) !== expected) return 0;
+        hash(key).set(childId, next);
+        KV.TTL.set(key, Number(ttl));
+        return 1;
+      }
+      if (c[1].startsWith("-- famlogin:update\n")) {
+        if (KV.K.get(c[3]) !== c[4]) return 0;
+        kvExec(["SET", c[3], c[5], "EX", c[6]]);
+        return 1;
+      }
       if (c[1].startsWith("-- slpacct:update\n")) return KV.K.get(c[3]) === c[4] ? kvExec(["SET", c[3], c[5]]) : null;
       if (!/^-- rl:incr\n/.test(c[1])) throw new Error("fake kv does not speak this script");
       const k = c[3], n = Number(KV.K.get(k) || 0) + 1; KV.K.set(k, String(n));
@@ -89,16 +101,20 @@ const realFetch = globalThis.fetch;
 // GoHighLevel, when a test turns it on (Add a family's one email): the
 // contact upsert and the message, each kept to be read.
 const GHL = [];
+let refuseMail = false;
+let refuseStoreCommand = () => false;
 globalThis.fetch = async (url, init) => {
   const u = String(url);
   if (u.startsWith("https://services.leadconnectorhq.com/")) {
     const body = JSON.parse(init.body);
     GHL.push({ path: u.slice("https://services.leadconnectorhq.com".length), body });
+    if (refuseMail && u.endsWith("/conversations/messages")) return Response.json({ error: "message refused" }, { status: 422 });
     return Response.json(u.endsWith("/contacts/upsert") ? { contact: { id: "ghl-contact-1" } } : { messageId: "ghl-message-1" });
   }
   if (u === KV_URL) {
     const cmd = JSON.parse(init.body);
     KV.log.push(cmd.map(String));
+    if (refuseStoreCommand(cmd)) return new Response("{}", { status: 503 });
     return Response.json({ result: kvExec(cmd) });
   }
   if (/^http:\/\/127\.0\.0\.1:/.test(u)) return realFetch(url, init);
@@ -134,6 +150,8 @@ try {
     login: "app/api/family/login/route.ts", password: "app/api/family/password/route.ts", slpLogin: "app/api/slp/login/route.ts",
     invite: "app/api/slp/invite/route.ts", claim: "app/api/slp/claim/route.ts", child: "app/api/slp/child/route.ts", roster: "app/api/slp/route.ts",
     family: "app/api/slp/family/route.ts", homework: "app/api/homework/route.ts", childgames: "app/api/slp/childgames/route.ts",
+    signIn: "app/api/slp/auth/request/route.ts",
+    verify: "app/api/slp/auth/verify/route.ts", code: "app/api/slp/auth/code/route.ts",
   })) R[k] = L(rel);
 } catch (e) {
   console.log("(could not load the modules: " + (e && e.stack) + ")");
@@ -144,13 +162,14 @@ let ip = 0;
 const cookieFor = (email) => "slp_session=" + encodeURIComponent(A.signSession({ email, code: "", iat: Date.now(), exp: Date.now() + 600000 }));
 async function call(route, method, url, o = {}) {
   ip++;
-  const h = new Headers({ "content-type": "application/json", "x-real-ip": "10.7." + ((ip >> 8) & 255) + "." + (ip & 255), origin: o.origin || "https://sona.test.invalid" });
+  const requestUrl = new URL(url, "https://sona.test.invalid");
+  const h = new Headers({ "content-type": "application/json", "x-real-ip": "10.7." + ((ip >> 8) & 255) + "." + (ip & 255), origin: o.origin || requestUrl.origin });
   if (o.as) h.set("cookie", cookieFor(o.as));
   const init = { method, headers: h };
   if (o.body !== undefined) init.body = JSON.stringify(o.body);
-  const res = await route[method](new NextRequest("https://sona.test.invalid" + url, init));
+  const res = await route[method](new NextRequest(requestUrl, init));
   let json = null; try { json = await res.clone().json(); } catch { json = null; }
-  return { status: res.status, json };
+  return { status: res.status, json, location: res.headers.get("location"), session: res.headers.has("set-cookie") };
 }
 const iso = () => new Date().toISOString();
 function seedAcct(email, code, o = {}) {
@@ -184,6 +203,17 @@ if (A && F && SU && R.login) {
   let r = await call(R.invite, "POST", "/api/slp/invite", { as: RACHEL, body: { label: "MK", sounds: ["S"], pos: "i", repsPerDay: 20 } });
   const tok = r.json && r.json.invite && r.json.invite.token;
   ok("(a child is added: an invite)", r.status === 200 && !!tok, r);
+  const otherInvite = (await call(R.invite, "POST", "/api/slp/invite", { as: RACHEL, body: { label: "AB" } })).json.invite;
+  const createForSameClient = () => F.makeLogin("rachel-k4", RACHEL, { inv: otherInvite.token });
+  const concurrent = (await Promise.all([createForSameClient(), createForSameClient()])).filter(Boolean);
+  ok("two simultaneous login requests for one waiting client leave one manageable login",
+    concurrent.length === 1 && concurrent[0].user === hash("famlogins:rachel-k4").get("inv:" + otherInvite.token) &&
+    [...KV.K.entries()].filter(([k, v]) => k.startsWith("famlogin:") && JSON.parse(v).inv === otherInvite.token).length === 1);
+  const oldLogin = await F.readLogin(concurrent[0].user);
+  const resetLogin = await createForSameClient();
+  ok("a delayed family password change cannot undo a newer password reset",
+    !await F.setOwnPassword(oldLogin, "Other family password") && !!(await F.verifyLogin(resetLogin.user, resetLogin.password)).rec);
+  await call(R.invite, "DELETE", "/api/slp/invite", { as: RACHEL, body: { token: otherInvite.token } });
   r = await call(R.slpLogin, "POST", "/api/slp/login", { body: { inv: tok } });
   ok("making a login needs the clinician signed in", r.status === 401, r);
   r = await call(R.slpLogin, "POST", "/api/slp/login", { as: SAM, body: { inv: tok } });
@@ -352,16 +382,94 @@ if (A && F && SU && R.login) {
     r = await call(R.family, "POST", "/api/slp/family", { as: FRAN, body: famBody });
     ok("…and a free-dashboard signup of 13 to 17 Nov adds none either (moved to the trial)", r.status === 402 && r.json.needPlan === true, r);
     r = await call(R.family, "POST", "/api/slp/family", { as: RACHEL, body: { label: "JT" } });
-    ok("…and the parent's email: none, no family", r.status === 400 && /Add the parent's email/.test(r.json.error), r);
+    ok("without email the clinician gets a working login to share directly, with no send or daily email charge",
+      r.status === 200 && !!r.json.password && !r.json.emailError && r.json.emailed === false && GHL.length === 0 &&
+      KV.K.has("famlogin:" + r.json.user) && !KV.K.has("slpinvmail:" + RACHEL + ":" + new Date().toISOString().slice(0, 10)));
     r = await call(R.family, "POST", "/api/slp/family", { as: RACHEL, body: { parentEmail: "not an email" } });
     ok("…a wrong-looking one, no family", r.status === 400 && /doesn't look right/.test(r.json.error), r);
-    ok("(nothing was made or sent for any of those)", GHL.length === 0 && !KV.log.some((c) => c.join(" ").includes("parent@example.com")));
+    ok("no parent email was sent or persisted during validation or direct sharing", GHL.length === 0 && !KV.log.some((c) => c.join(" ").includes("parent@example.com")));
+    for (const [stage, rejects] of [
+      ["invite data", ([op, key]) => op === "SET" && key.startsWith("inv:rachel-k4:")],
+      ["invite index", ([op, key]) => op === "HSET" && key === "inv:rachel-k4"],
+      ["login index", ([op, key]) => /^HSET/.test(op) && key === "famlogins:rachel-k4"],
+    ]) {
+      const before = [...KV.K.keys()].filter((k) => k.startsWith("inv:rachel-k4:") || k.startsWith("famlogin:")).sort();
+      const indexesBefore = ["inv:rachel-k4", "famlogins:rachel-k4"].map((k) => [...hash(k).keys()].sort());
+      refuseStoreCommand = rejects;
+      r = await call(R.family, "POST", "/api/slp/family", { as: RACHEL, body: famBody });
+      refuseStoreCommand = () => false;
+      const after = [...KV.K.keys()].filter((k) => k.startsWith("inv:rachel-k4:") || k.startsWith("famlogin:")).sort();
+      const indexesAfter = ["inv:rachel-k4", "famlogins:rachel-k4"].map((k) => [...hash(k).keys()].sort());
+      ok("a refused " + stage + " write returns retry, emails nobody and leaves no partial family",
+        r.status === 503 && !r.json.password && !GHL.length && JSON.stringify(after) === JSON.stringify(before) &&
+        JSON.stringify(indexesBefore) === JSON.stringify(indexesAfter));
+      GHL.length = 0;
+    }
+    refuseStoreCommand = ([op, key]) => op === "SET" && key.startsWith("slptok:");
+    r = await call(R.signIn, "POST", "/api/slp/auth/request", { body: { email: "test-signin@clinic.example" } });
+    refuseStoreCommand = () => false;
+    ok("a sign-in link is emailed only after the store accepts it", r.status === 503 && !r.json.sent && !GHL.length);
+    GHL.length = 0;
+    for (const prefix of ["inv:rachel-k4:", "famlogin:"]) {
+      const before = ["inv:rachel-k4", "famlogins:rachel-k4"].map((k) => [...hash(k).entries()]);
+      refuseStoreCommand = ([op, key]) => op === "MGET" && key.startsWith(prefix);
+      const unavailable = await call(R.roster, "GET", "/api/slp", { as: RACHEL });
+      refuseStoreCommand = () => false;
+      const after = ["inv:rachel-k4", "famlogins:rachel-k4"].map((k) => [...hash(k).entries()]);
+      ok("a caseload read outage preserves pending " + (prefix === "famlogin:" ? "logins" : "invites") + " for the next visit",
+        unavailable.status === 503 && JSON.stringify(before) === JSON.stringify(after));
+    }
+    const firstClinician = "verified.new@clinic.example";
+    const signup = await call(R.signIn, "POST", "/api/slp/auth/request", { body: { email: firstClinician, wantCode: true, flow: "trial" } });
+    const welcome = GHL.find((g) => g.path === "/conversations/messages")?.body;
+    const verifyUrl = welcome.message.match(/https:\/\/sona\.test\.invalid(\/api\/slp\/auth\/verify\?token=[\w-]+)/)[1];
+    const signInCode = welcome.subject.match(/(\d{3}) (\d{3})/).slice(1).join("");
+    ok("the emailed clinician link and code arrive before account creation", signup.json.sent && !signup.session &&
+      !KV.K.has("slpacct:" + firstClinician) && welcome.emailTo === firstClinician && !!signInCode);
+    const scanned = await call(R.verify, "GET", verifyUrl);
+    ok("an email scanner can open the clinician link without spending it or creating an account",
+      scanned.status === 200 && !scanned.session && !KV.K.has("slpacct:" + firstClinician));
+    const joined = await call(R.verify, "POST", verifyUrl);
+    const created = KV.K.get("slpacct:" + firstClinician);
+    const replay = await call(R.verify, "POST", verifyUrl);
+    const spentCode = await call(R.code, "POST", "/api/slp/auth/code", { body: { email: firstClinician, code: signInCode } });
+    ok("confirming the captured link creates one Sona Pro account and offers the trial only on first verification",
+      joined.session && joined.location?.endsWith("/slp.html?start=trial") && JSON.parse(created).terms === C.PRO_TERMS &&
+      !replay.session && !spentCode.session && KV.K.get("slpacct:" + firstClinician) === created);
+    GHL.length = 0;
+    await call(R.signIn, "POST", "/api/slp/auth/request", { body: { email: RACHEL, wantCode: true } });
+    const returning = GHL.find((g) => g.path === "/conversations/messages")?.body;
+    const retCode = returning.subject.match(/(\d{3}) (\d{3})/).slice(1).join("");
+    const loggedIn = await call(R.code, "POST", "/api/slp/auth/code", { body: { email: RACHEL, code: retCode } });
+    const retained = JSON.parse(KV.K.get("slpacct:" + RACHEL));
+    ok("the captured code returns an existing clinician to their own caseload with the original terms and family key",
+      loggedIn.session && retained.code === "rachel-k4" && retained.familyKey === "ABCD2345" && !("terms" in retained));
+    GHL.length = 0;
+    refuseMail = true;
+    const refusedMail = await call(R.family, "POST", "/api/slp/family", { as: RACHEL, body: { label: "TT", sounds: ["S"], parentEmail: "retry@example.com" } });
+    refuseMail = false;
+    const manualLogin = await call(R.login, "POST", "/api/family/login", { body: { username: refusedMail.json.user, password: refusedMail.json.password, childId: "manual-device" } });
+    ok("if the email provider refuses the message, the dashboard gives the working original credentials for manual sharing",
+      refusedMail.status === 200 && !refusedMail.json.emailed && !!refusedMail.json.emailError && manualLogin.json.valid &&
+      manualLogin.json.inv === refusedMail.json.invite.token);
+    const consent = { code: "rachel-k4", inv: manualLogin.json.inv, ticket: manualLogin.json.ticket, childId: "manual-device" };
+    refuseStoreCommand = ([op, key, field]) => op === "HSET" && key === "famlogins:rachel-k4" && field === "cid:manual-device";
+    const interrupted = await call(R.claim, "POST", "/api/slp/claim", { body: consent });
+    refuseStoreCommand = () => false;
+    const firstAssignment = hash("hw:rachel-k4").get("manual-device");
+    const retry = await call(R.claim, "POST", "/api/slp/claim", { body: consent });
+    ok("an interrupted consent can finish linking the same child without replacing their assignment",
+      interrupted.status === 503 && retry.json.claimed && retry.json.again && !!firstAssignment &&
+      hash("hw:rachel-k4").get("manual-device") === firstAssignment &&
+      hash("famlogins:rachel-k4").get("cid:manual-device") === refusedMail.json.user &&
+      !hash("famlogins:rachel-k4").has("inv:" + consent.inv));
+    GHL.length = 0;
     r = await call(R.family, "POST", "/api/slp/family", { as: RACHEL, body: famBody });
     const fam = r.json || {};
     ok("one step: a username and a password, once, and the family's link", r.status === 200 && /^[a-z]+\d{4}$/.test(fam.user) && /^[a-z2-9]{8}$/.test(fam.password) && fam.emailed === true &&
       new RegExp("/join\\.html\\?slp=RACHEL-K4&k=ABCD2345&inv=" + (fam.invite && fam.invite.token) + "$").test(fam.link || ""), r);
-    ok("…the child added from the initials, age, sounds and (since CHILDGAMES1) position alone (a name, a note or a count sent along is ignored)",
-      !!fam.invite && fam.invite.label === "JT" && fam.invite.age === "6" && JSON.stringify(fam.invite.sounds) === '["R","S"]' && fam.invite.pos === "v" && fam.invite.repsPerDay === 20 && fam.invite.note === "" && fam.invite.games === null && !("child" in fam.invite), fam.invite);
+    ok("the invite keeps the initials, age, sounds, word position and daily goal and excludes the private name and note",
+      !!fam.invite && fam.invite.label === "JT" && fam.invite.age === "6" && JSON.stringify(fam.invite.sounds) === '["R","S"]' && fam.invite.pos === "v" && fam.invite.repsPerDay === 90 && fam.invite.note === "" && fam.invite.games === null && !("child" in fam.invite), fam.invite);
     const famRec = JSON.parse(KV.K.get("famlogin:" + fam.user) || "null");
     ok("…the login made for that invite, living no longer than it", !!famRec && famRec.inv === fam.invite.token && famRec.code === "rachel-k4" && KV.H.get("famlogins:rachel-k4")?.get("inv:" + fam.invite.token) === fam.user &&
       KV.TTL.get("famlogin:" + fam.user) <= 30 * 86400 && KV.TTL.get("famlogin:" + fam.user) > 29 * 86400, famRec);
@@ -456,6 +564,15 @@ if (A && F && SU && R.login) {
     hash("slp:rachel-k4").set("phoneG1", JSON.stringify({ child: "Ana", age: "6" }));
     r = await call(R.childgames, "GET", "/api/slp/childgames?childId=phoneG1", { as: RACHEL });
     ok("…and reads the list once they are", r.status === 200 && JSON.stringify(r.json.games) === '["slice","hoops"]', r);
+    refuseStoreCommand = ([op, key]) => op === "HGET" && key === "hwgames:rachel-k4";
+    const failedFamilyRead = await call(R.homework, "POST", "/api/homework", { body: { code: "rachel-k4", childId: "phoneG1", ticket: gt } });
+    const failedTherapistRead = await call(R.childgames, "GET", "/api/slp/childgames?childId=phoneG1", { as: RACHEL });
+    ok("a game-list read outage asks both family and therapist to retry", failedFamilyRead.status === 503 && failedTherapistRead.status === 503);
+    refuseStoreCommand = ([op, key]) => op === "HSET" && key === "hwgames:rachel-k4";
+    const failedGameSave = await call(R.childgames, "POST", "/api/slp/childgames", { as: RACHEL, body: { childId: "phoneG1", games: null } });
+    ok("a failed change to All games keeps the child's selected list", failedGameSave.status === 503 &&
+      hash("hwgames:rachel-k4").get("phoneG1") === '["slice","hoops"]');
+    refuseStoreCommand = () => false;
     r = await call(R.childgames, "GET", "/api/slp/childgames?childId=phoneG1");
     ok("…signed in only", r.status === 401, r);
     r = await call(R.childgames, "POST", "/api/slp/childgames", { as: RACHEL, origin: "https://elsewhere.example", body: { childId: "phoneG1", games: ["dino"] } });
@@ -465,7 +582,7 @@ if (A && F && SU && R.login) {
     r = await call(R.childgames, "POST", "/api/slp/childgames", { as: RACHEL, body: { childId: "phoneG1", games: ["dino", "feed"] } });
     ok("the therapist changes the list", r.status === 200 && JSON.stringify(r.json.games) === '["feed","dino"]' && KV.H.get("hwgames:rachel-k4").get("phoneG1") === '["feed","dino"]', r);
     r = await call(R.childgames, "POST", "/api/slp/childgames", { as: RACHEL, body: { childId: "phoneG1", games: null } });
-    ok("…or goes back to every game, which deletes the row", r.status === 200 && r.json.games === null && !KV.H.get("hwgames:rachel-k4").has("phoneG1"), r);
+    ok("…or explicitly goes back to every game", r.status === 200 && r.json.games === null && KV.H.get("hwgames:rachel-k4").get("phoneG1") === "null", r);
     r = await call(R.homework, "POST", "/api/homework", { body: { code: "rachel-k4", childId: "phoneG1", ticket: gt } });
     ok("…and the phone hears every game", r.status === 200 && r.json.games === null, r);
     // a closed dashboard may lift a limit, never set one
@@ -476,12 +593,80 @@ if (A && F && SU && R.login) {
     r = await call(R.childgames, "POST", "/api/slp/childgames", { as: PIA, body: { childId: "kid9", games: ["hoops"] } });
     ok("a closed dashboard (no Sona Pro) can't pick games", r.status === 402 && KV.H.get("hwgames:pia-c1").get("kid9") === '["slice"]', r);
     r = await call(R.childgames, "POST", "/api/slp/childgames", { as: PIA, body: { childId: "kid9", games: null } });
-    ok("…but can always give a child every game back", r.status === 200 && !KV.H.get("hwgames:pia-c1").has("kid9"), r);
+    ok("…but can always give a child every game back", r.status === 200 && KV.H.get("hwgames:pia-c1").get("kid9") === "null", r);
     // removing the child takes the list with it
     hash("hwgames:rachel-k4").set("phoneG1", '["slice"]');
     await L("lib/roster.ts").removeChild("rachel-k4", "phoneG1");
     ok("removing the child deletes their game list too", !KV.H.get("hwgames:rachel-k4").has("phoneG1"));
     ok("Delete my account deletes every child's game list", /gamesKey\(code\)/.test(noComments(read("lib/slpDelete.ts"))));
+  }
+
+  // Follow one real Add a family request through the email, login, consent,
+  // assigned practice, the family's report and the clinician's updated view.
+  {
+    const account = "practice-plan@example.invalid", code = "practice-plan";
+    seedAcct(account, code);
+    process.env.GHL_API_TOKEN = "local-test";
+    process.env.GHL_LOCATION_ID = "local-test";
+    const childId = "practice-device";
+    const familyHw = L("app/api/homework/route.ts");
+    const assign = L("app/api/slp/homework/route.ts");
+    const input = { parentEmail: "test-parent@example.invalid", label: "QZ", sounds: ["S"], repsPerDay: 35, interests: ["space", "sports", "space", "private text"] };
+    const added = (await call(R.family, "POST", "https://www.speaksona.com/api/slp/family", { as: account, body: input })).json;
+    const message = GHL.filter(entry => entry.path === "/conversations/messages").at(-1)?.body.message || "";
+    ok("a login created on the old site sends the family to the app in the email and the copied link", added.link.startsWith("https://app.speaksona.com/join.html?") && message.includes(added.link));
+    const username = /^Username: (.+)$/m.exec(message)?.[1]?.trim();
+    const password = /^Password: (.+)$/m.exec(message)?.[1]?.trim();
+    ok("the email carries usable credentials and leaves the client's interests and label out", added.emailed && username === added.user && password === added.password && !/QZ|space|sports|private text/i.test(message));
+    const login = (await call(R.login, "POST", "/api/family/login", { body: { username, password, childId } })).json;
+    const creds = { code, childId, ticket: login.ticket };
+    const get = async extra => call(familyHw, "POST", "/api/homework", { body: { ...creds, ...extra } });
+    ok("signing in alone does not claim the plan", login.valid && !(await get()).json.hw && !hash("slpmeta:" + code).has(childId));
+    const claimed = await call(R.claim, "POST", "/api/slp/claim", { body: { ...creds, inv: login.inv } });
+    const plan = (await get()).json.hw;
+    ok("after consent the family receives the clinician's sounds, daily goal and approved interests", claimed.json.claimed && plan?.sounds.join() === "S" && plan.repsPerDay === 35 && plan.interests?.join() === "sports,space");
+    ok("a sibling cannot read this plan with the first child's ticket", (await get({ childId: "sibling-device" })).status >= 400);
+    const enroll = L("app/api/pilot/route.ts");
+    refuseStoreCommand = ([op, key]) => op === "HSET" && key === "slp:" + code;
+    const unavailable = await call(enroll, "POST", "/api/pilot", { body: { ...creds, age: "6" } });
+    refuseStoreCommand = () => false;
+    ok("a failed roster save gives the phone a retry", unavailable.status === 503 && unavailable.json.ok === false);
+    const enrolled = await call(enroll, "POST", "/api/pilot", { body: { ...creds, age: "6" } });
+    ok("a second enrollment delivers one family to the dashboard", enrolled.json.ok === true && hash("slp:" + code).size === 1);
+    await Promise.all([3, 11, 7].map(reps => get({ forId: plan?.id, reps })));
+    await get({ forId: plan?.id, reps: 7 });
+    const roster = (await call(R.roster, "GET", "/api/slp", { as: account })).json;
+    refuseStoreCommand = ([op, key]) => op === "HGETALL" && key === "slpgone:" + code;
+    const interruptedRoster = await call(R.roster, "GET", "/api/slp", { as: account });
+    refuseStoreCommand = () => false;
+    ok("a partial roster read returns a retry before displaying family records", interruptedRoster.status === 503 && !interruptedRoster.json.kids);
+    const saved = roster.kids.find(k => k.childId === childId)?.hw;
+    ok("the clinician sees the same preferences and a retry cannot lower today's 11 reps", saved?.hw?.interests?.join() === "sports,space" && Object.values(saved.days).join() === "11");
+    const edit = { childId, hw: { useFamilySounds: true, sounds: [], repsPerDay: 0, interests: ["music"] } };
+    ok("a different clinician cannot edit this child", (await call(assign, "POST", "/api/slp/homework", { as: SAM, body: edit })).status === 404);
+    refuseStoreCommand = ([op, key]) => op === "HSET" && key === "hw:" + code;
+    const failedEdit = await call(assign, "POST", "/api/slp/homework", { as: account, body: edit });
+    refuseStoreCommand = () => false;
+    ok("the SLP sees a failed plan save, and the family keeps its existing plan", failedEdit.status === 503 && (await get()).json.hw.id === plan.id);
+    const emptyPlan = await call(assign, "POST", "/api/slp/homework", { as: account, body: { childId, hw: { sounds: ["unknown"] } } });
+    ok("an invalid target never silently assigns R or replaces a working plan", emptyPlan.status === 400 && (await get()).json.hw.id === plan.id);
+    const replaced = await call(assign, "POST", "/api/slp/homework", { as: account, body: edit });
+    const next = (await get({ forId: plan?.id, reps: 99 })).json.hw;
+    ok("interests alone leave this family's speech sounds, position and goal alone", replaced.json.ok && next?.interests?.join() === "music" && next.sounds.length === 0 && next.pos === "" && next.repsPerDay === 0);
+    const fresh = JSON.parse(hash("hw:" + code).get(childId));
+    ok("a delayed report for the old plan cannot earn practice on its replacement", Object.keys(fresh.progress.days).length === 0);
+    const dates = L("lib/homework.ts");
+    ok("a plan with only interests ends without marking practice as missed", dates.hwStatus(fresh, "2099-01-01") === "ended");
+    ok("a future plan waits for its start date", dates.hwStatus(fresh, "2000-01-01") === "scheduled");
+    ok("reports use the family's calendar day near midnight", dates.familyDay("2026-04-30", "2026-05-01") === "2026-04-30" && dates.familyDay("2026-05-02", "2026-05-01") === "2026-05-02");
+    ok("an impossible or distant report date falls back to today", dates.familyDay("2026-04-31", "2026-05-01") === "2026-05-01" && dates.familyDay("2025-01-01", "2026-05-01") === "2026-05-01");
+    await call(assign, "POST", "/api/slp/homework", { as: account, body: { childId, hw: { sounds: [], useFamilySounds: true, repsPerDay: 27 } } });
+    const goal = (await get()).json.hw;
+    ok("a daily goal alone leaves sounds and game interests with the family", goal.sounds.length === 0 && goal.pos === "" && goal.repsPerDay === 27 && !goal.interests?.length);
+    await call(assign, "POST", "/api/slp/homework", { as: account, body: { childId, action: "clear" } });
+    ok("clearing the plan removes its interests from the family's next sync", (await get()).json.hw === null);
+    delete process.env.GHL_API_TOKEN;
+    delete process.env.GHL_LOCATION_ID;
   }
 
   // ── what the code may never do ──
@@ -570,7 +755,7 @@ try {
     await section("the hello at " + viewport.width, async () => {
       const { context, page, errors } = await family({ viewport });
       await page.goto(BASE + "/onboarding.html");
-      await page.waitForFunction(() => document.body.dataset.setupScreen === "welcome");
+      await page.waitForFunction(() => document.body?.dataset.setupScreen === "welcome");
       await page.waitForTimeout(150);
       const tag = viewport.width + "x" + viewport.height + ": ";
       const link = await box(page, "#loginLink"), btn = await box(page, "#nextBtn"), art = await box(page, ".studio-welcome-art");
@@ -588,13 +773,13 @@ try {
         await page.evaluate(() => { const l = getComputedStyle(document.getElementById("loginLink")), r = getComputedStyle(document.documentElement); const c = (v) => { const d = document.createElement("i"); d.style.color = v; document.body.appendChild(d); const o = getComputedStyle(d).color; d.remove(); return o; }; return l.backgroundColor === c(r.getPropertyValue("--cream-card")) && l.color === c(r.getPropertyValue("--cream-ink")) && l.backgroundColor !== getComputedStyle(document.getElementById("nextBtn")).backgroundColor; }));
       ok(tag + "…and the hello is still one message with no question", (await page.locator('[data-step="welcome"]').innerText()).indexOf("?") < 0 && (await page.locator("#nextBtn").textContent()) === "Get started");
       await page.locator("#nextBtn").click();
-      await page.waitForFunction(() => document.body.dataset.setupScreen === "name");
+      await page.waitForFunction(() => document.body?.dataset.setupScreen === "name");
       ok(tag + "I have a login belongs to the hello only", await page.locator("#loginLink").isHidden());
       // The footer's button is in the same place on every screen, login
       // button or not, so a double tap on it moves one screen (onboardingtest).
       const btn2 = await box(page, "#nextBtn");
       ok(tag + "…and Get started sits at the height of the next screen's button (Back takes its left there): the login button moves nothing", Math.abs(btn2.y - btn.y) < 1 && Math.abs(btn2.bottom - btn.bottom) < 1, { btn, btn2 });
-      if (viewport.width === 390) { await page.locator("#backBtn").click(); await page.waitForFunction(() => document.body.dataset.setupScreen === "welcome"); await page.screenshot({ path: path.join(OUT, "sona-login-hello.png") }); }
+      if (viewport.width === 390) { await page.locator("#backBtn").click(); await page.waitForFunction(() => document.body?.dataset.setupScreen === "welcome"); await page.screenshot({ path: path.join(OUT, "sona-login-hello.png") }); }
       ok(tag + "no page errors", errors.length === 0, errors);
       await context.close();
     });
@@ -602,7 +787,7 @@ try {
   await section("a connected device", async () => {
     const { context, page } = await family({ ls: { "sona.slpok": "RACHEL-K4", "sona.slpunlock": "1" } });
     await page.goto(BASE + "/onboarding.html");
-    await page.waitForFunction(() => document.body.dataset.setupScreen === "welcome");
+    await page.waitForFunction(() => document.body?.dataset.setupScreen === "welcome");
     ok("a device a speech therapist already connected is not offered the login button again", await page.locator("#loginLink").isHidden());
     await context.close();
   });
@@ -611,7 +796,7 @@ try {
   await section("logging in", async () => {
     const { context, page, errors } = await family();
     await page.goto(BASE + "/onboarding.html");
-    await page.waitForFunction(() => document.body.dataset.setupScreen === "welcome");
+    await page.waitForFunction(() => document.body?.dataset.setupScreen === "welcome");
     await page.locator("#loginLink").click();
     await page.waitForFunction(() => location.pathname === "/join.html" && document.getElementById("jLogin").style.display === "block");
     ok("I have a login opens the login form, with the address cleaned at once", (await page.evaluate(() => location.search)) === "" && (await page.locator("#jTitle").textContent()) === "Log in" && await page.locator("#jForm").isHidden());
@@ -642,9 +827,31 @@ try {
       !!claim && claim.body.inv === "ABCDEFGHJK23" && claim.body.code === "RACHEL-K4" && claim.body.childId === cid && claim.body.ticket === "TICKET:rachel-k4:" + cid, claim);
     await page.locator("#jEmailGo").click();
     await page.waitForFunction(() => location.pathname === "/onboarding.html");
-    await page.waitForFunction(() => document.body.dataset.setupScreen === "welcome");
+    await page.waitForFunction(() => document.body?.dataset.setupScreen === "welcome");
     ok("then setup, as after the link, where the login button is no longer offered", await page.locator("#loginLink").isHidden());
     ok("no page errors", errors.length === 0, errors);
+    await context.close();
+  });
+  await section("an interrupted family-plan connection", async () => {
+    const { context, page } = await family();
+    let claims = 0;
+    await page.route("**/api/slp/claim", route => {
+      claims++;
+      return route.fulfill({ status: claims === 1 ? 503 : 200, json: claims === 1 ? { ok: false } : { ok: true, claimed: true } });
+    });
+    await page.goto(BASE + "/join.html?login=1");
+    await page.locator("#jUser").fill(GOOD.user);
+    await page.locator("#jPass").fill(GOOD.password);
+    await page.locator("#jLoginGo").click();
+    await page.locator("#jYes").click();
+    await page.waitForFunction(() => document.querySelector("#jEmail").style.display === "block" || /try again/i.test(document.querySelector("#jYes").textContent));
+    const retry = await page.locator("#jYes").isVisible();
+    ok("when the plan connection fails the parent sees a retry before any completion message", retry && await page.locator("#jEmail").isHidden());
+    if (retry) {
+      await page.locator("#jYes").click();
+      await page.locator("#jEmail").waitFor();
+      ok("the same family can finish the interrupted connection with one enrolment", claims === 2 && sent("/api/pilot").length === 1);
+    }
     await context.close();
   });
   await section("saying no", async () => {
