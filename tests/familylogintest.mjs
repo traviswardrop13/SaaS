@@ -161,11 +161,12 @@ let ip = 0;
 const cookieFor = (email) => "slp_session=" + encodeURIComponent(A.signSession({ email, code: "", iat: Date.now(), exp: Date.now() + 600000 }));
 async function call(route, method, url, o = {}) {
   ip++;
-  const h = new Headers({ "content-type": "application/json", "x-real-ip": "10.7." + ((ip >> 8) & 255) + "." + (ip & 255), origin: o.origin || "https://sona.test.invalid" });
+  const requestUrl = new URL(url, "https://sona.test.invalid");
+  const h = new Headers({ "content-type": "application/json", "x-real-ip": "10.7." + ((ip >> 8) & 255) + "." + (ip & 255), origin: o.origin || requestUrl.origin });
   if (o.as) h.set("cookie", cookieFor(o.as));
   const init = { method, headers: h };
   if (o.body !== undefined) init.body = JSON.stringify(o.body);
-  const res = await route[method](new NextRequest("https://sona.test.invalid" + url, init));
+  const res = await route[method](new NextRequest(requestUrl, init));
   let json = null; try { json = await res.clone().json(); } catch { json = null; }
   return { status: res.status, json, location: res.headers.get("location"), session: res.headers.has("set-cookie") };
 }
@@ -535,8 +536,9 @@ if (A && F && SU && R.login) {
     const familyHw = L("app/api/homework/route.ts");
     const assign = L("app/api/slp/homework/route.ts");
     const input = { parentEmail: "test-parent@example.invalid", label: "QZ", sounds: ["S"], repsPerDay: 35, interests: ["space", "sports", "space", "private text"] };
-    const added = (await call(R.family, "POST", "/api/slp/family", { as: account, body: input })).json;
+    const added = (await call(R.family, "POST", "https://www.speaksona.com/api/slp/family", { as: account, body: input })).json;
     const message = GHL.filter(entry => entry.path === "/conversations/messages").at(-1)?.body.message || "";
+    ok("a login created on the old site sends the family to the app in the email and the copied link", added.link.startsWith("https://app.speaksona.com/join.html?") && message.includes(added.link));
     const username = /^Username: (.+)$/m.exec(message)?.[1]?.trim();
     const password = /^Password: (.+)$/m.exec(message)?.[1]?.trim();
     ok("the email carries usable credentials and leaves the client's interests and label out", added.emailed && username === added.user && password === added.password && !/QZ|space|sports|private text/i.test(message));

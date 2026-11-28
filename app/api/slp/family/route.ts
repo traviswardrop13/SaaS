@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { linkOrigin } from "@/lib/site";
 import { readSession, liveSession, kvConfigured, sendFamilyLoginEmail } from "@/lib/slpAuth";
 import { rateLimit } from "@/lib/rateLimit";
 import { foreignOrigin } from "@/lib/origin";
@@ -80,7 +81,7 @@ export async function POST(req: NextRequest) {
     return error("Couldn't make a login just now. Try again.", 503);
   }
   const link =
-    new URL(req.url).origin +
+    linkOrigin(new URL(req.url).origin) +
     "/join.html?slp=" + encodeURIComponent(code.toUpperCase()) +
     "&k=" + encodeURIComponent(familyKey) +
     "&inv=" + encodeURIComponent(invite.token);

@@ -2855,7 +2855,7 @@ web dashboard is unchanged). `native/slp-ios/README.md` holds the Mac steps,
 App Store Connect and the review notes; `tests/slpapptest.mjs` pins it all.
 - **A second Capacitor shell** (`native/slp-ios/capacitor.config.json`,
   `com.speaksona.slp`, "Sona for SLPs", Travis's to rename): it loads
-  `https://www.speaksona.com/slp.html` and adds **`SonaSLPApp/1`** to its user
+  `https://app.speaksona.com/slp.html` and adds **`SonaSLPApp/1`** to its user
   agent. That word is the whole switch (`lib/slpApp.ts`): `slp.html` and
   `slp-login.html` render there (the FAMILY app is still sent home from them),
   and every other page goes to the dashboard (the middleware for `.html`,

@@ -632,7 +632,7 @@ build steps on the Mac, App Store Connect, the reviewer's sign-in, the review
 notes) is in `native/slp-ios/README.md`. In short:
 
 - A second Capacitor shell (`com.speaksona.slp`) that loads
-  `https://www.speaksona.com/slp.html` and adds `SonaSLPApp/1` to its user
+  `https://app.speaksona.com/slp.html` and adds `SonaSLPApp/1` to its user
   agent. The website reads that (`lib/slpApp.ts`): the dashboard renders, any
   other page goes to it, and every price, offer and billing door is hidden.
 - Sign-in by the 6-digit code in the sign-in email (the link opens in Safari,

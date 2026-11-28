@@ -1928,7 +1928,9 @@
       // system. Without it the dashboard was handing out a URL that unlocked
       // Sona for anyone it was forwarded to. join.html verifies it server-side.
       var fk=(account&&account.familyKey)||"";
-      return location.origin+"/join.html?slp="+encodeURIComponent(code.toUpperCase())+(fk?("&k="+encodeURIComponent(fk)):"");
+      // An older clinician app still opens on www; a family link must open the family app.
+      var origin=/(^|\.)speaksona\.com$/.test(location.hostname)?"https://app.speaksona.com":location.origin;
+      return origin+"/join.html?slp="+encodeURIComponent(code.toUpperCase())+(fk?("&k="+encodeURIComponent(fk)):"");
     }
     function inviteLink(token){ return familyLink()+"&inv="+encodeURIComponent(token); }
     var APP_STORE_URL="https://apps.apple.com/us/app/sona-speech/id6785755867";

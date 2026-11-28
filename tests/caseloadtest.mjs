@@ -253,11 +253,12 @@ let ip = 0;
 const cookieFor = (email) => "slp_session=" + encodeURIComponent(A.signSession({ email, code: "", iat: Date.now(), exp: Date.now() + 600000 }));
 async function call(route, method, url, o = {}) {
   ip++;
-  const h = new Headers({ "content-type": "application/json", "x-real-ip": "10.9." + ((ip >> 8) & 255) + "." + (ip & 255), origin: "https://sona.test.invalid", ...(o.headers || {}) });
+  const requestUrl = new URL(url, "https://sona.test.invalid");
+  const h = new Headers({ "content-type": "application/json", "x-real-ip": "10.9." + ((ip >> 8) & 255) + "." + (ip & 255), origin: requestUrl.origin, ...(o.headers || {}) });
   if (o.as) h.set("cookie", cookieFor(o.as));
   const init = { method, headers: h };
   if (o.body !== undefined) init.body = typeof o.body === "string" ? o.body : JSON.stringify(o.body);
-  const res = await route[method](new NextRequest("https://sona.test.invalid" + url, init));
+  const res = await route[method](new NextRequest(requestUrl, init));
   let json = null; try { json = await res.clone().json(); } catch { json = null; }
   let text = ""; try { text = await res.clone().text(); } catch { text = ""; }
   return { status: res.status, json, text, location: res.headers.get("location"), cookie: res.headers.get("set-cookie"), headers: res.headers };
@@ -1142,12 +1143,12 @@ const count = (pred) => S.calls.filter(pred).length;
   ok("…and a request landing afterwards cannot un-approve them (separate hash fields)", (KV.H.get("slpaccess:" + gm) || new Map()).get("approved") === "1");
 
   RESEND.sent.length = 0;
-  r = await call(R.self, "POST", "/api/slp/self", { as: gm, body: { action: "send", email: "attacker@evil.test", to: "attacker@evil.test" } });
+  r = await call(R.self, "POST", "https://speaksona.com/api/slp/self", { as: gm, body: { action: "send", email: "attacker@evil.test", to: "attacker@evil.test" } });
   const mail = RESEND.sent[0] || {};
   ok("once approved, the link is sent: { ok, sent:true }", r.status === 200 && r.json.ok && r.json.sent === true, JSON.stringify(r));
   ok("…to the ACCOUNT's own address and nowhere else, whatever the body says", RESEND.sent.length === 1 && JSON.stringify(mail.to) === JSON.stringify([gm]), JSON.stringify(mail.to));
   const m = /\/join\.html\?slp=GMAIL-K4&k=GMAILKY2&me=([A-Za-z0-9_-]+)/.exec(mail.text || "");
-  ok("…carrying the family link plus an own-phone token", !!m && (mail.html || "").includes("&amp;me=" + (m && m[1])), mail.text);
+  ok("…carrying the family link plus an own-phone token", !!m && mail.text.includes("https://app.speaksona.com/join.html?") && (mail.html || "").includes("&amp;me=" + (m && m[1])), mail.text);
   // 24 Sep 2026: this email said "It works once, on one phone". Each link
   // works once, but three a day may be sent and nothing retires an earlier
   // device — so "one phone" was a limit the server does not keep (how many
@@ -1198,10 +1199,10 @@ const count = (pred) => S.calls.filter(pred).length;
   const touched = (from, needle) => mine(from).some((c) => c.some((a) => String(a).toLowerCase().includes(needle.toLowerCase())));
   let from = KV.log.length, outFrom = OUT.length;
   RESEND.sent.length = 0;
-  let r = await call(R.invite, "POST", "/api/slp/invite", { as: "unpaid@riverside-schools.org", body: { label: "Q.Z.", sounds: ["R"], parentEmail: PARENT } });
+  let r = await call(R.invite, "POST", "https://speaksona.com/api/slp/invite", { as: "unpaid@riverside-schools.org", body: { label: "Q.Z.", sounds: ["R"], parentEmail: PARENT } });
   const mail = RESEND.sent[0] || {};
   ok("an invite with a parent's email is created and emailed: { ok, invite, link, emailed:true }",
-    r.status === 200 && r.json.ok && r.json.emailed === true && !("emailError" in r.json) && /\/join\.html\?slp=UNPAID-K4&k=UNPAIDK2&inv=/.test(r.json.link), JSON.stringify(r.json));
+    r.status === 200 && r.json.ok && r.json.emailed === true && !("emailError" in r.json) && r.json.link.startsWith("https://app.speaksona.com/") && /\/join\.html\?slp=UNPAID-K4&k=UNPAIDK2&inv=/.test(r.json.link), JSON.stringify(r.json));
   ok("…ONE email, to that parent", RESEND.sent.length === 1 && JSON.stringify(mail.to) === JSON.stringify([PARENT]));
   ok("…subject \"<clinician> invited you to practice with Sona\"", mail.subject === "Sam Rivera invited you to practice with Sona", mail.subject);
   ok("…one button, and it is the join link", (mail.html.match(/<a /g) || []).length === 1 && mail.html.includes('href="' + r.json.link.replace(/&/g, "&amp;") + '"') && mail.text.includes(r.json.link));
@@ -1541,7 +1542,7 @@ const count = (pred) => S.calls.filter(pred).length;
   const words = (mail.html || "") + (mail.text || "");
   ok("…its email is a plain sign-in link: Session games' words, no \"free\" but the free trial, no community, and the retry is the sign-in page (speaksona.com is the packet opt-in now)",
     mail.subject === "Your Sona sign-in link" && /pick Sona games for each session/.test(mail.text || "") && !/\bfree\b(?! trial)|communit/i.test(words) &&
-    /speaksona\.com\/slp-login\.html/.test(mail.text || "") && !/again at speaksona\.com and/.test(words), JSON.stringify([mail.subject, mail.text]));
+    /sona\.test\.invalid\/slp-login\.html/.test(mail.text || "") && !/again at speaksona\.com and/.test(words), JSON.stringify([mail.subject, mail.text]));
   const verified = await call(R.verify, "GET", linkPath);
   const account = JSON.parse(KV.K.get(key) || "{}");
   ok("opening the link makes a Sona Pro-terms account (no free dashboard) with the saved clinician details, and goes on to the free trial (TRIALGO1)",
@@ -2057,9 +2058,9 @@ const count = (pred) => S.calls.filter(pred).length;
   RESEND.sent.length = 0;
   const links = {};
   for (const who of [ZOE, BETH, NEWM, PEND]) {
-    r = await call(R.team, "POST", "/api/slp/team", { as: OWN, body: { action: "add", email: who.toUpperCase() } });
+    r = await call(R.team, "POST", "https://speaksona.com/api/slp/team", { as: OWN, body: { action: "add", email: who.toUpperCase() } });
     const m = RESEND.sent.at(-1) || {};
-    links[who] = ((m.text || "").match(/https:\/\/sona\.test\.invalid(\/api\/slp\/team\/accept\?token=[\w%-]+)/) || [])[1];
+    links[who] = (m.text || "").match(/https:\/\/app\.speaksona\.com\/api\/slp\/team\/accept\?token=[\w%-]+/)?.[0];
     if (!(r.status === 200 && r.json.sent === true && r.json.resent === false && [].concat(m.to)[0] === who)) ok("adding " + who, false, JSON.stringify([r.json, m.to]));
   }
   ok("the owner adds four clinicians: each is emailed a link of their own to /api/slp/team/accept", Object.values(links).every(Boolean) && RESEND.sent.length === 4, JSON.stringify(links));
@@ -2131,7 +2132,7 @@ const count = (pred) => S.calls.filter(pred).length;
   const leadsAtJoin = OUT.filter((o) => o.url.endsWith("/api/lead")).length;
   r = await call(R.teamAccept, "POST", links[ZOE]);
   ok("Zoe presses Join in a browser not signed in: no cookie, and the sign-in page says she joined (joined=team)",
-    r.status === 303 && r.location === "https://sona.test.invalid/slp-login.html?joined=team" && !r.cookie, JSON.stringify([r.status, r.location, r.cookie]));
+    r.status === 303 && r.location === "https://app.speaksona.com/slp-login.html?joined=team" && !r.cookie, JSON.stringify([r.status, r.location, r.cookie]));
   ok("…both keys now agree: her row is active (no link left on it), and slpteam-of:<zoe> names the owner",
     JSON.parse(KV.H.get("slpteam:" + OWN).get(ZOE)).state === "active" && !!JSON.parse(KV.H.get("slpteam:" + OWN).get(ZOE)).acceptedAt &&
     !("inv" in JSON.parse(KV.H.get("slpteam:" + OWN).get(ZOE))) && KV.K.get("slpteam-of:" + ZOE) === OWN);
@@ -2190,7 +2191,7 @@ const count = (pred) => S.calls.filter(pred).length;
     (await C.dashboardOpen(NEWM, { kv, stripe: client })) === true, JSON.stringify(nu));
   r = await call(R.teamAccept, "POST", links[BETH], { as: BETH });
   ok("a clinician already signed in here goes straight to their plan page (joined=team), with no new cookie",
-    r.status === 303 && r.location === "https://sona.test.invalid/slp.html?joined=team#premium" && !r.cookie, JSON.stringify([r.location, r.cookie]));
+    r.status === 303 && r.location === "https://app.speaksona.com/slp.html?joined=team#premium" && !r.cookie, JSON.stringify([r.location, r.cookie]));
 
   // ── the owner's view ──
   const before = KV.log.length;

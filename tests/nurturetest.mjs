@@ -277,11 +277,11 @@ ok("/api/lead enrolls every new email but a speech therapist's once the app is o
     pk.status === 200 && JSON.stringify(pk.subjects) === JSON.stringify([PK.PACKET_SUBJECT]) && pm.to[0] === "packet@clinic.org" &&
     !db.z.has("packet@clinic.org") && !db.kv.has(N.nextKey("packet@clinic.org")) && db.kv.has(PK.packetKey("packet@clinic.org")), pk);
   ok("…the email links the packet (/packet) and the plans, signed by Rachel, MS, CF-SLP",
-    pm.html.includes('href="' + PK.PACKET_URL + '"') && PK.PACKET_URL === "https://www.speaksona.com/packet" && pm.text.includes(PK.PACKET_URL) &&
-    pm.html.includes(PK.PLANS_URL) && /Rachel, MS, CF-SLP/.test(pm.html) && /Rachel, MS, CF-SLP/.test(pm.text));
+    pm.html.includes('href="' + PK.PACKET_URL + '"') && PK.PACKET_URL === "https://app.speaksona.com/packet" && pm.text.includes(PK.PACKET_URL) &&
+    PK.PLANS_URL === "https://app.speaksona.com/plans" && pm.html.includes(PK.PLANS_URL) && pm.text.includes(PK.PLANS_URL) && /Rachel, MS, CF-SLP/.test(pm.html) && /Rachel, MS, CF-SLP/.test(pm.text));
   ok("…with a working unsubscribe link (body and header) and the mailing address, like every list email",
-    pm.html.includes("/api/email/unsub?e=packet%40clinic.org&k=" + N.unsubToken("packet@clinic.org", "s3cret")) && pm.text.includes("/api/email/unsub?e=packet%40clinic.org") &&
-    /api\/email\/unsub/.test(pm.headers["List-Unsubscribe"]) && pm.headers["List-Unsubscribe-Post"] === "List-Unsubscribe=One-Click" &&
+    pm.html.includes("https://app.speaksona.com/api/email/unsub?e=packet%40clinic.org&k=" + N.unsubToken("packet@clinic.org", "s3cret")) && pm.text.includes("https://app.speaksona.com/api/email/unsub?e=packet%40clinic.org") &&
+    pm.headers["List-Unsubscribe"].startsWith("<https://app.speaksona.com/api/email/unsub?") && pm.headers["List-Unsubscribe-Post"] === "List-Unsubscribe=One-Click" &&
     pm.html.includes("851 NE 1st Ave") && pm.text.includes("851 NE 1st Ave"));
   ok("…and no price, no score, no credential Rachel does not hold, no emoji",
     !/\$\d|\bscore|accuracy|diagnos|\bCCC\b|certified|free trial/i.test(pm.html + pm.text) && !/\p{Extended_Pictographic}/u.test(pm.html + pm.text));

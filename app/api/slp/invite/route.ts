@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { linkOrigin } from "@/lib/site";
 import { readSession, liveSession, kvConfigured, sendParentInviteEmail } from "@/lib/slpAuth";
 import { rateLimit } from "@/lib/rateLimit";
 import { readAccount, normalizeInvite, createInvite, deleteInvite, cleanToken } from "@/lib/roster";
@@ -106,7 +107,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ ok: false, error: "too many pending invites — delete some first" }, { status: 429 });
   }
   const link =
-    new URL(req.url).origin +
+    linkOrigin(new URL(req.url).origin) +
     "/join.html?slp=" + encodeURIComponent(g.code.toUpperCase()) +
     "&k=" + encodeURIComponent(g.familyKey) +
     "&inv=" + encodeURIComponent(invite.token);
