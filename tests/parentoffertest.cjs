@@ -154,7 +154,23 @@ const landing=load('app/parents/lifetime/route.ts',
  assert.equal(rendered.headers.get('cache-control'),'no-store, max-age=0');
  assert.equal(rendered.headers.get('x-robots-tag'),'noindex, nofollow');
  let html=await rendered.text();
+ const directives = Object.fromEntries(rendered.headers.get('content-security-policy').split(';')
+   .map(part => part.trim().split(/\s+/)).filter(parts => parts[0])
+   .map(([name, ...values]) => [name, values]));
+ assert.deepEqual(directives['default-src'], ["'none'"]);
+ assert.deepEqual(directives['script-src'] ?? directives['default-src'], ["'none'"]);
+ for (const kind of ['img-src','font-src','style-src']) assert.deepEqual(directives[kind], ["'self'"], kind);
+ for (const artwork of ['slice','piano','echo']) {
+   const asset='/assets/site/'+artwork+'.webp';
+   assert.ok(html.includes('src="'+asset+'"'), 'parent page uses original '+artwork+' artwork');
+   assert.ok(fs.statSync('public'+asset).size > 0, 'referenced artwork exists');
+ }
+ assert.doesNotMatch(html, /data:image\/webp;base64,/i);
+ assert.match(html, /<details\b[^>]*>\s*<summary\b[^>]*>[\s\S]+?<\/summary>[\s\S]+?<\/details>/i, 'accessible FAQ with a native disclosure');
+ assert.match(html, /\$27\b/);
+ assert.match(html, /\$59\.99\b/);
  assert.match(html,/55% off/);
+ assert.doesNotMatch(html, /\bSona Pro\b|\bcaseload\b|\bcountdown\b|\bends tonight\b/i, 'family offer carries its own terms');
  assert.doesNotMatch(html,/\$32\.99/);
  assert.match(html,/type="button" disabled aria-describedby="checkout-status"/);
  assert.doesNotMatch(html, /parent-premium\.html\?checkout=1|checkout\.stripe\.com/);
@@ -172,7 +188,6 @@ const landing=load('app/parents/lifetime/route.ts',
  assert.equal(P.parentCheckoutStartUrl(),'https://sona-staging.example.test/parent-premium.html?checkout=1');
  html=await (await landing.GET(new Request('https://speaksona.com/parents/lifetime?origin=https://evil.example'))).text();
  assert.equal((html.match(/href="https:\/\/sona-staging\.example\.test\/parent-premium\.html\?checkout=1"/g)||[]).length,2);
- assert.equal((html.match(/data:image\/webp;base64,/g)||[]).length,3,'approved game and Echo art preserved');
  assert.doesNotMatch(html,/evil\.example|@@CHECKOUT_STATUS@@/);
  const from=process.env.PARENT_PREMIUM_ACCESS_MAIL_FROM;
  delete process.env.PARENT_PREMIUM_ACCESS_MAIL_FROM;

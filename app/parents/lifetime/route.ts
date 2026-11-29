@@ -16,7 +16,6 @@ export async function GET() {
     ? '<a class="btn" href="' + attr(url) + '" aria-describedby="checkout-status">Get Sona Premium for $27</a>'
     : '<button class="btn" type="button" disabled aria-describedby="checkout-status">Get Sona Premium for $27</button>';
   const html = approvedHtml
-    .replace("@@STATUS_BADGE@@", url ? "Family offer" : "Checkout closed")
     .replace("@@HERO_BUTTON@@", url ? active : '<a class="btn" href="#family-offer">See the $27 family offer</a>')
     .replace("@@OFFER_BUTTON@@", active)
     .replace("@@CHECKOUT_STATUS@@", url
@@ -28,7 +27,7 @@ export async function GET() {
       "Cache-Control": "no-store, max-age=0",
       "X-Robots-Tag": "noindex, nofollow",
       "Referrer-Policy": "no-referrer",
-      "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:; frame-ancestors 'none'; form-action 'none'; base-uri 'none'",
+      "Content-Security-Policy": "default-src 'none'; style-src 'self'; img-src 'self'; font-src 'self'; frame-ancestors 'none'; form-action 'none'; base-uri 'none'",
     },
   });
 }
