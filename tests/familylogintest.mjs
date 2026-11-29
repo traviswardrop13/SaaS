@@ -594,10 +594,30 @@ if (A && F && SU && R.login) {
     ok("a closed dashboard (no Sona Pro) can't pick games", r.status === 402 && KV.H.get("hwgames:pia-c1").get("kid9") === '["slice"]', r);
     r = await call(R.childgames, "POST", "/api/slp/childgames", { as: PIA, body: { childId: "kid9", games: null } });
     ok("…but can always give a child every game back", r.status === 200 && KV.H.get("hwgames:pia-c1").get("kid9") === "null", r);
-    // removing the child takes the list with it
+    const roster = L("lib/roster.ts");
+    const invite = await roster.createInvite("rachel-k4", roster.normalizeInvite({label: "AB", sounds: ["TH"], pos: "i"}));
+    const savedRow = hash("hw:rachel-k4").get("phoneG1");
+    const savedPlan = JSON.parse(savedRow).hw;
+    const childProof = { code: "rachel-k4", ticket: gt, childId: "phoneG1" };
+    r = await call(R.claim, "POST", "/api/slp/claim", { body: { ...childProof, inv: invite.token } });
+    ok("claim returns the saved assignment's sounds and position when the invite proposes a different target",
+      r.status === 200 && r.json.ok && r.json.claimed &&
+      savedPlan.sounds.join() !== invite.sounds.join() && savedPlan.pos !== invite.pos &&
+      r.json.sounds.join() === savedPlan.sounds.join() && r.json.pos === savedPlan.pos &&
+      hash("hw:rachel-k4").get("phoneG1") === savedRow, r);
+    // Removing the child takes the list with it.
     hash("hwgames:rachel-k4").set("phoneG1", '["slice"]');
     await L("lib/roster.ts").removeChild("rachel-k4", "phoneG1");
     ok("removing the child deletes their game list too", !KV.H.get("hwgames:rachel-k4").has("phoneG1"));
+    // Even if an old copy of a record survives deletion, a family that stopped sharing gets no plan and sends no practice.
+    hash("hw:rachel-k4").set("phoneG1", savedRow);
+    hash("hwgames:rachel-k4").set("phoneG1", '["slice"]');
+    const beforeReport = KV.log.length;
+    r = await call(R.homework, "POST", "/api/homework", { body: { ...childProof, forId: savedPlan.id, reps: 17 } });
+    ok("a removed child receives no assignment or game limits and cannot add progress with the old ticket",
+      r.status === 200 && r.json.ok && r.json.hw === null && r.json.games === null &&
+      hash("hw:rachel-k4").get("phoneG1") === savedRow &&
+      !KV.log.slice(beforeReport).some(cmd => cmd.includes("hw:rachel-k4") || cmd.includes("hwgames:rachel-k4")), r);
     ok("Delete my account deletes every child's game list", /gamesKey\(code\)/.test(noComments(read("lib/slpDelete.ts"))));
   }
 

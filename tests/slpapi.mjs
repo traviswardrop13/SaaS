@@ -366,7 +366,6 @@ if (A) {
   const claim = read("app/api/slp/claim/route.ts");
   const pilot = read("app/api/pilot/route.ts");
   const forget = read("app/api/pilot/forget/route.ts");
-  const devHw = read("app/api/homework/route.ts");
   const account = read("app/api/slp/account/route.ts");
   const join = read("public/join.html");
   const pilotHtml = read("public/pilot.html");
@@ -400,7 +399,7 @@ if (A) {
   ok("claim closes by marking the index row and DELETING the data key, and lifts the gone mark",
     /finishClaim\(code, inv, childId\)/.test(claim) && /unmarkGone\(code, childId\)/.test(claim) &&
     /export async function finishClaim[\s\S]{0,700}"DEL", invDataKey/.test(roster));
-  ok("claim returns { ok, claimed:true, sounds, pos }", /claimed: true, sounds: data\.sounds, pos: data\.pos/.test(claim));
+  // familylogintest calls the claim route with an existing assignment and checks the returned sounds and position.
 
   // the clinician routes: session, never a query param
   for (const [name, src] of [["child", child], ["invite", invite], ["dashboard", dash]]) {
@@ -428,10 +427,7 @@ if (A) {
     ok("the pilot route checks the mark BEFORE the roster write and answers a plain ok WITHOUT writing",
       check > -1 && write > -1 && check < write && /isGone\(code, childId, rosterCommand\)\) \{\s*return NextResponse\.json\(\{ ok: true, captured \}\);/.test(pilot) && !/removed by clinician/.test(pilot),
       "a 2xx keeps the device's logs quiet; the row simply never comes back");
-    const hwCheck = devHw.indexOf("goneKey(code), childId");
-    const hwWrite = devHw.indexOf("writeHomework(");
-    ok("the homework read answers a gone child { ok:true, hw:null } and never writes their progress",
-      hwCheck > -1 && hwWrite > -1 && hwCheck < hwWrite && /if \(gone === 1\) return NextResponse\.json\(\{ ok: true, hw: null \}\)/.test(devHw));
+    // familylogintest submits reps with the removed child's original ticket and inspects both the response and storage.
   }
 
   // 4. the family's own delete

@@ -719,11 +719,12 @@ async function waitSpoke(pg, ms) {
   // Compare the decoded page with the six regions of its source sheet at
   // their original size. Shrinking the JPEG and WebP for comparison can
   // apply different filters to the same detail and change the verdict.
-  const scene = (pg, id) => pg.evaluate(async (id) => {
+  // Supply reference art from the fixture so measuring a frame cannot add a reader download.
+  const scene = (pg, id) => pg.evaluate(async (referenceURL) => {
     const img = document.querySelector("#bkStage .bkart.scene img, #bkStage img.bkcover");
     if (!img) return null;
     await img.decode();
-    const sheet = new Image(); sheet.src = "/assets/books/painted/" + id + ".webp"; await sheet.decode();
+    const sheet = new Image(); sheet.src = referenceURL; await sheet.decode();
     const W = sheet.naturalWidth / 3, H = sheet.naturalHeight / 2;
     const pixels = (source, x, y) => {
       const canvas = document.createElement("canvas");
@@ -742,7 +743,7 @@ async function waitSpoke(pg, ms) {
     const best = diff.indexOf(Math.min(...diff)), b = img.getBoundingClientRect(), book = document.getElementById("book");
     return { best, difference: diff[best], close: diff[best] < 12, fullSize: img.naturalWidth === W && img.naturalHeight === H, cover: img.classList.contains("bkcover"),
       fullWidth: Math.abs(Math.min(b.width, b.height * img.naturalWidth / img.naturalHeight) - innerWidth) < 2, edges: book.classList.contains("edges"), tall: book.classList.contains("tall"), mode: window.__book && window.__book.mode };
-  }, id);
+  }, "data:image/webp;base64," + readFileSync(file(id)).toString("base64"));
   const fitsNow = (pg) => pg.evaluate(() => { const t = document.querySelector(".bktext").getBoundingClientRect(), n = document.getElementById("bkNext").getBoundingClientRect(), c = document.querySelector(".bkcard").getBoundingClientRect(), img = document.querySelector("#bkStage .bkart.scene img"), a = img && img.getBoundingClientRect();
     return t.bottom <= n.top && n.bottom <= innerHeight && document.documentElement.scrollWidth <= innerWidth && !!a && a.height > 150 && a.top < c.top; });
   // a real press, as a finger would: false if the button isn't there to press
