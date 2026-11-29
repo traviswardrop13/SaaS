@@ -17,7 +17,9 @@
  *  - an idempotency key: the callers' own sent marks stop a double send, and
  *    only a 429 (nothing was sent) is tried again here.
  * A contact whose email is on Do Not Disturb in GHL is sent nothing by GHL,
- * the sign-in link included.
+ * the clinician sign-in link included. Parent purchase receipts and codes
+ * requested by the parent use a separate transactional sender, so the
+ * family can restore paid access after opting out of marketing.
  *
  * Never logged: the token, an address, a subject or a body. A refusal logs
  * its status only.
@@ -177,6 +179,14 @@ async function viaResend(msg: Mail, key: string, f: Fetch, opts: MailOpts, ms: n
   let id: string | undefined;
   try { const j = (await r.json()) as { id?: unknown }; if (typeof j.id === "string") id = j.id; } catch { /* no body */ }
   return { ok: true, id, status: r.status, detail: "sent", via: "resend" };
+}
+
+/** A parent requested an account code or bought access. Require the provider's receipt. */
+export async function sendParentAccountMail(
+  msg: Mail, sender: { key: string; from: string }, fetcher: Fetch = fetch,
+): Promise<void> {
+  const receipt = await viaResend({ ...msg, from: sender.from }, sender.key, fetcher, {}, 7000, wait);
+  if (!receipt.ok || !receipt.id) throw new Error("Parent email receipt unavailable");
 }
 
 /**

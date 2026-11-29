@@ -316,6 +316,7 @@
            bought in the app, whichever Sona.webSales() says; "Active ✓" for a
            family who already pays. Restore stays in every state: it is how a
            family who paid on speaksona.com gets their plan back. -->
+      <p class="set-links"><a href="/parent-premium.html">Sign in to restore web-purchased Premium</a></p>
       <p class="muted" id="acct">Checking your plan… · <a href="/subscribe.html">See plans →</a> · <a href="#" id="restoreLink">Restore</a></p>
       <div id="restoreBox" style="display:none;">
         <input id="restoreEmail" type="email" inputmode="email" placeholder="Email you subscribed with" />
@@ -1184,6 +1185,9 @@
       }
       if (Sona.isSubscribed && Sona.isSubscribed()) {
         ac.innerHTML = 'Plan: <strong style="color:var(--good);">Active ✓</strong> · <a href="/subscribe.html">Manage →</a>';
+        document.getElementById("restoreBox").style.display = "none";
+      } else if (Sona.parentPremiumOn && Sona.parentPremiumOn()) {
+        ac.innerHTML = 'Plan: <strong style="color:var(--good);">Lifetime Premium ✓</strong>';
         document.getElementById("restoreBox").style.display = "none";
       } else if (!(Sona.isFree && Sona.isFree()) && Sona.premium && Sona.premium()) {
         // Premium that nobody here bought. Say where it came from, so the

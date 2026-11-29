@@ -22,7 +22,7 @@ function ok(label, pass, detail = '') { checks++; if (!pass) failures++; console
 async function scenario(label, run) { try { await run(); } catch (e) { ok(label + ' completes', false, e.stack); } }
 
 // The grown-up app pages: they get the double-tap rule but keep pinch zoom.
-const GROWNUP = ['settings.html', 'progress.html', 'subscribe.html', 'premium.html', 'talk.html'];
+const GROWNUP = ['settings.html', 'progress.html', 'subscribe.html', 'premium.html', 'parent-premium.html', 'talk.html'];
 // Loads sona.js for its sound labels only; outside this rule on purpose.
 const CLINICIAN = 'slp.html';
 
