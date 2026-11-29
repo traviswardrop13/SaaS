@@ -14,6 +14,8 @@ const SUITES = [
   "chartertest.mjs",   // CHARTER1: $59.99 for the first 50 families, then $99.99 — true by construction
   "shiptest.mjs",      // SHIP1: what reaches the phone — the header that makes a deploy visible, without re-downloading the app every page
   "landingtest.mjs", // LANDING1: speaksona.com's Start free pop-up: who they are, the lead, then the App Store
+  "parentoffertest.cjs", // Family lifetime checkout, fulfillment, and transactional email.
+  "parentofferuitest.mjs", // Buyer returns, retry, and restoring a paid book in the web app.
   "bfmailtest.mjs", // BFMAIL1: an SLP opt-in during Black Friday gets one email about the deal, once, with a real unsubscribe
   "nurturetest.mjs", // NURTURE1: a new sign-up gets the welcome now and the 5-minute email tomorrow, once each, with a real unsubscribe
   "mailtest.mjs", // MAIL1: every email goes through lib/mail: GoHighLevel (upsert, then send; a 429 once more; email DND on unsubscribe) when set, else Resend as before
@@ -224,7 +226,7 @@ function say(fd, text) {
 const bad = [], fails = {};
 for (const s of SUITES) {
   say(1, "\n━━━ " + s + " ━━━\n");
-  const r = spawnSync(process.execPath, [path.join(dir, s)], { stdio: ["inherit", "pipe", "pipe"], timeout: 300000, maxBuffer: 256 * 1024 * 1024, encoding: "utf8" });
+  const r = spawnSync(process.execPath, [path.join(dir, s)], { cwd: path.dirname(dir), stdio: ["inherit", "pipe", "pipe"], timeout: 300000, maxBuffer: 256 * 1024 * 1024, encoding: "utf8" });
   say(1, r.stdout || "");
   say(2, r.stderr || "");
   if (r.status !== 0) {

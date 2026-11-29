@@ -2830,7 +2830,7 @@
   // "sona.nativemic" is set by hand on Travis's test phone, and it changes
   // whose mic listens and how loud it hears; on another family's phone it
   // would change what counts as heard. It is refused by importData too.
-  const NO_EXPORT = ["sona.parentPremium.device.v1", "sona.moved.v1", "sona.moved.tries", "sona.setupasks.v1", "sona.obdraft.v1", "sona.board.v1", "sona.boardcache.v1", "sona.boardpend.v1", "sona.boardleave.v1", "sona.boardask.v1", "sona.nativemic",
+  const NO_EXPORT = ["sona.moved.v1", "sona.moved.tries", "sona.parentPremium.device.v1", "sona.setupasks.v1", "sona.obdraft.v1", "sona.board.v1", "sona.boardcache.v1", "sona.boardpend.v1", "sona.boardleave.v1", "sona.boardask.v1", "sona.nativemic",
     // FREEPLAY1: the household's one free round was had on this phone
     "sona.freeplay.v1",
     // the trial reminder (NOTIFY1): this phone's iOS answer and what iOS holds for it
@@ -2887,7 +2887,7 @@
   // SETUP'S TWO ANSWERS AND ITS DRAFT, and the Practice Board's five keys, are
   // on NO_EXPORT above too: a backup made by this build never holds them, and
   // one that does (hand-made, or from a build that slips) is not let in either.
-  const NO_IMPORT = ["sona.parentPremium.device.v1", "sona.moved.v1", "sona.moved.tries", "sona.sub.v1", "sona.slpunlock", "sona.caseplan.v1", "sona.founder", "sona.founding.v1", "sona.paidui", "sona.websalesui", "sona.pilot.v1", "sona.trial.v1",
+  const NO_IMPORT = ["sona.moved.v1", "sona.moved.tries", "sona.parentPremium.device.v1", "sona.sub.v1", "sona.slpunlock", "sona.caseplan.v1", "sona.founder", "sona.founding.v1", "sona.paidui", "sona.websalesui", "sona.pilot.v1", "sona.trial.v1",
     "sona.freeera.v1", "sona.freeera2.v1", "sona.freeera3.v1", "sona.freeera4.v1", "sona.freeera5.v1", "sona.freever.v1",
     "sona.setupasks.v1", "sona.obdraft.v1", "sona.freeplay.v1",
     // the kept-buddies stamp (OWN1) is true of this device, like freever; what
@@ -3458,7 +3458,9 @@
       if (before !== active) location.reload();
     } catch (e) {} finally { _parentRefresh = false; }
   }
-  if (!_sess) {
+  if (!_sess && typeof window.setTimeout === "function" && typeof window.setInterval === "function" &&
+      typeof window.addEventListener === "function" && typeof document !== "undefined" &&
+      typeof document.addEventListener === "function") {
     window.setTimeout(parentPremiumRefresh, 0);
     window.addEventListener("pageshow", parentPremiumRefresh);
     document.addEventListener("visibilitychange", () => { if (!document.hidden) parentPremiumRefresh(); });

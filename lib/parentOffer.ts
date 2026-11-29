@@ -1,7 +1,7 @@
 import { createHmac, randomBytes, randomInt } from "node:crypto";
 import Stripe from "stripe";
 import { kvCmd, kvConfigured } from "@/lib/slpAuth";
-import { mailConfigured, sendMail } from "@/lib/mail";
+import { sendParentAccountMail } from "@/lib/mail";
 import { accessMailConfig, sendPaidParentAccess } from "@/lib/parentAccessMail";
 import { FREE_MODE } from "@/lib/pricing";
 import { clientIp, ipBucket } from "@/lib/rateLimit";
@@ -66,7 +66,7 @@ export async function issueParentChallenge(req: Request, raw: unknown) {
   const { live } = parentConfig();
   const address = mailbox(raw);
   if (!address || !mayEmailParent(address, live)) return { invalid: true } as const;
-  if (!mailConfigured()) throw new Unavailable();
+  const sender = accessMailConfig();
   if (!(await limit("start-ip:" + ipKey(req), 12)) ||
       !(await limit("start-email:" + mac("adult", address), 3))) return { throttled: true } as const;
   const challenge = token();
@@ -74,13 +74,14 @@ export async function issueParentChallenge(req: Request, raw: unknown) {
   const ck = SALE + "challenge:" + challenge;
   if ((await kvCmd(["SET", ck, mac("code", challenge + "\0" + address + "\0" + code), "EX", 600, "NX"])) !== "OK")
     throw new Unavailable();
-  const delivered = await sendMail({
-    to: address, subject: "Your Sona parent sign-in code",
-    text: "Your Sona parent sign-in code is " + code + ". It expires in 10 minutes. If you didn’t request this, ignore this email.",
-    html: "<p>Your Sona parent sign-in code is <strong>" + code + "</strong>.</p><p>It expires in 10 minutes. If you didn’t request this, ignore this email.</p>",
-    idempotencyKey: "sona-parent-" + challenge, tags: ["transactional"],
-  });
-  if (!delivered.ok) {
+  try {
+    await sendParentAccountMail({
+      to: address, subject: "Your Sona parent sign-in code",
+      text: "Your Sona parent sign-in code is " + code + ". It expires in 10 minutes. If you didn’t request this, ignore this email.",
+      html: "<p>Your Sona parent sign-in code is <strong>" + code + "</strong>.</p><p>It expires in 10 minutes. If you didn’t request this, ignore this email.</p>",
+      idempotencyKey: "sona-parent-" + challenge,
+    }, sender);
+  } catch {
     await kvCmd(["DEL", ck]);
     throw new Unavailable();
   }
@@ -136,6 +137,21 @@ export function parentSaleOpen(now = Date.now()) {
   const ends = Date.parse(process.env.PARENT_PREMIUM_SALE_END_ISO || "");
   return !FREE_MODE && process.env.PARENT_PREMIUM_SELL === "on" && Number.isFinite(ends) && now < ends - 31 * 60_000;
 }
+// A checkout attempt is private until its Stripe session and parent binding
+// are published together. A late Stripe response cannot revive an abandoned
+// attempt after another tab has reserved a replacement.
+const RESERVE_CHECKOUT = `-- parent-checkout:reserve
+if (redis.call("GET", KEYS[1]) or "") ~= ARGV[1] then return 0 end
+redis.call("SET", KEYS[1], ARGV[2], "EX", 86400)
+return 1`;
+const PUBLISH_CHECKOUT = `-- parent-checkout:publish
+local current = redis.call("GET", KEYS[1])
+if current ~= ARGV[1] and current ~= ARGV[2] then return 0 end
+redis.call("SET", KEYS[2], ARGV[3])
+redis.call("SET", KEYS[1], ARGV[2])
+return 1`;
+const attemptPattern = /^creating:([0-9]+):[a-f0-9]{64}$/;
+
 export async function createParentCheckout(who: { account: string; address: string }, now = Date.now()) {
   if (!parentSaleOpen(now)) return { closed: true } as const;
   if (!parentCheckoutStartUrl(now)) throw new Unavailable();
@@ -148,29 +164,41 @@ export async function createParentCheckout(who: { account: string; address: stri
   if (await parentPremiumStatus(who.account)) return { already: true } as const;
   const pendingKey = SALE + "pending:" + who.account;
   const pending = need(await kvCmd(["GET", pendingKey]));
-  if (typeof pending === "string" && checkoutPattern.test(pending)) {
-    const prior = await stripe.checkout.sessions.retrieve(pending);
+  if (pending !== null && typeof pending !== "string") throw new Unavailable();
+  let attempt = typeof pending === "string" ? pending : "";
+  if (checkoutPattern.test(attempt)) {
+    const prior = await stripe.checkout.sessions.retrieve(attempt);
+    if (prior.id !== attempt) throw new Unavailable();
     if (prior.status === "open" && prior.url) return { url: prior.url } as const;
     if (prior.status === "complete") return { processing: true } as const;
+    if (prior.status !== "expired") throw new Unavailable();
+  } else if (attempt && !attemptPattern.test(attempt)) {
+    throw new Unavailable();
   }
-  // Stable in concurrent tabs, even if the first request died after Stripe
-  // created the session. This makes potential duplicate charges fail closed.
-  const idem = "sona-parent-" + who.account + "-" + (typeof pending === "string" ? pending : "first");
-  const slot = SALE + "slot:" + idem;
-  await kvCmd(["SET", slot, String(Math.min(Math.floor(ends / 1000), Math.floor(now / 1000) + 3600)), "EX", 86400, "NX"]);
-  const hold = need(await kvCmd(["GET", slot]));
-  if (typeof hold !== "string" || !/^\d+$/.test(hold) || Number(hold) < Math.floor(now / 1000) + 1800)
-    return { processing: true } as const;
+
+  const nowSeconds = Math.floor(now / 1000);
+  const endSeconds = Math.floor(ends / 1000);
+  let deadline = Number(attemptPattern.exec(attempt)?.[1] || 0);
+  // Stripe needs 30 minutes for a new session. During a normal retry, send
+  // the same key and exact expiry. If the response never reached our store
+  // and there is too little time left, reserve a fresh, publishable attempt.
+  if (deadline < nowSeconds + 31 * 60 || deadline > endSeconds) {
+    deadline = Math.min(endSeconds, nowSeconds + 3600);
+    attempt = "creating:" + deadline + ":" + token();
+    const reserved = need(await kvCmd(["EVAL", RESERVE_CHECKOUT, 1, pendingKey, pending ?? "", attempt]));
+    if (reserved !== 1) return { processing: true } as const;
+  }
   const session = await stripe.checkout.sessions.create({
     mode: "payment", customer_email: who.address, payment_method_types: ["card"],
     client_reference_id: who.account, metadata: { source: OFFER_SOURCE, parentAccount: who.account },
     payment_intent_data: { metadata: { source: OFFER_SOURCE, parentAccount: who.account } },
-    expires_at: Number(hold), line_items: [{ price: priceId, quantity: 1 }],
-    success_url: offerPage + "?paid=1", cancel_url: offerPage + "?cancelled=1",
-  }, { idempotencyKey: idem });
+    expires_at: deadline, line_items: [{ price: priceId, quantity: 1 }],
+    success_url: offerPage + "?paid=1", cancel_url: offerPage + "?checkout=1&cancelled=1",
+  }, { idempotencyKey: "sona-parent-" + attempt });
   if (!session.url || !checkoutPattern.test(session.id)) throw new Unavailable();
-  if ((await kvCmd(["SET", SALE + "checkout:" + session.id, who.account])) !== "OK" ||
-      (await kvCmd(["SET", pendingKey, session.id])) !== "OK") throw new Unavailable();
+  const published = need(await kvCmd(["EVAL", PUBLISH_CHECKOUT, 2, pendingKey, SALE + "checkout:" + session.id,
+    attempt, session.id, who.account]));
+  if (published !== 1) return { processing: true } as const;
   return { url: session.url } as const;
 }
 const isWebhookSecretSet = () => (process.env.PARENT_PREMIUM_STRIPE_WEBHOOK_SECRET || "").startsWith("whsec_");
@@ -183,7 +211,7 @@ export function parentCheckoutStartUrl(now = Date.now()): string | null {
     const origin = parentOrigin();
     const { live } = parentConfig();
     if (!live && !mailbox(process.env.PARENT_PREMIUM_TEST_MAILBOX)) return null;
-    if (!isWebhookSecretSet() || !mailConfigured()) return null;
+    if (!isWebhookSecretSet()) return null;
     accessMailConfig();
     return origin + "/parent-premium.html?checkout=1";
   } catch { return null; }

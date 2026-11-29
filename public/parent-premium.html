@@ -34,14 +34,22 @@ input{display:block;width:100%;border:1px solid #69738a;border-radius:.65rem;mar
   const pending = new URLSearchParams(location.search);
   const isApp = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
   if (isApp && window.Sona && Sona.requireGate && !Sona.requireGate()) return;
-  const forSale = !isApp && pending.get('checkout') === '1';
+  // Older Stripe sessions returned with only ?cancelled=1. Only the browser
+  // purchase flow can resume payment. A paid return waits for confirmation.
+  const cancelled = !isApp && pending.get('cancelled') === '1';
+  const paidReturn = !isApp && pending.get('paid') === '1';
+  const forSale = !isApp && !paidReturn && (pending.get('checkout') === '1' || cancelled);
   const claim = by('confirm'), send = by('send'), out = by('status');
   const checkout = by('checkout'), refresh = by('refresh'), logout = by('logout');
   const sessionMark = 'sona.parentPremium.device.v1', cache = 'sona.parentPremium.checked.v1';
   let address = '', challenge = '';
-  if (forSale) {
+  if (forSale || paidReturn) {
+    by('back').href = '/parents/lifetime';
+    by('back').textContent = 'Back to the family offer';
     by('heading').textContent = 'Sona Premium for Families';
-    by('summary').textContent = 'Verify your parent email, then pay $27 once for lifetime Premium. No subscription.';
+    by('summary').textContent = paidReturn
+      ? 'Check the status of your lifetime Premium purchase.'
+      : 'Verify your parent email, then pay $27 once for lifetime Premium. No subscription.';
   }
   async function api(action, fields = {}) {
     const r = await fetch('/api/parent-offer', action ? {
@@ -60,17 +68,35 @@ input{display:block;width:100%;border:1px solid #69738a;border-radius:.65rem;mar
     } catch (_) {}
   }
   async function check() {
-    const state = await api();
+    let state;
+    try {
+      state = await api();
+      if (typeof state.signedIn !== 'boolean' || typeof state.premium !== 'boolean' || typeof state.saleOpen !== 'boolean') {
+        throw new Error('Sona couldn’t check your access. Try again.');
+      }
+    } catch (error) {
+      checkout.hidden = true;
+      refresh.hidden = false;
+      refresh.textContent = 'Try again';
+      throw error;
+    }
     remember(state.signedIn, state.premium);
     send.hidden = state.signedIn;
     claim.hidden = true;
     checkout.hidden = !forSale || !state.saleOpen || !state.signedIn || state.premium;
     logout.hidden = !state.signedIn;
     refresh.hidden = !state.signedIn || state.premium;
+    refresh.textContent = 'Check purchase';
     if (state.premium) say('Premium is unlocked. You can recover it on another device with this same parent email.');
-    else if (state.signedIn) say(pending.has('paid') ? 'If you just paid, access may take a moment. Check purchase again before trying to pay a second time.' :
-      (forSale ? 'Email verified. You can continue to checkout.' : 'No active web-purchased Premium was found for this email.'));
-    else say(forSale && !state.saleOpen ? 'This $27 offer is not currently open.' : '');
+    else if (paidReturn) say(state.signedIn
+      ? 'If you just paid, access may take a moment. Check purchase again to see when it’s ready.'
+      : 'Sign in with the parent email you used at checkout to check your purchase.');
+    else if (forSale && !state.saleOpen) say('This $27 offer is not currently open.');
+    else if (cancelled) say(state.signedIn
+      ? 'Checkout was cancelled. You can return to checkout when you’re ready.'
+      : 'Checkout was cancelled. Verify your email to return to checkout.');
+    else if (state.signedIn) say(forSale ? 'Email verified. You can continue to checkout.' : 'No active web-purchased Premium was found for this email.');
+    else say('');
   }
   const fallback = e => say(e instanceof Error ? e.message : 'Try again.');
   const wire = (element, name, work) => element.addEventListener(name, async ev => {

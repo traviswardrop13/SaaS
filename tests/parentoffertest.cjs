@@ -52,6 +52,8 @@ const db = new Map();
 const out = [], providerRequests = [], providerAccepted = new Map();
 let unpaid = false, recipient = undefined, providerFail = false, mailWriteFail = false;
 let refund = false, lastCreate = undefined, createCalls = 0, failKv = false;
+let createCheckout = async () => ({id:cs,url:'https://checkout.stripe.com/c/pay/x'});
+const checkoutStatus = new Map();
 process.env.PARENT_PREMIUM_AUTH_SECRET = 'a'.repeat(32);
 process.env.PARENT_PREMIUM_STRIPE_KEY = 'sk_test_mock';
 process.env.PARENT_PREMIUM_STRIPE_WEBHOOK_SECRET = 'whsec_test_mock';
@@ -69,10 +71,10 @@ const real = {webhooks:createWebhooks({
 const stripe = {
   prices:{retrieve:async()=>price},
   checkout:{sessions:{
-    create:async (p,o) => {createCalls++;lastCreate={p,o};return {id:cs,url:'https://checkout.stripe.com/c/pay/x'};},
-    retrieve:async (_which,opts) => opts?.expand ? {...session,metadata:lastCreate.p.metadata,
+    create:async (p,o) => {createCalls++;lastCreate={p,o};return createCheckout(p,o);},
+    retrieve:async (which,opts) => opts?.expand ? {...session,metadata:lastCreate.p.metadata,
       customer_email:recipient??lastCreate.p.customer_email, payment_status:unpaid?'unpaid':'paid',
-      client_reference_id:lastCreate.p.client_reference_id} : {id:cs,status:'open',url:'https://checkout.stripe.com/c/pay/x'},
+      client_reference_id:lastCreate.p.client_reference_id} : {id:which,status:checkoutStatus.get(which) ?? 'open',url:'https://checkout.stripe.com/c/pay/x'},
   }},
   paymentIntents:{retrieve:async()=>({...intent,latest_charge:{...charge,refunded:refund}})},
   webhooks:real.webhooks,
@@ -85,6 +87,20 @@ const kvCmd = async ([op,k,...args]) => {
   if(op==='SMEMBERS')return Array.from(db.get(k)??[]);
   if(op==='SADD'){const members=db.get(k)??new Set();const prev=members.size;members.add(args[0]);db.set(k,members);return members.size-prev;}
   if(op==='EVAL'){
+    if(k.startsWith('-- parent-checkout:reserve')){
+      const [_,key,expected,attempt]=args;
+      if ((db.get(key) ?? '')!==expected) return 0;
+      db.set(key,attempt);
+      return 1;
+    }
+    if(k.startsWith('-- parent-checkout:publish')){
+      const [_,key,binding,attempt,sessionId,accountId]=args;
+      const current=db.get(key);
+      if(current!==attempt && current!==sessionId) return 0;
+      db.set(binding,accountId);
+      db.set(key,sessionId);
+      return 1;
+    }
     if(k===C.USE_PARENT_CHALLENGE_LUA){
       const [_,ck,ak,sk,expected,stored]=args;
       const got=db.get(ck); if(!got)return 0;
@@ -96,11 +112,19 @@ const kvCmd = async ([op,k,...args]) => {
   }
   throw new Error('Unexpected command '+op);
 };
-const A = load('lib/parentAccessMail.ts');
+const M = load('lib/mail.ts');
+const A = load('lib/parentAccessMail.ts', {'@/lib/mail':M});
 async function fakeFetch(url, init) {
   assert.equal(url, 'https://api.resend.com/emails');
   const key = init.headers['Idempotency-Key'];
   const body = JSON.parse(init.body);
+  assert.equal(init.headers.Authorization, 'Bearer re_mock_key', 'parent credentials are separate from campaign mail');
+  assert.equal(body.from, 'Sona Test <qa@example.test>');
+  if (body.subject === 'Your Sona parent sign-in code') {
+    if (providerFail) return Response.json({});
+    out.push(body);
+    return Response.json({id:'code-test-id'});
+  }
   providerRequests.push({key,body});
   if (providerFail) return new Response('{}',{status:503});
   if (!providerAccepted.has(key)) providerAccepted.set(key, body);
@@ -112,7 +136,10 @@ const P = load('lib/parentOffer.ts',{
   '@/lib/parentAccessMail':{...A,sendPaidParentAccess:(...args)=>A.sendPaidParentAccess(...args,fakeFetch)},
   '@/lib/pricing':{FREE_MODE:false},
   '@/lib/parentOfferChecks':C,'@/lib/slpAuth':{kvCmd,kvConfigured:()=>true},
-  '@/lib/mail':{mailConfigured:()=>true,sendMail:async x=>{out.push(x);return {ok:true};}},
+  '@/lib/mail':{
+    mailConfigured:()=>false,
+    sendParentAccountMail:(msg,mailer)=>M.sendParentAccountMail(msg,mailer,fakeFetch),
+  },
   '@/lib/rateLimit':{clientIp:()=> '127.0.0.1',ipBucket:x=>x}
 });
 
@@ -124,6 +151,12 @@ const landing=load('app/parents/lifetime/route.ts',
  const email='parent@example.test';
  assert.deepEqual(await P.issueParentChallenge(req,'random@example.test'),{invalid:true});
  assert.equal(out.length,0,'staging code email restricted to dedicated test inbox');
+ process.env.PARENT_PREMIUM_TEST_MAILBOX='missing-receipt@example.test';
+ providerFail=true;
+ await assert.rejects(P.issueParentChallenge(req,'missing-receipt@example.test'));
+ assert.equal([...db.keys()].filter(k=>k.includes(':challenge:')).length,0,'undelivered code is removed');
+ providerFail=false;
+ process.env.PARENT_PREMIUM_TEST_MAILBOX=email;
  const started=await P.issueParentChallenge(req,email);
  const pin=out.at(-1).text.match(/\b\d{8}\b/)[0];
  assert.equal(await P.useParentChallenge(req,'other@example.test',started.challenge,pin),null,'wrong mailbox');
@@ -202,6 +235,8 @@ const landing=load('app/parents/lifetime/route.ts',
  assert.deepEqual(lastCreate.p.line_items,[{price:id,quantity:1}]);
  assert.equal(lastCreate.p.mode,'payment');
  assert.equal(lastCreate.p.customer_email,email);
+ assert.equal(new URL(lastCreate.p.cancel_url).searchParams.get('checkout'),'1','return canceled buyer to checkout');
+ assert.equal(new URL(lastCreate.p.cancel_url).searchParams.get('cancelled'),'1');
  assert.equal(lastCreate.p.client_reference_id,owner.account);
  assert.match(lastCreate.o.idempotencyKey,/^sona-parent-/);
  await P.createParentCheckout(owner);
@@ -262,6 +297,44 @@ const landing=load('app/parents/lifetime/route.ts',
  process.env.PARENT_PREMIUM_TEST_MAILBOX='parent2@example.test';
  const again=await P.issueParentChallenge(req,'Parent2@example.test');
  const another=await P.useParentChallenge(req,'parent2@example.test',again.challenge,out.at(-1).text.match(/\b\d{8}\b/)[0]);
- assert.equal((await P.parentAccount(another)).address,'parent2@example.test');
+ const buyer = await P.parentAccount(another);
+ assert.equal(buyer.address,'parent2@example.test');
+
+ // Keep Stripe's original create request outstanding while the buyer returns later.
+ // Only a session durably published for this buyer may ever be handed to a browser.
+ const now = Date.now();
+ process.env.PARENT_PREMIUM_SALE_END_ISO = new Date(now + 5*3600000).toISOString();
+ let releaseFirst, firstSent;
+ const sent = new Promise(resolve => { firstSent=resolve; });
+ const late = new Promise(resolve => { releaseFirst=resolve; });
+ createCheckout = async () => {
+   firstSent();
+   await late;
+   return {id:'cs_test_late',url:'https://checkout.stripe.com/c/pay/late'};
+ };
+ const first = P.createParentCheckout(buyer,now);
+ await sent;
+ const originalKey = lastCreate.o.idempotencyKey;
+ createCheckout = async () => { throw new Error('provider response interrupted'); };
+ await assert.rejects(P.createParentCheckout(buyer,now+60000), /interrupted/);
+ assert.equal(lastCreate.o.idempotencyKey,originalKey,'retry interrupted call with identical Stripe key');
+ createCheckout = async () => ({id:'cs_test_recovered',url:'https://checkout.stripe.com/c/pay/recovered'});
+ const recovered = await P.createParentCheckout(buyer,now+40*60000);
+ releaseFirst();
+ const lateResult = await first;
+ assert.equal(recovered.url,'https://checkout.stripe.com/c/pay/recovered','recover an unsent checkout later that hour');
+ assert.notEqual(lastCreate.o.idempotencyKey,originalKey);
+ assert.ok(lastCreate.p.expires_at >= Math.floor((now+40*60000)/1000)+1800);
+ assert.ok(!lateResult.url,'late response cannot expose a superseded payable session');
+ assert.equal(db.get('sona:parent:premium:v1:test:pending:'+buyer.account),'cs_test_recovered');
+ const afterRecovered=createCalls;
+ checkoutStatus.set('cs_test_recovered','complete');
+ assert.deepEqual(await P.createParentCheckout(buyer,now+41*60000),{processing:true},'paid checkout waits for webhook');
+ assert.equal(createCalls,afterRecovered);
+ checkoutStatus.set('cs_test_recovered','expired');
+ createCheckout = async () => ({id:'cs_test_next',url:'https://checkout.stripe.com/c/pay/next'});
+ assert.equal((await P.createParentCheckout(buyer,now+100*60000)).url,'https://checkout.stripe.com/c/pay/next','expired session opens a new checkout');
+ assert.equal(createCalls,afterRecovered+1);
+ assert.equal(await P.parentPremiumStatus(buyer.account),false,'creation, retry and cancellation give zero paid access');
  console.log('PASS: signed Stripe test event, invalid signature, exact amount/one-time SKU, idempotency, refund revocation, mailbox isolation, once-only challenge, attempts, expiry, configuration gate, logout; paid/unpaid recipient checks, access-email failure/retry, durable delivery dedupe, expired replay window, no credential or web link; approved marketing page, gating, origin/query isolation');
 })().catch(e=>{console.error(e);process.exitCode=1;});

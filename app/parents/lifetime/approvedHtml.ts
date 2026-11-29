@@ -35,8 +35,8 @@ export const approvedHtml = `<!doctype html>
         <div class="orbit" aria-hidden="true"></div>
         <span class="spark spark-one" aria-hidden="true">✦</span>
         <span class="spark spark-two" aria-hidden="true">✧</span>
-        <div class="handset piano"><img src="/assets/site/piano.webp" width="712" height="1388" alt="Piano Tiles game screen" fetchpriority="high"></div>
-        <div class="handset fruit"><img src="/assets/site/slice.webp" width="712" height="1388" alt="Fruit Slice game screen" fetchpriority="high"></div>
+        <div class="handset piano"><div class="screen"><img src="/assets/site/piano.webp" width="712" height="1388" alt="Piano Tiles game screen" fetchpriority="high"></div></div>
+        <div class="handset fruit"><div class="screen"><img src="/assets/site/slice.webp" width="712" height="1388" alt="Fruit Slice game screen" fetchpriority="high"></div></div>
         <div class="bubble" aria-hidden="true">Say “rain”!</div>
         <img class="echo" src="/assets/crafted/echo-wave.webp" width="260" height="260" alt="">
       </figure>
