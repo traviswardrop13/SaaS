@@ -505,6 +505,68 @@ const CACHE = (over) => `localStorage.setItem(Sona.kkey("sona.homework.v1"), JSO
   await ctx.close();
 }
 
+// The active child's practice credential can age independently of the device's
+// current coverage credential, including when the children use different clinics.
+{
+  const { ctx, pg } = await page();
+  const checks = [];
+  let failRenewal = true;
+  function ticket(code, childId, days) {
+    return Buffer.from(JSON.stringify({ t: "enrol", code, cid: childId, exp: Date.now() + days * 86400000 })).toString("base64url") + ".fixture";
+  }
+  await pg.route("**/api/family/login", route => {
+    const { username, childId } = route.request().postDataJSON();
+    return route.fulfill({ json: { ok: true, valid: true, code: username, user: username, ticket: ticket(username, childId, username === "clinic-one" ? -1 : 400) } });
+  });
+  let oldProof, freshProof;
+  await pg.route("**/api/slp/covered", route => {
+    const { code, ticket: proof } = route.request().postDataJSON();
+    checks.push({ code, proof });
+    if (proof === oldProof) return route.fulfill(failRenewal ? { status: 503, json: { ok: false } } : { json: { ok: true, covered: false, ticket: freshProof } });
+    return route.fulfill({ json: { ok: true, covered: code === "CLINIC-TWO" || code === "clinic-two" } });
+  });
+  const ids = await pg.evaluate(async () => {
+    async function connect(clinic) {
+      await Sona.familyLogin(clinic, "fixture");
+      Sona.slpJoinCaseload(clinic);
+      await Sona.caseRefresh(true);
+      return Sona.pilotInfo().childId;
+    }
+    const first = await connect("clinic-one");
+    Sona.addKid("Sibling");
+    await connect("clinic-two");
+    return { first, household: localStorage.getItem("sona.slpticket") };
+  });
+  oldProof = await pg.evaluate(() => { Sona.switchKid(""); return Sona.slpChildTicket("clinic-one"); });
+  freshProof = ticket("clinic-one", ids.first, 400);
+  checks.length = 0;
+  await pg.evaluate(async () => {
+    Sona.saveProfile({ slpShare: false });
+    await Sona.caseRefresh(true);
+    await Sona.syncHomework(true);
+  });
+  ok("a child who has stopped sharing sends no request to renew their practice connection",
+    !checks.some(c => c.proof === oldProof));
+  await pg.evaluate(() => Sona.saveProfile({ slpShare: true }));
+  checks.length = 0;
+  await pg.evaluate(() => Sona.caseRefresh(true));
+  ok("an offline sibling renewal leaves both credentials and the household's paid access intact",
+    checks.some(c => c.proof === oldProof) && await pg.evaluate(([old, household]) =>
+      Sona.slpChildTicket("clinic-one") === old && localStorage.getItem("sona.slpticket") === household && Sona.caseCovered(), [oldProof, ids.household]));
+  failRenewal = false;
+  checks.length = 0;
+  await pg.evaluate(() => Promise.all([Sona.syncHomework(true), Sona.caseRefresh(true)]));
+  ok("the returning sibling renews their own expired proof once and immediately receives their own homework",
+    checks.filter(c => c.proof === oldProof).length === 1 && lastHwBody.childId === ids.first && lastHwBody.ticket === freshProof);
+  ok("renewal preserves the other clinic's household coverage and credential",
+    await pg.evaluate(([fresh, household]) => Sona.slpChildTicket("clinic-one") === fresh &&
+      Sona.caseCovered() && localStorage.getItem("sona.slpticket") === household, [freshProof, ids.household]));
+  await pg.reload();
+  ok("the fresh sibling credential stays available after opening the app again",
+    await pg.evaluate(fresh => Sona.slpChildTicket("clinic-one") === fresh, freshProof));
+  await ctx.close();
+}
+
 await browser.close(); srv.close();
 console.log(fails ? fails + " FAILURES" : "ALL GREEN");
 process.exit(fails ? 1 : 0);

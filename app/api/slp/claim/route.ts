@@ -3,7 +3,7 @@ import { readTicket, kvCmd, kvConfigured, hashToken } from "@/lib/slpAuth";
 import { cleanGames, setInitialGames } from "@/lib/childGames";
 import { normalizeHomework, readHomework, writeHomework, familyDay, type Homework, type HomeworkRecord } from "@/lib/homework";
 import { rateLimit } from "@/lib/rateLimit";
-import { moveLoginToChild } from "@/lib/familyLogin";
+import { hasDifferentChildLogin, moveLoginToChild } from "@/lib/familyLogin";
 import {
   cleanChildId, cleanToken, readInviteData, claimInvite, claimHolder, finishClaim, writeMeta, unmarkGone, readAccount,
 } from "@/lib/roster";
@@ -93,7 +93,9 @@ async function acceptInvite(code: string, inv: string, childId: string, today: s
     // it was claimed and its label discarded. Only the last of those can be
     // THIS device tapping its own link again, and that is not an error.
     if ((await claimHolder(code, inv)) === childId) {
-      await moveLoginToChild(code, inv, childId);
+      if (await moveLoginToChild(code, inv, childId) === "conflict") {
+        return NextResponse.json({ ok: true, claimed: false, reason: "used" });
+      }
       const rec = await readHomework(code, childId);
       return NextResponse.json({ ok: true, claimed: true, again: true, sounds: rec.hw?.sounds || [], pos: rec.hw?.pos || "" });
     }
@@ -102,6 +104,9 @@ async function acceptInvite(code: string, inv: string, childId: string, today: s
 
   // Single use. SET NX: exactly one device wins the token; the device that
   // won may pass again ("mine") to finish a claim that failed part-way.
+  if (await hasDifferentChildLogin(code, inv, childId)) {
+    return NextResponse.json({ ok: true, claimed: false, reason: "used" });
+  }
   const race = await claimInvite(code, inv, childId);
   if (race === "used") return NextResponse.json({ ok: true, claimed: false, reason: "used" });
 
@@ -162,7 +167,9 @@ async function acceptInvite(code: string, inv: string, childId: string, today: s
   // taking the child off the caseload takes the login too (lib/familyLogin).
   // If this last write fails, the same phone can finish it on its next claim
   // without replacing the assignment or its practice history.
-  await moveLoginToChild(code, inv, childId);
+  if (await moveLoginToChild(code, inv, childId) === "conflict") {
+    return NextResponse.json({ ok: true, claimed: false, reason: "used" });
+  }
 
   return NextResponse.json({ ok: true, claimed: true, sounds: hw?.sounds || [], pos: hw?.pos || data.pos });
 }

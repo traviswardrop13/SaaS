@@ -1173,6 +1173,12 @@
   // without ever seeing the assignment their SLP had just written.
   const _hwAt = {}, _hwRequest = {};
   function syncHomework(force) {
+    if (!isPilot() || getProfile().slpShare === false) return Promise.resolve(null);
+    const slot = _slot(), renewal = _renewPracticeTicket(force);
+    if (renewal) return renewal.then(() => _slot() === slot ? _syncHomework(force) : homework());
+    return _syncHomework(force);
+  }
+  function _syncHomework(force) {
     try {
       // a grown-up's "No thanks" or Stop sharing: nothing leaves for this child
       if (!isPilot() || getProfile().slpShare === false) return Promise.resolve(null);
@@ -3483,6 +3489,10 @@
   }
   function caseCovered() { const c = _casePlan(); return !!(c && c.active === true); }
   function caseRefresh(force) {
+    const renewal = _renewPracticeTicket(force), coverage = _refreshHouseholdCoverage(force);
+    return renewal ? Promise.all([coverage, renewal]).then(values => values[0]) : coverage;
+  }
+  function _refreshHouseholdCoverage(force) {
     let code = "", ticket = "";
     try {
       // the VERIFIED code first: the ticket was minted for it, and sona.slp can
@@ -3637,6 +3647,41 @@
       if (hint && (String(hint.code || "").toUpperCase() !== key || (hint.cid && hint.cid !== pi.childId))) return "";
       return legacy;
     } catch (e) { return ""; }
+  }
+  // A sibling can practice under a different ticket from the one that pays
+  // for this device. Renew only the active child's consented connection;
+  // its coverage answer must never change the household's Premium.
+  const _practiceRenewals = Object.create(null);
+  function _renewPracticeTicket(force) {
+    const slot = _slot(), pi = pilotInfo(), code = String(pi.code || "").toUpperCase();
+    if (!pi.consent || !pi.childId || !code || getProfile().slpShare === false) return null;
+    const record = _loadFor(slot, CHILD_TICKETS, {});
+    const ticket = record.childId === pi.childId && record.tickets && record.tickets[code];
+    const hint = _ticketHint(ticket);
+    // /covered reissues after half of a 400-day ticket's lifetime and
+    // accepts expired signed tickets when a family comes back after a break.
+    if (!hint || hint.cid !== pi.childId || String(hint.code).toUpperCase() !== code ||
+        !Number.isFinite(hint.exp) || hint.exp - Date.now() >= 200 * 86400000) return null;
+    try { if (localStorage.getItem("sona.slpticket") === ticket) return null; } catch (e) { return null; }
+    const previous = _practiceRenewals[slot];
+    if (previous && previous.ticket === ticket) {
+      if (previous.pending) return previous.pending;
+      if (!force && Date.now() - previous.at < 60000) return null;
+    }
+    const check = { ticket: ticket, at: Date.now(), pending: null };
+    _practiceRenewals[slot] = check;
+    check.pending = fetch("/api/slp/covered", {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code: code, ticket: ticket })
+    }).then(r => r.json()).then(j => {
+      const fresh = j && typeof j.ticket === "string" && j.ticket.length < 4096 && _ticketHint(j.ticket);
+      if (!j || j.ok !== true || typeof j.covered !== "boolean" || !fresh ||
+          fresh.cid !== pi.childId || String(fresh.code).toUpperCase() !== code || !(fresh.exp > hint.exp)) return;
+      const current = _loadFor(slot, CHILD_TICKETS, {});
+      if (current.childId !== pi.childId || !current.tickets || current.tickets[code] !== ticket) return;
+      current.tickets[code] = j.ticket;
+      saveFor(slot, CHILD_TICKETS, current);
+    }).catch(() => {}).then(() => { check.pending = null; });
+    return check.pending;
   }
   function _keepHouseholdChildTicket(ticket, replacement) {
     // Keep an older child's bound credential when a sibling logs in or

@@ -1,5 +1,6 @@
 import crypto from "node:crypto";
 import { kvCmd } from "@/lib/slpAuth";
+import { claimHolder, readInviteData, readInviteIndex } from "@/lib/roster";
 
 /**
  * FAMILY LOGINS (Travis, 14 Nov 2026): "on the first screen of the onboarding
@@ -210,7 +211,10 @@ export async function loginsFor(code: string, kv: Kv = kvCmd): Promise<Record<st
   let dropped = 0;
   for (let i = 0; i < fields.length; i++) {
     const rec = parse(vals[i]);
-    if (rec && rec.code === lc(code)) {
+    // A moved login may still have its old alias if its final deletion was
+    // interrupted. Only discard it once the same username is on the child.
+    const oldAlias = rec?.cid && fields[i].startsWith("inv:") && index["cid:" + rec.cid] === rec.user;
+    if (rec && rec.code === lc(code) && !oldAlias) {
       out[fields[i]] = { user: rec.user, own: !!rec.own, createdAt: rec.createdAt, usedAt: rec.usedAt || "" };
     } else {
       await kv(["HDEL", loginIndexKey(code), fields[i]]);
@@ -286,12 +290,20 @@ export async function deleteLogin(code: string, ref: LoginRef, kv: Kv = kvCmd): 
   return true;
 }
 
+/** A device already linked to a different login cannot consume this new family's invite. */
+export async function hasDifferentChildLogin(code: string, inv: string, cid: string, kv: Kv = kvCmd): Promise<boolean> {
+  const key = loginIndexKey(code);
+  const [source, target] = await Promise.all([kv(["HGET", key, "inv:" + inv]), kv(["HGET", key, "cid:" + cid])]);
+  if (source === undefined || target === undefined) throw new Error("Couldn't read the family's login.");
+  return !!source && !!target && source !== target;
+}
+
 /**
  * The family said yes and claimed the invite: the login now belongs to the
  * child, so taking the child off the caseload takes the login with it, and it
  * lives LOGIN_TTL instead of the invite's 30 days.
  */
-export async function moveLoginToChild(code: string, inv: string, cid: string, kv: Kv = kvCmd): Promise<boolean> {
+export async function moveLoginToChild(code: string, inv: string, cid: string, kv: Kv = kvCmd): Promise<boolean | "conflict"> {
   if (!inv || !cid) return false;
   const user = await kv(["HGET", loginIndexKey(code), "inv:" + inv]);
   if (user === undefined) throw new Error("Couldn't read the family's login.");
@@ -299,15 +311,52 @@ export async function moveLoginToChild(code: string, inv: string, cid: string, k
   const raw = await kv(["GET", loginKey(String(user))]);
   if (raw === undefined) throw new Error("Couldn't read the family's login.");
   const rec = parse(raw);
-  if (!rec || rec.code !== lc(code)) return false;
-  if (rec.cid !== cid && !await writeLogin(rec, { ...rec, inv: "", cid }, LOGIN_TTL, kv)) {
-    throw new Error("Couldn't attach the family's login.");
-  }
+  if (!rec || rec.code !== lc(code) || (rec.cid ? rec.cid !== cid : rec.inv !== inv)) return false;
   const index = loginIndexKey(code);
-  if (typeof await kv(["HSET", index, "cid:" + cid, rec.user]) !== "number" ||
-      await kv(["EXPIRE", index, LOGIN_TTL]) !== 1 ||
+  const childField = "cid:" + cid;
+  const inserted = await kv(["HSETNX", index, childField, rec.user]);
+  if (inserted === 0) {
+    const existing = await kv(["HGET", index, childField]);
+    if (!existing) throw new Error("Couldn't attach the family's login.");
+    if (existing !== rec.user) return "conflict";
+  } else if (inserted !== 1) throw new Error("Couldn't attach the family's login.");
+  if (await kv(["EXPIRE", index, LOGIN_TTL]) !== 1 ||
+      (rec.cid !== cid && !await writeLogin(rec, { ...rec, inv: "", cid }, LOGIN_TTL, kv)) ||
       typeof await kv(["HDEL", index, "inv:" + inv]) !== "number") throw new Error("Couldn't attach the family's login.");
   return true;
+}
+
+/** A fresh sign-in can finish a previous consent even after the app lost its original ticket. */
+export async function inviteForLogin(rec: LoginRecord, kv: Kv = kvCmd): Promise<string | null> {
+  if (rec.inv && !rec.cid && await readInviteData(rec.code, rec.inv, kv)) return rec.inv;
+  if (rec.cid) {
+    const indexed = await kv(["HGET", loginIndexKey(rec.code), "cid:" + rec.cid]);
+    if (indexed === undefined) throw new Error("Couldn't read the family's login.");
+    if (indexed) return indexed === rec.user ? "" : null;
+  }
+
+  // Older partial writes can leave only the child ID in the login and only
+  // the invite in the index. The username ties those two records together.
+  const index = await readLoginIndex(rec.code, kv);
+  const inviteField = Object.keys(index).find(field => field.startsWith("inv:") && index[field] === rec.user);
+  if (!inviteField) return null;
+  const token = inviteField.slice(4);
+  if (rec.inv && rec.inv !== token) return null;
+
+  // Only the clinician's completed invite establishes who consented. The
+  // current phone's ID can be different and must never replace that child.
+  const claimed = (await readInviteIndex(rec.code, kv))[token]?.claimedBy;
+  if (!claimed) {
+    // An expired, unused invite carries no plan. A previously claimed child
+    // removed from the caseload must not have a login restored from an orphan.
+    if (rec.cid || await claimHolder(rec.code, token, kv)) return null;
+    return "";
+  }
+  if ((rec.cid && rec.cid !== claimed) || (index["cid:" + claimed] && index["cid:" + claimed] !== rec.user)) return null;
+  const moved = await moveLoginToChild(rec.code, token, claimed, kv);
+  if (moved === "conflict") return null;
+  if (!moved) throw new Error("Couldn't attach the family's login.");
+  return "";
 }
 
 /**

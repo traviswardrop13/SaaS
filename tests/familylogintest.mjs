@@ -453,16 +453,70 @@ if (A && F && SU && R.login) {
       refusedMail.status === 200 && !refusedMail.json.emailed && !!refusedMail.json.emailError && manualLogin.json.valid &&
       manualLogin.json.inv === refusedMail.json.invite.token);
     const consent = { code: "rachel-k4", inv: manualLogin.json.inv, ticket: manualLogin.json.ticket, childId: "manual-device" };
-    refuseStoreCommand = ([op, key, field]) => op === "HSET" && key === "famlogins:rachel-k4" && field === "cid:manual-device";
+    const familyCredentials = { username: refusedMail.json.user, password: refusedMail.json.password };
+    const signInAgain = childId => call(R.login, "POST", "/api/family/login", { body: { ...familyCredentials, childId } });
+    const loginBeforeClaim = KV.K.get("famlogin:" + familyCredentials.username);
+    refuseStoreCommand = ([op, key, field]) => ["HSET", "HSETNX"].includes(op) && key === "famlogins:rachel-k4" && field === "cid:manual-device";
     const interrupted = await call(R.claim, "POST", "/api/slp/claim", { body: consent });
+    const stillOffline = await signInAgain("manual-device");
+    ok("a fresh login does not report a completed connection while linking the login still fails",
+      stillOffline.status === 503 && !stillOffline.json.ticket);
     refuseStoreCommand = () => false;
     const firstAssignment = hash("hw:rachel-k4").get("manual-device");
+    const recovered = await signInAgain("manual-device");
+    const index = hash("famlogins:rachel-k4");
+    ok("a fresh password sign-in finishes the saved consent without needing the previous ticket or invite",
+      recovered.json.valid && !recovered.json.inv && index.get("cid:manual-device") === familyCredentials.username &&
+      !index.has("inv:" + consent.inv) && hash("hw:rachel-k4").get("manual-device") === firstAssignment);
+    // An earlier server could close the invite before even writing the child ID into the login.
+    KV.K.set("famlogin:" + familyCredentials.username, loginBeforeClaim);
+    index.delete("cid:manual-device");
+    index.set("inv:" + consent.inv, familyCredentials.username);
+    const secondPhone = await signInAgain("other-device");
+    ok("a second phone repairs the completed consent on the original child and receives only its own ticket",
+      secondPhone.json.valid && !secondPhone.json.inv && A.readTicket(secondPhone.json.ticket, "rachel-k4")?.cid === "other-device" &&
+      index.get("cid:manual-device") === familyCredentials.username && !index.has("inv:" + consent.inv) &&
+      !index.has("cid:other-device") && !hash("hw:rachel-k4").has("other-device"));
     const retry = await call(R.claim, "POST", "/api/slp/claim", { body: consent });
     ok("an interrupted consent can finish linking the same child without replacing their assignment",
       interrupted.status === 503 && retry.json.claimed && retry.json.again && !!firstAssignment &&
       hash("hw:rachel-k4").get("manual-device") === firstAssignment &&
       hash("famlogins:rachel-k4").get("cid:manual-device") === refusedMail.json.user &&
       !hash("famlogins:rachel-k4").has("inv:" + consent.inv));
+    // The previous write order could instead save the child in the record but
+    // fail before making its child index. The matching invite proves consent.
+    index.delete("cid:manual-device");
+    index.set("inv:" + consent.inv, familyCredentials.username);
+    const legacyRepair = await signInAgain("manual-device");
+    ok("a saved child login with only its old invite index is reattached to that same child",
+      legacyRepair.json.valid && !legacyRepair.json.inv && index.get("cid:manual-device") === familyCredentials.username &&
+      !index.has("inv:" + consent.inv) && hash("hw:rachel-k4").get("manual-device") === firstAssignment);
+    index.set("inv:" + consent.inv, familyCredentials.username);
+    const callsBefore = KV.log.length;
+    const ordinary = await signInAgain("manual-device");
+    const calls = KV.log.slice(callsBefore);
+    await F.loginsFor("rachel-k4");
+    ok("a healthy bound login uses its direct child lookup, and the dashboard cleans the old redundant alias",
+      ordinary.json.valid && !calls.some(([op, key]) => op === "HGETALL" && key === "famlogins:rachel-k4") &&
+      !index.has("inv:" + consent.inv) && index.get("cid:manual-device") === familyCredentials.username);
+    const nextFamily = (await call(R.family, "POST", "/api/slp/family", { as: RACHEL, body: { label: "NK", sounds: ["K"] } })).json;
+    const otherLogin = childId => call(R.login, "POST", "/api/family/login", { body: { username: nextFamily.user, password: nextFamily.password, childId } });
+    const otherClaim = async childId => {
+      const login = await otherLogin(childId);
+      return call(R.claim, "POST", "/api/slp/claim", { body: { code: "rachel-k4", ticket: login.json.ticket, inv: login.json.inv, childId } });
+    };
+    const conflict = await otherClaim("manual-device");
+    const ownDevice = await otherClaim("different-child");
+    ok("a second invitation leaves the first login and plan alone and still works on its intended device",
+      conflict.status === 200 && conflict.json.claimed === false && conflict.json.reason === "used" && ownDevice.json.claimed &&
+      index.get("cid:manual-device") === familyCredentials.username && index.get("cid:different-child") === nextFamily.user &&
+      hash("hw:rachel-k4").get("manual-device") === firstAssignment && JSON.parse(hash("hw:rachel-k4").get("different-child")).hw.sounds.join() === "K");
+    index.delete("cid:manual-device");
+    index.set("inv:" + consent.inv, familyCredentials.username);
+    const removed = await call(R.child, "DELETE", "/api/slp/child", { as: RACHEL, body: { childId: "manual-device" } });
+    const orphan = await signInAgain("manual-device");
+    ok("a removed child cannot be reconnected by an older, partly linked login",
+      removed.json.removed && orphan.json.valid === false && !orphan.json.ticket && !index.has("cid:manual-device"));
     GHL.length = 0;
     r = await call(R.family, "POST", "/api/slp/family", { as: RACHEL, body: famBody });
     const fam = r.json || {};

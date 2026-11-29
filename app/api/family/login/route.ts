@@ -1,9 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { rateLimit } from "@/lib/rateLimit";
 import { kvCmd, kvConfigured, signTicket } from "@/lib/slpAuth";
-import { verifyLogin, markUsed } from "@/lib/familyLogin";
+import { verifyLogin, markUsed, inviteForLogin } from "@/lib/familyLogin";
 import { countSignup, CAPPED_LOGIN_ERROR } from "@/lib/signups";
-import { cleanChildId, readInviteData } from "@/lib/roster";
+import { cleanChildId } from "@/lib/roster";
 
 /**
  * A family logs in with the username and password their clinician made for
@@ -76,15 +76,13 @@ export async function POST(req: NextRequest) {
   if (await countSignup(rec.code, rec.owner)) {
     return NextResponse.json({ ok: false, error: CAPPED_LOGIN_ERROR }, { status: 429 });
   }
+  let inv: string | null;
+  try { inv = await inviteForLogin(rec); } catch {
+    return NextResponse.json({ ok: false, error: "Couldn't load your family invite. Try again." }, { status: 503 });
+  }
+  if (inv === null) return NextResponse.json({ ok: true, valid: false });
   if (!await markUsed(rec)) {
     return NextResponse.json({ ok: false, error: "Couldn't finish signing in. Try again with your current login." }, { status: 503 });
-  }
-
-  let inv = "";
-  if (rec.inv && !rec.cid) {
-    try { if (await readInviteData(rec.code, rec.inv)) inv = rec.inv; } catch {
-      return NextResponse.json({ ok: false, error: "Couldn't load your family invite. Try again." }, { status: 503 });
-    }
   }
 
   return NextResponse.json({
