@@ -56,7 +56,15 @@ export async function GET(req: NextRequest) {
   // Black Friday (BFMAIL1, Thursday to Sunday): that day's email to every
   // speech therapist on the list, before the welcome batch, which can wait a day
   let bf: unknown = null;
-  try { bf = await runBfDaily(everyone, undefined, undefined, started, { deadline: started + 140000 }); } catch (e) { bf = said(e); }
+  // One-time override: the Nov 29 SLP reminder is handled in Resend.
+  // Mountain midnight to midnight; keep all other cron work unchanged.
+  const useSundayBroadcast = started >= Date.parse("2026-11-29T07:00:00Z") &&
+    started < Date.parse("2026-11-30T07:00:00Z");
+  if (useSundayBroadcast) {
+    bf = { stopped: "nov29-resend-broadcast" };
+  } else {
+    try { bf = await runBfDaily(everyone, undefined, undefined, started, { deadline: started + 140000 }); } catch (e) { bf = said(e); }
+  }
   // stop sending well before maxDuration, so no address is left claimed and unsent
   const r = await runDue(undefined, undefined, undefined, { deadline: started + 150000 });
   const report = await runReports(undefined, undefined, undefined, { force: okManual && req.nextUrl.searchParams.get("report") === "1", deadline: started + 200000 });
