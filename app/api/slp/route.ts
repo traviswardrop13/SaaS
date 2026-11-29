@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
-import { readSession, liveSession, kvCmd, kvConfigured, rosterKey, healLegacyRoster } from "@/lib/slpAuth";
+import { readSession, liveSession, kvConfigured, rosterKey, healLegacyRoster } from "@/lib/slpAuth";
 import { readAllHomework, hwStatus, type Homework, type HomeworkRecord } from "@/lib/homework";
-import { readMeta, readInvites, readGone, readAccount, type ChildMeta } from "@/lib/roster";
+import { readMeta, readInvites, readGone, readAccount, rosterCommand, type ChildMeta } from "@/lib/roster";
 import { dashboardGate } from "@/lib/proGate";
 import { loginsFor } from "@/lib/familyLogin";
 
@@ -42,6 +42,7 @@ function hwSummary(hw: Homework) {
   return {
     id: hw.id, title: hw.title, note: hw.note, sounds: hw.sounds, pos: hw.pos,
     repsPerDay: hw.repsPerDay, words: hw.words, start: hw.start, due: hw.due, by: hw.by,
+    ...(hw.interests ? { interests: hw.interests } : {}),
     createdAt: hw.createdAt, aboveNorm: hw.aboveNorm,
   };
 }
@@ -67,7 +68,10 @@ export async function GET(req: NextRequest) {
   // 2026 (lib/proGate). 402 with needPlan: the page shows the plan instead.
   const locked = await dashboardGate(s.email);
   if (locked) return locked;
-  const { code } = await readAccount(s.email);
+  const unavailable = () => NextResponse.json({ ok: false, error: "Couldn’t refresh your caseload. Try again." }, { status: 503 });
+  const account = await readAccount(s.email, rosterCommand).catch(() => null);
+  if (!account) return unavailable();
+  const { code } = account;
   if (!code) return NextResponse.json({ ok: true, configured: true, kids: [], invites: [] });
 
   // Families who enrolled while the roster key was case-mismatched wrote to
@@ -76,14 +80,18 @@ export async function GET(req: NextRequest) {
   // would otherwise look like "nobody signed up".
   await healLegacyRoster(code);
 
-  const [flat, meta, homework, gone, invites, logins] = await Promise.all([
-    kvCmd(["HGETALL", rosterKey(code)]),
-    readMeta(code),
-    readAllHomework(code),
-    readGone(code),
-    readInvites(code),          // pending only; drops index rows whose 30-day data key has expired
-    loginsFor(code),            // each family login's username and whether the family chose its own password; never a password
-  ]);
+  const result = await Promise.all([
+    rosterCommand(["HGETALL", rosterKey(code)]),
+    readMeta(code, rosterCommand),
+    readAllHomework(code, rosterCommand),
+    readGone(code, rosterCommand),
+    readInvites(code, rosterCommand),          // pending only; drops index rows whose 30-day data key has expired
+    loginsFor(code, rosterCommand),            // each family login's username and whether the family chose its own password; never a password
+  ]).catch(() => null);
+  if (!result || !Array.isArray(result[0])) {
+    return unavailable();
+  }
+  const [flat, meta, homework, gone, invites, logins] = result;
 
   // The hash FIELD is the child's id; the row's own childId is what the
   // device claimed, and the two agree except for malformed rows we skip.
@@ -129,6 +137,8 @@ export async function GET(req: NextRequest) {
     invites: invites.map((i) => ({
       token: i.token, label: i.label, age: i.age, sounds: i.sounds, pos: i.pos,
       repsPerDay: i.repsPerDay, note: i.note, createdAt: i.createdAt, expiresAt: i.expiresAt,
+      ...(i.interests ? { interests: i.interests } : {}),
+      ...(i.useFamilySounds ? { useFamilySounds: true } : {}),
       login: logins["inv:" + i.token] || null,
     })),
   });

@@ -126,11 +126,13 @@ function kvExec(cmd) {
 }
 const realFetch = globalThis.fetch;
 const RESEND = [];
+let unavailableRosterCommand;
 globalThis.fetch = async (url, init) => {
   const u = String(url);
   if (u === KV_URL) {
     const cmd = JSON.parse(init.body);
     KV.log.push(cmd.map(String));
+    if (cmd[0] === unavailableRosterCommand && cmd[1] === "slp:rachel-k4") return new Response("", { status: 503 });
     return Response.json({ result: kvExec(cmd) });
   }
   if (u.startsWith("https://api.resend.com/emails")) { RESEND.push(JSON.parse(init.body)); return Response.json({ id: "em_1" }); }
@@ -358,6 +360,17 @@ if (A && SI && R.request && R.code) {
     set(P + "blocks:" + rid).add(oid);
   };
   seed();
+  const practicePayload = { code, ticket: A.signTicket(code, 400, "kid1"), childId: "kid1", sessions: 3 };
+  for (const command of ["HSET", "EXPIRE"]) {
+    unavailableRosterCommand = command;
+    const unavailable = await call(R.pilot, "POST", "/api/pilot", { body: practicePayload });
+    ok("a failed roster " + command + " asks the family app to retry", unavailable.status === 503 && unavailable.json.ok === false);
+  }
+  unavailableRosterCommand = undefined;
+  const delivered = await call(R.pilot, "POST", "/api/pilot", { body: practicePayload });
+  ok("retrying stores the latest practice total once and confirms delivery",
+    delivered.status === 200 && JSON.parse(hash("slp:" + code).get("kid1")).sessions === 3);
+
   const oldIat = Date.now() - 1000;
   r = await call(R.account, "DELETE", "/api/slp/account", { body: { confirm: RACH } });
   ok("deleting needs the clinician signed in", r.status === 401, r);

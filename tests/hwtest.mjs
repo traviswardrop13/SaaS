@@ -270,7 +270,7 @@ const CACHE = (over) => `localStorage.setItem(Sona.kkey("sona.homework.v1"), JSO
   ok("the device reports today's rep TOTAL against the assignment it holds",
     lastHwBody && lastHwBody.reps === st.reps && lastHwBody.forId === "hw1", JSON.stringify(lastHwBody));
   ok("…and sends only the credential, the child id and a count — no audio, no name",
-    lastHwBody && Object.keys(lastHwBody).sort().join() === "childId,code,forId,reps,ticket",
+    lastHwBody && Object.keys(lastHwBody).sort().join() === "childId,code,day,forId,reps,ticket" && /^\d{4}-\d{2}-\d{2}$/.test(lastHwBody.day),
     JSON.stringify(Object.keys(lastHwBody || {})));
   await ctx.close();
 }
@@ -400,6 +400,170 @@ const CACHE = (over) => `localStorage.setItem(Sona.kkey("sona.homework.v1"), JSO
   const sibHw = await pg.evaluate(() => Sona.homework());
   ok("…and the sibling's assignment is their own",
     !!(sibHw && sibHw.id === "for-the-sibling"), JSON.stringify(sibHw));
+  await ctx.close();
+}
+
+// A clinician's game selection is independent of homework and can change
+// after Home painted from cache, even when the assignment has not changed.
+{
+  const { ctx, pg } = await page();
+  await pg.evaluate(() => {
+    Sona.startPilot("synthetic-clinic");
+    localStorage.setItem("sona.slpticket", "synthetic.ticket");
+  });
+  const hw = { id: "interests", title: "", sounds: [], pos: "", words: null,
+    repsPerDay: 0, interests: ["dinosaurs"], start: "", due: "", note: "", by: "" };
+  async function changeSelection(games, label) {
+    let release;
+    const held = new Promise(resolve => { release = resolve; });
+    await pg.route("**/api/homework", async route => {
+      await held;
+      await route.fulfill({ json: { ok: true, hw, games } });
+    });
+    const reply = pg.waitForResponse(response => new URL(response.url()).pathname === "/api/homework");
+    await pg.goto("http://localhost:8191/today.html?view=arcade", { waitUntil: "domcontentloaded" });
+    await pg.locator("#activityGroups button[data-game]").first().waitFor();
+    release();
+    await (await reply).finished();
+    const matches = await pg.waitForFunction(expected => {
+      const keys = Array.from(document.querySelectorAll("#activityGroups [data-game]"), b => b.dataset.game);
+      const picks = Array.from(document.querySelectorAll("#featuredGroups [data-game]"), b => b.dataset.game);
+      return expected ? keys.length === expected.length && expected.every(key => keys.includes(key))
+          && picks.every(key => expected.includes(key)) && Sona.homeworkGames().every(key => expected.includes(key))
+        : keys.length > 10 && keys.includes("dino") && Sona.homeworkGames().includes("dino");
+    }, games, { timeout: 3500 }).then(() => true, () => false);
+    ok(label, matches, await pg.locator("#activityGroups [data-game]").evaluateAll(cards => cards.map(c => c.dataset.game).join(",")));
+    await pg.unroute("**/api/homework");
+  }
+  await changeSelection(["slice", "tiles"], "Home removes every off-list game after the clinician's selection arrives, even a game matching the child's interests");
+  await changeSelection(null, "choosing All games restores missing shelves and the child's interest picks without changing homework");
+  await ctx.close();
+}
+
+// Fetch a plan through Home's actual boot, including a fresh response that
+// arrives after the catalog was already drawn from the offline cache.
+{
+  const { ctx, pg } = await page();
+  const defaults = await pg.evaluate(() => {
+    Sona.startPilot("synthetic-clinic");
+    Sona.saveProfile({ wordPosition: "m", interests: ["sports"] });
+    localStorage.setItem("sona.slpticket", "synthetic.ticket");
+    return Sona.activityLibrary().groups.flatMap(g => g.games.filter(x => !x.comingSoon).map(x => x.key));
+  });
+  let plan = { id: "plan-interest", title: "For this week", sounds: [], pos: "", words: null,
+    repsPerDay: 0, interests: ["dinosaurs"], start: "2000-01-01", due: "2999-01-01", note: "", by: "A clinician" };
+  await pg.route("**/api/homework", route => route.fulfill({ json: { ok: true, hw: plan } }));
+  async function visit() {
+    const reply = pg.waitForResponse(r => new URL(r.url()).pathname === "/api/homework");
+    await pg.goto("http://localhost:8191/today.html?view=arcade");
+    await (await reply).finished();
+    await pg.waitForFunction(() => JSON.parse(localStorage.getItem(Sona.kkey("sona.homework.v1")) || "{}").at > 0);
+  }
+  await visit();
+  const state = await pg.evaluate(() => {
+    const dino = document.querySelector('#activityGroups [data-game="dino"]');
+    return { active: !!Sona.homework(), first: dino && dino.parentElement.firstElementChild.dataset.game,
+      all: Array.from(document.querySelectorAll("#activityGroups [data-game]"), el => el.dataset.game),
+      familyInterests: Sona.getProfile().interests, sound: Sona.targetSound(), position: Sona.practicePos(), goal: Sona.repGoal() };
+  });
+  ok("interests-only plan brings Dino Dig to the front of its live shelf", state.active && state.first === "dino", JSON.stringify(state));
+  ok("ordering preserves every game and the family's own sounds, position, goal and interests",
+    defaults.sort().join() === state.all.sort().join() && state.sound === "R" && state.position === "m" &&
+    state.goal === 15 && state.familyInterests.join() === "sports", JSON.stringify(state));
+  plan = { ...plan, id: "plan-goal", repsPerDay: 27, interests: [] };
+  await visit();
+  await pg.waitForFunction(() => JSON.parse(localStorage.getItem(Sona.kkey("sona.homework.v1"))).hw.id === "plan-goal");
+  const goal = await pg.evaluate(() => ({ goal: Sona.repGoal(), sound: Sona.targetSound(), label: document.getElementById("giftBtn").getAttribute("aria-label") }));
+  ok("a goal-only edit reaches the displayed goal while retaining the child's own sound",
+    goal.goal === 27 && goal.sound === "R" && goal.label.includes("of 27 reps"), JSON.stringify(goal));
+  await pg.evaluate(() => Sona.saveProfile({ slpShare: false }));
+  ok("withdrawing sharing leaves only the family settings", await pg.evaluate(() => !Sona.homework() && Sona.repGoal() === 15));
+  await ctx.close();
+}
+
+// Each child may have a different login on the same device, even for the same clinic.
+{
+  const {ctx, pg} = await page();
+  await pg.route("**/api/family/login", route => {
+    const req = route.request().postDataJSON();
+    return route.fulfill({json:{ok:true, valid:true, code:"synthetic-clinic", user:req.username, ticket:"proof-" + req.childId}});
+  });
+  const checks = await pg.evaluate(async () => {
+    async function enroll(user) {
+      const login = await Sona.familyLogin(user, "synthetic-only");
+      Sona.slpJoinCaseload(login.code);
+      return Sona.pilotInfo().childId;
+    }
+    const first = await enroll("one");
+    const sibling = Sona.addKid("Sibling"), second = await enroll("two");
+    return {first,second,sibling};
+  });
+  for (const [slot, id] of [["", checks.first],[checks.sibling, checks.second]]) {
+    const user = await pg.evaluate(async slot => { Sona.switchKid(slot); await Sona.syncHomework(true); return Sona.loginUser(); }, slot);
+    ok("a shared-device child uses the proof and username from their own login", lastHwBody.childId === id && lastHwBody.ticket === "proof-" + id && user === (slot ? "two" : "one"));
+  }
+  await ctx.close();
+}
+
+// The active child's practice credential can age independently of the device's
+// current coverage credential, including when the children use different clinics.
+{
+  const { ctx, pg } = await page();
+  const checks = [];
+  let failRenewal = true;
+  function ticket(code, childId, days) {
+    return Buffer.from(JSON.stringify({ t: "enrol", code, cid: childId, exp: Date.now() + days * 86400000 })).toString("base64url") + ".fixture";
+  }
+  await pg.route("**/api/family/login", route => {
+    const { username, childId } = route.request().postDataJSON();
+    return route.fulfill({ json: { ok: true, valid: true, code: username, user: username, ticket: ticket(username, childId, username === "clinic-one" ? -1 : 400) } });
+  });
+  let oldProof, freshProof;
+  await pg.route("**/api/slp/covered", route => {
+    const { code, ticket: proof } = route.request().postDataJSON();
+    checks.push({ code, proof });
+    if (proof === oldProof) return route.fulfill(failRenewal ? { status: 503, json: { ok: false } } : { json: { ok: true, covered: false, ticket: freshProof } });
+    return route.fulfill({ json: { ok: true, covered: code === "CLINIC-TWO" || code === "clinic-two" } });
+  });
+  const ids = await pg.evaluate(async () => {
+    async function connect(clinic) {
+      await Sona.familyLogin(clinic, "fixture");
+      Sona.slpJoinCaseload(clinic);
+      await Sona.caseRefresh(true);
+      return Sona.pilotInfo().childId;
+    }
+    const first = await connect("clinic-one");
+    Sona.addKid("Sibling");
+    await connect("clinic-two");
+    return { first, household: localStorage.getItem("sona.slpticket") };
+  });
+  oldProof = await pg.evaluate(() => { Sona.switchKid(""); return Sona.slpChildTicket("clinic-one"); });
+  freshProof = ticket("clinic-one", ids.first, 400);
+  checks.length = 0;
+  await pg.evaluate(async () => {
+    Sona.saveProfile({ slpShare: false });
+    await Sona.caseRefresh(true);
+    await Sona.syncHomework(true);
+  });
+  ok("a child who has stopped sharing sends no request to renew their practice connection",
+    !checks.some(c => c.proof === oldProof));
+  await pg.evaluate(() => Sona.saveProfile({ slpShare: true }));
+  checks.length = 0;
+  await pg.evaluate(() => Sona.caseRefresh(true));
+  ok("an offline sibling renewal leaves both credentials and the household's paid access intact",
+    checks.some(c => c.proof === oldProof) && await pg.evaluate(([old, household]) =>
+      Sona.slpChildTicket("clinic-one") === old && localStorage.getItem("sona.slpticket") === household && Sona.caseCovered(), [oldProof, ids.household]));
+  failRenewal = false;
+  checks.length = 0;
+  await pg.evaluate(() => Promise.all([Sona.syncHomework(true), Sona.caseRefresh(true)]));
+  ok("the returning sibling renews their own expired proof once and immediately receives their own homework",
+    checks.filter(c => c.proof === oldProof).length === 1 && lastHwBody.childId === ids.first && lastHwBody.ticket === freshProof);
+  ok("renewal preserves the other clinic's household coverage and credential",
+    await pg.evaluate(([fresh, household]) => Sona.slpChildTicket("clinic-one") === fresh &&
+      Sona.caseCovered() && localStorage.getItem("sona.slpticket") === household, [freshProof, ids.household]));
+  await pg.reload();
+  ok("the fresh sibling credential stays available after opening the app again",
+    await pg.evaluate(fresh => Sona.slpChildTicket("clinic-one") === fresh, freshProof));
   await ctx.close();
 }
 

@@ -13,7 +13,7 @@ const ok = (n, p, extra) => { if (!p) fails++; console.log((p ? "PASS " : "FAIL 
 const WWW = "https://www.speaksona.com", APP = "https://app.speaksona.com";
 const TYPES = { html: "text/html", js: "application/javascript", css: "text/css", json: "application/json", webp: "image/webp", png: "image/png", svg: "image/svg+xml", webmanifest: "application/manifest+json" };
 
-const browser = await chromium.launch(launchOpts);
+const browser = await chromium.launch(launchOpts());
 
 // Both addresses serve this repo's public/; the API answers nothing; every
 // other host is cut off. `opts.handoff` replaces www's handoff page.
@@ -29,7 +29,7 @@ async function phone(opts = {}) {
     }
     if (u.pathname === "/handoff.html" && u.hostname === "www.speaksona.com" && opts.handoff) return opts.handoff(route);
     if (u.pathname.startsWith("/api/")) return route.fulfill({ status: 404, contentType: "application/json", body: "{}" });
-    const p = u.pathname === "/" ? "/for-slps.html" : u.pathname;
+    const p = u.pathname === "/" ? "/start.html" : u.pathname;
     try {
       const body = readFileSync(ROOT + decodeURIComponent(p));
       return route.fulfill({ body, contentType: TYPES[(p.split(".").pop() || "").toLowerCase()] || "application/octet-stream" });
@@ -171,9 +171,25 @@ const FAMILY = {
 }
 {
   const { ctx } = await phone({ ctx: { userAgent: "Mozilla/5.0 (iPhone) AppleWebKit/605.1.15 SonaSLPApp/1" } });
+  await ctx.route(WWW + "/api/slp**", (route) => {
+    const path = new URL(route.request().url()).pathname;
+    const body = path === "/api/slp/auth/me" ? { ok: true, code: "demo-k4", familyKey: "DEMO1234" }
+      : path === "/api/slp/plan" ? { ok: true, dashboard: { open: true } }
+      : { ok: true, configured: true, kids: [], invites: [{ label: "QZ", token: "DEMO2345" }] };
+    return route.fulfill({ json: body });
+  });
+  await ctx.addInitScript(() => {
+    Object.defineProperty(navigator, "clipboard", { value: { writeText: async (s) => { window.copied = s; } } });
+  });
   const pg = await ctx.newPage();
-  await pg.goto(WWW + "/slp.html"); await pg.waitForTimeout(800);
+  await pg.goto(WWW + "/slp.html#invite");
+  await pg.locator("#generalInvite summary").click();
+  await pg.locator("#copyLink").click();
+  const expected = APP + "/join.html?slp=DEMO-K4&k=DEMO1234";
   ok("the clinicians' app from before the move stays on www (its shell only allows www)", new URL(pg.url()).origin === WWW, pg.url());
+  ok("the general link and the ready-to-send message open the family app", (await pg.evaluate(() => window.copied)) === expected && (await pg.locator("#snip").inputValue()).includes(expected));
+  await pg.locator('[data-copy="DEMO2345"]').click();
+  ok("a waiting family's copied link opens their own invite on the app's address", (await pg.evaluate(() => window.copied)) === expected + "&inv=DEMO2345");
   await ctx.close();
 }
 {

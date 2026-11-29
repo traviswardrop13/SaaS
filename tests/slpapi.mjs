@@ -366,7 +366,6 @@ if (A) {
   const claim = read("app/api/slp/claim/route.ts");
   const pilot = read("app/api/pilot/route.ts");
   const forget = read("app/api/pilot/forget/route.ts");
-  const devHw = read("app/api/homework/route.ts");
   const account = read("app/api/slp/account/route.ts");
   const join = read("public/join.html");
   const pilotHtml = read("public/pilot.html");
@@ -400,7 +399,7 @@ if (A) {
   ok("claim closes by marking the index row and DELETING the data key, and lifts the gone mark",
     /finishClaim\(code, inv, childId\)/.test(claim) && /unmarkGone\(code, childId\)/.test(claim) &&
     /export async function finishClaim[\s\S]{0,700}"DEL", invDataKey/.test(roster));
-  ok("claim returns { ok, claimed:true, sounds, pos }", /claimed: true, sounds: data\.sounds, pos: data\.pos/.test(claim));
+  // familylogintest calls the claim route with an existing assignment and checks the returned sounds and position.
 
   // the clinician routes: session, never a query param
   for (const [name, src] of [["child", child], ["invite", invite], ["dashboard", dash]]) {
@@ -426,12 +425,9 @@ if (A) {
     const check = pilot.indexOf("isGone(");
     const write = pilot.indexOf('"HSET"');
     ok("the pilot route checks the mark BEFORE the roster write and answers a plain ok WITHOUT writing",
-      check > -1 && write > -1 && check < write && /isGone\(code, childId\)\) \{\s*return NextResponse\.json\(\{ ok: true, captured \}\);/.test(pilot) && !/removed by clinician/.test(pilot),
+      check > -1 && write > -1 && check < write && /isGone\(code, childId, rosterCommand\)\) \{\s*return NextResponse\.json\(\{ ok: true, captured \}\);/.test(pilot) && !/removed by clinician/.test(pilot),
       "a 2xx keeps the device's logs quiet; the row simply never comes back");
-    const hwCheck = devHw.indexOf("isGone(");
-    const hwWrite = devHw.indexOf("writeHomework(");
-    ok("the homework read answers a gone child { ok:true, hw:null } and never writes their progress",
-      hwCheck > -1 && hwWrite > -1 && hwCheck < hwWrite && /isGone\(code, childId\)\) return NextResponse\.json\(\{ ok: true, hw: null \}\)/.test(devHw));
+    // familylogintest submits reps with the removed child's original ticket and inspects both the response and storage.
   }
 
   // 4. the family's own delete
@@ -472,7 +468,7 @@ if (A) {
       />Stop sharing<\/button>/.test(setHtml) && />Keep sharing<\/button>/.test(setHtml) && /Sona\.slpStopSharing\(\)\.then/.test(setHtml));
     ok("Progress offers 'Send progress to my SLP' only while sharing", /if \(Sona\.slpSharing \? Sona\.slpSharing\(\)/.test(progHtml));
     ok("join.html's No thanks, on a phone already sharing with that clinician, stops sharing",
-      /wasSharing = [\s\S]{0,200}Sona\.slpSharing\(\)/.test(join) && /if \(wasSharing && Sona\.slpStopSharing\) Sona\.slpStopSharing\(\);/.test(join));
+      /wasSharing = [\s\S]{0,200}Sona\.slpSharing\(\)/.test(join) && /wasSharing \? Sona\.slpStopSharing\(\)/.test(join));
   }
 
   // 5. the roster row: consent recorded, and never a sliced string
@@ -503,7 +499,7 @@ if (A) {
   ok("DELETE /api/slp/invite removes by token: data key and index row", /export async function DELETE/.test(invite) && /deleteInvite\(/.test(invite)
     && /export async function deleteInvite[\s\S]{0,300}"DEL", invDataKey[\s\S]{0,200}"HDEL", invIndexKey/.test(roster));
   ok("each invite is its own key with SET … EX 30 days, and the index holds no child data",
-    /"SET", invDataKey\(code, inv\.token\), JSON\.stringify\(inv\), "EX", INVITE_TTL/.test(roster) &&
+    /const dataKey = invDataKey\(code, inv\.token\)/.test(roster) && /"SET", dataKey, JSON\.stringify\(inv\), "NX", "EX", INVITE_TTL/.test(roster) &&
     /const entry: InviteIndexEntry = \{ createdAt: inv\.createdAt, expiresAt: inv\.expiresAt \}/.test(roster));
   ok("a listing walks the index, MGETs the data keys and drops rows whose data is gone",
     /export async function readInvites[\s\S]{0,900}"MGET"[\s\S]{0,600}"HDEL", invIndexKey/.test(roster));
@@ -535,15 +531,15 @@ if (A) {
     ok("join.html reads ?inv beside ?slp and ?k, BEFORE the URL is stripped",
       /inv: q\.get\("inv"\)/.test(head) && head.indexOf('q.get("inv")') < head.indexOf("history.replaceState"),
       "the strip is what keeps the key out of captured pageview URLs; the token rides the same strip");
-    const yes = (join.match(/getElementById\("jYes"\)\.onclick = function \(\) \{([\s\S]*?)\n\s*\};/) || ["", ""])[1];
-    const no = (join.match(/getElementById\("jNo"\)\.onclick = function \(\) \{([\s\S]*?)\n\s*\};/) || ["", ""])[1];
-    ok("saying Yes enrols first, then claims the invite", /slpJoinCaseload\(code\)/.test(yes) && yes.indexOf("slpJoinCaseload") < yes.indexOf("claimInvite("));
+    const yes = (join.match(/yes\.onclick = function \(\) \{([\s\S]*?)\n\s*\};/) || ["", ""])[1];
+    const no = (join.match(/no\.onclick = function \(\) \{([\s\S]*?)\n\s*\};/) || ["", ""])[1];
+    ok("saying Yes waits for the first plan before enrolling", /slpJoinCaseload\(code\)/.test(yes) && yes.indexOf("claimInvite(") >= 0 && yes.indexOf("claimInvite(") < yes.indexOf("slpJoinCaseload"));
     ok("saying No never claims — a family that declined sharing is not put on the roster by a token",
       !!no && !/claim/i.test(no));
     ok("the claim carries the ticket and the device's own child id, and nothing typed on the device",
       /\/api\/slp\/claim/.test(join) && /sona\.slpticket/.test(join) && /pilotInfo\(\)/.test(join) &&
-      /JSON\.stringify\(\{ code: code, ticket: ticket, childId: childId, inv: inv \}\)/.test(join));
-    ok("…and is fire-and-forget: the unlock and enrolment never wait on it", /claim[\s\S]{0,600}\.catch\(function \(\) \{\}\)/.test(join));
+      /JSON\.stringify\(\{ code: code, ticket: ticket, childId: childId, inv: inv, day: day \}\)/.test(join));
+    ok("a failed claim offers a retry", yes.includes('yes.textContent = "Try again"'));
     ok("the consent copy names the clinician and says what they see, what they can send, what never leaves, and that stopping deletes",
       /"If you say yes, " \+ \(name \|\| "your child's speech therapist"\) \+ " will see your child's first name and age as you entered them, "/.test(join) &&
       /which sounds they are practicing, practice days and how many tries each day, and a rough pass rate per sound\. /.test(join) &&

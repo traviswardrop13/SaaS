@@ -1,5 +1,6 @@
 import crypto from "node:crypto";
 import { kvCmd } from "@/lib/slpAuth";
+import { claimHolder, readInviteData, readInviteIndex } from "@/lib/roster";
 
 /**
  * FAMILY LOGINS (Travis, 14 Nov 2026): "on the first screen of the onboarding
@@ -169,8 +170,14 @@ export async function readLogin(user: string, kv: Kv = kvCmd): Promise<LoginReco
   return parse(await kv(["GET", loginKey(u)]));
 }
 
-async function writeLogin(rec: LoginRecord, ttl: number, kv: Kv): Promise<void> {
-  await kv(["SET", loginKey(rec.user), JSON.stringify(rec), "EX", Math.max(60, Math.floor(ttl))]);
+// Compare the record the caller read before changing it. A simultaneous
+// reset, family password change or deletion must win over a stale writer.
+const CHANGE_LOGIN = `-- famlogin:update
+if redis.call("GET", KEYS[1]) ~= ARGV[1] then return 0 end
+redis.call("SET", KEYS[1], ARGV[2], "EX", ARGV[3])
+return 1`;
+async function writeLogin(previous: LoginRecord, next: LoginRecord, ttl: number, kv: Kv): Promise<boolean> {
+  return await kv(["EVAL", CHANGE_LOGIN, 1, loginKey(next.user), JSON.stringify(previous), JSON.stringify(next), Math.max(60, Math.floor(ttl))]) === 1;
 }
 
 async function touchIndex(code: string, kv: Kv): Promise<void> {
@@ -180,8 +187,9 @@ async function touchIndex(code: string, kv: Kv): Promise<void> {
 /** field → username, for one clinician. */
 export async function readLoginIndex(code: string, kv: Kv = kvCmd): Promise<Record<string, string>> {
   const flat = await kv(["HGETALL", loginIndexKey(code)]);
+  if (!Array.isArray(flat)) throw new Error("Couldn't read family logins.");
   const out: Record<string, string> = {};
-  if (Array.isArray(flat)) for (let i = 0; i < flat.length; i += 2) out[String(flat[i])] = String(flat[i + 1]);
+  for (let i = 0; i < flat.length; i += 2) out[String(flat[i])] = String(flat[i + 1]);
   return out;
 }
 
@@ -199,10 +207,14 @@ export async function loginsFor(code: string, kv: Kv = kvCmd): Promise<Record<st
   const out: Record<string, LoginSummary> = {};
   if (!fields.length) return out;
   const vals = await kv(["MGET", ...fields.map((f) => loginKey(index[f]))]);
+  if (!Array.isArray(vals) || vals.length !== fields.length) throw new Error("Couldn't read family logins.");
   let dropped = 0;
   for (let i = 0; i < fields.length; i++) {
-    const rec = parse(Array.isArray(vals) ? vals[i] : null);
-    if (rec && rec.code === lc(code)) {
+    const rec = parse(vals[i]);
+    // A moved login may still have its old alias if its final deletion was
+    // interrupted. Only discard it once the same username is on the child.
+    const oldAlias = rec?.cid && fields[i].startsWith("inv:") && index["cid:" + rec.cid] === rec.user;
+    if (rec && rec.code === lc(code) && !oldAlias) {
       out[fields[i]] = { user: rec.user, own: !!rec.own, createdAt: rec.createdAt, usedAt: rec.usedAt || "" };
     } else {
       await kv(["HDEL", loginIndexKey(code), fields[i]]);
@@ -231,14 +243,16 @@ export async function makeLogin(
   const ttl = opts.ttl ?? LOGIN_TTL;
   // a reset: same username, new password, the clinician knows it again
   const had = await kv(["HGET", loginIndexKey(code), field]);
+  if (had === undefined) return null;
   if (had) {
     const rec = await readLogin(String(had), kv);
     if (rec && rec.code === lc(code)) {
       const next: LoginRecord = { ...rec, salt, hash, own: false, changedAt: now };
-      await writeLogin(next, rec.usedAt ? LOGIN_TTL : ttl, kv);
+      if (!await writeLogin(rec, next, rec.usedAt ? LOGIN_TTL : ttl, kv)) return null;
       await kv(["DEL", failKey(rec.user)]);
       return { user: rec.user, password, reset: true };
     }
+    return null;
   }
   for (let tries = 0; tries < 12; tries++) {
     const user = makeUsername();
@@ -248,9 +262,16 @@ export async function makeLogin(
       salt, hash, own: false, createdAt: now, changedAt: "", usedAt: "",
     };
     const won = await kv(["SET", loginKey(user), JSON.stringify(rec), "NX", "EX", Math.max(60, Math.floor(ttl))]);
-    if (!won) continue;   // that username is taken; draw another
-    await kv(["HSET", loginIndexKey(code), field, user]);
-    await touchIndex(code, kv);
+    if (won === null) continue;
+    if (won !== "OK") return null;
+    // Racing requests cannot create two usable logins for one client.
+    const index = loginIndexKey(code);
+    const indexed = await kv(["HSETNX", index, field, user]);
+    if (indexed !== 1 || await kv(["EXPIRE", index, LOGIN_TTL]) !== 1) {
+      await kv(["DEL", loginKey(user)]);
+      if (indexed === 1) await kv(["HDEL", index, field]);
+      return null;
+    }
     return { user, password, reset: false };
   }
   return null;
@@ -269,22 +290,73 @@ export async function deleteLogin(code: string, ref: LoginRef, kv: Kv = kvCmd): 
   return true;
 }
 
+/** A device already linked to a different login cannot consume this new family's invite. */
+export async function hasDifferentChildLogin(code: string, inv: string, cid: string, kv: Kv = kvCmd): Promise<boolean> {
+  const key = loginIndexKey(code);
+  const [source, target] = await Promise.all([kv(["HGET", key, "inv:" + inv]), kv(["HGET", key, "cid:" + cid])]);
+  if (source === undefined || target === undefined) throw new Error("Couldn't read the family's login.");
+  return !!source && !!target && source !== target;
+}
+
 /**
  * The family said yes and claimed the invite: the login now belongs to the
  * child, so taking the child off the caseload takes the login with it, and it
  * lives LOGIN_TTL instead of the invite's 30 days.
  */
-export async function moveLoginToChild(code: string, inv: string, cid: string, kv: Kv = kvCmd): Promise<boolean> {
+export async function moveLoginToChild(code: string, inv: string, cid: string, kv: Kv = kvCmd): Promise<boolean | "conflict"> {
   if (!inv || !cid) return false;
   const user = await kv(["HGET", loginIndexKey(code), "inv:" + inv]);
+  if (user === undefined) throw new Error("Couldn't read the family's login.");
   if (!user) return false;
-  const rec = await readLogin(String(user), kv);
-  await kv(["HDEL", loginIndexKey(code), "inv:" + inv]);
-  if (!rec || rec.code !== lc(code)) { await touchIndex(code, kv); return false; }
-  await writeLogin({ ...rec, inv: "", cid }, LOGIN_TTL, kv);
-  await kv(["HSET", loginIndexKey(code), "cid:" + cid, rec.user]);
-  await touchIndex(code, kv);
+  const raw = await kv(["GET", loginKey(String(user))]);
+  if (raw === undefined) throw new Error("Couldn't read the family's login.");
+  const rec = parse(raw);
+  if (!rec || rec.code !== lc(code) || (rec.cid ? rec.cid !== cid : rec.inv !== inv)) return false;
+  const index = loginIndexKey(code);
+  const childField = "cid:" + cid;
+  const inserted = await kv(["HSETNX", index, childField, rec.user]);
+  if (inserted === 0) {
+    const existing = await kv(["HGET", index, childField]);
+    if (!existing) throw new Error("Couldn't attach the family's login.");
+    if (existing !== rec.user) return "conflict";
+  } else if (inserted !== 1) throw new Error("Couldn't attach the family's login.");
+  if (await kv(["EXPIRE", index, LOGIN_TTL]) !== 1 ||
+      (rec.cid !== cid && !await writeLogin(rec, { ...rec, inv: "", cid }, LOGIN_TTL, kv)) ||
+      typeof await kv(["HDEL", index, "inv:" + inv]) !== "number") throw new Error("Couldn't attach the family's login.");
   return true;
+}
+
+/** A fresh sign-in can finish a previous consent even after the app lost its original ticket. */
+export async function inviteForLogin(rec: LoginRecord, kv: Kv = kvCmd): Promise<string | null> {
+  if (rec.inv && !rec.cid && await readInviteData(rec.code, rec.inv, kv)) return rec.inv;
+  if (rec.cid) {
+    const indexed = await kv(["HGET", loginIndexKey(rec.code), "cid:" + rec.cid]);
+    if (indexed === undefined) throw new Error("Couldn't read the family's login.");
+    if (indexed) return indexed === rec.user ? "" : null;
+  }
+
+  // Older partial writes can leave only the child ID in the login and only
+  // the invite in the index. The username ties those two records together.
+  const index = await readLoginIndex(rec.code, kv);
+  const inviteField = Object.keys(index).find(field => field.startsWith("inv:") && index[field] === rec.user);
+  if (!inviteField) return null;
+  const token = inviteField.slice(4);
+  if (rec.inv && rec.inv !== token) return null;
+
+  // Only the clinician's completed invite establishes who consented. The
+  // current phone's ID can be different and must never replace that child.
+  const claimed = (await readInviteIndex(rec.code, kv))[token]?.claimedBy;
+  if (!claimed) {
+    // An expired, unused invite carries no plan. A previously claimed child
+    // removed from the caseload must not have a login restored from an orphan.
+    if (rec.cid || await claimHolder(rec.code, token, kv)) return null;
+    return "";
+  }
+  if ((rec.cid && rec.cid !== claimed) || (index["cid:" + claimed] && index["cid:" + claimed] !== rec.user)) return null;
+  const moved = await moveLoginToChild(rec.code, token, claimed, kv);
+  if (moved === "conflict") return null;
+  if (!moved) throw new Error("Couldn't attach the family's login.");
+  return "";
 }
 
 /**
@@ -324,16 +396,16 @@ async function current(rec: LoginRecord, kv: Kv): Promise<LoginRecord | null> {
 }
 
 /** A successful login: the login lives LOGIN_TTL from now. */
-export async function markUsed(rec: LoginRecord, kv: Kv = kvCmd): Promise<void> {
+export async function markUsed(rec: LoginRecord, kv: Kv = kvCmd): Promise<boolean> {
   const now = await current(rec, kv);
-  if (now) await writeLogin({ ...now, usedAt: new Date().toISOString() }, LOGIN_TTL, kv);
+  if (!now || now.hash !== rec.hash) return false;
+  return writeLogin(now, { ...now, usedAt: new Date().toISOString() }, LOGIN_TTL, kv);
 }
 
 /** The family chooses its own password: from now on the clinician does not know it. False if the login is gone. */
 export async function setOwnPassword(rec: LoginRecord, next: string, kv: Kv = kvCmd): Promise<boolean> {
   const { salt, hash } = hashPassword(String(next));
   const now = await current(rec, kv);
-  if (!now) return false;
-  await writeLogin({ ...now, salt, hash, own: true, changedAt: new Date().toISOString() }, LOGIN_TTL, kv);
-  return true;
+  if (!now || now.hash !== rec.hash) return false;
+  return writeLogin(now, { ...now, salt, hash, own: true, changedAt: new Date().toISOString() }, LOGIN_TTL, kv);
 }

@@ -454,6 +454,8 @@
     // only say what will really be asked.
     function paintPractice() {
       var hw = Sona.homework(), sounds = Sona.rotSounds(), nm = (childEl.value || "").trim() || "your child";
+      // A plan that changes only the goal or game shelf leaves family sound choices open.
+      if (hw && !hw.sounds.length) hw = null;
       var label = function (x) { return Sona.soundLabel ? Sona.soundLabel(x) : x; };
       // a child aged 2 to 4 is never given vocalic R or blends from a pick here
       // (Sona.soundPos; Rachel's call): greyed, and the saved pick is kept

@@ -1,8 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
-import { readTicket, kvConfigured } from "@/lib/slpAuth";
-import { readHomework, writeHomework, isActive, isoDay, type Homework } from "@/lib/homework";
-import { isGone } from "@/lib/roster";
+import { readTicket, ticketOwnsChild, kvCmd, kvConfigured } from "@/lib/slpAuth";
+import { readHomeworkRow, writeHomework, isActive, familyDay, type Homework } from "@/lib/homework";
 import { readGames } from "@/lib/childGames";
+import { goneKey } from "@/lib/roster";
 import { rateLimit } from "@/lib/rateLimit";
 
 /**
@@ -33,6 +33,7 @@ function publicHomework(hw: Homework) {
     title: hw.title,
     note: hw.note,
     sounds: hw.sounds,
+    ...(hw.interests ? { interests: hw.interests } : {}),
     pos: hw.pos,
     repsPerDay: hw.repsPerDay,
     words: hw.words,
@@ -62,45 +63,37 @@ export async function POST(req: NextRequest) {
   // check has no standing to ask what their caseload is practicing.
   const t = readTicket(ticket, code);
   if (!t) return NextResponse.json({ ok: false, error: "not enrolled" }, { status: 401 });
-  // Tickets minted since the homework work carry the child they were issued
-  // for. Where that binding exists it is enforced, so one family on a caseload
-  // cannot read another's assignment by guessing a childId. Older tickets have
-  // no cid and still work — they predate the binding and the families holding
-  // them did nothing wrong.
-  if (t.cid && t.cid !== childId) {
+  if (t.cid && t.cid !== childId) return NextResponse.json({ ok: false, error: "not enrolled" }, { status: 401 });
+  const unavailable = () => NextResponse.json({ ok: false, error: "Try syncing again." }, { status: 503 });
+  if (!kvConfigured()) return unavailable();
+  if (!t.cid && !(await ticketOwnsChild(ticket, childId))) {
     return NextResponse.json({ ok: false, error: "not enrolled" }, { status: 401 });
   }
 
-  if (!kvConfigured()) return NextResponse.json({ ok: true, hw: null });
-
-  // A child taken off the caseload — by the clinician, or by the family's
-  // own "stop sharing" — has no assignment and reports no practice. The
-  // device still holds a valid ticket; the answer is a plain "nothing
-  // assigned" and NOTHING is written, so a removed family's reps never
-  // rebuild the row they asked to have deleted.
-  if (await isGone(code, childId)) return NextResponse.json({ ok: true, hw: null });
-
-  const rec = await readHomework(code, childId);
-
-  // Report practice BEFORE answering, so a device that only ever calls once a
-  // day still closes the loop on yesterday.
+  const day = familyDay(body.day);
   const reps = Math.max(0, Math.min(REPS_MAX, parseInt(String(body.reps), 10) || 0));
   const forId = String(body.forId || "");
-  if (reps > 0 && rec.hw && forId === rec.hw.id) {
-    const day = isoDay();
-    const prog = rec.progress && rec.progress.id === rec.hw.id
-      ? rec.progress
-      : { id: rec.hw.id, days: {} as Record<string, number>, updatedAt: "" };
-    // The device sends today's TOTAL, not a delta, so a retry cannot inflate
-    // it — same reason mintCoins() derives from the day's count on the phone.
-    prog.days[day] = Math.max(prog.days[day] || 0, reps);
-    prog.updatedAt = new Date().toISOString();
-    await writeHomework(code, childId, { hw: rec.hw, progress: prog });
+  try {
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const gone = await kvCmd(["HEXISTS", goneKey(code), childId]);
+      if (gone === 1) return NextResponse.json({ ok: true, hw: null, games: null });
+      if (gone !== 0) return unavailable();
+      const { raw, record: rec } = await readHomeworkRow(code, childId);
+      // Game restrictions last until the clinician changes them, even between assignments.
+      const games = await readGames(code, childId);
+      if (!rec.hw || !isActive(rec.hw, day)) return NextResponse.json({ ok: true, hw: null, games });
+      if (raw && reps > 0 && rec.hw.repsPerDay > 0 && forId === rec.hw.id) {
+        const prog = rec.progress?.id === forId ? rec.progress : { id: forId, days: {}, updatedAt: "" };
+        if (reps > (prog.days[day] || 0)) {
+          prog.days[day] = Math.max(prog.days[day] || 0, reps);
+          prog.updatedAt = new Date().toISOString();
+          if (!(await writeHomework(code, childId, { hw: rec.hw, progress: prog }, raw))) continue;
+        }
+      }
+      return NextResponse.json({ ok: true, hw: publicHomework(rec.hw), games });
+    }
+  } catch {
+    return unavailable();
   }
-
-  const hw = rec.hw && isActive(rec.hw) ? publicHomework(rec.hw) : null;
-  // The games the therapist picked for this child (CHILDGAMES1), or null for
-  // every game. Not tied to the homework's dates: it holds until they change it.
-  const games = await readGames(code, childId);
-  return NextResponse.json({ ok: true, hw, games });
+  return unavailable();
 }

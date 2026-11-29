@@ -118,6 +118,106 @@ try {
     ok('targetless child can explicitly choose homework in composer',await visible(pg,'#composer')&&writes('/api/slp/homework').length===before);
     await ctx.close();
   });
+  await section('Personalization follows just the selected child',async()=>{
+    const hw=data.kids[0].hw.hw;
+    hw.repsPerDay=18;
+    hw.interests=['music','space'];
+    const {ctx,pg}=await open('#child/c1/homework');
+    try {
+      ok('quick preview names only the assigned interests',/Music, Space/.test(await text(pg,'#quickPreview')));
+      await pg.locator('#quickCustomize').click();
+      ok('custom editing keeps an existing non-preset daily goal',await pg.locator('#hwReps').inputValue()==='18');
+      ok('custom editing preserves the selected interests',await pg.locator('#hwInterests button[aria-pressed="true"]').allTextContents().then(xs=>xs.join()==='Music,Space'));
+      await pg.locator('#hwSave').click();await pg.waitForTimeout(150);
+      const saved=writes('/api/slp/homework').at(-1)?.body;
+      ok('custom send carries the same goal and interests',saved?.hw.repsPerDay===18&&saved.hw.interests?.join()==='music,space');
+      await go(pg,'#child/c2/homework');await pg.locator('#quickCustomize').click();
+      ok('a different child starts with their own choices',await pg.locator('#hwInterests button[aria-pressed="true"]').count()===0);
+    } finally { await ctx.close(); }
+  });
+  await section('Interest-only homework does not invent a target or a goal',async()=>{
+    const {ctx,pg}=await open('#child/c6/homework');
+    try {
+      await pg.locator('#quickCustomize').click();
+      await pg.locator('#hwInterests').getByRole('button',{name:'Animals'}).click();
+      await pg.locator('#hwSave').click();
+      await pg.waitForTimeout(150);
+      const hw=writes('/api/slp/homework').at(-1)?.body.hw;
+      ok('interest-only request leaves sounds, position and daily goal to the family',hw?.useFamilySounds===true&&hw.sounds.length===0&&hw.pos===''&&hw.repsPerDay===0&&hw.interests.join()==='animals');
+      await go(pg,'#child/c6');
+      const panel=await text(pg,'#chHw');
+      ok('overview names the family goal and skips attainment for an unassigned goal',/family.s goal/i.test(panel)&&/Animals/.test(panel)&&!/0 a day|Hit the daily target/i.test(panel));
+      await go(pg,'#child/c6/homework');await pg.locator('#quickAssign').click();await pg.waitForTimeout(100);
+      const repeated=writes('/api/slp/homework').at(-1)?.body.hw;
+      ok('quick repeat preserves family-selected sounds and goal',repeated?.useFamilySounds&&repeated.repsPerDay===0&&repeated.sounds.length===0&&repeated.interests.join()==='animals');
+    } finally { await ctx.close(); }
+  });
+  await section('Future and interest-only plans report only what happened', async()=>{
+    data.kids[0].hw.status='scheduled';data.kids[0].hw.hw.start=date(4);data.kids[0].hw.hw.due=date(10);
+    data.kids[1].hw.status='ended';Object.assign(data.kids[1].hw.hw,{sounds:[],interests:['animals'],useFamilySounds:true,repsPerDay:0,pos:''});
+    const {ctx,pg}=await open('#child/c1');
+    try{
+      ok('a scheduled plan shows its status and offers a change before it starts',/scheduled/i.test(await text(pg,'#chHwPill'))&&!/Hit the daily target/.test(await text(pg,'#chHw'))&&await visible(pg,'#hwEndBtn'));
+      await go(pg,'#child/c2');
+      const summary=await text(pg,'#chHw');
+      ok('an ended interest-only plan has no invented target or missed-goal count',/ended/i.test(await text(pg,'#chHwPill'))&&/Family’s sounds.*Family’s goal.*Animals/.test(summary)&&!/Hit the daily target|0 a day/i.test(summary)&&!/target \(0/.test(await pg.locator('#chNote').inputValue()));
+    }finally{await ctx.close();}
+  });
+  await section('Bulk partial retry only sends unfinished children', async()=>{
+    const {ctx,pg}=await open('#caseload');
+    const sent=[];let reject=true;
+    await pg.route('**/api/slp/homework',async route=>{
+      const body=route.request().postDataJSON();
+      sent.push(body.childId);
+      const fail=reject&&body.childId==='c2';
+      await route.fulfill({json:fail?{ok:false,error:'Temporary save failure'}:{ok:true,hw:body.hw}});
+    });
+    try{
+      for(const id of ['c1','c2'])await pg.locator('[data-sel="'+id+'"]').check();
+      await pg.locator('#clBulk').click();
+      await pg.locator('#hwSounds button').first().click();
+      await pg.locator('#hwSave').click();await pg.waitForFunction(()=>!document.getElementById('hwSave').disabled);
+      ok('batch status names the family whose assignment failed',/Leo/.test(await text(pg,'#hwErr')));
+      reject=false;await pg.locator('#hwSave').click();await pg.waitForTimeout(130);
+      ok('retry leaves the successful assignment and its progress untouched',sent.join()==='c1,c2,c2',sent.join());
+    }finally{await ctx.close();}
+  });
+  await section('Session planning starts with this child’s interests',async()=>{
+    data.kids[0].hw.hw.interests=['space','music'];
+    const {ctx,pg}=await open('#play');const sent=[];
+    await pg.route('**/api/slp/games/pick',async r=>{sent.push(r.request().postDataJSON());await r.fulfill({json:{ok:false,error:'Temporary error'},status:503});});
+    try{
+      await pg.locator('#playFrom').selectOption('c1');
+      ok('session activities use the selected child’s assigned interests',await pg.locator('#playLoves').inputValue()==='Space, Music');
+      await pg.locator('#playLoves').fill('mia likes music');await pg.locator('#playGo').click();await pg.waitForTimeout(80);
+      ok('a known child name is kept out of the suggestions request regardless of case',sent.length===0);
+      await pg.locator('#playFrom').selectOption('c2');
+      ok('another client does not inherit the previous interest text',await pg.locator('#playLoves').inputValue()==='');
+    }finally{await ctx.close();}
+  });
+  await section('Late password response stays with the right family',async()=>{
+    data.kids[0].login={user:'family-first'};
+    data.kids[1].login={user:'family-second'};
+    const {ctx,pg}=await open('#child/c1');
+    let pending;
+    await pg.route('**/api/slp/login',route=>{pending=route;});
+    try{
+      await pg.locator('#chLoginNew').click();
+      await pg.locator('#chJump').selectOption('c2');
+      await pg.waitForFunction(()=>location.hash==='#child/c2/overview'&&document.getElementById('chLoginLine').textContent.includes('family-second'));
+      await pending.fulfill({json:{ok:true,user:'family-first',password:'fixture-only-password'}});
+      await pg.waitForTimeout(100);
+      ok('switching clients cannot show the previous family’s one-time password',!await visible(pg,'#chLoginOut')&&!/fixture-only-password/.test(await text(pg,'#chLoginOut')));
+    }finally{await ctx.close();}
+  });
+  await section('Failed invite cancellation offers a retry',async()=>{
+    const {ctx,pg}=await open('#caseload');
+    await pg.route('**/api/slp/invite',r=>r.fulfill({status:503,json:{ok:false,error:'Could not cancel. Try again.'}}));
+    try{
+      const cancel=pg.locator('#invList [data-del]').first();await cancel.click();await pg.waitForTimeout(100);
+      ok('cancel failure keeps the invite and explains how to retry',!await cancel.isDisabled()&&/could not cancel/i.test(await text(pg,'#toast')));
+    }finally{await ctx.close();}
+  });
   await section('Assignment failure preserves draft',async()=>{
     failHw=true;const {ctx,pg}=await open('#child/c2/homework');
     if(!await exists(pg,'#quickAssign')){ok('quick controls available for failure check',false);await ctx.close();return;}
