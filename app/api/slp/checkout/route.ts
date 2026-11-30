@@ -5,6 +5,7 @@ import { tellCrm, safeAttrib } from "@/lib/slpLead";
 import { rateLimit } from "@/lib/rateLimit";
 import { foreignOrigin } from "@/lib/origin";
 import { cleanRef } from "@/lib/referral";
+import { ANNUAL_OFFER, annualOfferOpen, annualOfferCheckout } from "@/lib/slpAnnualOffer";
 import {
   beforeProSale, proStatus, readAcct, readPlan, StoreUnavailable,
   PRO_CENTS, PRO_PRICE, PRO_PER, PRO_INTERVAL, PRO_TRIAL_DAYS, PRO_PLAN, PRO_NAME,
@@ -67,11 +68,15 @@ export async function POST(req: NextRequest) {
   const key = process.env.STRIPE_SECRET_KEY;
   if (!key) return reply({ ok: false, error: "Server is missing STRIPE_SECRET_KEY." }, 500);
 
-  let body: { email?: unknown; plan?: unknown; ref?: unknown; source?: unknown; attrib?: unknown } = {};
+  let body: { email?: unknown; plan?: unknown; offer?: unknown; ref?: unknown; source?: unknown; attrib?: unknown } = {};
   try { body = (await req.json()) || {}; } catch { body = {}; }
   // Sona Pro only: anything else is bought signed in, from the dashboard's
   // own checkout (/api/slp/plan), which knows the buyer.
   if (body.plan !== undefined && body.plan !== "pro") return reply({ ok: false, unavailable: true, error: "Sign in to your Sona dashboard to buy this plan." }, 409);
+  const annual = body.plan === "pro" && body.offer === ANNUAL_OFFER;
+  if (body.offer !== undefined && (!annual || !annualOfferOpen())) {
+    return reply({ ok: false, unavailable: true, error: "This offer is unavailable." }, 409);
+  }
   const email = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
   if (email && (email.length > 254 || !EMAIL.test(email))) return reply({ ok: false, error: "Enter a valid email." }, 400);
   // One address, a few checkouts an hour: a page left open and pressed
@@ -113,11 +118,11 @@ export async function POST(req: NextRequest) {
 
   // BLACK FRIDAY (BF1): the coupon until the end, and no free trial.
   let bfCoupon = "";
-  if (bfOn()) {
+  if (!annual && bfOn()) {
     try { bfCoupon = await ensureBfCoupon(stripe); }
     catch (e) { console.error("[slp checkout] the Black Friday coupon is unavailable:", e instanceof Error ? e.message : String(e)); }
   }
-  if (bfCoupon) trial = false;
+  if (annual || bfCoupon) trial = false;
 
   const origin = new URL(req.url).origin;
   const priceId = process.env.STRIPE_PRICE_ID_SLP_PRO;
@@ -140,7 +145,8 @@ export async function POST(req: NextRequest) {
   // (lib/plansMail). A referral code (Share & earn) rides on the checkout
   // and the subscription until that email's sign-in makes the account.
   const ref = cleanRef(body.ref);
-  const metadata: Record<string, string> = { plan: PRO_PLAN, ...(email ? { slp: email } : {}), from: "plans", ...(bfCoupon ? { offer: BF_OFFER } : {}), ...(ref ? { ref } : {}) };
+  const campaign = annual ? ANNUAL_OFFER : bfCoupon ? BF_OFFER : "";
+  const metadata: Record<string, string> = { plan: PRO_PLAN, ...(email ? { slp: email } : {}), from: "plans", ...(campaign ? { offer: campaign } : {}), ...(ref ? { ref } : {}) };
   const keeps = "your families keep every game to the end of the month you paid for.";
   const terms = trial
     ? "No charge today. Your free trial lasts " + PRO_TRIAL_DAYS + " days; after that, " + PRO_PRICE + " " + PRO_PER + " until you cancel. Cancel before the trial ends and you pay nothing."
@@ -150,25 +156,29 @@ export async function POST(req: NextRequest) {
 
   let url = "";
   try {
+    const billing = annual ? await annualOfferCheckout(stripe) : {
+      line_items,
+      custom_text: { submit: { message: terms } },
+      ...(bfCoupon ? { discounts: [{ coupon: bfCoupon }] } : { allow_promotion_codes: true }),
+    };
     const session = await stripe.checkout.sessions.create({
       mode: "subscription",
-      line_items,
+      ...billing,
       subscription_data: trial
         ? { metadata, trial_period_days: PRO_TRIAL_DAYS, trial_settings: { end_behavior: { missing_payment_method: "cancel" } } }
         : { metadata },
       payment_method_collection: "always",
-      custom_text: { submit: { message: terms } },
       metadata,
       // No email: Stripe's page asks for it and makes the customer.
       ...(customer ? { customer } : email ? { customer_email: email } : {}),
       ...(email ? { client_reference_id: email } : {}),
-      ...(bfCoupon ? { discounts: [{ coupon: bfCoupon }] } : { allow_promotion_codes: true }),
       billing_address_collection: "auto",
       success_url: `${origin}/plans?paid={CHECKOUT_SESSION_ID}#pricing`,
-      cancel_url: `${origin}/plans#pricing`,
+      cancel_url: annual ? `${origin}/cybermonday/plans#offer` : `${origin}/plans#pricing`,
     });
     url = session.url || "";
   } catch (e: unknown) {
+    if (annual) return reply({ ok: false, unavailable: true, error: "Annual checkout is unavailable. Please try again later." }, 502);
     return reply({ ok: false, error: e instanceof Error ? e.message : "Checkout failed." }, 502);
   }
   if (!url) return reply({ ok: false, error: "Checkout failed." }, 502);

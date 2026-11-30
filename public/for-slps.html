@@ -807,6 +807,10 @@
           body: JSON.stringify({ session: m[1] }),
         }).then(function (r) { return r.json().then(function (j) { return { status: r.status, j: j }; }); }).then(function (x) {
           var j = x.j || {};
+          if (j.ended) {
+            say("This checkout has ended.", "Sign in to see your current Sona Pro plan.", false, true);
+            return;
+          }
           if (j.ok && j.activated) told(j);
           if (j.ok && j.activated && j.sent) {
             try { history.replaceState(null, "", location.pathname + location.hash); } catch (e) {}
@@ -814,6 +818,10 @@
             return;
           }
           if ((j.retry || x.status >= 500 || x.status === 409) && left > 0) { setTimeout(function () { done(left - 1); }, 3000); return; }
+          if (j.pending) {
+            say("Still checking your annual plan.", "Your payment or plan is still being confirmed. You can check here again.", "Check again", true);
+            return;
+          }
           if (j.ok && j.activated) {
             if (j.retry) say("Sona Pro is on.", "We couldn't send your sign-in email just now.", "Send my link again", true);
             else say("Sona Pro is on.", "Sign in with the email you paid with to open your dashboard.", false, true);
