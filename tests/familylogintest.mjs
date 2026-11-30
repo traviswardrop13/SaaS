@@ -866,6 +866,8 @@ try {
     ok("a fresh phone already connected by a login or link starts at its own child setup, never the hello again",
       await page.locator("#loginLink").isHidden() && await page.locator("#backBtn").isHidden() &&
       await page.locator('[data-step="name"] .qh').innerText() === "You're logged in!");
+    ok("only the child setup screen is active; the initial hello is hidden",
+      await page.locator(".step.on").count() === 1 && await page.locator('[data-step="welcome"]').isHidden());
     await context.close();
   });
   await section("an existing connected child's setup", async () => {
@@ -917,6 +919,8 @@ try {
     ok("a successful login goes straight to child setup with confirmation, never back to the first screen",
       await page.locator('[data-step="name"] .qh').innerText() === "You're logged in!" &&
       await page.locator("#loginLink").isHidden() && await page.locator("#backBtn").isHidden());
+    ok("…shows exactly one active screen, with the first-screen artwork and buttons hidden",
+      await page.locator(".step.on").count() === 1 && await page.locator('[data-step="welcome"]').isHidden());
     const setup = await page.evaluate(() => ({ order: ORDER.slice(), planMoment: PLAN_MOMENT, profile: Sona.getProfile(), childId: (Sona.pilotInfo() || {}).childId, user: Sona.loginUser(), ticket: localStorage.getItem("sona.slpticket") }));
     ok("…keeps the login, this phone's child id and ticket after the navigation",
       setup.user === GOOD.user && setup.childId === cid && setup.ticket === ls["sona.slpticket"], setup);
