@@ -420,13 +420,16 @@ charterReply = null;
   } }));
   // Travis: "literally just focus on grabbing the email ... just have the
   // button be like Get Started ... your email you@example.com".
-  ok("/ is a headline, one email box and Get Started: no plans, no selling", await page.evaluate(() => {
+  ok("/ has a headline, subheadline, one email box and Get Started", await page.evaluate(() => {
     const form = document.getElementById("optin");
     return !!form && [...form.querySelectorAll("input,select")].map(el => el.id).join() === "oEmail" &&
       document.getElementById("oGo").textContent.trim() === "Get Started" && !document.getElementById("pricing") &&
       document.querySelector('label[for="oEmail"]').textContent.trim() === "Your email" &&
       document.getElementById("oEmail").placeholder === "you@example.com" &&
-      document.querySelectorAll("main section").length === 1 && !document.querySelector("main .lede, main .trust, main .point");
+      document.querySelector("main h1")?.textContent.trim() === "Send home speech practice kids can play." &&
+      document.querySelector("main .lede")?.textContent.trim() ===
+        "Choose each child’s target sounds and share a family login. Kids can practice at home with games and sound books." &&
+      document.querySelectorAll("main section").length === 1 && !document.querySelector("main .trust, main .point");
   }));
   // Travis, 25 Nov 2026: "I didn't want to change the opt-in page. Just have
   // that be get started." The big capital button is /plans' alone.
