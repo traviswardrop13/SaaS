@@ -808,6 +808,7 @@ const sent = (p) => posts.filter((x) => x.path === p);
 async function family(o = {}) {
   const context = await browser.newContext({ viewport: o.viewport || { width: 390, height: 844 }, reducedMotion: "reduce", deviceScaleFactor: 2 });
   await context.addInitScript((seed) => {
+    if (seed.native) window.Capacitor = { isNativePlatform: () => true };
     // Settings sits behind the grown-ups check (Sona.gateOk): a grown-up has answered it
     if (seed.gate) sessionStorage.setItem("sona.gate.v1", String(Date.now()));
     if (sessionStorage.getItem("__seeded")) return; sessionStorage.setItem("__seeded", "1");
@@ -861,16 +862,27 @@ try {
   await section("a connected device", async () => {
     const { context, page } = await family({ ls: { "sona.slpok": "RACHEL-K4", "sona.slpunlock": "1" } });
     await page.goto(BASE + "/onboarding.html");
+    await page.waitForFunction(() => document.body?.dataset.setupScreen === "name");
+    ok("a fresh phone already connected by a login or link starts at its own child setup, never the hello again",
+      await page.locator("#loginLink").isHidden() && await page.locator("#backBtn").isHidden() &&
+      await page.locator('[data-step="name"] .qh').innerText() === "You're logged in!");
+    await context.close();
+  });
+  await section("an existing connected child's setup", async () => {
+    const { context, page } = await family({ profile: { onboarded: true, childName: "Ava", childAge: "6", focusSounds: ["S"] }, ls: { "sona.slpok": "RACHEL-K4", "sona.slpunlock": "1" } });
+    await page.goto(BASE + "/onboarding.html");
     await page.waitForFunction(() => document.body?.dataset.setupScreen === "welcome");
-    ok("a device a speech therapist already connected is not offered the login button again", await page.locator("#loginLink").isHidden());
+    ok("a connected child already set up keeps the existing rewalk, without a new login confirmation",
+      await page.locator("#loginLink").isHidden() && await page.locator('[data-step="name"] .qh').textContent() === "Who's practicing?");
     await context.close();
   });
 
   // ── the login form ──
-  await section("logging in", async () => {
-    const { context, page, errors } = await family();
+  for (const native of [false, true]) await section("logging in (" + (native ? "native family app" : "browser") + ")", async () => {
+    const { context, page, errors } = await family({ native });
     await page.goto(BASE + "/onboarding.html");
     await page.waitForFunction(() => document.body?.dataset.setupScreen === "welcome");
+    ok("before login, an unconnected family still gets the hello and its login choice", await page.locator("#loginLink").isVisible());
     await page.locator("#loginLink").click();
     await page.waitForFunction(() => location.pathname === "/join.html" && document.getElementById("jLogin").style.display === "block");
     ok("I have a login opens the login form, with the address cleaned at once", (await page.evaluate(() => location.search)) === "" && (await page.locator("#jTitle").textContent()) === "Log in" && await page.locator("#jForm").isHidden());
@@ -901,9 +913,33 @@ try {
       !!claim && claim.body.inv === "ABCDEFGHJK23" && claim.body.code === "RACHEL-K4" && claim.body.childId === cid && claim.body.ticket === "TICKET:rachel-k4:" + cid, claim);
     await page.locator("#jEmailGo").click();
     await page.waitForFunction(() => location.pathname === "/onboarding.html");
-    await page.waitForFunction(() => document.body?.dataset.setupScreen === "welcome");
-    ok("then setup, as after the link, where the login button is no longer offered", await page.locator("#loginLink").isHidden());
+    await page.waitForFunction(() => document.body?.dataset.setupScreen === "name");
+    ok("a successful login goes straight to child setup with confirmation, never back to the first screen",
+      await page.locator('[data-step="name"] .qh').innerText() === "You're logged in!" &&
+      await page.locator("#loginLink").isHidden() && await page.locator("#backBtn").isHidden());
+    const setup = await page.evaluate(() => ({ order: ORDER.slice(), planMoment: PLAN_MOMENT, profile: Sona.getProfile(), childId: (Sona.pilotInfo() || {}).childId, user: Sona.loginUser(), ticket: localStorage.getItem("sona.slpticket") }));
+    ok("…keeps the login, this phone's child id and ticket after the navigation",
+      setup.user === GOOD.user && setup.childId === cid && setup.ticket === ls["sona.slpticket"], setup);
+    ok("…still asks the child's details and local questions, without the sales screens or a made-up completed profile",
+      ["name", "interests", "therapy", "sounds", "minutes", "updates", "ready", "mic"].join() === setup.order.join() &&
+      !setup.planMoment && !setup.profile.onboarded && !setup.profile.childName && await page.locator("#obName").inputValue() === "", setup);
     ok("no page errors", errors.length === 0, errors);
+    await context.close();
+  });
+  for (const native of [false, true]) await section("a returning family's login (" + (native ? "native family app" : "browser") + ")", async () => {
+    const { context, page, errors } = await family({ native, profile: { onboarded: true, childName: "Ava", childAge: "6", focusSounds: ["S"] } });
+    await page.goto(BASE + "/join.html?login=1");
+    await page.locator("#jUser").fill(GOOD.user); await page.locator("#jPass").fill(GOOD.password);
+    await page.locator("#jLoginGo").click();
+    await page.locator("#jConsent").waitFor({ state: "visible" });
+    await page.locator("#jNo").click();
+    await page.locator("#jEmail").waitFor({ state: "visible" });
+    await page.locator("#jEmailGo").click();
+    await page.waitForURL("**/today.html");
+    const kept = await page.evaluate(() => ({ profile: JSON.parse(localStorage.getItem("sona.profile.v1")), user: localStorage.getItem("sona.login"), ticket: localStorage.getItem("sona.slpticket") }));
+    ok("an already set-up family goes Home after login, keeping its own child and the new connection",
+      kept.profile.onboarded && kept.profile.childName === "Ava" && kept.user === GOOD.user && /^TICKET:rachel-k4:/.test(kept.ticket || ""), kept);
+    ok("…a no still claims and shares nothing, with no page errors", sent("/api/slp/claim").length === 0 && sent("/api/pilot").length === 0 && kept.profile.slpShare === false && errors.length === 0, errors);
     await context.close();
   });
   await section("an interrupted family-plan connection", async () => {
