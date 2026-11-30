@@ -3044,6 +3044,49 @@ const count = (pred) => S.calls.filter(pred).length;
     ok("annual " + entry.name + " protects an existing paid clinician from a second purchase",
       already.status === 409 && already.json.already === true && !S.calls.some((c) => c[0] === "checkout.sessions.create"));
   }
+  // The annual offer charges immediately. A completed Checkout Session alone
+  // cannot announce a purchase or send the paid welcome while funds are pending.
+  const buyer = "annualreturn@brightsteps.example";
+  const metadata = { plan: "slp-pro", from: "plans", offer: body.offer };
+  const sid = "cs_test_annual_finalization";
+  const sub = mkSub("sub_annual_finalization", { interval: "year", plan: "slp-pro" });
+  sub.metadata = { ...metadata };
+  const session = { id: sid, status: "complete", payment_status: "unpaid", metadata, subscription: sub.id, customer_details: { email: buyer } };
+  S.sessions.set(sid, session);
+  const finish = () => call(R.buyDone, "POST", "/api/slp/checkout/done", { body: { session: sid } });
+  RESEND.sent.length = 0;
+  let result = await finish();
+  ok("pending annual funds grant nothing, send no paid welcome and can be checked again",
+    result.json.pending === true && result.json.retry === true && !result.json.activated &&
+    !storedPro(buyer)?.sub && !sub.metadata.slp && RESEND.sent.length === 0, JSON.stringify(result.json));
+  session.payment_status = "paid";
+  sub.status = "incomplete";
+  result = await finish();
+  ok("a paid annual checkout waits for the subscription to become active",
+    result.json.pending === true && !result.json.activated && !storedPro(buyer)?.sub && RESEND.sent.length === 0, JSON.stringify(result.json));
+  sub.status = "canceled";
+  result = await finish();
+  ok("an old paid return for a canceled annual subscription stops without confirming a new purchase",
+    result.json.ended === true && !result.json.retry && !result.json.activated && !storedPro(buyer)?.sub && RESEND.sent.length === 0, JSON.stringify(result.json));
+  sub.status = "active";
+  sub.cancel_at_period_end = true;
+  sub.items.data[0].current_period_end = nowS() - 1;
+  result = await finish();
+  ok("a scheduled annual cancellation past its paid-through date sends no paid welcome",
+    result.json.ended === true && !result.json.activated && !storedPro(buyer)?.sub && RESEND.sent.length === 0, JSON.stringify(result.json));
+  session.status = "expired";
+  session.payment_status = "unpaid";
+  result = await finish();
+  ok("an expired anonymous annual checkout gives a terminal answer without claiming an inbox",
+    result.status === 410 && result.json.ended === true && !result.json.activated && !result.json.retry && !sub.metadata.slp, JSON.stringify(result.json));
+  session.status = "complete";
+  session.payment_status = "paid";
+  sub.items.data[0].current_period_end = nowS() + 86400;
+  result = await finish();
+  const repeat = await finish();
+  ok("once the annual payment and plan are active, including a future cancellation, the returning buyer gets one sign-in email",
+    result.json.activated === true && result.json.trial === false && repeat.json.sent === true && storedPro(buyer)?.sub === sub.id &&
+    sub.metadata.slp === buyer && RESEND.sent.length === 1, JSON.stringify(result.json));
   Date.now = realNow;
   delete process.env.STRIPE_PRICE_ID_SLP_PRO_ANNUAL;
 }
