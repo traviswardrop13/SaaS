@@ -12,7 +12,11 @@
   // <script src="/pixel.js" data-autoconfig="off">: read here, at the top,
   // because document.currentScript is only this tag while this file first runs.
   var QUIET = false;
-  try { var cs = document.currentScript; QUIET = !!(cs && cs.getAttribute && cs.getAttribute("data-autoconfig") === "off"); } catch (e) {}
+  try {
+    var cs = document.currentScript;
+    var path = window.location && window.location.pathname;
+    QUIET = /^\/cybermonday(?:\/|$)/.test(path) || !!(cs && cs.getAttribute && cs.getAttribute("data-autoconfig") === "off");
+  } catch (e) {}
 
   window.sonaTrack = function () {}; // safe no-op until configured
 

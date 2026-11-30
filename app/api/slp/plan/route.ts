@@ -384,7 +384,7 @@ export async function POST(req: NextRequest) {
       success_url: `${origin}/slp.html?plan_session={CHECKOUT_SESSION_ID}#premium`,
       // From /plans (BUYNOW1, 25 Nov 2026: the plan buttons open Stripe
       // straight away), Cancel goes back to /plans, never the dashboard.
-      cancel_url: annual ? `${origin}/cybermonday#offer` : body.back === "plans" ? `${origin}/plans#pricing` : `${origin}/slp.html#premium`,
+      cancel_url: annual ? `${origin}/cybermonday/plans#offer` : body.back === "plans" ? `${origin}/plans#pricing` : `${origin}/slp.html#premium`,
     });
     if (!session.url) return NextResponse.json({ ok: false, error: "Checkout failed." }, { status: 502 });
     // `cancelPro`: they hold Sona Pro and are buying Sona Clinic. The page

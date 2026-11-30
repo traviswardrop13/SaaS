@@ -81,7 +81,7 @@ export function CheckoutButton({ open, offer, firstYear }: { open: boolean; offe
     <div className="cm-checkout">
       {closed ? <><p role="status">Annual offer checkout is closed.</p><a className="cm-cta" href="/plans#pricing">See current plans <span aria-hidden="true">→</span></a></> :
         already ? <><p role="status">Your clinician account already has a plan.</p><a className="cm-cta" href="/slp.html">Open my dashboard <span aria-hidden="true">→</span></a></> :
-        <button className="cm-cta" onClick={checkout} disabled={busy}>{busy ? "Opening checkout…" : "Get a year for " + firstYear} <span aria-hidden="true">→</span></button>}
+        <button className="cm-cta" onClick={checkout} disabled={busy}>{busy ? "Opening checkout…" : "Go annual for " + firstYear} <span aria-hidden="true">→</span></button>}
       {error && <p role="alert">{error}</p>}
     </div>
   );

@@ -174,7 +174,7 @@ export async function POST(req: NextRequest) {
       ...(email ? { client_reference_id: email } : {}),
       billing_address_collection: "auto",
       success_url: `${origin}/plans?paid={CHECKOUT_SESSION_ID}#pricing`,
-      cancel_url: annual ? `${origin}/cybermonday#offer` : `${origin}/plans#pricing`,
+      cancel_url: annual ? `${origin}/cybermonday/plans#offer` : `${origin}/plans#pricing`,
     });
     url = session.url || "";
   } catch (e: unknown) {

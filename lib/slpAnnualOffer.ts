@@ -1,32 +1,29 @@
 import type Stripe from "stripe";
 
 export const ANNUAL_OFFER = "cyber-annual-2026";
-export const ANNUAL_FIRST_CENTS = 7999;
 export const ANNUAL_RENEWAL_CENTS = 14999;
+export const ANNUAL_FIRST_CENTS = 7999;
 export const ANNUAL_OFF_CENTS = ANNUAL_RENEWAL_CENTS - ANNUAL_FIRST_CENTS;
+// Sunday, December 6 at 11:59 p.m. Central Standard Time.
+export const ANNUAL_OFFER_ENDS_AT = Date.UTC(2026, 11, 7, 5, 59);
 
 const CHECKOUT_SECONDS = 35 * 60;
 const REDEMPTION_GRACE_SECONDS = 40 * 60;
-const couponName = "Cyber Monday: $70 off first year";
-const terms = "$79.99 charged today for your first year of Sona Pro. Renews at $149.99 each year until you cancel. Cancel anytime. Your access continues through the period you paid for.";
+const usd = (cents: number) => "$" + (cents / 100).toFixed(2);
+const couponName = `Cyber Monday: $${ANNUAL_OFF_CENTS / 100} off first year`;
+const terms = `${usd(ANNUAL_FIRST_CENTS)} charged today for your first year of Sona Pro. ` +
+  `Renews at ${usd(ANNUAL_RENEWAL_CENTS)} each year until you cancel. Cancel anytime. ` +
+  "Your access continues through the period you paid for.";
 
-export function annualOfferDeadline(): number | null {
-  const value = process.env.SONA_SLP_ANNUAL_END_ISO || "";
-  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:Z|[+-]\d{2}:\d{2})$/.test(value)) return null;
-  const end = Date.parse(value);
-  return Number.isFinite(end) ? end : null;
-}
-
-export function annualCheckoutConfigured(): boolean {
+function annualCheckoutConfigured(): boolean {
   const price = process.env.STRIPE_PRICE_ID_SLP_PRO_ANNUAL || "";
   const key = process.env.STRIPE_SECRET_KEY || "";
-  return /^price_[A-Za-z0-9]+$/.test(price) && !!key && annualOfferDeadline() !== null &&
+  return /^price_[A-Za-z0-9]+$/.test(price) && !!key &&
     (process.env.VERCEL_ENV !== "preview" || /^(sk|rk)_test_/.test(key));
 }
 
 export function annualOfferOpen(now = Date.now()): boolean {
-  const deadline = annualOfferDeadline();
-  return deadline !== null && now < deadline && annualCheckoutConfigured();
+  return now < ANNUAL_OFFER_ENDS_AT && annualCheckoutConfigured();
 }
 
 function correctAnnualPrice(price: Stripe.Price, priceId: string): price is Stripe.Price & { product: string } {
@@ -36,9 +33,9 @@ function correctAnnualPrice(price: Stripe.Price, priceId: string): price is Stri
     price.recurring.usage_type === "licensed" && !price.transform_quantity && typeof price.product === "string";
 }
 
-async function annualCoupon(stripe: Stripe, product: string, deadline: number): Promise<string> {
-  const endSeconds = Math.floor(deadline / 1000);
-  const id = `sona-pro-${ANNUAL_OFFER}-${endSeconds}`;
+async function annualCoupon(stripe: Stripe, product: string): Promise<string> {
+  const endSeconds = Math.floor(ANNUAL_OFFER_ENDS_AT / 1000);
+  const id = `sona-pro-${ANNUAL_OFFER}-${ANNUAL_OFF_CENTS}-${endSeconds}`;
   const redeemBy = endSeconds + REDEMPTION_GRACE_SECONDS;
   const retrieve = () => stripe.coupons.retrieve(id, { expand: ["applies_to"] });
   let coupon: Stripe.Coupon;
@@ -66,13 +63,12 @@ async function annualCoupon(stripe: Stripe, product: string, deadline: number): 
 }
 
 export async function annualOfferCheckout(stripe: Stripe) {
-  const deadline = annualOfferDeadline();
   const priceId = process.env.STRIPE_PRICE_ID_SLP_PRO_ANNUAL;
-  if (deadline === null || !priceId || !annualOfferOpen()) throw new Error("The annual offer is closed.");
+  if (!priceId || !annualOfferOpen()) throw new Error("The annual offer is closed.");
 
   const price = await stripe.prices.retrieve(priceId);
   if (!correctAnnualPrice(price, priceId)) throw new Error("Sona Pro annual price is unavailable.");
-  const coupon = await annualCoupon(stripe, price.product, deadline);
+  const coupon = await annualCoupon(stripe, price.product);
   const now = Date.now();
   if (!annualOfferOpen(now)) throw new Error("The annual offer is closed.");
 

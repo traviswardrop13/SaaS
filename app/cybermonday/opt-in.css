@@ -1,0 +1,92 @@
+.cm-optin {
+  display: flex;
+  flex-direction: column;
+  min-height: 100svh;
+  background: #fcf7ed;
+}
+.cm-optin main {
+  display: grid;
+  flex: 1;
+  place-items: center;
+}
+.cm-optin-main {
+  padding-block: clamp(44px, 6vw, 96px);
+}
+.cm-optin-copy {
+  max-width: 39rem;
+  margin-inline: auto;
+  text-align: center;
+}
+.cm-optin h1 {
+  max-width: 16ch;
+  margin: 14px auto 16px;
+  font-size: clamp(2.75rem, 6vw, 4.4rem);
+  line-height: .99;
+}
+.cm-optin .cm-optin-intro {
+  max-width: 37ch;
+  margin-inline: auto;
+  color: #415065;
+  font-size: clamp(1.06rem, 2.2vw, 1.22rem);
+  line-height: 1.45;
+  text-wrap: pretty;
+}
+.cm-optin-signup {
+  max-width: 27rem;
+  margin: 28px auto 0;
+  scroll-margin-top: 15px;
+}
+.cm-optin-form { text-align: left; }
+.cm-optin-form label {
+  display: block;
+  margin-bottom: 6px;
+  font-size: .94rem;
+  font-weight: 800;
+}
+.cm-optin-fields {
+  display: flex;
+  align-items: stretch;
+  gap: 10px;
+}
+.cm-optin-fields input {
+  min-width: 0;
+  flex: 1;
+  border: 1.5px solid #b5bfc5;
+  border-radius: 12px;
+  background: white;
+  color: var(--ink);
+  padding: 12px 14px;
+  font: 700 1rem/1.35 "Sona Sans", system-ui, sans-serif;
+}
+.cm-optin-fields input::placeholder { color: #657082; opacity: 1; }
+.cm-optin-fields input:focus-visible { outline: 3px solid #1db7b6; outline-offset: 2px; }
+.cm-optin-fields .cm-cta {
+  flex: none;
+  padding-inline: 20px;
+  white-space: nowrap;
+}
+.cm-optin-form p {
+  margin-top: 12px;
+  font-size: .82rem;
+  line-height: 1.45;
+  color: #4e5b67;
+}
+.cm-optin-form p[role=alert] { color: #a9382c; }
+.cm-optin-closed p { margin-bottom: 12px; font-weight: 800; }
+.cm-optin .cyber-countdown-compact {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0 .65rem;
+  margin-top: 22px;
+  border-top: 1px solid #e6dfd2;
+  padding-top: 12px;
+  color: #4e5b67;
+  font-size: .82rem;
+}
+.cm-optin .cyber-countdown-compact p { margin: 0; font-size: inherit; line-height: inherit; }
+.cyber-countdown-compact [role=timer] { font-variant-numeric: tabular-nums; }
+@media (max-width: 420px) {
+  .cm-optin-fields { flex-direction: column; }
+  .cm-optin-fields input { width: 100%; min-height: 48px; }
+}

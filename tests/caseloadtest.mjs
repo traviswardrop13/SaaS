@@ -2965,8 +2965,8 @@ const count = (pred) => S.calls.filter(pred).length;
 // An absent or rejected discount must never open a different paid checkout.
 {
   const realNow = Date.now;
-  Date.now = () => Date.parse("2026-11-30T18:00:00Z");
-  process.env.SONA_SLP_ANNUAL_END_ISO = "2026-12-01T07:00:00Z";
+  const cutoff = Date.parse("2026-12-06T23:59:00-06:00");
+  Date.now = () => cutoff - 1;
   process.env.STRIPE_PRICE_ID_SLP_PRO_ANNUAL = "price_annual123";
   const email = "annual@brightsteps.example";
   seedAcct(email, { terms: C.PRO_TERMS, code: "annual-k4", familyKey: "ANNUALK2" });
@@ -2983,7 +2983,7 @@ const count = (pred) => S.calls.filter(pred).length;
     const params = S.calls.find((c) => c[0] === "checkout.sessions.create")?.[1];
     const coupon = S.coupons.get(params?.discounts?.[0]?.coupon);
     const terms = params?.custom_text?.submit?.message || "";
-    ok("annual " + entry.name + " charges the dedicated yearly price and its one-time $70 discount with both amounts disclosed",
+    ok("annual " + entry.name + " charges the dedicated yearly price and its one-time discount with both amounts disclosed",
       response.status === 200 && params?.mode === "subscription" && params.line_items.length === 1 &&
       params.line_items[0].price === "price_annual123" && params.line_items[0].quantity === 1 &&
       coupon?.amount_off === 7000 && coupon.duration === "once" && coupon.currency === "usd" &&
@@ -2992,7 +2992,7 @@ const count = (pred) => S.calls.filter(pred).length;
     ok("annual " + entry.name + " preserves the correct owner, fulfillment, short checkout life and campaign return",
       params?.metadata.plan === "slp-pro" && params.metadata.offer === body.offer &&
       JSON.stringify(params.metadata) === JSON.stringify(params.subscription_data.metadata) &&
-      params.cancel_url === "https://sona.test.invalid/cybermonday#offer" &&
+      params.cancel_url === "https://sona.test.invalid/cybermonday/plans#offer" &&
       params.expires_at >= nowS() + 1800 && params.expires_at <= nowS() + 2400 &&
       (entry.as ? params.metadata.slp === email && params.customer_email === email && !params.metadata.from &&
         params.success_url.includes("/slp.html?plan_session=") :
@@ -3010,12 +3010,12 @@ const count = (pred) => S.calls.filter(pred).length;
     ok("annual " + entry.name + " fails closed when Stripe cannot supply the annual price",
       unavailable.status >= 400 && !unavailable.json.url && !S.calls.some((c) => c[0] === "checkout.sessions.create"));
     process.env.STRIPE_PRICE_ID_SLP_PRO_ANNUAL = "price_annual123";
-    Date.now = () => Date.parse("2026-12-01T07:00:00Z");
+    Date.now = () => cutoff;
     S.calls.length = 0;
     const closed = await call(entry.route, "POST", entry.path, { as: entry.as, body });
     ok("annual " + entry.name + " refuses a stale sale button at the exact cutoff",
       closed.status >= 400 && !closed.json.url && !S.calls.some((c) => c[0] === "checkout.sessions.create"));
-    Date.now = () => Date.parse("2026-11-30T18:00:00Z");
+    Date.now = () => cutoff - 1;
     if (params) {
       const buyer = entry.as || "annualguest@brightsteps.example";
       const id = entry.as ? "cs_test_annualsigned001" : "cs_test_annualguest001";
@@ -3045,7 +3045,6 @@ const count = (pred) => S.calls.filter(pred).length;
       already.status === 409 && already.json.already === true && !S.calls.some((c) => c[0] === "checkout.sessions.create"));
   }
   Date.now = realNow;
-  delete process.env.SONA_SLP_ANNUAL_END_ISO;
   delete process.env.STRIPE_PRICE_ID_SLP_PRO_ANNUAL;
 }
 
