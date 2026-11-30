@@ -13,7 +13,7 @@ export default function CyberOptIn() {
       <header className="cm-nav">
         <div className="cm-wrap cm-nav-inner">
           <a className="cm-brand" href="/" aria-label="Sona home"><img src="/assets/site/echo.webp" width="42" height="42" alt="" />Sona</a>
-          <nav aria-label="Clinician navigation"><a className="cm-signin" href="/slp-login.html">Clinician sign in <span aria-hidden="true">↗</span></a></nav>
+          <nav aria-label="Clinician navigation"><a className="cm-signin" href="/slp-login.html">Sign in</a></nav>
         </div>
       </header>
       <main>
@@ -26,6 +26,15 @@ export default function CyberOptIn() {
               <CyberOptInForm endsAt={ANNUAL_OFFER_ENDS_AT} initiallyOpen={open} />
               {open && <CyberCountdown endsAt={ANNUAL_OFFER_ENDS_AT} initialNow={now} compact />}
             </div>
+          </div>
+          <div className="cm-winter-art" role="img" aria-label="Echo, Sona’s practice buddy, next to the Fruit Slice game">
+            <span className="cm-winter-flake cm-winter-flake-top" aria-hidden="true">❄</span>
+            <span className="cm-winter-flake cm-winter-flake-side" aria-hidden="true">❄</span>
+            <span className="cm-winter-flake cm-winter-flake-bottom" aria-hidden="true">✦</span>
+            <div className="cm-winter-phone">
+              <img src="/assets/site/slice.webp" width="712" height="1388" alt="" fetchPriority="high" />
+            </div>
+            <img className="cm-winter-echo" src="/assets/site/echo.webp" width="458" height="458" alt="" />
           </div>
         </section>
       </main>
