@@ -1278,7 +1278,8 @@
       // plan card is laid out once (planPrep: nothing where no card shows)
       if(key==="minutes"||key==="updates")planPrep();
       if(document.activeElement&&document.activeElement.tagName==="INPUT")document.activeElement.blur();
-      ORDER.forEach(function(k,i){ steps[k].classList.toggle("on", i===idx); });
+      // A shorter path can omit the hello that starts visible in the HTML.
+      Object.keys(steps).forEach(function(k){ steps[k].classList.toggle("on", k===key); });
       document.getElementById("obExploreOption").hidden=ORDER!==ORDER_PARENT;
       window.scrollTo(0,0);
       // the window never scrolls here: .ob is the scroller, and a taller
