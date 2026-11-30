@@ -3,6 +3,7 @@ import Stripe from "stripe";
 import { readSession, liveSession, kvConfigured, kvCmd } from "@/lib/slpAuth";
 import { tellCrm } from "@/lib/slpLead";
 import { rateLimit } from "@/lib/rateLimit";
+import { ANNUAL_OFFER, annualOfferOpen, annualOfferCheckout } from "@/lib/slpAnnualOffer";
 import {
   planStatus, selfStatus, proStatus, clinicStatus, beforeProSale, dashboardOpen, alsoRenews, activateFromSession, readAcct, readPlan, grandfathered, StoreUnavailable, clinicOn,
   PRO_CENTS, PRO_PRICE, PRO_PER, PRO_INTERVAL, PRO_TRIAL_DAYS, PRO_PLAN, PRO_NAME,
@@ -202,13 +203,17 @@ export async function POST(req: NextRequest) {
   if (!key) return NextResponse.json({ ok: false, error: "Server is missing STRIPE_SECRET_KEY." }, { status: 500 });
   const stripe = new Stripe(key);
 
-  let body: { plan?: unknown; back?: unknown } = {};
+  let body: { plan?: unknown; back?: unknown; offer?: unknown } = {};
   try { body = (await req.json()) || {}; } catch { body = {}; }
   // RETIRED (12 Nov 2026). Only Sona Pro and (17 Nov 2026) Sona Clinic are
   // sold. A tab opened before then still shows "$59.99 a year" on its
   // buttons; the checkout it would open must not be a monthly price the
   // clinician never read.
   const kind = body && body.plan === "pro" ? "pro" : body && body.plan === "clinic" ? "clinic" : null;
+  const annual = kind === "pro" && body.offer === ANNUAL_OFFER;
+  if (body.offer !== undefined && (!annual || !annualOfferOpen())) {
+    return NextResponse.json({ ok: false, unavailable: true, error: "This offer is unavailable." }, { status: 409 });
+  }
   if (!kind) {
     return NextResponse.json({
       ok: false, retired: true,
@@ -310,11 +315,11 @@ export async function POST(req: NextRequest) {
   // the checkout is the ordinary one (the trial, if they have it) and its
   // words below say so.
   let bfCoupon = "";
-  if (kind === "pro" && bfOn()) {
+  if (kind === "pro" && !annual && bfOn()) {
     try { bfCoupon = await ensureBfCoupon(stripe); }
     catch (e) { console.error("[slp plan] the Black Friday coupon is unavailable:", e instanceof Error ? e.message : String(e)); }
   }
-  if (bfCoupon) trial = false;
+  if (annual || bfCoupon) trial = false;
 
   const origin = originOf(req);
   // A fixed Stripe Price when one is configured (so the Stripe dashboard's
@@ -338,7 +343,8 @@ export async function POST(req: NextRequest) {
   // Clinic `slp` is the OWNER, the clinician paying. Never a `tier`:
   // lib/charter counts `tier: charter` subscriptions as the fifty FAMILY
   // spots, and neither plan is one.
-  const metadata: Record<string, string> = { plan: offer.plan, slp: s.email, ...(bfCoupon ? { offer: BF_OFFER } : {}) };
+  const campaign = annual ? ANNUAL_OFFER : bfCoupon ? BF_OFFER : "";
+  const metadata: Record<string, string> = { plan: offer.plan, slp: s.email, ...(campaign ? { offer: campaign } : {}) };
   const code = String((acct && acct.code) || "");
   // WHAT THE CLINICIAN AGREES TO, said beside the button they press (an
   // automatic renewal after a free trial is the thing a state's renewal law
@@ -353,9 +359,14 @@ export async function POST(req: NextRequest) {
       : offer.price + " " + offer.per + ", charged today and every month until you cancel. Cancel anytime: " + offer.keeps;
 
   try {
+    const billing = annual ? await annualOfferCheckout(stripe) : {
+      line_items,
+      custom_text: { submit: { message: terms } },
+      ...(bfCoupon ? { discounts: [{ coupon: bfCoupon }] } : { allow_promotion_codes: true }),
+    };
     const session = await stripe.checkout.sessions.create({
       mode: "subscription",
-      line_items,
+      ...billing,
       // A 14-DAY FREE TRIAL, ONCE (Travis, 12 Nov 2026), card up front: a
       // new clinician has not seen the dashboard yet, and fourteen days is
       // time to send a few families home and watch them practice. A trial
@@ -366,22 +377,21 @@ export async function POST(req: NextRequest) {
         ? { metadata, trial_period_days: offer.trialDays, trial_settings: { end_behavior: { missing_payment_method: "cancel" } } }
         : { metadata },
       payment_method_collection: "always",
-      custom_text: { submit: { message: terms } },
       metadata,
       ...(customer ? { customer } : { customer_email: s.email }),
       client_reference_id: code || s.email,
-      // Stripe takes a coupon or a box for codes, never both.
-      ...(bfCoupon ? { discounts: [{ coupon: bfCoupon }] } : { allow_promotion_codes: true }),
       billing_address_collection: "auto",
       success_url: `${origin}/slp.html?plan_session={CHECKOUT_SESSION_ID}#premium`,
       // From /plans (BUYNOW1, 25 Nov 2026: the plan buttons open Stripe
       // straight away), Cancel goes back to /plans, never the dashboard.
-      cancel_url: body.back === "plans" ? `${origin}/plans#pricing` : `${origin}/slp.html#premium`,
+      cancel_url: annual ? `${origin}/cybermonday#offer` : body.back === "plans" ? `${origin}/plans#pricing` : `${origin}/slp.html#premium`,
     });
+    if (!session.url) return NextResponse.json({ ok: false, error: "Checkout failed." }, { status: 502 });
     // `cancelPro`: they hold Sona Pro and are buying Sona Clinic. The page
     // says to cancel Sona Pro in Manage billing once Sona Clinic is on.
     return NextResponse.json({ ok: true, url: session.url, ...(upgrading ? { cancelPro: true } : {}) });
   } catch (e: unknown) {
+    if (annual) return NextResponse.json({ ok: false, unavailable: true, error: "Annual checkout is unavailable. Please try again later." }, { status: 502 });
     return NextResponse.json({ ok: false, error: e instanceof Error ? e.message : "Checkout failed." }, { status: 502 });
   }
 }

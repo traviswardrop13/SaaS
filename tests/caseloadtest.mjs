@@ -162,6 +162,11 @@ let csSeq = 0, cfgSeq = 0;
 const stripeErr = (msg, code) => Object.assign(new Error(msg), { code });
 const need = () => { if (S.down) throw new Error("stripe is down (test)"); };
 const client = {
+  prices: { retrieve: async (id) => {
+    S.calls.push(["prices.retrieve", id]); need();
+    if (id !== "price_annual123") throw stripeErr("No such price", "resource_missing");
+    return { id, active: true, unit_amount: 14999, currency: "usd", type: "recurring", billing_scheme: "per_unit", product: "prod_annual123", recurring: { interval: "year", interval_count: 1, usage_type: "licensed" } };
+  } },
   checkout: { sessions: {
     create: async (p) => { S.calls.push(["checkout.sessions.create", p]); need(); const id = "cs_test_" + String(++csSeq).padStart(14, "0"); return { id, url: "https://checkout.stripe.test/c/" + id }; },
     retrieve: async (id, opts) => {
@@ -2790,7 +2795,7 @@ const count = (pred) => S.calls.filter(pred).length;
     JSON.stringify(p && [p.subscription_data, p.custom_text]));
   // Sona Clinic never carries it.
   ok("Black Friday is Sona Pro's alone: the route asks for the coupon only for a Pro checkout",
-    /if \(kind === "pro" && bfOn\(\)\)/.test(read("app/api/slp/plan/route.ts")));
+    /if \(kind === "pro" && !annual && bfOn\(\)\)/.test(read("app/api/slp/plan/route.ts")));
   delete process.env.SONA_BF_FORCE;
   Date.now = realNow;
 }
@@ -2954,6 +2959,94 @@ const count = (pred) => S.calls.filter(pred).length;
     /\/slp\.html\?plan_session=/.test(ps[0].success_url), JSON.stringify(ps.map((x) => x && [x.cancel_url, x.success_url])));
   delete process.env.SONA_BF_FORCE;
   Date.now = realNow;
+}
+
+// The same dedicated annual offer can be bought directly or in the dashboard.
+// An absent or rejected discount must never open a different paid checkout.
+{
+  const realNow = Date.now;
+  Date.now = () => Date.parse("2026-11-30T18:00:00Z");
+  process.env.SONA_SLP_ANNUAL_END_ISO = "2026-12-01T07:00:00Z";
+  process.env.STRIPE_PRICE_ID_SLP_PRO_ANNUAL = "price_annual123";
+  const email = "annual@brightsteps.example";
+  seedAcct(email, { terms: C.PRO_TERMS, code: "annual-k4", familyKey: "ANNUALK2" });
+  const body = { plan: "pro", offer: "cyber-annual-2026" };
+  const routes = [
+    { name: "guest", route: R.buy, path: "/api/slp/checkout", as: undefined },
+    { name: "signed in", route: R.plan, path: "/api/slp/plan", as: email },
+  ];
+  for (const entry of routes) {
+    S.calls.length = 0;
+    const response = await call(entry.route, "POST", entry.path, {
+      as: entry.as, body: { ...body, ...(entry.as ? { email: "different@example.org" } : { ref: "abcd2345" }) },
+    });
+    const params = S.calls.find((c) => c[0] === "checkout.sessions.create")?.[1];
+    const coupon = S.coupons.get(params?.discounts?.[0]?.coupon);
+    const terms = params?.custom_text?.submit?.message || "";
+    ok("annual " + entry.name + " charges the dedicated yearly price and its one-time $70 discount with both amounts disclosed",
+      response.status === 200 && params?.mode === "subscription" && params.line_items.length === 1 &&
+      params.line_items[0].price === "price_annual123" && params.line_items[0].quantity === 1 &&
+      coupon?.amount_off === 7000 && coupon.duration === "once" && coupon.currency === "usd" &&
+      !params.allow_promotion_codes && !params.subscription_data.trial_period_days && terms.includes("$79.99") &&
+      terms.includes("$149.99") && !/free trial|monthly/i.test(terms), JSON.stringify(response.json));
+    ok("annual " + entry.name + " preserves the correct owner, fulfillment, short checkout life and campaign return",
+      params?.metadata.plan === "slp-pro" && params.metadata.offer === body.offer &&
+      JSON.stringify(params.metadata) === JSON.stringify(params.subscription_data.metadata) &&
+      params.cancel_url === "https://sona.test.invalid/cybermonday#offer" &&
+      params.expires_at >= nowS() + 1800 && params.expires_at <= nowS() + 2400 &&
+      (entry.as ? params.metadata.slp === email && params.customer_email === email && !params.metadata.from &&
+        params.success_url.includes("/slp.html?plan_session=") :
+        response.json.trial === false && !params.metadata.slp && !params.customer_email &&
+        params.metadata.from === "plans" && params.metadata.ref === "abcd2345" && params.success_url.includes("/plans?paid=")));
+    for (const requestBody of [{ ...body, offer: "unknown-annual" }, { ...body, plan: "clinic" }, { offer: body.offer }]) {
+      S.calls.length = 0;
+      const refused = await call(entry.route, "POST", entry.path, { as: entry.as, body: requestBody });
+      ok("annual " + entry.name + " refuses an unsupported request " + JSON.stringify(requestBody),
+        refused.status >= 400 && !refused.json.url && !S.calls.some((c) => c[0] === "checkout.sessions.create"));
+    }
+    process.env.STRIPE_PRICE_ID_SLP_PRO_ANNUAL = "price_missing";
+    S.calls.length = 0;
+    const unavailable = await call(entry.route, "POST", entry.path, { as: entry.as, body });
+    ok("annual " + entry.name + " fails closed when Stripe cannot supply the annual price",
+      unavailable.status >= 400 && !unavailable.json.url && !S.calls.some((c) => c[0] === "checkout.sessions.create"));
+    process.env.STRIPE_PRICE_ID_SLP_PRO_ANNUAL = "price_annual123";
+    Date.now = () => Date.parse("2026-12-01T07:00:00Z");
+    S.calls.length = 0;
+    const closed = await call(entry.route, "POST", entry.path, { as: entry.as, body });
+    ok("annual " + entry.name + " refuses a stale sale button at the exact cutoff",
+      closed.status >= 400 && !closed.json.url && !S.calls.some((c) => c[0] === "checkout.sessions.create"));
+    Date.now = () => Date.parse("2026-11-30T18:00:00Z");
+    if (params) {
+      const buyer = entry.as || "annualguest@brightsteps.example";
+      const id = entry.as ? "cs_test_annualsigned001" : "cs_test_annualguest001";
+      const end = nowS() + 365 * 86400;
+      const subscription = mkSub(entry.as ? "sub_annual_signed" : "sub_annual_guest", {
+        interval: "year", periodEnd: end, plan: "slp-pro",
+      });
+      subscription.metadata = { ...params.subscription_data.metadata };
+      S.sessions.set(id, { id, status: "complete", payment_status: "paid", metadata: params.metadata,
+        customer_details: { email: buyer }, subscription: subscription.id });
+      RESEND.sent.length = 0;
+      const fulfillment = entry.as
+        ? await call(R.plan, "GET", "/api/slp/plan?session=" + id, { as: buyer })
+        : await call(R.buyDone, "POST", "/api/slp/checkout/done", { body: { session: id } });
+      ok("annual " + entry.name + " paid return grants the verified clinician Pro through the annual period",
+        fulfillment.status === 200 && fulfillment.json.activated === true && storedPro(buyer)?.periodEnd === end &&
+        subscription.metadata.slp === buyer && subscription.metadata.offer === body.offer &&
+        (entry.as ? fulfillment.json.pro.active && fulfillment.json.dashboard.open :
+          fulfillment.json.trial === false && RESEND.sent.length === 1 && RESEND.sent[0].to.includes(buyer)),
+        JSON.stringify(fulfillment.json));
+    }
+  }
+  S.calls.length = 0;
+  for (const entry of routes) {
+    const already = await call(entry.route, "POST", entry.path, { as: entry.as, body: { ...body, email } });
+    ok("annual " + entry.name + " protects an existing paid clinician from a second purchase",
+      already.status === 409 && already.json.already === true && !S.calls.some((c) => c[0] === "checkout.sessions.create"));
+  }
+  Date.now = realNow;
+  delete process.env.SONA_SLP_ANNUAL_END_ISO;
+  delete process.env.STRIPE_PRICE_ID_SLP_PRO_ANNUAL;
 }
 
 console.error = realErr;

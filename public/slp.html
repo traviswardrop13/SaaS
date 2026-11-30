@@ -2442,7 +2442,7 @@
       var trial=p.trialEnd?planDate(p.trialEnd):"", end=p.periodEnd?planDate(p.periodEnd):"";
       if(p.status==="trialing"){var t=trial||end;return name+" · "+(p.cancelAtPeriodEnd?(t?"ends "+t:"cancelled"):(t?"free trial until "+t:"free trial"));}
       if(p.status==="past_due")return name+" · your last payment didn't go through. Update your card in Manage billing.";
-      return name+" · "+(p.cancelAtPeriodEnd?(end?"ends "+end:"cancelled"):(end?"renews "+end:"renews once a "+unit));
+      return name+" · "+(p.cancelAtPeriodEnd?(end?"ends "+end:"cancelled"):(end?"renews "+end:unit?"renews once a "+unit:"renews automatically"));
     }
     // DON'T PAY TWICE (18 Nov 2026): the server's `alsoRenews` says an older
     // plan still renews beside the one now on (a yearly plan beside Sona Pro
@@ -2467,7 +2467,7 @@
       var line="";
       if(PLAN&&!member){
         if(clinicOwnerOn())line=planLine(PLAN.clinic,PLAN.clinic.name||"Sona Clinic","month");
-        else if(proOn())line=planLine(PLAN.pro,PLAN.pro.name||"Sona Pro","month");
+        else if(proOn())line=planLine(PLAN.pro,PLAN.pro.name||"Sona Pro","");
         else if(PLAN.active&&PLAN.source==="paid")line=planLine(PLAN,"Your yearly plan","year");
         else if(selfOn()&&PLAN.self.source==="paid")line=planLine(PLAN.self,"Your yearly plan","year");
       }

@@ -15,7 +15,9 @@ import { slpAppRequest, slpAppPageAllowed } from "@/lib/slpApp";
 export async function middleware(req: NextRequest) {
   // The clinicians' own app (lib/slpApp, 16 Nov 2026) is the dashboard alone:
   // any other page goes there, before it is sent (the pages check too).
-  if (slpAppRequest(req.headers.get("user-agent")) && !slpAppPageAllowed(req.nextUrl.pathname)) {
+  const pathname = req.nextUrl.pathname;
+  const annualOfferPage = pathname === "/cybermonday" || pathname.startsWith("/cybermonday/");
+  if (slpAppRequest(req.headers.get("user-agent")) && (annualOfferPage || !slpAppPageAllowed(pathname))) {
     const url = req.nextUrl.clone();
     url.pathname = "/slp.html";
     url.search = "";
@@ -32,4 +34,4 @@ export async function middleware(req: NextRequest) {
   return NextResponse.rewrite(url);
 }
 
-export const config = { matcher: ["/((?!api/|_next/).*\\.html)"] };
+export const config = { matcher: ["/((?!api/|_next/).*\\.html)", "/cybermonday/:path*"] };
