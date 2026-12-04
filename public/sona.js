@@ -9255,11 +9255,10 @@
   // it. Offered only while RevenueCat's current offering lists it (THE
   // ONE-PAYMENT ROW, below), and kept here for restore like the other two.
   const IAP_PRODUCTS = { annual: "com.speaksona.app.annual", monthly: "com.speaksona.app.monthly", lifetime: "com.speaksona.app.lifetime" };
-  // The yearly plan is not sold on the card (Travis, 23 Oct 2026: "get rid of
-  // the yearly option. I just want two payment options"): the one payment and
-  // monthly. Its product stays above, so anyone who bought it still restores;
-  // true brings the yearly row back by RevenueCat's offering, as before.
-  const IAP_SELL_YEARLY = false;
+  // Travis, 3 Dec 2026: lifetime first and selected, yearly second. The
+  // yearly row still requires its real product in RevenueCat's offering.
+  // Monthly stays in the product map for existing subscribers and restores.
+  const IAP_SELL_YEARLY = true;
   const IAP_PRODUCT = IAP_PRODUCTS.annual;
   const IAP_TYPE = "subs"; // auto-renewable subscription
   // The one payment is not a subscription: RevenueCat's getProducts takes
@@ -9554,9 +9553,9 @@
   // into a payload by accident. FROZEN: one Plan is handed to every caller of
   // the page load, so a page that wrote to it would change the price the next
   // caller reads, and the words built from it.
-  // The plan storePlan() answers is always the MONTHLY one (or none/owned),
-  // and it carries `year`: the yearly Plan when the card may show a second
-  // row for it (see THE YEARLY ROW below), else null. A yearly Plan carries
+  // Legacy callers receive the monthly plan (or none/owned). The paywall
+  // requests offersOnly and receives the same container without a monthly
+  // purchase. `year` is the yearly Plan when available. A yearly Plan carries
   // `best` instead: true only when the store's yearly price is below twelve
   // of its monthly ones (the "Best value" tag; never a figure or a ratio).
   // It also carries `life`: the one-payment Plan (THE ONE-PAYMENT ROW), else
@@ -9576,7 +9575,7 @@
       why: why || "",
     };
     if (yearly) plan.best = !!(extra && extra.best);
-    else if (!once) { plan.year = (priced && extra && extra.year) || null; plan.life = (priced && extra && extra.life) || null; }
+    else if (!once) { plan.year = (extra && extra.year) || null; plan.life = (extra && extra.life) || null; }
     if (priced) Object.defineProperty(plan, "_p", { value: p, enumerable: false });
     if (plan.free) Object.freeze(plan.free);
     return Object.freeze(plan);
@@ -9595,8 +9594,7 @@
   }
   // ── THE YEARLY ROW (Travis, 19 Oct 2026: "go, yes to 1 2 3", to "show TWO
   // plans on the price screen, monthly and yearly, so parents compare") ──
-  // The yearly product comes back to Apple's card as a second row, above the
-  // monthly one, ONLY when two answers say it can really be sold:
+  // The yearly row is available only when two answers say it can be sold:
   //   - RevenueCat's CURRENT OFFERING lists it among its packages
   //     (Purchases.getOfferings). On 1 Oct 2026 the yearly product was
   //     attached to no RevenueCat entitlement, so a sale would have taken a
@@ -9605,13 +9603,9 @@
   //     up there;
   //   - the store returns the yearly product itself, named by its own id,
   //     with a price.
-  // getOfferings missing, throwing, slow (the same PLAN_GRACE_MS the
-  // eligibility ask gets after the monthly product), an offering without it,
-  // or no product: the card is exactly the monthly row alone, as before. The
-  // yearly row is decided when the card is first answered; a later yearly
-  // answer never adds a row under a reading parent (a fresh ask may). The
-  // monthly plan stays THE plan: no monthly product sells nothing, yearly
-  // included, exactly as before.
+  // Monthly callers use PLAN_GRACE_MS for additional rows. With offersOnly,
+  // either product can be shown independently, and a late product can fill
+  // its row even after the initial wait expires.
   // ONE READ OF THE OFFERING FOR EACH ASK, for both rows it can add (the
   // yearly one and the one payment): → Promise<{ annual, lifetime }>, each
   // true only when the CURRENT offering lists that product by its own id,
@@ -9631,20 +9625,17 @@
   }
   // ── THE ONE-PAYMENT ROW (Travis, 22 Oct 2026, for iOS 1.0.9: "the one-time
   // 'lifetime' purchase on the price screen"; "i dont wanna say lifetime") ──
-  // The non-consumable comes to Apple's card as a third row, under the
-  // monthly one, by the yearly row's rules: ONLY when RevenueCat's current
+  // The non-consumable is the first row in the paywall. Like yearly, it
+  // requires that RevenueCat's current
   // offering lists it (attaching it to "full" and adding it to the offering
   // is Travis's switch, in RevenueCat's dashboard, as NATIVE.md says) AND
   // the store returns it by its own id with a price. It is charged once,
   // today: it has no free days and no eligibility to ask, so an answer that
   // says it has an introductory offer is a product this page cannot
-  // describe, and no row. Decided when the card is first answered, within
-  // the same PLAN_GRACE_MS; a later answer never adds it under a reading
-  // parent (a fresh ask may). No monthly product sells nothing, this row
-  // included.
+  // describe, and no row.
   function _lifePlan(a) {
     const lp = a.lf;
-    if (!lp || !a.p || planFree(lp) !== "none") return null;
+    if (!lp || (!a.p && !a.offersOnly) || planFree(lp) !== "none") return null;
     return _plan("paid", "", lp, null, false, "lifetime");
   }
   // the yearly Plan for an ask, or null: its own free time and its own
@@ -9652,7 +9643,7 @@
   // that cannot be read, is no row at all rather than a guess)
   function _yearPlan(a) {
     const yp = a.yr;
-    if (!yp || !a.p) return null;
+    if (!yp || (!a.p && !a.offersOnly)) return null;
     // "Best value" compares the yearly price with twelve monthly ones. Beside
     // a one-payment row that costs no more than the year, that tag would be a
     // false comparison on the card ("$59.99/yr · Best value" over "One
@@ -9674,7 +9665,7 @@
   // what a late answer must change before every onLate hears it
   function _planSig(p) {
     const y = p && p.year, l = p && p.life;
-    return p ? [p.state, p.kind, p.sure, y ? y.state + "/" + y.sure + "/" + y.best : "-", l ? l.state + "/" + l.price : "-"].join("|") : "";
+    return p ? [p.state, p.kind, p.sure, y ? y.state + "/" + y.price + "/" + y.sure + "/" + y.best : "-", l ? l.state + "/" + l.price : "-"].join("|") : "";
   }
 
   // ONE ASK PER PAGE LOAD, and the latest answer is the one every caller
@@ -9682,8 +9673,9 @@
   //   opts.fresh   ask again (Try again; the app coming back to the front)
   //   opts.onLate  called with the new Plan whenever an answer that arrived
   //                AFTER the promise resolved changes { state, kind, sure }
-  //                or the yearly row's { state, sure, best }, or the one-
+  //                or the yearly row's { state, price, sure, best }, or the one-
   //                payment row's { state, price } (_planSig).
+  //   opts.offersOnly   fetch yearly and lifetime independently of monthly
   // LATE ANSWERS COUNT. The promise resolves on the limits above, but the
   // three asks stay live: a "not eligible", an "already has it" or the
   // product itself arriving later replaces the answer and tells every
@@ -9696,6 +9688,16 @@
     if (a !== _planAsk) return;
     let plan;
     if (a.own === true) plan = _plan("owned");
+    else if (a.offersOnly) {
+      const yearIn = a.yr !== undefined && (!a.yr || a.eligY !== undefined || planFree(a.yr) === "none");
+      const lifeIn = a.lf !== undefined;
+      if (!(a.own !== undefined && yearIn && lifeIn) && !a.timedOut) return;
+      const year = yearIn && _yearPlan(a), life = lifeIn && _lifePlan(a);
+      // The paywall has no monthly row. Only validated StoreKit products
+      // from the current offering can populate the lifetime and yearly rows.
+      plan = _plan("none", a.timedOut && !year && !life ? "timeout" : "no-product",
+        null, null, false, "", { year, life });
+    }
     else if (!a.got) { if (!a.timedOut) return; plan = _plan("none", "timeout"); }
     else if (a.failed) plan = _plan("none", "error");
     else if (!a.p) plan = _plan("none", "no-product");
@@ -9722,7 +9724,7 @@
       // who may get it: the first charge is unknown, so nothing is stated
       else plan = _plan("none", "no-product");
     }
-    if (!a.plan) { a.plan = plan; a.resolve(plan); return; }
+    if (!a.plan) { clearTimeout(a.wait); a.plan = plan; a.resolve(plan); return; }
     if (_planSig(plan) === _planSig(a.plan)) return;
     a.plan = plan;
     _planLate.slice().forEach((fn) => { try { fn(plan); } catch (e) {} });
@@ -9731,10 +9733,11 @@
     opts = opts || {};
     try { if (typeof opts.onLate === "function" && _planLate.indexOf(opts.onLate) === -1) _planLate.push(opts.onLate); } catch (e) {}
     if (!iapPlugin()) return Promise.resolve(_plan("none", "no-plugin"));
-    if (_planAsk && !opts.fresh) return _planAsk.plan ? Promise.resolve(_planAsk.plan) : _planAsk.promise;
+    const offersOnly = opts.offersOnly === true;
+    if (_planAsk && !opts.fresh && _planAsk.offersOnly === offersOnly) return _planAsk.plan ? Promise.resolve(_planAsk.plan) : _planAsk.promise;
     // yr: the yearly product (undefined while asking, null for no row); eligY: its own eligibility
     // lf: the one-payment product (undefined while asking, null for no row)
-    const a = { plan: null, got: false, failed: false, p: null, intro: "none", own: undefined, elig: undefined, yr: undefined, eligY: undefined, lf: undefined, timedOut: false, graceOver: false, ownOver: false };
+    const a = { offersOnly, plan: null, got: false, failed: false, p: null, intro: "none", own: undefined, elig: undefined, yr: undefined, eligY: undefined, lf: undefined, timedOut: false, graceOver: false, ownOver: false };
     a.promise = new Promise((resolve) => { a.resolve = resolve; });
     // whoever is still waiting on the ask this one replaces gets this one's answer
     if (_planAsk && !_planAsk.plan) _planAsk.resolve(a.promise);
@@ -9756,12 +9759,14 @@
         }
         _planStep(a);
       };
-      _soon(() => iapProduct("monthly")).then((p) => got(p, false), () => got(null, true));
       _iapOwned(!!opts.fresh).then((own) => { a.own = !!own; _planStep(a); });
-      _soon(() => iapConfigure()).then((P) => {
-        if (typeof P.checkTrialOrIntroductoryPriceEligibility !== "function") return "unknown";
-        return Promise.resolve(P.checkTrialOrIntroductoryPriceEligibility({ productIdentifiers: [id] })).then((r) => _planElig(r, id));
-      }).catch(() => "unknown").then((e) => { a.elig = e; _planStep(a); });
+      if (!offersOnly) {
+        _soon(() => iapProduct("monthly")).then((p) => got(p, false), () => got(null, true));
+        _soon(() => iapConfigure()).then((P) => {
+          if (typeof P.checkTrialOrIntroductoryPriceEligibility !== "function") return "unknown";
+          return Promise.resolve(P.checkTrialOrIntroductoryPriceEligibility({ productIdentifiers: [id] })).then((r) => _planElig(r, id));
+        }).catch(() => "unknown").then((e) => { a.elig = e; _planStep(a); });
+      }
       // THE YEARLY ROW: RevenueCat's offering first; only an offering that
       // lists the yearly product leads to asking the store for it, so with
       // no such offering the asks are exactly the monthly ones above. Its

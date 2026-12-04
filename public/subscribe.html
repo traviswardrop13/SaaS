@@ -4,41 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <title>Sona — Your plan</title>
-  <!-- Parent-only page: mirror sona.js's grown-ups gate (sona.gate.v1 in
-       sessionStorage, 10 quiet minutes) before anything paints. A child who
-       lands here by URL is sent gently back to the home screen's gate. -->
-  <script>
-    (function () {
-      var ok = false;
-      try {
-        var t = parseInt(sessionStorage.getItem("sona.gate.v1"), 10);
-        var age = Date.now() - t;
-        ok = !!t && age >= 0 && age < 10 * 60 * 1000;
-      } catch (e) { ok = false; }
-      if (!ok) {
-        // A TAP ON A GREY GAME OR BOOK OPENS THIS PAGE AT ONCE (Travis, 4 Oct
-        // 2026: "I want it to open automatically if they click on a game that
-        // is grayed out"), so the offer it opens (?from=) asks no grown-ups
-        // check: Sona is not in Apple's Kids category, whose rules want one,
-        // and Apple's own sheet asks for Face ID or the password before
-        // anything is bought. The script below sends any ?from= visit that
-        // shows no offer back through the check (Sona.requireGate, which
-        // carries ?from= along), so Settings › Your plan keeps it.
-        if (/[?&]from=[a-z]+(&|$)/.test(location.search)) return;
-        document.documentElement.style.display = "none";
-        // Carry where they were going. This guard runs BEFORE sona.js (that
-        // is the point of it — no flash of a parent page), so it cannot call
-        // Sona.gateDest; it names its own page literally instead. today.html
-        // re-checks ?to= against the allowlist on arrival, which is the side
-        // that reads an untrusted URL.
-        // ?first=1 is the hand-off from a completed run and ?setup=1 the one
-        // from the end of setup (trial first, 3 Oct 2026); each changes the
-        // copy here, so they are the flags worth carrying home and back.
-        location.replace("/today.html?gate=1&to=" + encodeURIComponent(
-          "/subscribe.html" + (/[?&]first=1(&|$)/.test(location.search) ? "?first=1" : /[?&]setup=1(&|$)/.test(location.search) ? "?setup=1" : "")));
-      }
-    })();
-  </script>
+  <!-- Viewing plans needs no grown-ups code. Apple confirms every purchase. -->
   <link href="/fonts.css" rel="stylesheet">
   <link rel="stylesheet" href="/sona.css" />
   <link rel="manifest" href="/manifest.webmanifest" />
@@ -360,9 +326,8 @@
        (teal border, filled dot), the other is cream with an empty ring. Both
        keep the same border width, so a pick moves nothing. With one row
        neither carries aria-checked, and the row looks as it always did. */
-    #iapYear:not([hidden]) + #iapPlan{margin-top:10px;}
     /* the one payment, a third row under monthly (22 Oct 2026), the same gap */
-    #iapPlan:not([hidden]) + #iapLife:not([hidden]){margin-top:10px;}
+    #iapRows > .oneplan:not([hidden]) ~ .oneplan:not([hidden]){margin-top:10px;}
     /* the one line about NOTIFY1's heads-up, under the button and the small
        print, only when this phone will show it for the picked row */
     .oneplan-ahead{margin:8px 0 0;text-align:center;font-weight:800;font-size:12.5px;line-height:1.35;color:#0a7470;}
@@ -433,7 +398,7 @@
        not put the button on the first screen, which with one or two rows
        never happens, so their cards are exactly as before. */
     body.fit9.offer .oneplan{padding:9px 10px 6px;}
-    body.fit9.offer #iapYear:not([hidden]) + #iapPlan,body.fit9.offer #iapPlan:not([hidden]) + #iapLife:not([hidden]){margin-top:6px;}
+    body.fit9.offer #iapRows > .oneplan:not([hidden]) ~ .oneplan:not([hidden]){margin-top:6px;}
     body.fit9.offer .oneplan-name{font-size:17px;}
     body.fit9.offer .oneplan-check{margin-top:8px;}
     body.fit9.offer .planbuy{margin-top:6px;}
@@ -575,22 +540,15 @@
            planWords) only when this phone will really show it.
            iaptest and pricescreentest read this markup for any figure or
            "free" a parent could see. -->
+      <div class="cyber-offer" id="iapCyber" hidden>
+        <strong>Cyber Monday</strong>
+        <span id="iapCyberPrice"></span>
+        <span class="cyber-countdown" id="iapCyberClock" role="timer" aria-live="off"></span>
+        <span class="cyber-deadline" id="iapCyberDeadline"></span>
+      </div>
       <div class="planrows" id="iapRows">
-        <div class="oneplan" id="iapYear" data-plan="annual" hidden>
-          <span class="tag" id="iapYearTag" hidden></span>
-          <span class="oneplan-dot" aria-hidden="true"></span>
-          <span class="oneplan-l"><span class="oneplan-name" id="iapYearName"></span><span class="oneplan-sub" id="iapYearLine"></span></span>
-          <span class="oneplan-amt" id="iapYearAmt"></span>
-          <span class="oneplan-price" id="iapYearPrice"></span>
-          <span class="oneplan-what" id="iapYearWhat"></span>
-        </div>
-        <div class="oneplan" id="iapPlan" data-plan="monthly">
-          <span class="tag" id="iapTag" hidden></span>
-          <span class="oneplan-dot" aria-hidden="true"></span>
-          <span class="oneplan-l"><span class="oneplan-name" id="iapName"></span><span class="oneplan-sub" id="iapLine"></span></span>
-          <span class="oneplan-amt" id="iapAmt"></span>
-          <span class="oneplan-price" id="iapPrice"></span>
-          <span class="oneplan-what" id="iapWhat"></span>
+        <div class="oneplan" id="iapWaiting" hidden>
+          <span class="oneplan-l"><span class="oneplan-name" id="iapWaitingName"></span><span class="oneplan-sub" id="iapWaitingWhat"></span></span>
         </div>
         <div class="oneplan" id="iapLife" data-plan="lifetime" hidden>
           <span class="tag" id="iapLifeTag" hidden></span>
@@ -599,6 +557,22 @@
           <span class="oneplan-billing"><span class="oneplan-amt" id="iapLifeAmt"></span><span class="oneplan-billed" id="iapLifeBilled" hidden>Billed today</span></span>
           <span class="oneplan-price" id="iapLifePrice"></span>
           <span class="oneplan-what" id="iapLifeWhat"></span>
+        </div>
+        <div class="oneplan" id="iapYear" data-plan="annual" hidden>
+          <span class="tag" id="iapYearTag" hidden></span>
+          <span class="oneplan-dot" aria-hidden="true"></span>
+          <span class="oneplan-l"><span class="oneplan-name" id="iapYearName"></span><span class="oneplan-sub" id="iapYearLine"></span></span>
+          <span class="oneplan-amt" id="iapYearAmt"></span>
+          <span class="oneplan-price" id="iapYearPrice"></span>
+          <span class="oneplan-what" id="iapYearWhat"></span>
+        </div>
+        <div class="oneplan" id="iapPlan" data-plan="monthly" hidden>
+          <span class="tag" id="iapTag" hidden></span>
+          <span class="oneplan-dot" aria-hidden="true"></span>
+          <span class="oneplan-l"><span class="oneplan-name" id="iapName"></span><span class="oneplan-sub" id="iapLine"></span></span>
+          <span class="oneplan-amt" id="iapAmt"></span>
+          <span class="oneplan-price" id="iapPrice"></span>
+          <span class="oneplan-what" id="iapWhat"></span>
         </div>
       </div>
       <p class="oneplan-check" id="iapCheck" hidden></p>
@@ -814,15 +788,8 @@
   <script src="/pixel.js"></script>
   <script src="/analytics.js"></script>
   <script src="/sona.js"></script>
+  <script src="/cyber-monday.js"></script>
   <script>
-    // Parent-only page: re-check the gate once the shared helper is loaded, and
-    // again on bfcache restores (back-swipe re-shows the page without scripts).
-    // (the offer a tap on a grey game or book opens, ?from=, asks no check;
-    // the end of the script sends this page through it if no offer showed)
-    var FROM_TAP = /[?&]from=[a-z]+(&|$)/.test(location.search);
-    if (!FROM_TAP && window.Sona && Sona.requireGate) Sona.requireGate();
-    window.addEventListener("pageshow", function (e) { if (e.persisted && !FROM_TAP && window.Sona && Sona.requireGate) Sona.requireGate(); });
-
     // The free games, named from the catalog (27 Sep 2026): a fixed "Four
     // free games" went stale the day Bubble Pop was parked.
     try {
@@ -900,12 +867,11 @@
     //            them replaces it, never a tap (see ask())
     //   poll, pendingKind, stop   the watch for an Ask to Buy approval
     //   pick     "annual" | "monthly" | "lifetime": the row the parent picked.
-    //            Monthly when the screen opens (23 Oct 2026; yearly from 19 to
-    //            23 Oct); it only counts
-    //            while the store's answer has that row (plan.year, plan.life:
-    //            the one payment, 22 Oct 2026, never picked on arrival), so
-    //            with one row the card is the monthly plan whatever this says
-    var APPLE = { plan: null, busy: false, msg: "", done: "", counted: false, told: {}, shape: "", gen: 0, asks: 0, poll: 0, pendingKind: "", pendingPlan: null, unentPlan: null, stop: null, pick: "monthly" };
+    //            Lifetime first, yearly second (3 Dec 2026). Monthly remains
+    //            restorable but is never a visible purchase choice.
+    var APPLE_PLAN_CHOICES = ["lifetime", "annual"];
+    var APPLE_OFFERS_ONLY = APPLE_PLAN_CHOICES.indexOf("monthly") === -1;
+    var APPLE = { plan: null, busy: false, msg: "", done: "", counted: false, told: {}, shape: "", gen: 0, asks: 0, poll: 0, pendingKind: "", pendingPlan: null, unentPlan: null, stop: null, pick: APPLE_OFFERS_ONLY ? APPLE_PLAN_CHOICES[0] : "monthly" };
     // THE ONE SHOWING FROM HOME (Sona.homeOfferDue, 13 Oct 2026) is spent
     // only once the offer frame is up AND the store gave a definite answer:
     // a priced card, "nothing to sell", or Premium already there (and always
@@ -1219,27 +1185,50 @@
           try { if (window.SonaAnalytics) SonaAnalytics.track("price state", { surface: "native", source: OFFER_SOURCE, plan: (picked() && picked().kind) || "", step: code }); } catch (e) {}
         }
 
-        // THE ROWS (two on 19 Oct 2026, three on 22 Oct 2026). Yearly above
-        // monthly and the one payment under it, each only while the store's
-        // answer is priced and carries it (plan.year, plan.life), and never
-        // after a sale. With more than one they are radios; the picked row's
+        // Only priced store products become plan rows. With more than one
+        // they are radios; the picked row's
         // plan is the one the button, the check line and the small print
-        // describe, and the one a tap buys. With one, it is the monthly plan,
-        // whatever APPLE.pick says.
+        // describe, and the one a tap buys. One available row needs no picker.
         function priced(p) { return !!p && (p.state === "free" || p.state === "paid"); }
-        function kindsOf(p) {                // the rows answer p puts on the card, top to bottom
-          if (!priced(p)) return [];
-          var out = [];
-          if (p.year) out.push("annual");
-          out.push("monthly");                // monthly on top, picked (23 Oct 2026)
-          if (p.life) out.push("lifetime");
-          return out;
+        var cyberTimer = 0;
+        function cyberLife(p) {
+          return !!(window.SonaCyberMonday && SonaCyberMonday.active(p && p.life, Date.now()));
+        }
+        function paintCyber() {
+          var box = g("iapCyber"), on = !APPLE.done && cyberLife(APPLE.plan);
+          box.hidden = !on;
+          if (!on) { clearInterval(cyberTimer); cyberTimer = 0; return; }
+          // The amount is still Apple's own localized string, never a
+          // typed promotion price laid over an older, more expensive item.
+          g("iapCyberPrice").textContent = APPLE.plan.life.price + " lifetime. One payment.";
+          g("iapCyberClock").textContent = SonaCyberMonday.countdown(Date.now());
+          g("iapCyberDeadline").textContent = SonaCyberMonday.deadline;
+          if (!cyberTimer) cyberTimer = setInterval(function () {
+            if (document.hidden) return;
+            if (!cyberLife(APPLE.plan) || APPLE.done) { paintApple(); return; }
+            g("iapCyberClock").textContent = SonaCyberMonday.countdown(Date.now());
+          }, 1000);
+        }
+        window.addEventListener("pagehide", function () { clearInterval(cyberTimer); cyberTimer = 0; });
+        window.addEventListener("pageshow", function () { paintCyber(); });
+        function kindsOf(p) {
+          if (!p || p.state === "owned") return [];
+          return APPLE_PLAN_CHOICES.filter(function (kind) { return priced(pickOf(p, kind)); });
         }
         function many() { return !APPLE.done && kindsOf(APPLE.plan).length > 1; }
-        // the row picked on answer p, for a requested pick: that row while p has it among several, else monthly
-        function kindIn(p, pick) { var ks = kindsOf(p); return ks.length > 1 && ks.indexOf(pick) > -1 ? pick : "monthly"; }
-        function pickedKind() { return APPLE.done ? "monthly" : kindIn(APPLE.plan, APPLE.pick); }
-        function pickOf(plan, kind) { return !plan ? plan : kind === "annual" ? (plan.year || null) : kind === "lifetime" ? (plan.life || null) : plan; }
+        // Only visible plans can be selected or bought. A missing product
+        // falls back to the first visible choice, never the retired monthly.
+        function kindIn(p, pick) { var ks = kindsOf(p); return ks.indexOf(pick) > -1 ? pick : (ks[0] || ""); }
+        function pickedKind() { return kindIn(APPLE.plan, APPLE.pick); }
+        function pickOf(plan, kind) {
+          if (!plan || plan.state === "owned") return plan;
+          if (APPLE_PLAN_CHOICES.indexOf(kind) !== -1) {
+            if (kind === "annual" && plan.year) return plan.year;
+            if (kind === "lifetime" && plan.life) return plan.life;
+            if (kind === "monthly" && priced(plan)) return plan;
+          }
+          return { state: "none", why: plan.why || "no-product" };
+        }
         function picked() { return pickOf(APPLE.plan, pickedKind()); }
         var ROWS = {
           monthly: { row: "iapPlan", tag: "iapTag", name: "iapName", line: "iapLine", amt: "iapAmt", price: "iapPrice", what: "iapWhat" },
@@ -1262,9 +1251,12 @@
           // Value" from 24 Oct). One row alone wears none, and so does a card
           // with the yearly row switched back on (its own "Best value" is
           // planWords', IAP_SELL_YEARLY).
-          var rec = ids.row === "iapPlan" && w.state === "free" && on !== null && kindsOf(APPLE.plan).indexOf("annual") < 0;
+          var sale = !APPLE.done && cyberLife(APPLE.plan);
           row.hidden = hide;
-          g(ids.tag).textContent = rec ? "Recommended" : life ? "" : w.tag || ""; g(ids.tag).hidden = !rec && (life || !w.tag);
+          var rec = ids.row === "iapPlan" && w.state === "free" && on !== null && kindsOf(APPLE.plan).indexOf("annual") < 0;
+          var label = life && sale ? "Cyber Monday" : rec ? "Recommended" : life || APPLE_OFFERS_ONLY ? "" : w.tag || "";
+          g(ids.tag).textContent = label;
+          g(ids.tag).hidden = !label;
           g(ids.price).textContent = w.price || "";
           g(ids.what).textContent = w.what || "";
           g(ids.name).textContent = life ? "Lifetime" : w.name || "";
@@ -1278,10 +1270,15 @@
         // THE ONE PAINT. Text goes in with textContent and DOM nodes only: a
         // store's price string never becomes markup.
         function paintApple() {
+          paintCyber();
           var both = many(), kind = pickedKind(), done = !!APPLE.done, P = APPLE.plan;
-          var hasY = both && !!P.year, hasL = both && !!P.life;
-          var w = wordsOf(pickOf(P, kind)), wm = both ? wordsOf(P) : w, wy = hasY ? wordsOf(P.year) : {}, wl = hasL ? wordsOf(P.life) : {};
-          paintRow(ROWS.monthly, wm, done || wm.state === "none" || wm.state === "owned", both ? kind === "monthly" : null);
+          var choices = done ? [] : kindsOf(P);
+          var hasM = choices.indexOf("monthly") !== -1, hasY = choices.indexOf("annual") !== -1, hasL = choices.indexOf("lifetime") !== -1;
+          var w = wordsOf(pickOf(P, kind)), wm = hasM ? wordsOf(P) : {}, wy = hasY ? wordsOf(P.year) : {}, wl = hasL ? wordsOf(P.life) : {};
+          g("iapWaiting").hidden = done || w.state !== "wait";
+          g("iapWaitingName").textContent = w.state === "wait" ? w.name : "";
+          g("iapWaitingWhat").textContent = w.state === "wait" ? w.what : "";
+          paintRow(ROWS.monthly, wm, !hasM, both ? kind === "monthly" : null);
           paintRow(ROWS.annual, wy, !hasY, both ? kind === "annual" : null);
           paintRow(ROWS.lifetime, wl, !hasL, both ? kind === "lifetime" : null);
           var rows = g("iapRows");
@@ -1319,7 +1316,7 @@
           // taps for a moment, since the button may move with the lines above
           // it. A status line coming or going never re-fits the page: it can
           // only push "Not now" down, away from the button.
-          var fitShape = JSON.stringify(both ? [wm, wy, wl] : [w]), shape = fitShape + "|" + kind;
+          var fitShape = JSON.stringify(both ? [wm, wy, wl] : [w]) + "|" + cyberLife(P), shape = fitShape + "|" + kind;
           if (fitShape !== APPLE.fitShape) { APPLE.fitShape = fitShape; fitOffer(); }
           if (shape !== APPLE.shape) { APPLE.shape = shape; settleTaps(600); }
         }
@@ -1391,17 +1388,9 @@
             !a.life === !b.life && (!a.life || same1(a.life, b.life));
         }
         function take(plan) {
-          var was = APPLE.plan, wasKind = priced(was) && !APPLE.done ? kindIn(was, APPLE.pick) : "";
+          // An unavailable choice is a temporary fallback. Keep the default
+          // or the parent's explicit choice if that product becomes available.
           APPLE.plan = plan || { state: "none", why: "error" };
-          // A row that arrives on a card a parent is already reading (back at
-          // the front, or after a purchase that did not go through) comes in
-          // UNPICKED, and a row that goes away takes the pick to monthly: the
-          // row the parent was reading stays picked while it is still there,
-          // so the same button never starts buying another plan without a
-          // tap. Monthly is picked when the screen opens (23 Oct 2026, the free
-          // trial: the yearly row, when sold, and the one payment never are);
-          // after that only a tap changes the pick.
-          if (wasKind && kindsOf(APPLE.plan).indexOf(wasKind) > -1) APPLE.pick = wasKind;
           if (APPLE.plan.state === "owned") owned(); else paintApple();
         }
         // LATE ANSWERS COUNT (Sona.storePlan's onLate). "Not eligible", "already
@@ -1445,6 +1434,7 @@
           return (days >= 1 && days <= 31 && Math.floor(days) === days) ? { n: days, unit: "day", text: days + (days === 1 ? " day" : " days") } : "odd";
         }
         function spare(cb) {
+          if (APPLE_OFFERS_ONLY) { cb({ state: "none", why: "error" }); return; }
           var over = false;
           var end = function (plan) { if (over) return; over = true; clearTimeout(t); cb(plan); };
           var t = setTimeout(function () { end({ state: "none", why: "timeout" }); }, SPARE_MS);
@@ -1474,7 +1464,7 @@
           APPLE.plan = null; APPLE.msg = ""; paintApple();
           var got = function (plan) { if (answered) return; answered = true; clearTimeout(net); if (mine === APPLE.asks && !APPLE.done) take(plan); };
           var net = setTimeout(function () { if (!answered) spare(got); }, SAFETY_MS);
-          try { Sona.storePlan({ fresh: fresh, onLate: late }).then(got, function () { spare(got); }); }
+          try { Sona.storePlan({ fresh: fresh, onLate: late, offersOnly: APPLE_OFFERS_ONLY }).then(got, function () { spare(got); }); }
           catch (e) { spare(got); }
         }
         // "COULD NOT REACH THE STORE" IS NOT NEWS ABOUT THE PLAN. A second ask
@@ -1484,7 +1474,7 @@
         // "offline" in its own words if it is. "Nothing to sell", "already
         // has it" and a change in the free days ARE news, and are shown.
         function unreached(plan) { return !!plan && plan.state === "none" && (plan.why === "timeout" || plan.why === "error"); }
-        function pricedNow() { return !!APPLE.plan && (APPLE.plan.state === "free" || APPLE.plan.state === "paid"); }
+        function pricedNow() { return kindsOf(APPLE.plan).length > 0; }
         // Back at the front (the grown-up left for the App Store's own
         // settings, or approved an Ask to Buy on another device): ask again,
         // without painting the waiting state over a card that is being read.
@@ -1492,7 +1482,7 @@
           if (APPLE.busy || APPLE.done || APPLE.plan === null || card.style.display === "none") return;
           var gen = ++APPLE.gen;
           try {
-            Sona.storePlan({ fresh: true, onLate: late }).then(function (plan) {
+            Sona.storePlan({ fresh: true, onLate: late, offersOnly: APPLE_OFFERS_ONLY }).then(function (plan) {
               if (gen !== APPLE.gen || APPLE.busy || APPLE.done) return;
               if (unreached(plan) && pricedNow()) return;
               take(plan);
@@ -1506,7 +1496,7 @@
           var over = false;
           var end = function (cur) { if (over) return; over = true; clearTimeout(t); cb(unreached(cur) ? null : cur); };
           var t = setTimeout(function () { end(null); }, 2500);
-          try { Sona.storePlan().then(end, function () { end(null); }); } catch (e) { end(null); }
+          try { Sona.storePlan({ offersOnly: APPLE_OFFERS_ONLY }).then(end, function () { end(null); }); } catch (e) { end(null); }
         }
 
         // ── how it ends ──
@@ -1569,8 +1559,9 @@
           if (pickedKind() !== was) paintApple();
           if (focus) { try { g(ROWS[k].row).focus(); } catch (e) {} }
         }
-        ["annual", "monthly", "lifetime"].forEach(function (k) {
+        APPLE_PLAN_CHOICES.forEach(function (k) {
           var row = g(ROWS[k].row);
+          g("iapRows").appendChild(row);
           row.addEventListener("click", function () { pickRow(k, false); });
           row.addEventListener("keydown", function (e) {
             if (!many()) return;
@@ -2078,13 +2069,9 @@
         }
         if (line) { var pill = document.getElementById("offerPill"); pill.textContent = line; pill.hidden = false; }
         fitOffer();
-        // REPLAY1 (15 Oct 2026): PostHog may record the offer, once it is
-        // painted, the name only as "[child]" and no box's contents
-        // (analytics.js, REPLAY), and only when a grown-up opened it: from
-        // setup, or after the first practice run through the grown-ups check.
-        // A child's tap on a locked game, Home's own offer and Settings ›
-        // Your plan never record.
-        if (OFFER_SETUP || OFFER_FIRST) { try { if (window.SonaAnalytics && SonaAnalytics.replay) SonaAnalytics.replay(true); } catch (e) {} }
+        // REPLAY1: keep recording limited to setup and first-run offers
+        // with an existing grown-ups stamp, even though viewing is open.
+        if (OFFER_SETUP || OFFER_FIRST) { try { if (Sona.gateOk() && window.SonaAnalytics && SonaAnalytics.replay) SonaAnalytics.replay(true); } catch (e) {} }
       } catch (e) {}
     })();
 
@@ -2142,11 +2129,6 @@
       };
       paint();
     })();
-
-    // A ?from= visit that is not showing the offer (a family that already has
-    // Premium, a phone that cannot buy, an unknown game in the address) is
-    // Settings › Your plan, a grown-ups page: it asks the check after all.
-    try { if (FROM_TAP && !document.body.classList.contains("offer") && window.Sona && Sona.requireGate) Sona.requireGate(); } catch (e) {}
 
     // card icons from the shared icon kit (the inline SVG stays as fallback)
     (function () { try {

@@ -2,6 +2,7 @@
 import { createServer } from "http";
 import { readFileSync, existsSync } from "fs";
 import { chromium, ROOT, launchOpts } from "./_env.mjs";
+import { open } from "./_phone.mjs";
 const MIME = { html: "text/html", js: "text/javascript", svg: "image/svg+xml", css: "text/css" };
 const srv = createServer((req, res) => {
   const u = new URL(req.url, "http://x"); const p = ROOT + u.pathname;
@@ -18,24 +19,26 @@ await page.addInitScript(() => {
   if (!localStorage.getItem("sona.profile.v1")) localStorage.setItem("sona.profile.v1", JSON.stringify({ childName: "Milo", focusSounds: ["R"], onboarded: true }));
 });
 let ok = 0, bad = 0;
-const chk = (n, p) => { p ? ok++ : bad++; console.log((p ? "PASS " : "FAIL ") + n); };
+const chk = (n, p, detail) => {
+  p ? ok++ : bad++;
+  console.log((p ? "PASS " : "FAIL ") + n + (!p && detail ? " → " + JSON.stringify(detail) : ""));
+};
 // talk.html joined the grown-ups bar on 29 Sep 2026; it
 // is a parent page like the rest, so a child is bounced from them too.
 // voices.html left the list on 29 Sep 2026: one coach voice, no picker page.
-for (const f of ["settings.html", "progress.html", "subscribe.html", "talk.html"]) {
+for (const f of ["settings.html", "progress.html", "talk.html"]) {
   await page.goto(`http://localhost:8141/${f}`); await page.waitForTimeout(600);
   chk(`${f} bounces a kid to the home gate`, page.url().includes("today.html?gate=1"));
   // …and remembers where the visit was headed. Without this the parent
   // solves the puzzle and lands on the kid's home screen, with no sign of the
-  // page that bounced them — which on subscribe.html means the plan screen a
-  // completed practice run just sent them to simply never appears.
+  // page that bounced them.
   chk(`…carrying ${f} as the destination`,
     page.url().includes("to=" + encodeURIComponent("/" + f)));
 }
 const gateOpen = await page.evaluate(() => document.getElementById("gateOvl")?.classList.contains("show"));
 chk("home gate auto-opens after the bounce", !!gateOpen);
 await page.evaluate(() => sessionStorage.setItem("sona.gate.v1", String(Date.now())));
-for (const f of ["settings.html", "progress.html", "subscribe.html", "talk.html"]) {
+for (const f of ["settings.html", "progress.html", "talk.html"]) {
   await page.goto(`http://localhost:8141/${f}`); await page.waitForTimeout(600);
   chk(`${f} opens for a verified parent`, page.url().includes(f));
 }
@@ -96,8 +99,7 @@ for (const f of ["settings.html", "progress.html", "subscribe.html", "talk.html"
 }
 
 // ── the destination survives the gate, and ONLY an allowlisted one does ──
-// ?to= rides in a URL anyone can type or text to a parent, and it lands on the
-// page that sells things. It names one of four pages or it is ignored.
+// Only the protected destinations in the allowlist can finish a gate detour.
 {
   const pg = await browser.newPage({ viewport: { width: 390, height: 844 } });
   await pg.goto("http://localhost:8141/today.html"); await pg.waitForTimeout(300);
@@ -126,12 +128,11 @@ for (const f of ["settings.html", "progress.html", "subscribe.html", "talk.html"
   chk("every other query key is stripped", dest.extraQuery === "/subscribe.html?first=1");
   chk("nothing is nothing", dest.empty === "");
 
-  // end to end: the win screen sends a parent to the plan, the gate stops
-  // them, they solve it, and they arrive where they were going.
+  // End to end for a protected page: the gate returns to the original URL.
   await pg.evaluate(() => sessionStorage.removeItem("sona.gate.v1"));
-  await pg.goto("http://localhost:8141/subscribe.html?first=1"); await pg.waitForTimeout(700);
-  chk("an ungated visit to the plan screen bounces home with its destination",
-    pg.url().includes("gate=1") && pg.url().includes(encodeURIComponent("/subscribe.html?first=1")));
+  await pg.goto("http://localhost:8141/progress.html"); await pg.waitForTimeout(700);
+  chk("an ungated visit to Progress bounces home with its destination",
+    pg.url().includes("gate=1") && pg.url().includes(encodeURIComponent("/progress.html")));
   await pg.waitForTimeout(300);
   const digits = (await pg.evaluate(() => document.getElementById("gateQ").textContent))
     .split("·").map((w) => ["ZERO","ONE","TWO","THREE","FOUR","FIVE","SIX","SEVEN","EIGHT","NINE"].indexOf(w.trim()));
@@ -142,16 +143,46 @@ for (const f of ["settings.html", "progress.html", "subscribe.html", "talk.html"
     btns.find((b) => b.textContent === "✓").click();
   }, digits);
   await pg.waitForTimeout(900);
-  chk("solving it lands the parent on the plan screen, not the kid's home",
-    /\/subscribe\.html\?first=1/.test(pg.url()));
+  chk("solving it lands the parent on Progress",
+    new URL(pg.url()).pathname === "/progress.html");
   await pg.close();
+}
+
+// Use a separate iPhone session so the earlier Progress visit cannot renew
+// its in-memory pass on visibilitychange as Playwright navigates away.
+{
+  const base = "http://localhost:8141";
+  const { context, page: pg, errors, requests } = await open(browser, base, {
+    app: "buy", stamp: "post", setUp: true, noGate: true,
+    offering: ["lifetime", "annual"],
+    store: { lifetime: { price: "$27.00" }, annual: { price: "$59.99" } },
+  });
+  try {
+    for (const query of ["", "?first=1", "?setup=1", "?from=home"]) {
+      const path = "/subscribe.html" + query;
+      const firstRequest = requests.length;
+      await pg.goto(base + path);
+      const lifetime = pg.locator("#iapLife");
+      await lifetime.waitFor({ state: "visible", timeout: 5000 }).catch(() => {});
+      const state = await pg.evaluate(() => ({
+        url: location.pathname + location.search,
+        pass: sessionStorage.getItem("sona.gate.v1"),
+        verified: window.Sona?.gateOk(),
+      }));
+      state.rendered = await lifetime.isVisible() && await pg.locator("#iapBuy").isEnabled({ timeout: 500 });
+      state.bounced = requests.slice(firstRequest).some(({ url }) => /\/today\.html\?gate=1(?:&|$)/.test(url));
+      chk(`the plan screen ${query || "from Settings"} opens without a code`,
+        state.url === path && state.pass === null && state.verified === false && state.rendered && !state.bounced, state);
+    }
+    chk("opening the plan without a code has no page errors", errors.length === 0, errors);
+  } finally { await context.close(); }
 }
 
 // ── no parent code (Travis, 30 Sep 2026: "get rid of the parent code") ──
 // It was an optional PIN set in Settings that replaced the number words. With
 // its box gone, a code saved before then must not be asked for: a parent who
 // forgot it would have no way left to change it, and no way in. The number
-// words stay for everyone, because purchases sit behind this door.
+// words stay for everyone on the protected grown-ups pages.
 {
   const set = readFileSync(ROOT + "/settings.html", "utf8");
   const setCode = set.replace(/<!--[\s\S]*?-->/g, "");

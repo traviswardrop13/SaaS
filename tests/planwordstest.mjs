@@ -151,16 +151,10 @@ try {
 
   // ── 2b. THE YEARLY ROW (19 Oct 2026): only when RevenueCat's current
   // offering lists the yearly product AND the store returns it ──
-  await scenario("the yearly row, as shipped: never asked for", async () => {
-    // an offering that lists the yearly product (and one that lists all
-    // three): no yearly row, and the store is never asked for it. Read from
-    // the switch, never pinned to its value: switched on, this is the
-    // scenario below
-    const off = /\n  const IAP_SELL_YEARLY = false;/.test(readFileSync(ROOT + "/sona.js", "utf8"));
-    if (!off) ok("(IAP_SELL_YEARLY is on in sona.js: the yearly row is sold, as \"the yearly row\" plays)", true);
-    else for (const offering of ["both", "all"]) {
+  await scenario("the yearly switch is off", async () => {
+    for (const offering of ["both", "all"]) {
       const p = await planFor({ store: STORES.monthlyFree, offering }), r = await rec();
-      ok("as shipped, an offering that lists " + (offering === "both" ? "yearly and monthly" : "all three") + ": no yearly row, and the store is never asked for the yearly product nor about its free days",
+      ok("with the yearly switch off, an offering that lists " + (offering === "both" ? "yearly and monthly" : "all three") + ": no yearly row, and the store is never asked for the yearly product nor about its free days",
         !!p && p.state === "free" && p.kind === "monthly" && p.year === null && (offering === "all") === !!p.life &&
         !r.asked.some((ids) => ids.indexOf(IDS.annual) > -1) && !r.eligIds.some((ids) => ids.indexOf(IDS.annual) > -1), [brief(p), r.asked, r.eligIds]);
     }

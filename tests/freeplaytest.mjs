@@ -52,7 +52,7 @@ async function toGame(page) {
 }
 
 await scenario("a family that can buy, with the free round on", async () => {
-  const { context, page, errors, requests } = await phoneOn({ app: "buy", mic: "grant" });
+  const { context, page, errors, requests } = await phoneOn({ app: "buy", mic: "grant", offering: "all" });
   try {
     const seen = await toGame(page);
     ok("setup goes from the ready screen to the microphone, never to the price, and shows no hand-off card",

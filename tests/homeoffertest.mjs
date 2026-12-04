@@ -34,7 +34,7 @@ function ok(name, pass, detail = "") { assertions++; if (!pass) failures++; cons
 async function scenario(name, fn) { try { await fn(); } catch (e) { ok(name + " has no harness/page exception", false, e.stack); } }
 
 const KEY = "sona.offerseen.v1", SEEN = "sona.planmoment.v1";
-const STUCK = { app: "buy", stamp: "post", setUp: true, noGate: true, homeOffer: true, store: STORES.monthlyFree };
+const STUCK = { app: "buy", stamp: "post", setUp: true, noGate: true, homeOffer: true, store: STORES.monthlyFree, offering: "all" };
 async function fresh(cfg) {
   const o = await open(browser, BASE, cfg);
   await o.context.route("**/onboarding.html", (r) => r.fulfill({ contentType: "text/html", body: '<!doctype html><title>setup</title><p>setup</p><script src="/sona.js"></script>' }));
