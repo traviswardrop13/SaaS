@@ -109,6 +109,7 @@ const SNAP = () => {
   return {
     state: card.getAttribute("data-state"), shown: seen(card),
     title: tidy(g("iapTitle").textContent), titleSeen: seen(g("iapTitle")),
+    waiting: text("iapWaiting"), waitingName: text("iapWaitingName"), waitingWhat: text("iapWaitingWhat"),
     tile: seen(g("iapPlan")), name: seen(g("iapPlan")) ? text("iapName") : "",
     tag: text("iapTag"), price: seen(g("iapPlan")) ? tidy(g("iapPrice").textContent) : "", what: seen(g("iapPlan")) ? tidy(g("iapWhat").textContent) : "",
     amt: text("iapAmt"), under: text("iapLine"), check: text("iapCheck"),
@@ -184,7 +185,7 @@ function differs(s, w) {
   const bad = [], priced = w.state === "free" || w.state === "paid", want = (k, got, exp) => { if (!same(got, exp)) bad.push(k + ": " + JSON.stringify(got) + " ≠ " + JSON.stringify(exp)); };
   want("state", s.state, w.state);
   want("title", s.title, flat(w.title));
-  want("tile painted", s.tile, priced || w.state === "wait");
+  want("tile painted", s.tile, priced);
   want("name", s.name, s.tile ? w.name : "");
   want("amount", s.amt, s.tile ? w.amount : "");
   want("line under the name", s.under, s.tile ? w.sub : "");
@@ -227,17 +228,22 @@ try {
       app: "buy", stamp: "post", setUp: true, noGate: true,
       offering: ["annual", "lifetime"],
       store: { annual: { price: "$59.99" }, lifetime: { price: "$27.00" } },
-      buy: "cancel",
+      products: "hang", buy: "cancel",
     });
     const pg = sale.page;
     try {
       await pg.goto(base + "/subscribe.html");
+      const loading = await snap(pg), loadingRows = await rows(pg);
+      ok("waiting names Sona Premium and shows no plan choices or price", loading.state === "wait" &&
+        loading.waitingName === "Sona Premium" && loading.waitingWhat === "Daily practice, every game and every book." &&
+        loading.disabled && !loadingRows.life && !loadingRows.year && !loadingRows.month && !/\$|\d/.test(loading.cardText), loading.waiting);
+      await pg.evaluate(() => window.__phone.set({ products: null }));
       await pg.waitForFunction(() => document.querySelectorAll('#iapRows [role="radio"]:not([hidden])').length === 2);
       const r = await rows(pg), s = await snap(pg);
       ok("the live paywall opens without a parent gate", s.path === "/subscribe.html" &&
         await pg.evaluate(() => sessionStorage.getItem("sona.gate.v1") === null));
       ok("Lifetime is first and selected, Yearly is $59.99, and Monthly is hidden",
-        !r.month && r.life?.name === "Lifetime" && r.life.amt === "$27.00" && r.life.checked === "true" &&
+        !s.waiting && !r.month && r.life?.name === "Lifetime" && r.life.amt === "$27.00" && r.life.checked === "true" &&
         r.year?.name === "Yearly" && r.year.amt === "$59.99/yr" && r.year.checked === "false" && r.life.top < r.year.top, r);
       ok("both options load without asking the store for Monthly", s.asked.some((ids) => ids.includes(IDS.lifetime)) &&
         s.asked.some((ids) => ids.includes(IDS.annual)) && s.asked.every((ids) => !ids.includes(IDS.monthly)), s.asked);
@@ -800,7 +806,7 @@ try {
     let s = await snap();
     ok("before the store answers the button says \"Checking the App Store…\" and is disabled", s.state === "wait" && s.button === "Checking the App Store…" && s.disabled && s.busy === "true", [s.state, s.button, s.disabled]);
     ok("…the tile names Sona Premium and what it opens, with no figure and no \"free\", and \"Not now\" is already there",
-      s.name === "Sona Premium" && s.what === "Daily practice, every game and every book." && !s.price && !s.tag && !/\$|\d|free/i.test(s.cardText) && s.decline === "Not now", [s.name, s.what, s.cardText]);
+      s.waitingName === "Sona Premium" && s.waitingWhat === "Daily practice, every game and every book." && !s.tile && !/\$|\d|free/i.test(s.cardText) && s.decline === "Not now", [s.waitingName, s.waitingWhat, s.cardText]);
     await page.evaluate(() => document.getElementById("iapBuy").click());
     await tick(500);
     s = await snap();

@@ -2,6 +2,7 @@
 import { createServer } from "http";
 import { readFileSync, existsSync } from "fs";
 import { chromium, ROOT, launchOpts } from "./_env.mjs";
+import { open } from "./_phone.mjs";
 const MIME = { html: "text/html", js: "text/javascript", svg: "image/svg+xml", css: "text/css" };
 const srv = createServer((req, res) => {
   const u = new URL(req.url, "http://x"); const p = ROOT + u.pathname;
@@ -18,7 +19,10 @@ await page.addInitScript(() => {
   if (!localStorage.getItem("sona.profile.v1")) localStorage.setItem("sona.profile.v1", JSON.stringify({ childName: "Milo", focusSounds: ["R"], onboarded: true }));
 });
 let ok = 0, bad = 0;
-const chk = (n, p) => { p ? ok++ : bad++; console.log((p ? "PASS " : "FAIL ") + n); };
+const chk = (n, p, detail) => {
+  p ? ok++ : bad++;
+  console.log((p ? "PASS " : "FAIL ") + n + (!p && detail ? " → " + JSON.stringify(detail) : ""));
+};
 // talk.html joined the grown-ups bar on 29 Sep 2026; it
 // is a parent page like the rest, so a child is bounced from them too.
 // voices.html left the list on 29 Sep 2026: one coach voice, no picker page.
@@ -141,19 +145,37 @@ for (const f of ["settings.html", "progress.html", "talk.html"]) {
   await pg.waitForTimeout(900);
   chk("solving it lands the parent on Progress",
     new URL(pg.url()).pathname === "/progress.html");
-
-  await pg.evaluate(() => sessionStorage.removeItem("sona.gate.v1"));
-  for (const query of ["", "?first=1", "?setup=1", "?from=home"]) {
-    await pg.goto("http://localhost:8141/subscribe.html" + query);
-    const state = await pg.evaluate(() => ({
-      url: location.pathname + location.search,
-      pass: sessionStorage.getItem("sona.gate.v1"),
-      rendered: !!document.getElementById("planLine") && getComputedStyle(document.documentElement).display !== "none",
-    }));
-    chk(`the plan screen ${query || "from Settings"} opens without a code`,
-      state.url === "/subscribe.html" + query && state.pass === null && state.rendered);
-  }
   await pg.close();
+}
+
+// Use a separate iPhone session so the earlier Progress visit cannot renew
+// its in-memory pass on visibilitychange as Playwright navigates away.
+{
+  const base = "http://localhost:8141";
+  const { context, page: pg, errors, requests } = await open(browser, base, {
+    app: "buy", stamp: "post", setUp: true, noGate: true,
+    offering: ["lifetime", "annual"],
+    store: { lifetime: { price: "$27.00" }, annual: { price: "$59.99" } },
+  });
+  try {
+    for (const query of ["", "?first=1", "?setup=1", "?from=home"]) {
+      const path = "/subscribe.html" + query;
+      const firstRequest = requests.length;
+      await pg.goto(base + path);
+      const lifetime = pg.locator("#iapLife");
+      await lifetime.waitFor({ state: "visible", timeout: 5000 }).catch(() => {});
+      const state = await pg.evaluate(() => ({
+        url: location.pathname + location.search,
+        pass: sessionStorage.getItem("sona.gate.v1"),
+        verified: window.Sona?.gateOk(),
+      }));
+      state.rendered = await lifetime.isVisible() && await pg.locator("#iapBuy").isEnabled({ timeout: 500 });
+      state.bounced = requests.slice(firstRequest).some(({ url }) => /\/today\.html\?gate=1(?:&|$)/.test(url));
+      chk(`the plan screen ${query || "from Settings"} opens without a code`,
+        state.url === path && state.pass === null && state.verified === false && state.rendered && !state.bounced, state);
+    }
+    chk("opening the plan without a code has no page errors", errors.length === 0, errors);
+  } finally { await context.close(); }
 }
 
 // ── no parent code (Travis, 30 Sep 2026: "get rid of the parent code") ──

@@ -547,6 +547,9 @@
         <span class="cyber-deadline" id="iapCyberDeadline"></span>
       </div>
       <div class="planrows" id="iapRows">
+        <div class="oneplan" id="iapWaiting" hidden>
+          <span class="oneplan-l"><span class="oneplan-name" id="iapWaitingName"></span><span class="oneplan-sub" id="iapWaitingWhat"></span></span>
+        </div>
         <div class="oneplan" id="iapLife" data-plan="lifetime" hidden>
           <span class="tag" id="iapLifeTag" hidden></span>
           <span class="oneplan-dot" aria-hidden="true"></span>
@@ -1182,10 +1185,8 @@
           try { if (window.SonaAnalytics) SonaAnalytics.track("price state", { surface: "native", source: OFFER_SOURCE, plan: (picked() && picked().kind) || "", step: code }); } catch (e) {}
         }
 
-        // THE ROWS (two on 19 Oct 2026, three on 22 Oct 2026). Yearly above
-        // monthly and the one payment under it, each only while the store's
-        // answer is priced and carries it (plan.year, plan.life), and never
-        // after a sale. With more than one they are radios; the picked row's
+        // Only priced store products become plan rows. With more than one
+        // they are radios; the picked row's
         // plan is the one the button, the check line and the small print
         // describe, and the one a tap buys. One available row needs no picker.
         function priced(p) { return !!p && (p.state === "free" || p.state === "paid"); }
@@ -1274,6 +1275,9 @@
           var choices = done ? [] : kindsOf(P);
           var hasM = choices.indexOf("monthly") !== -1, hasY = choices.indexOf("annual") !== -1, hasL = choices.indexOf("lifetime") !== -1;
           var w = wordsOf(pickOf(P, kind)), wm = hasM ? wordsOf(P) : {}, wy = hasY ? wordsOf(P.year) : {}, wl = hasL ? wordsOf(P.life) : {};
+          g("iapWaiting").hidden = done || w.state !== "wait";
+          g("iapWaitingName").textContent = w.state === "wait" ? w.name : "";
+          g("iapWaitingWhat").textContent = w.state === "wait" ? w.what : "";
           paintRow(ROWS.monthly, wm, !hasM, both ? kind === "monthly" : null);
           paintRow(ROWS.annual, wy, !hasY, both ? kind === "annual" : null);
           paintRow(ROWS.lifetime, wl, !hasL, both ? kind === "lifetime" : null);
