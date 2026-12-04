@@ -37,6 +37,13 @@ body.offer .planpick .plan[aria-checked="true"]:after{
 .oneplan-billing{display:block;flex:none;text-align:right;}
 .oneplan-billing .oneplan-amt{display:block;}
 .oneplan-billed{display:block;margin-top:2px;font:700 10px/1.3 Nunito,sans-serif;color:#88735f;white-space:nowrap;}
+.cyber-offer{display:grid;grid-template-columns:1fr auto;gap:3px 10px;margin:0 0 14px;padding:10px 12px;border:1px solid var(--act);border-radius:14px;background:var(--card);color:var(--ink);font:800 12px/1.35 Nunito,sans-serif;}
+.cyber-offer strong{color:var(--act-d);}
+#iapCyberPrice,.cyber-deadline{grid-column:1/-1;}
+.cyber-countdown{grid-column:2;grid-row:1;font-variant-numeric:tabular-nums;white-space:nowrap;}
+.cyber-deadline{font-size:10px;font-weight:700;color:var(--muted);}
+body.offer.fit3 .cyber-offer{margin-bottom:8px;padding:7px 10px;}
+@media(max-width:340px){.cyber-offer{font-size:11px;gap:3px 6px;}}
 #iapLife .tag,#iapPlan .tag{left:auto;right:12px;transform:none;top:-10px;background:#ffd47c;color:#623f22;text-transform:none;letter-spacing:0;font:800 10px/1.3 Nunito,sans-serif;padding:3px 9px;box-shadow:none;}
 @media(max-width:340px){
   .oneplan-billed{font-size:9px;}

@@ -484,6 +484,7 @@ try {
     for (const [label, url, cfg, ready] of [
       ["Settings", "https://app.speaksona.com/settings.html", seeded, null],
       ["Settings › Your plan (the plan screen without an offer)", "https://app.speaksona.com/subscribe.html", { phone: { app: "buy", stamp: "post", setUp: true } }, null],
+      ["a first-run offer without a grown-ups stamp", "https://app.speaksona.com/subscribe.html?first=1", { phone: { app: "buy", stamp: "kept", setUp: true, noGate: true } }, "offer"],
       ["the offer a child opens by tapping a locked game (?from=slice)", "https://app.speaksona.com/subscribe.html?from=slice", { phone: { app: "buy", stamp: "post", setUp: true } }, "offer"],
       ["the offer Home opens by itself (?from=home)", "https://app.speaksona.com/subscribe.html?from=home", { phone: { app: "buy", stamp: "post", setUp: true } }, "offer"],
       ["the speech check", "https://app.speaksona.com/check.html", {}, null],

@@ -68,7 +68,7 @@ async function toReady(page, name, email = "") {
 const leads = (requests) => requests.filter((r) => r.method === "POST" && new URL(r.url).pathname === "/api/lead").map((r) => JSON.parse(r.body || "{}"));
 
 await scenario("a family that can buy", async () => {
-  const { context, page, errors, requests } = await open(browser, base, { app: "buy", mic: "grant" });
+  const { context, page, errors, requests } = await open(browser, base, { app: "buy", mic: "grant", legacyApple: true });
   try {
     await toReady(page, "Mia", "mia.mom@example.com");
     ok("nothing is sent from the email step itself", leads(requests).length === 0, leads(requests));
@@ -151,7 +151,7 @@ await scenario("a family that can buy", async () => {
 // who taps One payment, then the button, is charged once, comes back to
 // setup for the microphone and the hand-off, and the list hears "paid".
 await scenario("a family that buys the one payment", async () => {
-  const { context, page, errors, requests } = await open(browser, base, { app: "buy", mic: "grant", offering: "all" });
+  const { context, page, errors, requests } = await open(browser, base, { app: "buy", mic: "grant", offering: "all", legacyApple: true });
   try {
     await toReady(page, "Ava", "ava.mom@example.com");
     await tap(page, "#nextBtn");
@@ -188,7 +188,7 @@ await scenario("a family that buys the one payment", async () => {
 });
 
 await scenario("Not now", async () => {
-  const { context, page, errors, requests } = await open(browser, base, { app: "buy", mic: "grant" });
+  const { context, page, errors, requests } = await open(browser, base, { app: "buy", mic: "grant", legacyApple: true });
   try {
     await toReady(page, "Ben", "ben.dad@example.com");
     await tap(page, "#nextBtn");

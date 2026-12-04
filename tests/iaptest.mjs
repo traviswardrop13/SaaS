@@ -15,6 +15,7 @@
 import { createServer } from "http";
 import { readFileSync, existsSync } from "fs";
 import { chromium, ROOT, launchOpts } from "./_env.mjs";
+import { legacyApplePaywall } from "./_phone.mjs";
 import { parkedSona } from "./_parked.mjs";
 
 const MIME = { html: "text/html", js: "text/javascript", svg: "image/svg+xml", css: "text/css", woff2: "font/woff2" };
@@ -24,7 +25,11 @@ const srv = createServer((req, res) => {
   const p = ROOT + u.pathname;
   if (!existsSync(p)) { res.writeHead(404); res.end(); return; }
   res.writeHead(200, { "content-type": MIME[p.split(".").pop()] || "application/octet-stream" });
-  res.end(readFileSync(p));
+  if (u.pathname === "/subscribe.html") {
+    res.end(legacyApplePaywall(readFileSync(p, "utf8")));
+  } else {
+    res.end(readFileSync(p));
+  }
 });
 await new Promise((r) => srv.listen(8147, r));
 

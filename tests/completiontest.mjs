@@ -159,10 +159,9 @@ await scenario("paid-state parent handoff",async()=>{
   try{
     await finish(page);await openAndClaim(page);
     ok("paid-state uses a grown-up handoff after the chest",/Show a grown-up/i.test(await page.locator("#runDone").innerText()));
-    await page.locator("#runDone").click();await page.waitForLoadState("domcontentloaded");
+    await page.locator("#runDone").click();await page.waitForURL(/subscribe\.html\?first=1$/);
     const url=new URL(page.url());
-    ok("the adult gate preserves the intended destination",url.pathname==="/today.html"&&url.searchParams.get("gate")==="1"&&url.searchParams.get("to")==="/subscribe.html?first=1",page.url());
-    ok("arrival at the gate does not spend the offer",await page.evaluate(()=>!localStorage.getItem("sona.planmoment.v1")));
+    ok("the adult handoff opens the plan screen without a code",url.pathname==="/subscribe.html"&&url.searchParams.get("first")==="1"&&await page.evaluate(()=>!Sona.gateOk()),page.url());
   }finally{await context.close();}
 });
 // The same finished run in a browser whose website does not sell: there is no

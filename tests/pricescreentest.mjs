@@ -1,5 +1,7 @@
-// THE PRICE SCREEN IN THE APP: ONE PLAN, PAINTED FROM THE STORE'S ANSWER
-// (5 Oct 2026).
+// THE PRICE SCREEN IN THE APP, PAINTED FROM THE STORE'S ANSWER.
+// The live card offers Lifetime first and Yearly second. The historical
+// checkout scenarios below use a monthly-first fixture to exercise trial,
+// restore, eligibility, and purchase behavior for those products too.
 //
 // Travis, 5 Oct 2026: "get rid of the annual option and update the copy so
 // that it says three days free, then $9.99 a month". Apple's card on
@@ -68,7 +70,7 @@ const isStudio = (css) => /rgb\((190, 83, 62|147, 66, 47)\)/.test(css);
 // reads it. Its clock starts at local noon on Monday 5 October 2026 and runs,
 // so a wait the page makes (4 s for the store, 30 s on Apple's sheet, the
 // 10 s watch for an approval) is skipped with clock.runFor, not sat through.
-const A = await open(browser, base, { app: "buy" }, { width: 390, height: 844 });
+const A = await open(browser, base, { app: "buy", legacyApple: true }, { width: 390, height: 844 });
 const page = A.page, errors = A.errors;
 await page.clock.install({ time: new Date(NOON) });
 await page.goto(base + "/__blank.html");
@@ -220,6 +222,42 @@ const SETUP = DOORS[0];
 const at = (door, extra) => [Object.assign({}, door[2], extra || {}), door[1]];
 
 try {
+  await scenario("the live Apple plans", async () => {
+    const sale = await open(browser, base, {
+      app: "buy", stamp: "post", setUp: true, noGate: true,
+      offering: ["annual", "lifetime"],
+      store: { annual: { price: "$59.99" }, lifetime: { price: "$27.00" } },
+      buy: "cancel",
+    });
+    const pg = sale.page;
+    try {
+      await pg.goto(base + "/subscribe.html");
+      await pg.waitForFunction(() => document.querySelectorAll('#iapRows [role="radio"]:not([hidden])').length === 2);
+      const r = await rows(pg), s = await snap(pg);
+      ok("the live paywall opens without a parent gate", s.path === "/subscribe.html" &&
+        await pg.evaluate(() => sessionStorage.getItem("sona.gate.v1") === null));
+      ok("Lifetime is first and selected, Yearly is $59.99, and Monthly is hidden",
+        !r.month && r.life?.name === "Lifetime" && r.life.amt === "$27.00" && r.life.checked === "true" &&
+        r.year?.name === "Yearly" && r.year.amt === "$59.99/yr" && r.year.checked === "false" && r.life.top < r.year.top, r);
+      ok("both options load without asking the store for Monthly", s.asked.some((ids) => ids.includes(IDS.lifetime)) &&
+        s.asked.some((ids) => ids.includes(IDS.annual)) && s.asked.every((ids) => !ids.includes(IDS.monthly)), s.asked);
+      await calm(pg);
+      await pg.locator("#iapBuy").click();
+      await pg.waitForFunction(() => window.__phone.bought.length === 1 && !document.getElementById("iapBuy").disabled);
+      await calm(pg);
+      await pg.locator("#iapYear").click();
+      const selected = await rows(pg);
+      ok("selecting Yearly checks its row and unchecks Lifetime", selected.year?.checked === "true" &&
+        selected.life?.checked === "false", selected);
+      await calm(pg);
+      await pg.locator("#iapBuy").click();
+      await pg.waitForFunction(() => window.__phone.bought.length === 2);
+      const bought = (await snap(pg)).bought;
+      ok("the checkout buys the selected Apple product", same(bought, [IDS.lifetime, IDS.annual]), bought);
+      ok("the live paywall has no page errors", sale.errors.length === 0, sale.errors);
+    } finally { await sale.context.close(); }
+  });
+
   // ── 1. each store state, from each door: the card is planWords's words ──
   await scenario("each store state, from each door", async () => {
     const STATES = [
@@ -1099,7 +1137,7 @@ try {
         fonts: { price: size("iapAmt"), buy: size("iapBuy"), tag: size("iapTag") }, guard: guard ? getComputedStyle(guard).display : "none" };
     };
     const results = await Promise.all(SIZES.map(async ([w, h, st, sb]) => {
-      const { context, page: pg, errors: errs } = await open(browser, base, { app: "buy", safeArea: { top: st, bottom: sb } }, { width: w, height: h });
+      const { context, page: pg, errors: errs } = await open(browser, base, { app: "buy", legacyApple: true, safeArea: { top: st, bottom: sb } }, { width: w, height: h });
       const out = [];
       try {
         await pg.clock.install({ time: new Date(NOON) });
@@ -1166,7 +1204,7 @@ try {
         head: box(g("offerTitle")), life: box(g("iapLife")), month: box(g("iapPlan")), note: box(g("iapNote")), ahead: box(g("iapAhead")) || (/remind/i.test((document.querySelector("#iapTL .tli.mid p") || {}).textContent || "") ? box(g("iapTL")) : null), buy: box(g("iapBuy")), decline: box(g("declineLink")) };
     };
     const results = await Promise.all(SIZES.map(async ([w, h, st, sb]) => {
-      const { context, page: pg, errors: errs } = await open(browser, base, { app: "buy", safeArea: { top: st, bottom: sb } }, { width: w, height: h });
+      const { context, page: pg, errors: errs } = await open(browser, base, { app: "buy", legacyApple: true, safeArea: { top: st, bottom: sb } }, { width: w, height: h });
       const out = [];
       try {
         await pg.clock.install({ time: new Date(NOON) });
@@ -1244,7 +1282,7 @@ try {
         head: box(g("offerTitle")), year: box(g("iapYear")), month: box(g("iapPlan")), life: box(g("iapLife")), ahead: box(g("iapAhead")) || (/remind/i.test((document.querySelector("#iapTL .tli.mid p") || {}).textContent || "") ? box(g("iapTL")) : null), buy: box(g("iapBuy")), decline: box(g("declineLink")) };
     };
     const results = await Promise.all(SIZES.map(async ([w, h, st, sb]) => {
-      const { context, page: pg, errors: errs } = await open(browser, base, { app: "buy", sellYearly: true, safeArea: { top: st, bottom: sb } }, { width: w, height: h });
+      const { context, page: pg, errors: errs } = await open(browser, base, { app: "buy", legacyApple: true, sellYearly: true, safeArea: { top: st, bottom: sb } }, { width: w, height: h });
       const out = [];
       try {
         await pg.clock.install({ time: new Date(NOON) });
