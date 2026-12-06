@@ -28,7 +28,10 @@ async function phone(opts = {}) {
       return route.fulfill({ contentType: "text/html", body: "<!doctype html><body><script>window.got=[];addEventListener('message',e=>got.push(e.data));</script><iframe src='" + WWW + "/handoff.html'></iframe></body>" });
     }
     if (u.pathname === "/handoff.html" && u.hostname === "www.speaksona.com" && opts.handoff) return opts.handoff(route);
-    if (u.pathname.startsWith("/api/")) return route.fulfill({ status: 404, contentType: "application/json", body: "{}" });
+    if (u.pathname.startsWith("/api/")) {
+      const answer = opts.api && opts.api(u.pathname, route.request().postDataJSON());
+      return answer ? route.fulfill({ json: answer }) : route.fulfill({ status: 404, contentType: "application/json", body: "{}" });
+    }
     const p = u.pathname === "/" ? "/start.html" : u.pathname;
     try {
       const body = readFileSync(ROOT + decodeURIComponent(p));
@@ -122,6 +125,91 @@ const FAMILY = {
   const { ctx } = await phone();
   const pg = await open(ctx, APP + "/today.html");
   ok("a phone with nothing on www is marked empty and goes on to its page", (await moved(pg))?.how === "empty" && landed(pg).pathname === "/today.html", pg.trail.join(" "));
+  await ctx.close();
+}
+
+// The family join screen scrubs credentials before the move begins. The
+// move must preserve their use without forwarding keys in network addresses.
+for (const origin of [APP, WWW]) {
+  const redeemed = [], claimed = [];
+  const { ctx, asked } = await phone({ api: (rel, data) => {
+    if (rel === "/api/slp/redeem") {
+      redeemed.push(data);
+      return { ok: true, valid: true, name: "Test therapist", ticket: "fixture-ticket" };
+    }
+    if (rel === "/api/slp/covered") return { ok: true, covered: true };
+    if (rel === "/api/slp/claim") {
+      claimed.push(data);
+      return { ok: true, claimed: true };
+    }
+  } });
+  const requests = [];
+  ctx.on("request", req => { requests.push({ url: new URL(req.url()), referrer: req.headers().referer || "" }); });
+  const original = origin + "/join.html?slp=TEST-K4&k=FIXTUREKEY&inv=FIXTUREINVITE&me=FIXTUREME";
+  const pg = await open(ctx, original);
+  const label = origin === APP ? "a new family" : "a family using the old address";
+  const consent = await pg.locator("#jConsent").waitFor({ state: "visible", timeout: 2500 }).then(() => true, () => false);
+  ok(`${label} reaches the consent question after the move`,
+    consent && new URL(pg.url()).origin === APP && new URL(pg.url()).search === "" && new URL(pg.url()).hash === "" && (await moved(pg))?.how === "empty" && asked.includes(WWW + "/handoff.html"));
+  ok("…and the server verifies the original code, key and optional self-test token once",
+    redeemed.length === 1 && redeemed[0].code === "TEST-K4" && redeemed[0].key === "FIXTUREKEY" && redeemed[0].me === "FIXTUREME" && !!redeemed[0].childId);
+  ok("…without claim before consent or credentials in any subsequent HTTP request or referrer", claimed.length === 0 &&
+    requests.every(({ url, referrer }) => (url.href === original || !/FIXTURE(?:KEY|INVITE|ME)/.test(url.pathname + url.search)) &&
+      !/FIXTURE(?:KEY|INVITE|ME)/.test(referrer)));
+  if (consent) {
+    await pg.locator(origin === APP ? "#jYes" : "#jNo").click();
+    await pg.locator("#jEmailGo").click({ timeout: 4000 });
+    await pg.waitForURL("**/onboarding.html");
+    await pg.waitForFunction(() => document.body?.dataset.setupScreen === "name");
+    ok("…and goes straight to child setup", (await pg.locator('[data-step="name"] .qh').innerText()) === "You're logged in!");
+    ok("…and the invite is claimed only if the family said yes", origin === APP ?
+      claimed.length === 1 && claimed[0].inv === "FIXTUREINVITE" && claimed[0].childId === redeemed[0].childId : claimed.length === 0);
+    await pg.goto(APP + "/join.html");
+    await pg.locator("#jForm").waitFor({ state: "visible" });
+    ok("…and the link is not replayed on a later visit or left in browser storage", redeemed.length === 1 &&
+      await pg.evaluate(() => ![...Object.values(localStorage), ...Object.values(sessionStorage)].some(v => /FIXTURE(?:KEY|INVITE|ME)/.test(v))));
+  }
+  await ctx.close();
+}
+
+{
+  const { ctx } = await phone();
+  const pg = await open(ctx, APP + "/join.html?login=1");
+  ok("a fresh browser keeps the username and password option after the move",
+    await pg.locator("#jLogin").isVisible() && (await moved(pg))?.how === "empty" && new URL(pg.url()).search === "");
+  await ctx.close();
+}
+
+for (const expired of [true, false]) {
+  const { ctx } = await phone();
+  await ctx.addInitScript((isExpired) => {
+    sessionStorage.setItem("sona.moving", "1");
+    sessionStorage.setItem("sona.join.handoff.v1", JSON.stringify({
+      link: { code: "OLDER", key: "OLDKEY" }, until: Date.now() + (isExpired ? -1 : 20000)
+    }));
+  }, expired);
+  const pg = await ctx.newPage();
+  await pg.goto(APP + (expired ? "/join.html#family-link-resume" : "/join.html?login=1#family-link-resume"));
+  ok(expired ? "an expired handoff falls back to manual entry" : "an explicit login link never uses an earlier handoff",
+    await pg.locator(expired ? "#jForm" : "#jLogin").isVisible() &&
+    await pg.evaluate(() => sessionStorage.getItem("sona.join.handoff.v1") === null && !document.getElementById("jCode").value && !location.hash));
+  await ctx.close();
+}
+
+{
+  const { ctx, asked } = await phone({ api: (rel) => rel === "/api/slp/redeem" ? { ok: true, valid: true, name: "Test therapist", ticket: "fixture-ticket" } : null });
+  await ctx.addInitScript(() => {
+    const setItem = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (key, value) {
+      if (this === sessionStorage && key === "sona.join.handoff.v1") throw new DOMException("Full", "QuotaExceededError");
+      return setItem.call(this, key, value);
+    };
+  });
+  const pg = await ctx.newPage();
+  await pg.goto(APP + "/join.html?slp=TEST-K4&k=FIXTUREKEY");
+  ok("when tab storage cannot hold the link, the original page can still verify it without leaking the key",
+    await pg.locator("#jConsent").waitFor({ state: "visible", timeout: 4000 }).then(() => true, () => false) &&
+    !asked.includes(APP + "/moving.html") && new URL(pg.url()).search === "");
   await ctx.close();
 }
 

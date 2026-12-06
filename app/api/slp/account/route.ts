@@ -4,6 +4,7 @@ import { kvCmd, readSession, liveSession, signSession, sessionCookie, SESSION_MA
 import { PRO_TERMS } from "@/lib/caseload";
 import { deleteClinicianAccount } from "@/lib/slpDelete";
 import { rateLimit } from "@/lib/rateLimit";
+import { foreignOrigin } from "@/lib/origin";
 
 const SUFFIX = "abcdefghjkmnpqrstuvwxyz23456789";
 function suffix(n: number): string { let o = ""; const b = crypto.getRandomValues(new Uint8Array(n)); for (let i = 0; i < n; i++) o += SUFFIX[b[i] % SUFFIX.length]; return o; }
@@ -14,16 +15,27 @@ function slug(s: string): string {
   return s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40);
 }
 
+function accountSaveFailure(conflict: boolean): NextResponse {
+  return NextResponse.json({
+    ok: false, error: conflict ? "Your account changed while you were saving. Try again." : "Couldn't save your account just now. Try again in a moment.",
+  }, { status: conflict ? 409 : 503 });
+}
+
 // POST { name, clinic, code } → save the signed-in SLP's profile + claim their code.
 export async function POST(req: NextRequest) {
   const s = await liveSession(readSession(req));
   if (!s) return NextResponse.json({ ok: false, error: "Not signed in." }, { status: 401 });
 
-  let body: { name?: string; clinic?: string; code?: string; rotateKey?: boolean };
+  let body: { name?: string; clinic?: string; code?: string; rotateKey?: boolean; ensureFamilyKey?: boolean };
   try {
     body = await req.json();
   } catch {
     return NextResponse.json({ ok: false, error: "Bad request." }, { status: 400 });
+  }
+
+  const onlyFamilyKey = body?.ensureFamilyKey === true;
+  if (onlyFamilyKey && foreignOrigin(req)) {
+    return NextResponse.json({ ok: false, error: "Open this from your dashboard." }, { status: 403 });
   }
 
   const acctKey = "slpacct:" + s.email;
@@ -42,6 +54,21 @@ export async function POST(req: NextRequest) {
   if (raw !== null && typeof raw !== "string") {
     return NextResponse.json({ ok: false, error: "Couldn't reach your account just now — try again in a moment." }, { status: 503 });
   }
+  // Preparing a link can repair an existing account, including a legacy
+  // one that has a code but no key. It cannot recreate a deleted account,
+  // save profile fields or rotate a key.
+  if (onlyFamilyKey) {
+    if (typeof acct?.code !== "string" || !acct.code) {
+      return NextResponse.json({ ok: false, error: "Finish setting up your account first." }, { status: 409 });
+    }
+    if (typeof acct.familyKey !== "string" || !acct.familyKey) {
+      acct.familyKey = makeFamilyKey();
+      const saved = await replaceSlpAccount(acctKey, raw, acct);
+      if (saved !== "OK") return accountSaveFailure(saved === null);
+    }
+    return NextResponse.json({ ok: true, code: acct.code, familyKey: acct.familyKey }, { headers: { "Cache-Control": "no-store" } });
+  }
+
   // An account made HERE (signed in, but the record is gone) is made under
   // Sona Pro, like every account from this build on (lib/caseload).
   if (raw === null) acct.terms = PRO_TERMS;
@@ -93,12 +120,7 @@ export async function POST(req: NextRequest) {
   if (acct.code && !acct.familyKey) acct.familyKey = makeFamilyKey();
   if (!acct.createdAt) acct.createdAt = new Date().toISOString();
   const saved = await replaceSlpAccount(acctKey, raw, acct);
-  if (saved !== "OK") {
-    const conflict = saved === null;
-    return NextResponse.json({
-      ok: false, error: conflict ? "Your account changed while you were saving. Try again." : "Couldn't save your account just now. Try again in a moment.",
-    }, { status: conflict ? 409 : 503 });
-  }
+  if (saved !== "OK") return accountSaveFailure(saved === null);
 
   // Refresh the session so it carries the (possibly new) code.
   const session = signSession({
