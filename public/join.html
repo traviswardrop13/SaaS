@@ -3,6 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+  <meta name="referrer" content="no-referrer" />
   <!-- STRIP THE KEY FIRST, before anything network/analytics touches the URL.
        The family key rides in ?k=; this page loads none of the ad/analytics scripts,
        and we replaceState to a clean URL immediately so the key never lands in
@@ -14,11 +15,42 @@
        on their own phone. -->
   <script>
     (function () {
+      var page = "/join.html", query = location.search, hash = location.hash;
+      var appHost = location.hostname === "app.speaksona.com";
+      var forwarded = "#family-link=", resume = "#family-link-resume";
+      var pendingKey = "sona.join.handoff.v1";
+      // The former host sends link fields only in a fragment, which the
+      // browser does not include in the app site's HTTP request.
+      var q = new URLSearchParams(query || (appHost && hash.indexOf(forwarded) === 0 ? hash.slice(forwarded.length) : ""));
+      var link = { code: q.get("slp") || "", key: q.get("k") || "", inv: q.get("inv") || "", me: q.get("me") || "", login: q.get("login") === "1" };
+      try { history.replaceState({}, "", page); } catch (e) {}
+      // The app site's storage move stays in this tab. Consume the saved
+      // link once, only on the return path. An explicit new link wins.
       try {
-        var q = new URLSearchParams(location.search);
-        window.__slp = { code: q.get("slp") || "", key: q.get("k") || "", inv: q.get("inv") || "", me: q.get("me") || "", login: q.get("login") === "1" };
-        history.replaceState({}, "", "/join.html");
-      } catch (e) { window.__slp = { code: "", key: "", inv: "", me: "", login: false }; }
+        var stored = sessionStorage.getItem(pendingKey);
+        sessionStorage.removeItem(pendingKey);
+        if (stored && appHost && !query && hash === resume && sessionStorage.getItem("sona.moving")) {
+          var pending = JSON.parse(stored);
+          if (pending && pending.link && pending.until > Date.now()) link = pending.link;
+        }
+      } catch (e) {}
+      window.__slp = link;
+      // Called only when sona.js will leave this page. If the tab can't save
+      // the link, its move handler stays here with the original link in memory.
+      window.__sonaJoinNext = function (changeHost) {
+        if (!link.code && !link.login) return page;
+        if (changeHost) {
+          var fields = new URLSearchParams();
+          if (link.code) fields.set("slp", link.code);
+          if (link.key) fields.set("k", link.key);
+          if (link.inv) fields.set("inv", link.inv);
+          if (link.me) fields.set("me", link.me);
+          if (link.login) fields.set("login", "1");
+          return page + forwarded + fields.toString();
+        }
+        sessionStorage.setItem(pendingKey, JSON.stringify({ link: link, until: Date.now() + 60000 }));
+        return page + resume;
+      };
     })();
   </script>
   <!-- CONNECT, NOT UNLOCK (24 Sep 2026). Every word on this page used to say
@@ -112,6 +144,7 @@
   <script src="/sona.js"></script>
   <script>
     (function () {
+      if (document.documentElement.style.visibility === "hidden") return; // sona.js is leaving for the host move
       var title = document.getElementById("jTitle"), msg = document.getElementById("jMsg"),
           form = document.getElementById("jForm"), status = document.getElementById("jStatus"),
           consent = document.getElementById("jConsent");

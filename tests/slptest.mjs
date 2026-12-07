@@ -99,6 +99,7 @@ const TEAM_OWNER = { ok: true, role: "owner", active: true, seats: 25, used: 3, 
 ] };
 let TEAM = { ok: true, role: null };
 let CHECKOUT = null, NEW_ACCT = false;
+let missingFamilyKey = false, familyKeyResponse = 200;
 const acct = { ok: true, email: "rachel@example.com", code: "rachel-k4", familyKey: "ABCD2345", name: "Rachel K", clinic: "Bright Steps", onboarded: true };
 const srv = createServer((req, res) => {
   const u = new URL(req.url, "http://x");
@@ -107,8 +108,14 @@ const srv = createServer((req, res) => {
   req.on("end", () => {
     let b = {}; try { b = body ? JSON.parse(body) : {}; } catch (e) {}
     if (u.pathname.startsWith("/api/")) log.push({ m: req.method, p: u.pathname + u.search, b });
-    if (u.pathname === "/api/slp/auth/me") return json(NEW_ACCT ? { ...acct, code: "", familyKey: "", name: "", clinic: "", onboarded: false } : acct);
-    if (u.pathname === "/api/slp/account") return json(req.method === "POST" && b.rotateKey ? { ...acct, familyKey: "ROTATED99" } : acct);
+    if (u.pathname === "/api/slp/auth/me") return json(NEW_ACCT ? { ...acct, code: "", familyKey: "", name: "", clinic: "", onboarded: false } : missingFamilyKey ? { ...acct, familyKey: "" } : acct);
+    if (u.pathname === "/api/slp/account") {
+      if (req.method === "POST" && b.ensureFamilyKey) {
+        if (familyKeyResponse !== 200) return json({ ok: false }, familyKeyResponse);
+        missingFamilyKey = false;
+      }
+      return json(req.method === "POST" && b.rotateKey ? { ...acct, familyKey: "ROTATED99" } : acct);
+    }
     if (u.pathname === "/api/slp" && req.method === "GET") return LOCKED ? json({ ok: false, needPlan: true, error: "Your dashboard comes with Sona Pro." }, 402) : json({ ok: true, configured: true, kids: DATA.kids, invites: DATA.invites });
     if (u.pathname === "/api/slp/homework") return json({ ok: true, hw: b.hw || null });
     if (u.pathname === "/api/slp/child" && req.method === "DELETE") { DATA.kids = DATA.kids.filter((k) => k.childId !== b.childId); return json({ ok: true, removed: b.childId }); }
@@ -226,6 +233,39 @@ async function open(hash) {
   ok("a per-child link is the same door plus &inv=", /\/join\.html\?slp=RACHEL-K4&k=ABCD2345&inv=TOK$/.test(inv), inv);
   ok("no generated link points at pilot.html", !/pilot\.html/.test(link + inv + snip));
   await ctx.close();
+}
+
+// An older clinician account may have a code and never have received a key.
+{
+  missingFamilyKey = true;
+  familyKeyResponse = 503;
+  log.length = 0;
+  const { ctx, pg, errs } = await open("#invite");
+  await Promise.all([
+    pg.waitForResponse((res) => res.url().endsWith("/api/slp/account") && res.request().method() === "POST", { timeout: 2500 }).catch(() => {}),
+    pg.locator("#generalInvite summary").click(),
+  ]);
+  await pg.locator("#familyLinkRetry").waitFor({ timeout: 2500 }).catch(() => {});
+  const request = () => log.filter((entry) => entry.m === "POST" && entry.p === "/api/slp/account");
+  ok("an incomplete account requests a missing key without rotating it", request().length === 1 &&
+    JSON.stringify(request()[0].b) === '{"ensureFamilyKey":true}');
+  ok("a failed key request exposes no incomplete family link or message",
+    (await pg.locator("#famLink").inputValue()) === "" && (await pg.locator("#snip").inputValue()) === "" &&
+    await pg.locator("#copyLink").isDisabled() && await pg.locator("#copySnip").isDisabled());
+  if (await pg.locator("#familyLinkRetry").isVisible()) {
+    familyKeyResponse = 200;
+    await pg.locator("#familyLinkRetry").click();
+    await pg.locator("#copyLink:enabled").waitFor({ timeout: 2500 }).catch(() => {});
+    await pg.locator("#copyLink").click({ timeout: 2500 }).catch(() => {});
+    await pg.locator("#copySnip").click({ timeout: 2500 }).catch(() => {});
+  }
+  const copied = await pg.evaluate(() => window.__copied);
+  ok("retry lets a clinician copy the complete link and the message containing it",
+    request().length === 2 && /\/join\.html\?slp=RACHEL-K4&k=ABCD2345$/.test(copied[0] || "") &&
+    (copied[1] || "").includes(copied[0]) && errs.length === 0);
+  await ctx.close();
+  missingFamilyKey = false;
+  familyKeyResponse = 200;
 }
 
 // ── 4. the caseload: oldest-practiced first, and the small-n rule ──

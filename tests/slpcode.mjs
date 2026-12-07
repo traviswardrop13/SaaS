@@ -691,6 +691,9 @@ for (const [cred, isCovered] of [[CRED, true], [CRED2, false]]) {
     familyLink.searchParams.get("k") === CRED.key && familyLink.searchParams.get("slp") === CRED.code.toUpperCase());
   ok("SLP share links use the preview's join page locally and bypass the analytics-loading home page",
     familyLink.origin === new URL(pg.url()).origin && familyLink.pathname === "/join.html");
+  const familyMessage = await pg.locator("#snip").inputValue();
+  ok("the copied caseload message describes free practice and includes the complete link",
+    familyMessage.includes("It's free for your family: daily practice and free games.") && familyMessage.includes(familyLink.href));
   await ctx.close();
   const succ = readFileSync(ROOT + "/../app/subscribe/success/page.tsx", "utf8");
   // ORDER, not distance. This measured character windows (900, then 200) and
@@ -964,9 +967,9 @@ for (const [cred, isCovered] of [[CRED, true], [CRED2, false]]) {
     // Since 18 Nov 2026 (SLPSITE1) the dashboard sells nothing: the plan is
     // the website's, so the line points to /plans, never to a dashboard page.
     /With Sona Pro they get every game\. <a href="\/plans#pricing">See plans<\/a>/.test(slp) && !/href="#premium"/.test(slp));
-  ok("…and the message a clinician copies to a family says 'free' and what free means",
+  ok("the per-child invite uses the same free-practice promise as the caseload message",
     /function familyOffer\(\)\{[^}]*"It's free for your family: daily practice and free games\."/.test(slp) &&
-    /function inviteMsg\([^)]*\)\{[^}]*\+familyOffer\(\)\+/.test(slp) && /\$\("snip"\)\.value="[^"]*"\+familyOffer\(\)\+/.test(slp));
+    /function inviteMsg\([^)]*\)\{[^}]*\+familyOffer\(\)\+/.test(slp));
   // …and Settings' card is the door and nothing more: no code, no key, no
   // link or message to copy, and no call to the clinician API. A second copy
   // of the message is how the two drifted (the card still said "Sona Premium

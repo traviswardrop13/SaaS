@@ -128,6 +128,8 @@
   const _hostMove = (function () {
     try {
       const L = global.location, H = L.hostname;
+      const next = (changeHost) => L.pathname === "/join.html" && typeof global.__sonaJoinNext === "function"
+        ? global.__sonaJoinNext(changeHost) : L.pathname + L.search + L.hash;
       if (/\bSonaSLPApp\/\d/.test(global.navigator.userAgent || "")) return false;
       if (H === "www.speaksona.com" || H === "speaksona.com") {
         const C = global.Capacitor;
@@ -136,16 +138,20 @@
         // the app's address may not share: it stays put rather than risk
         // arriving empty (DOMAIN_MOVE.md says what those families do).
         if (global.navigator.standalone === true || (global.matchMedia && global.matchMedia("(display-mode: standalone)").matches)) return false;
+        const destination = next(true);
         global.document.documentElement.style.visibility = "hidden";
-        L.replace("https://app.speaksona.com" + L.pathname + L.search + L.hash);
+        L.replace("https://app.speaksona.com" + destination);
         return true;
       }
       if (H === "app.speaksona.com") {
         if (global.localStorage.getItem("sona.moved.v1")) return false;
         if (global.sessionStorage.getItem("sona.moving")) return false;
+        // If the join link cannot be copied, stay on this page without
+        // attempting the same move again later in the current tab.
         global.sessionStorage.setItem("sona.moving", "1");
+        const destination = next(false);
         global.document.documentElement.style.visibility = "hidden";
-        L.replace("/moving.html?next=" + encodeURIComponent(L.pathname + L.search + L.hash));
+        L.replace("/moving.html?next=" + encodeURIComponent(destination));
         return true;
       }
     } catch (e) {}

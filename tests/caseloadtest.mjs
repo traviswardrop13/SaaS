@@ -1473,6 +1473,23 @@ const count = (pred) => S.calls.filter(pred).length;
   ok("…and its answer carries the signed-in email (the dashboard shows it)", r.json.email === "veteran@clinic.org", JSON.stringify(r.json));
   r = await call(R.account, "POST", "/api/slp/account", { as: "veteran@clinic.org", body: { rotateKey: true } });
   ok("…after a key rotation too", r.status === 200 && r.json.email === "veteran@clinic.org" && r.json.familyKey && r.json.familyKey !== "VETKEY23", JSON.stringify(r.json));
+  const legacyEmail = "legacy-link@example.org", legacyKey = "slpacct:" + legacyEmail;
+  const legacy = seedAcct(legacyEmail, { code: "legacy-a2", terms: false, name: "Legacy" });
+  const repair = { ensureFamilyKey: true, name: "Other name", rotateKey: true };
+  const anonymous = await call(R.account, "POST", "/api/slp/account", { body: repair });
+  const foreignRepair = await call(R.account, "POST", "/api/slp/account", { as: legacyEmail, body: repair, headers: { origin: "https://elsewhere.example" } });
+  ok("preparing a missing family key requires a clinician session from the dashboard",
+    anonymous.status === 401 && foreignRepair.status === 403 && KV.K.get(legacyKey) === JSON.stringify(legacy));
+  const firstRepair = await call(R.account, "POST", "/api/slp/account", { as: legacyEmail, body: repair });
+  const repaired = JSON.parse(KV.K.get(legacyKey));
+  ok("preparing a missing link key changes only that field on a legacy account",
+    firstRepair.status === 200 && Boolean(firstRepair.json.familyKey) && firstRepair.json.code === legacy.code &&
+    JSON.stringify(repaired) === JSON.stringify({ ...legacy, familyKey: firstRepair.json.familyKey }));
+  const repeated = await call(R.account, "POST", "/api/slp/account", { as: legacyEmail, body: repair });
+  ok("preparing a link twice reuses that existing key, even if rotation is also requested",
+    repeated.status === 200 && repeated.json.familyKey === firstRepair.json.familyKey && KV.K.get(legacyKey) === JSON.stringify(repaired));
+  const missingAcct = await call(R.account, "POST", "/api/slp/account", { as: "absent-link@example.org", body: repair });
+  ok("preparing a link cannot recreate a removed account", missingAcct.status === 409 && !KV.K.has("slpacct:absent-link@example.org"));
   r = await call(R.account, "POST", "/api/slp/account", { as: "ghost@riverside-schools.org", body: { name: "Gus" } });
   a = JSON.parse(KV.K.get("slpacct:ghost@riverside-schools.org") || "{}");
   ok("an account the profile route has to CREATE carries terms", r.status === 200 && a.terms === "pro-2026-11-12", JSON.stringify(a));

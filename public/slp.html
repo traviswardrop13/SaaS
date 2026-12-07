@@ -863,10 +863,10 @@
             </div>
           </div>
           <details class="general-invite" id="generalInvite"><summary>Or copy your general caseload link</summary><p class="sub">The family picks the sound, and you set homework once they appear.</p>
-          <div class="linkbox"><input id="famLink" type="text" readonly /><button class="btn sm" id="copyLink">Copy link</button></div>
+          <div class="linkbox"><input id="famLink" type="text" readonly /><button class="btn sm" id="copyLink" disabled>Copy link</button></div>
           <label class="fl" for="snip">Ready-to-send message</label>
           <textarea id="snip" style="font-size:13px;"></textarea>
-          <div class="row" style="margin-top:8px;"><button class="btn green sm" id="copySnip">Copy message</button><span class="sub" id="copyMsg"></span></div>
+          <div class="row" style="margin-top:8px;"><button class="btn green sm" id="copySnip" disabled>Copy message</button><span class="sub" id="copyMsg" role="status"></span><button class="btn ghost sm" id="familyLinkRetry" type="button" hidden>Try again</button></div>
           </details>
         </div>
         <div class="card">
@@ -1709,7 +1709,7 @@
       host.innerHTML=html;
       host.querySelectorAll("[data-checkin]").forEach(function(b){b.onclick=function(){copy("Hi! Just checking in on Sona practice at home. How is it fitting into your week? If you have any questions or need a hand getting started, I'm here.",b);};});
       host.querySelectorAll("[data-set-sound]").forEach(function(b){b.onclick=function(){go("child",b.dataset.setSound,"homework");};});
-      host.querySelectorAll("[data-copyinv]").forEach(function(b){b.onclick=function(){copy(inviteLink(b.dataset.copyinv),b);};});
+      host.querySelectorAll("[data-copyinv]").forEach(function(b){b.onclick=function(){copyInvite(b.dataset.copyinv,b);};});
       host.querySelectorAll("[data-note]").forEach(function(b){b.onclick=function(){var k=kidById(b.dataset.note);if(k)copy(noteFor(k),b);};});
       host.querySelectorAll("[data-reassign]").forEach(function(b){b.onclick=function(){var k=kidById(b.dataset.reassign);go("child",b.dataset.reassign);setTimeout(function(){openComposer(false,k&&k.hw&&k.hw.hw);},60);};});
       host.querySelectorAll("[data-sort]").forEach(function(a){a.onclick=function(){$("clSort").value=a.dataset.sort;$("clSearch").value="";CL_FILTER=a.dataset.sort==="week"?"week":"all";};});
@@ -2054,17 +2054,60 @@
     };
 
     /* ── Invite ────────────────────────────────── */
-    var INV_SEL={}, invReady=false;
+    var INV_SEL={}, invReady=false, familyLinkRequest=null;
+    var FAMILY_LINK_ERROR="Couldn’t get the family link. Try again.";
     function familyLink(){
       // The key is what makes this link an ENTITLEMENT rather than an honor
       // system. Without it the dashboard was handing out a URL that unlocked
       // Sona for anyone it was forwarded to. join.html verifies it server-side.
       var fk=(account&&account.familyKey)||"";
+      if(!code||!fk)return "";
       // An older clinician app still opens on www; a family link must open the family app.
       var origin=/(^|\.)speaksona\.com$/.test(location.hostname)?"https://app.speaksona.com":location.origin;
-      return origin+"/join.html?slp="+encodeURIComponent(code.toUpperCase())+(fk?("&k="+encodeURIComponent(fk)):"");
+      return origin+"/join.html?slp="+encodeURIComponent(code.toUpperCase())+"&k="+encodeURIComponent(fk);
     }
-    function inviteLink(token){ return familyLink()+"&inv="+encodeURIComponent(token); }
+    function inviteLink(token){
+      var link=familyLink();
+      return link&&token?link+"&inv="+encodeURIComponent(token):"";
+    }
+    function prepareFamilyLink(){
+      var link=familyLink();
+      if(link)return Promise.resolve(link);
+      if(familyLinkRequest)return familyLinkRequest;
+      if(!code||!account)return Promise.resolve("");
+      var requestedCode=code;
+      function request(retry){
+        return fetch("/api/slp/account",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({ensureFamilyKey:true})}).then(function(r){
+          // A parallel tab may just have set up the key. Read the result
+          // through the same idempotent operation, without rotating it.
+          return r.status===409&&retry?request(false):r.json();
+        });
+      }
+      function finish(){
+        familyLinkRequest=null;
+        paintLinkCard();
+        return familyLink();
+      }
+      familyLinkRequest=request(true).then(function(j){
+        if(j&&j.ok&&j.code===requestedCode&&code===requestedCode&&j.familyKey&&!account.familyKey){
+          mergeAccount({familyKey:j.familyKey});
+          $("profKey").value=j.familyKey;
+        }
+        return finish();
+      },finish);
+      paintLinkCard();
+      return familyLinkRequest;
+    }
+    function copyInvite(token,button,asMessage){
+      var link=inviteLink(token);
+      if(link){copy(asMessage?inviteMsg("",link):link,button);return;}
+      button.disabled=true;
+      prepareFamilyLink().then(function(ready){
+        button.disabled=false;
+        // Copy requires a fresh tap in browsers which restrict the clipboard.
+        notify(ready?"The link is ready. Tap Copy again.":FAMILY_LINK_ERROR);
+      });
+    }
     var APP_STORE_URL="https://apps.apple.com/us/app/sona-speech/id6785755867";
     // WHAT A FAMILY IS PROMISED, in one place for both messages. Until 24 Sep
     // 2026 they said "free forever" — true while every game was free. Every
@@ -2126,8 +2169,12 @@
     // Both family link paths live in Add a child; the same words are used
     // wherever the link is shown
     function paintLinkCard(){
-      $("famLink").value=familyLink();
-      $("snip").value="Hi! Here's the Sona link I mentioned — a fun app where your child can practice their speech sounds at home. "+familyOffer()+" Open it on the phone your child will use, set them up in about 30 seconds, and say yes to sharing practice with me so I can see it add up.\n\nYour family invite (start here):\n"+familyLink()+"\n\nDownload for iPhone or iPad:\n"+APP_STORE_URL;
+      var link=familyLink();
+      $("famLink").value=link;
+      $("copyLink").disabled=$("copySnip").disabled=!link;
+      $("familyLinkRetry").hidden=!!link||!!familyLinkRequest;
+      $("copyMsg").textContent=link?"":familyLinkRequest?"Getting your family link…":FAMILY_LINK_ERROR;
+      $("snip").value=link?"Hi! Here's the Sona link I mentioned — a fun app where your child can practice their speech sounds at home. "+familyOffer()+" Open it on the phone your child will use, set them up in about 30 seconds, and say yes to sharing practice with me so I can see it add up.\n\nYour family invite (start here):\n"+link+"\n\nDownload for iPhone or iPad:\n"+APP_STORE_URL:"";
     }
     function renderInvite(){
       invInit();
@@ -2135,8 +2182,8 @@
       $("invCount").textContent=pending.length?pending.length+" waiting":"";
       if(!pending.length){host.innerHTML='<p class="sub">Nobody is waiting. Children you add appear here until their family chooses to share progress. An unused invite expires after 30 days.</p>';return;}
       host.innerHTML=pending.map(function(i){ return '<div class="kid"><div class="kidtop"><span class="kidname">'+esc(i.label||i.child||"—")+'</span>'+(i.age?'<span class="sub" style="display:inline;">age '+esc(i.age)+'</span>':'')+'<span class="kidwhen">invited '+esc(agoText(i.createdAt))+(i.expiresAt?' · deletes itself '+esc(niceDate(i.expiresAt)):'')+'</span></div><div class="sub">'+(((i.sounds&&i.sounds.length)||i.useFamilySounds)?esc(planSummary(i)):'no target set')+'</div>'+(i.login?'<div class="sub login-line">Login: <b>'+esc(i.login.user)+'</b>'+(i.login.own?' · the family chose their own password':'')+'</div>':'')+'<div class="row" style="margin-top:8px;"><button class="btn ghost sm" data-copy="'+esc(i.token)+'">Copy link</button><button class="btn ghost sm" data-msg="'+esc(i.token)+'">Copy message</button><button class="btn ghost sm" data-login="'+esc(i.token)+'">'+(i.login?'New password':'Make a login')+'</button>'+(i.login?'<button class="btn ghost sm" data-unlogin="'+esc(i.token)+'">Delete login</button>':'')+'<button class="btn danger sm" data-del="'+esc(i.token)+'">Cancel invite</button></div><div class="login-out" data-loginout="'+esc(i.token)+'" hidden></div></div>'; }).join("");
-      host.querySelectorAll("[data-copy]").forEach(function(b){b.onclick=function(){copy(inviteLink(b.dataset.copy),b);};});
-      host.querySelectorAll("[data-msg]").forEach(function(b){b.onclick=function(){copy(inviteMsg("",inviteLink(b.dataset.msg)),b);};});
+      host.querySelectorAll("[data-copy]").forEach(function(b){b.onclick=function(){copyInvite(b.dataset.copy,b);};});
+      host.querySelectorAll("[data-msg]").forEach(function(b){b.onclick=function(){copyInvite(b.dataset.msg,b,true);};});
       host.querySelectorAll("[data-login]").forEach(function(b){b.onclick=function(){ var t=b.dataset.login; makeLogin({inv:t},host.querySelector('[data-loginout="'+t+'"]'),b,function(j){ INVITES.forEach(function(x){if(x.token===t)x.login={user:j.user,own:false};}); b.textContent="New password"; }); };});
       host.querySelectorAll("[data-unlogin]").forEach(function(b){b.onclick=function(){ dropLogin({inv:b.dataset.unlogin},b,function(){loadAll(function(){renderCaseload();});}); };});
       host.querySelectorAll("[data-del]").forEach(function(b){b.onclick=function(){ b.disabled=true; fetch("/api/slp/invite",{method:"DELETE",headers:{"Content-Type":"application/json"},body:JSON.stringify({token:b.dataset.del})}).then(function(r){return r.json();}).then(function(j){if(!j||!j.ok)throw new Error((j&&j.error)||"Couldn’t cancel this invite.");loadAll(function(){renderCaseload();});}).catch(function(e){b.disabled=false;notify(e.message||"Couldn’t cancel this invite. Try again.");}); };});
@@ -2155,7 +2202,10 @@
       $("invResult").style.display="none";LAST_INV="";
       $("invEmailed").hidden=true;
       $("invCreate").disabled=true; err.style.color="var(--muted)"; err.textContent="Creating…";
-      fetch("/api/slp/invite",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)}).then(function(r){return r.json();}).then(function(j){
+      prepareFamilyLink().then(function(link){
+        if(!link)return {ok:false,error:FAMILY_LINK_ERROR};
+        return fetch("/api/slp/invite",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)}).then(function(r){return r.json();});
+      }).then(function(j){
         $("invCreate").disabled=false;
         if(!j||!j.ok){err.style.color="var(--pink)";err.textContent=(j&&j.error)||"Couldn't create the link — try again.";return;}
         err.textContent="";
@@ -2178,8 +2228,10 @@
     }
     $("invCopy").onclick=function(){copy($("invLink").value,$("invCopy"));};
     $("invCopyMsg").onclick=function(){copy($("invMsg").value,$("invCopyMsg"));};
-    $("copyLink").onclick=function(){copy($("famLink").value,$("copyLink"));};
-    $("copySnip").onclick=function(){copy($("snip").value,$("copySnip"));};
+    $("generalInvite").ontoggle=function(){if(this.open)prepareFamilyLink();};
+    $("familyLinkRetry").onclick=prepareFamilyLink;
+    $("copyLink").onclick=function(){if(familyLink())copy($("famLink").value,$("copyLink"));};
+    $("copySnip").onclick=function(){if(familyLink())copy($("snip").value,$("copySnip"));};
 
     /* Fast child navigation, with each child's prep kept only in this tab. */
     var CHILD_VIEW="overview", QUICK_DRAFTS={}, QUICK_BUSY={};
@@ -2690,7 +2742,7 @@
       $("profSave").disabled=true;$("profMsg").textContent="Saving…";
       fetch("/api/slp/account",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(data)}).then(function(r){return r.json();}).then(function(j){
         $("profSave").disabled=false;
-        if(j&&j.ok){mergeAccount(j);$("profMsg").textContent="Saved ✓";$("sidebarName").textContent=data.name||code;setTimeout(function(){$("profMsg").textContent="";},2000);}
+        if(j&&j.ok){mergeAccount(j);$("profKey").value=account.familyKey||"";paintLinkCard();$("profMsg").textContent="Saved ✓";$("sidebarName").textContent=data.name||code;setTimeout(function(){$("profMsg").textContent="";},2000);}
         else $("profMsg").textContent="Couldn't save — try again.";
       }).catch(function(){$("profSave").disabled=false;$("profMsg").textContent="Network error.";});
     };
@@ -2993,7 +3045,7 @@
     $("famSetup").onclick=function(){closeFamily();go("today");};
     function famAction(){return $("famEmail").value.trim()?"Create login and email it":"Create login";}
     $("famEmail").oninput=function(){if(!FAM_BUSY)$("famGo").textContent=famAction();};
-    function famMessage(user,pass,link){return loginMsg(user,pass)+"\n\nNo iPhone or iPad? Start here instead:\n"+link;}
+    function famMessage(user,pass,link){return loginMsg(user,pass)+(link?"\n\nNo iPhone or iPad? Start here instead:\n"+link:"");}
     $("famGo").onclick=function(){
       if(FAM_BUSY||!code)return;
       var err=$("famErr"), email=$("famEmail").value.trim();
