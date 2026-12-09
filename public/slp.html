@@ -783,7 +783,7 @@
         <div class="page-header"><div><h1>Welcome to Sona</h1><p>One form, then your families can start practicing.</p></div></div>
         <div class="card">
           <h2>Create your SLP profile</h2>
-          <p class="sub">Your name goes on every homework note a parent sees. Your code goes in your family links.</p>
+          <p class="sub">Parents see your name on homework notes. Your code appears in family links.</p>
           <label class="fl" for="onbName">Your name</label>
           <input id="onbName" type="text" placeholder="e.g. Sarah Smith" />
           <label class="fl" for="onbClinic">Clinic / school <span class="opt-note">(optional)</span></label>
@@ -809,13 +809,13 @@
       <!-- ════════ CASELOAD ════════ -->
       <div class="page" id="page-caseload">
         <div class="page-header">
-          <div><h1>Caseload</h1><p>Home practice, progress notes, and what comes next.</p></div>
+          <div><h1>Caseload</h1><p>Review home practice, copy notes, and assign homework.</p></div>
           <div class="spacer"></div>
           <button class="btn ghost sm noprint" id="clAdd"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg> Create a web invite</button>
         </div>
         <div class="card" id="invComposer" style="display:none;">
           <div class="cardtop"><h2>Add a child</h2><div class="spacer"></div><button class="btn ghost sm noprint" id="invClose">Close</button></div>
-          <p class="sub">Their homework is ready once the family chooses to share progress. Use initials or a nickname here — the family enters the name when they join, so nobody at your school or clinic ever sends Sona a child's name.</p>
+          <p class="sub">Use initials or a nickname. The family enters the child’s name when they join. Homework is ready after they agree to share progress.</p>
           <div class="row">
             <div class="grow"><label class="fl" for="invName">Initials or a nickname <span class="opt-note">(not their name)</span></label><input id="invName" type="text" maxlength="40" placeholder="e.g. MK" /></div>
             <div style="width:110px;max-width:34%;"><label class="fl" for="invAge">Age <span class="opt-note">(optional)</span></label><select id="invAge"></select></div>
@@ -857,7 +857,7 @@
                    into it (Log in, on its first screen). The password is shown
                    here once; Sona keeps only its hash (lib/familyLogin). -->
               <h4 style="margin-top:16px;">Or a login for the Sona app</h4>
-              <p class="sub">For a family who'll use the iPhone or iPad app: they tap Log in on its first screen and type it, so nothing has to be opened in Safari first.</p>
+              <p class="sub">On iPhone or iPad, families tap Log in on Sona’s first screen and enter these details.</p>
               <div class="row" style="margin-top:8px;"><button class="btn sm" id="invMakeLogin" type="button">Make a login</button></div>
               <div class="login-out" id="invLoginOut" hidden></div>
             </div>
@@ -952,7 +952,7 @@
 
         <section class="card workflow-panel" id="quickHomework" aria-labelledby="quickHeading" hidden>
           <h2 class="workflow-heading" id="quickHeading">Quick homework, straight to their Sona app</h2>
-          <p class="sub workflow-lead">Start with their existing targets. Check the preview, then assign.</p>
+          <p class="sub workflow-lead">Review their current targets and preview the assignment.</p>
           <div class="workflow-layout">
             <div>
               <div class="workflow-field"><div class="workflow-step"><span class="step-number">1</span> Keep their current targets</div><div id="quickTarget"></div><p class="sub" id="quickSource"></p></div>
@@ -967,13 +967,13 @@
               <div class="workflow-footer"><button class="btn green" id="quickAssign">Assign to their app →</button><p class="workflow-note">Available the next time they open Sona. No email, attachment, or payment needed.</p><div class="err" id="quickErr" role="status"></div></div>
             </div>
           </div>
-          <div class="row" style="border-top:1px solid var(--line);margin-top:22px;padding-top:18px;"><span class="sub grow">Need exact dates or a different starting point?</span><button class="btn ghost sm" id="chAssignBtn">Custom homework</button></div>
+          <div class="row" style="border-top:1px solid var(--line);margin-top:22px;padding-top:18px;"><span class="sub grow">Need different dates or targets?</span><button class="btn ghost sm" id="chAssignBtn">Custom homework</button></div>
         </section>
 
         <!-- composer: kept from v1 (the parent preview is what a clinician trusts) -->
         <div class="card" id="composer" style="display:none;">
           <div class="cardtop"><h2 id="hwHeading">New homework</h2><div class="spacer"></div><button class="btn ghost sm noprint" id="hwCancel">Cancel</button></div>
-          <p class="sub">Sona swaps its own daily picks for yours — this is not a to-do list beside the app, it <i>is</i> what they practice next.</p>
+          <p class="sub">Your assignment <i>replaces</i> Sona’s daily picks.</p>
           <div class="hwgrid" style="margin-top:8px;">
             <div>
               <div id="hwChildRow" style="display:none;"><label class="fl" for="hwChild">Child</label><select id="hwChild"></select></div>
@@ -1010,7 +1010,7 @@
                 <div class="pn" id="pvNote"></div>
                 <div class="pm" id="pvMeta"></div>
               </div>
-              <p class="sub" style="margin-top:10px;">Nothing pings the child. The next time they open Sona, these are the sounds and words their day is built from.</p>
+              <p class="sub" style="margin-top:10px;">Your sounds and words appear next time the child opens Sona. No notification is sent.</p>
             </div>
           </div>
         </div>
@@ -1036,7 +1036,7 @@
            the Sona team (/api/slp/feedback, kind "idea"). It replaced Plan
            activities (SLPCLEAN1), which replaced Plan sessions (PLANDAY1). -->
       <div class="page" id="page-play">
-        <div class="page-header"><div><h1>Session games</h1><p>Pick a sound and an age. Sona suggests three of its games to play in your session, set to that sound.</p></div></div>
+        <div class="page-header"><div><h1>Session games</h1><p>Choose a sound and age for three matching session games.</p></div></div>
         <div class="card plan-form">
           <div class="plan-from" id="playFromRow" hidden>
             <div><label class="fl" for="playFrom" style="margin-top:0;">Start from your caseload <span class="opt-note">(optional)</span></label>
@@ -1060,7 +1060,7 @@
              last picks come back if it fails. -->
         <section class="plan-idle" id="playIdle" aria-labelledby="playIdleHeading">
           <img class="plan-echo" src="/assets/crafted/echo-wave.webp" alt="" width="64" height="64"/>
-          <div><h2 id="playIdleHeading">Not sure where to start?</h2><p>Tap an example to fill the form, then make it yours.</p></div>
+          <div><h2 id="playIdleHeading">Not sure where to start?</h2><p>Choose an example, then adjust it.</p></div>
           <div class="plan-examples" id="playExamples">
             <button class="plan-example" type="button" data-sound="K" data-pos="i" data-age="3-4" data-loves="trucks">Ages 3–4 · K · loves trucks</button>
             <button class="plan-example" type="button" data-sound="R" data-pos="i" data-age="7-8" data-loves="Minecraft">Ages 7–8 · R at the start · Minecraft</button>
@@ -1074,11 +1074,11 @@
         <section id="playResult" aria-labelledby="playHeading" hidden>
           <div class="acts-head"><h2 id="playHeading">Sona games</h2><div class="spacer"></div><button class="btn ghost sm" id="playAgain" type="button">New picks</button></div>
           <div class="acts" id="playPicks"></div>
-          <p class="workflow-note">Play now opens the game on this device, set to that sound. It saves nothing to a family's Sona and sends nothing. Close the game to come back here.</p>
+          <p class="workflow-note">Play on this device with your chosen sound. Nothing is sent or saved to a family’s Sona. Close the game to return.</p>
         </section>
         <section class="card idea-card" aria-labelledby="ideaHeading">
-          <h2 id="ideaHeading">Got an idea for a game Sona should have?</h2>
-          <p class="sub">Tell us a game or activity you'd want inside Sona. It goes straight to the Sona team.</p>
+          <h2 id="ideaHeading">Suggest a game</h2>
+          <p class="sub">Tell the Sona team what you’d like to play in a session.</p>
           <label class="sr-only" for="ideaText">Your idea</label>
           <textarea id="ideaText" maxlength="500" placeholder="A cooking game where each word adds an ingredient…"></textarea>
           <div class="plan-count" id="ideaCount">0/500</div>
@@ -1166,7 +1166,7 @@
             <div><label class="fl" for="profCode">Your code</label><input id="profCode" type="text" readonly /></div>
             <div><label class="fl" for="profKey">Family key</label><div class="linkbox" style="margin-top:0;"><input id="profKey" type="text" readonly /><button class="btn ghost sm" id="rotateKey" title="Old links stop working; families already joined keep going">Rotate</button></div></div>
           </div>
-          <p class="sub" style="margin-top:8px;">Your key keeps your links yours. If a link ends up somewhere public, rotate it — families who already joined keep syncing; new families need the new link.</p>
+          <p class="sub" style="margin-top:8px;">If a link becomes public, rotate your key. Current families keep syncing. New families need the new link.</p>
           <div class="row" style="margin-top:14px;"><button class="btn green" id="profSave">Save</button><span class="sub" id="profMsg"></span></div>
         </div>
         <div class="card">
@@ -1178,7 +1178,7 @@
                signed up. Where the families are not covered, one link to the
                website's plans (18 Nov 2026: the dashboard sells nothing). -->
           <p class="sub">Families who join through your link get Sona's free version — daily practice and free games — at no cost. <span id="linkCoverage"><span data-sells>With Sona Pro they get every game. <a href="/plans#pricing">See plans</a></span></span></p>
-          <p class="sub" style="margin-top:8px;">Create a web invite for one child or copy the link for your whole caseload.</p>
+          <p class="sub" style="margin-top:8px;">Create one child’s web invite or copy your caseload link.</p>
           <a class="btn ghost sm" href="#invite" style="margin-top:12px;">Invite a family →</a>
 
         </div>
@@ -1683,7 +1683,7 @@
       var quiet=live.filter(function(k){return k.d.quiet;}).sort(function(a,b){return (b.d.lastN==null?9999:b.d.lastN)-(a.d.lastN==null?9999:a.d.lastN);});
       var hw=live.filter(function(k){return k.d.hwst==="missed"||(k.d.hwst==="active"&&k.d.due&&daysBetween(t,k.d.due)>=0&&daysBetween(t,k.d.due)<=7);}).sort(function(a,b){return (a.d.hwst==="missed"?-1:0)-(b.d.hwst==="missed"?-1:0)||(a.d.due||"").localeCompare(b.d.due||"");});
       quiet=quiet.filter(function(k){return !hw.some(function(h){return h.childId===k.childId;});});
-      html+='<div class="card week-summary"><div class="summary-copy"><p class="summary-label">Home practice, last 7 days</p><p class="summary-title"><span class="summary-big">'+week.length+'</span> of '+live.length+' children practiced in the last 7 days.</p>'+summaryMeter(week.length,live.length)+'</div><a class="summary-link" href="#caseload">View caseload →</a></div>';
+      html+='<div class="card week-summary"><div class="summary-copy"><p class="summary-label">Home practice</p><p class="summary-title"><span class="summary-big">'+week.length+'</span> of '+live.length+' children practiced in the last 7 days.</p>'+summaryMeter(week.length,live.length)+'</div><a class="summary-link" href="#caseload">View caseload →</a></div>';
       // one group per question a clinician asks between sessions; ten rows each, one action per row
       function group(title,list,rowFn,sort){
         var kind=sort==="recent"?"quiet":(sort==="hw"?"hw":"week"), caption=sort==="recent"?"A good place to check in.":(sort==="hw"?"Review the next step for home practice.":"Small moments of practice, adding up.");
@@ -1702,7 +1702,7 @@
       html+=group("Homework ending soon or missed",hw,function(k){return '<div class="attn">'+person(k,target(k))+'<div class="why">'+(k.d.hwst==="missed"?'<span class="pill missed">missed</span> the window closed without the daily target on half the days':'<span class="pill active">ends '+esc(niceDate(k.d.due))+'</span>')+(k.d.quiet?' · '+(k.d.last?'no practice for <b>'+k.d.lastN+' days</b>':'no practice yet'):'')+'</div><button class="btn ghost sm" data-reassign="'+esc(k.childId)+'">Re-assign →</button></div>';},"hw");
       html+=group("Practiced in the last 7 days",week,function(k){ return '<div class="attn">'+person(k,target(k))+'<div class="why"><b>'+k.d.week.days+'</b> of 7 days · <b>'+k.d.week.reps+'</b> words said'+(k.d.two.attempts>=SMALL_N&&k.d.two.rate!=null?' · '+k.d.two.rate+'% pass rate (14 days, n='+k.d.two.attempts+')':'')+practiceDots(k)+'</div>'+noteBtn(k)+'</div>'; },"week");
       if(pending.length){
-        html+='<div class="card group-invites"><div class="cardtop"><div><h2>Invited, not joined yet</h2><p class="group-caption">Their next step starts with your link.</p></div><div class="spacer"></div><a class="text-link" href="#caseload">Manage →</a></div>';
+        html+='<div class="card group-invites"><div class="cardtop"><div><h2>Invited, not joined yet</h2><p class="group-caption">Families join when they agree to share progress.</p></div><div class="spacer"></div><a class="text-link" href="#caseload">Manage →</a></div>';
         pending.slice(0,10).forEach(function(i){ html+='<div class="attn"><span class="kidname">'+esc(i.label||i.child||"—")+'</span><div class="why">invited '+esc(agoText(i.createdAt))+(i.sounds&&i.sounds.length?' · '+esc(i.sounds.map(sLabel).join(", ")):'')+(i.expiresAt?' · deletes itself '+esc(niceDate(i.expiresAt)):'')+'</div><button class="btn ghost sm" data-copyinv="'+esc(i.token)+'">Copy link</button></div>'; });
         html+='</div>';
       }
@@ -1764,7 +1764,7 @@
           +'<td class="noprint" style="white-space:nowrap;"><button class="btn ghost sm" data-note="'+esc(k.childId)+'">Copy note</button></td></tr>';
       });
       html+='</tbody></table>';
-      if(!list.length)html='<div class="empty"><h2>No children match</h2><p class="sub">Try another name or choose a different filter.</p></div>';
+      if(!list.length)html='<div class="empty"><h2>No children match</h2><p class="sub">Try another name or filter.</p></div>';
       host.innerHTML=html;
       host.querySelectorAll("tr[data-child]").forEach(function(row){row.onclick=function(e){if(e.target.closest("a,button,input,label,select,textarea")||(window.getSelection&&String(window.getSelection())))return;go("child",row.dataset.child);};});
       host.querySelectorAll("[data-sel]").forEach(function(c){c.onchange=function(){ if(c.checked)SELECTED[c.dataset.sel]=1; else delete SELECTED[c.dataset.sel]; paintBulk(); };});
@@ -2180,7 +2180,7 @@
       invInit();
       var pending=INVITES.filter(function(i){return !i.claimedBy;}), host=$("invList");
       $("invCount").textContent=pending.length?pending.length+" waiting":"";
-      if(!pending.length){host.innerHTML='<p class="sub">Nobody is waiting. Children you add appear here until their family chooses to share progress. An unused invite expires after 30 days.</p>';return;}
+      if(!pending.length){host.innerHTML='<p class="sub">No pending invites. New invites stay here until families agree to share progress or the invite expires after 30 days.</p>';return;}
       host.innerHTML=pending.map(function(i){ return '<div class="kid"><div class="kidtop"><span class="kidname">'+esc(i.label||i.child||"—")+'</span>'+(i.age?'<span class="sub" style="display:inline;">age '+esc(i.age)+'</span>':'')+'<span class="kidwhen">invited '+esc(agoText(i.createdAt))+(i.expiresAt?' · deletes itself '+esc(niceDate(i.expiresAt)):'')+'</span></div><div class="sub">'+(((i.sounds&&i.sounds.length)||i.useFamilySounds)?esc(planSummary(i)):'no target set')+'</div>'+(i.login?'<div class="sub login-line">Login: <b>'+esc(i.login.user)+'</b>'+(i.login.own?' · the family chose their own password':'')+'</div>':'')+'<div class="row" style="margin-top:8px;"><button class="btn ghost sm" data-copy="'+esc(i.token)+'">Copy link</button><button class="btn ghost sm" data-msg="'+esc(i.token)+'">Copy message</button><button class="btn ghost sm" data-login="'+esc(i.token)+'">'+(i.login?'New password':'Make a login')+'</button>'+(i.login?'<button class="btn ghost sm" data-unlogin="'+esc(i.token)+'">Delete login</button>':'')+'<button class="btn danger sm" data-del="'+esc(i.token)+'">Cancel invite</button></div><div class="login-out" data-loginout="'+esc(i.token)+'" hidden></div></div>'; }).join("");
       host.querySelectorAll("[data-copy]").forEach(function(b){b.onclick=function(){copyInvite(b.dataset.copy,b);};});
       host.querySelectorAll("[data-msg]").forEach(function(b){b.onclick=function(){copyInvite(b.dataset.msg,b,true);};});
