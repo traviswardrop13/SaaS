@@ -347,7 +347,12 @@ a.btn { text-decoration: none; }
 .rachel .txt { display: flex; flex-direction: column; gap: 10px; max-width: 640px; }
 .rachel .txt p:not(.eyebrow) { color: var(--body); font-size: 17px; }
 
-/* The opt-in at / (start.html) is this page's hero and form alone. */
+/* The regular plans hero uses the Cyber Monday colors. The homepage
+   opt-in shares the Black Friday palette and review layout below. */
+.plans-hero { background: linear-gradient(140deg, #172443 25%, #233658 70%, #1b4549); color: #fffaf0; }
+.plans-hero .eyebrow { color: #d8efe2; }
+.plans-hero .hero h1 span { color: inherit; }
+:is(.optin-hero, .plans-hero) .lede { color: #e5ecee; }
 
 /* ── Black Friday (BF1, 24 Nov 2026): /blackfriday and /plans' mode ── */
 .bf-bar { background: var(--ink); color: #fff7df; }
@@ -357,27 +362,25 @@ a.btn { text-decoration: none; }
 .plan .bf-deal b { color: var(--teal-deep); }
 /* Two lines: the deal, then when it ends (Travis, 25 Nov 2026) */
 .plan .bf-deal span { display: block; }
-.bf-band { background: linear-gradient(180deg, #1d2b4f 0%, #263a66 100%); color: #fff7df; }
-.bf-band .hero h1 { color: #fff; }
+:is(.bf-band, .optin-hero) { background: linear-gradient(180deg, #1d2b4f 0%, #263a66 100%); color: #fff7df; }
+:is(.bf-band, .optin-hero) .hero h1 { color: #fff; }
 .bf-band .hero h1 span { color: var(--butter); }
-.bf-tag { justify-self: start; padding: 4px 12px; border-radius: 99px; background: var(--butter); color: var(--ink); font-size: 13px; font-weight: 900; }
+:is(.bf-tag, .hero-tag) { justify-self: start; padding: 4px 12px; border-radius: 99px; background: var(--butter); color: var(--ink); font-size: 13px; font-weight: 900; }
 .bf-sub { max-width: 492px; color: #f3ecd9; font-size: clamp(1.05rem, 1.8vw, 1.3rem); font-weight: 800; }
 .countdown { display: flex; gap: 10px; }
 .countdown div { min-width: 66px; padding: 10px 8px 8px; border: 1px solid #ffffff2b; border-radius: 15px; background: #ffffff14; text-align: center; }
 .countdown b { display: block; color: #fff; font: 800 34px/1 var(--display); font-variant-numeric: tabular-nums; }
 .countdown span { color: #d9d2bf; font-size: 12px; font-weight: 800; }
 .bf-ends { color: #d9d2bf; font-size: 14px; }
-.bf-band .form-field label { color: #fff7df; }
-.bf-band .next-step { color: #d9d2bf; }
-.bf-band .serr { color: #ffc2c2; }
-.bf-band .btn { background: var(--butter); color: var(--ink); box-shadow: 0 4px 0 #c99641; }
-.bf-band .btn:hover { background: #ffedbb; }
-.bf-band .hero-halo { background: radial-gradient(circle, #ffdf7455 15%, #ffe79c33 50%, transparent 72%); }
-/* /plans in its Black Friday mode wears the same band (25 Nov 2026): its
-   Rachel line reads light on the navy; Lindi's card keeps its mint. */
-.bf-band .trust { color: #f3ecd9; }
-/* the cream box a buyer sees back from Stripe keeps its dark words (#324) */
-.bf-band .sent { color: var(--ink); }
+:is(.bf-band, .optin-hero) .form-field label { color: #fff7df; }
+:is(.bf-band, .optin-hero, .plans-hero) .next-step { color: #d9d2bf; }
+:is(.bf-band, .optin-hero, .plans-hero) .serr { color: #ffc2c2; }
+:is(.bf-band, .optin-hero, .plans-hero) .btn { background: var(--butter); color: var(--ink); box-shadow: 0 4px 0 #c99641; }
+:is(.bf-band, .optin-hero, .plans-hero) .btn:hover { background: #ffedbb; }
+:is(.bf-band, .optin-hero, .plans-hero) .hero-halo { background: radial-gradient(circle, #ffdf7455 15%, #ffe79c33 50%, transparent 72%); }
+:is(.bf-band, .plans-hero) .trust { color: #f3ecd9; }
+/* Keep the confirmation panel's dark lettering on its light background. */
+:is(.bf-band, .plans-hero) .sent { color: var(--ink); }
 
 @media (max-width: 850px) {
   .plans:has(> .plan:nth-child(3)) { grid-template-columns: minmax(0, 1fr); }
@@ -385,7 +388,7 @@ a.btn { text-decoration: none; }
 @media (max-width: 700px) {
   .earn .in { grid-template-columns: minmax(0, 1fr); }
   .rachel { grid-template-columns: minmax(0, 1fr); justify-items: center; text-align: center; }
-  .bf-tag { justify-self: center; }
+  :is(.bf-tag, .hero-tag) { justify-self: center; }
   .countdown { justify-content: center; }
 }
 
@@ -427,6 +430,7 @@ a.btn { text-decoration: none; }
 }
 @media (max-width: 360px) {
   .hero { gap: 12px; padding-top: 18px; }
+  .plans-hero .hero h1 { font-size: clamp(2rem, 11vw, 2.5rem); }
   .hero-r { max-width: 255px; height: 150px; }
   .hero-game { width: 29%; }
 }
