@@ -472,7 +472,7 @@ const now = (page) => page.evaluate(() => Date.now());
     ["iOS was allowed last time, and is off now (the parent turned it off in iOS Settings)", "granted", "denied", LINE, ""],
     ["iOS said no last time, and is allowed now", "denied", "granted", "", LINE],
   ]) {
-    const o = await phoneWith({ app: "buy", stamp: "post", setUp: true, store: STORES.monthlyFree, local: { "sona.notify.v1": { state: was } } }, { perm: now, status: "hang" });
+    const o = await phoneWith({ app: "buy", stamp: "post", setUp: true, store: STORES.monthlyFree, legacyApple: true, local: { "sona.notify.v1": { state: was } } }, { perm: now, status: "hang" });
     await o.page.goto(base + "/subscribe.html?setup=1");
     await priced(o.page);
     await settle(o.page, 300);
@@ -493,7 +493,7 @@ const now = (page) => page.evaluate(() => Date.now());
 {
   const card = (page, st) => page.waitForFunction((st) => { const c = document.getElementById("iapCard"); return c && c.getAttribute("data-state") === st; }, st);
   const priced = async (pcfg) => {
-    const o = await phoneWith(Object.assign({ app: "buy", stamp: "post", setUp: true, store: STORES.monthlyFree }, pcfg), { perm: "granted" });
+    const o = await phoneWith(Object.assign({ app: "buy", stamp: "post", setUp: true, store: STORES.monthlyFree, legacyApple: true }, pcfg), { perm: "granted" });
     await o.page.goto(base + "/subscribe.html?setup=1");
     await card(o.page, "free");
     await settle(o.page, 2600);           // the page's own check has run (no Premium yet): the day marked

@@ -646,7 +646,7 @@ await section("the story's offer", async () => {
   const { base, hits, close } = await serve({ pages: { "/today.html": stub("Home") } });
   try {
     for (const finished of [false, true]) {
-      const cfg = { app: "buy", stamp: "post", setUp: true, noGate: true, store: STORES.monthlyFree };
+      const cfg = { app: "buy", stamp: "post", setUp: true, noGate: true, store: STORES.monthlyFree, offering: "all" };
       if (finished) cfg.local = { "sona.quest.v1": { i: 0, last: 13, done: "2026-01-01", s: 14, ls: 13, lk: "story" } };
       const { context, page, errors, requests } = await phoneOpen(browser, base, cfg);
       try {

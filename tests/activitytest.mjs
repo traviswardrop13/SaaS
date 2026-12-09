@@ -871,11 +871,13 @@ if (present && hasContract) {
   // family who owes the price, beside a real grey game as the control.
   await section("the plan screen never offers a parked game", async () => {
     const look = async (from) => {
-      const f = await phoneOpen(browser, BASE, { app: "buy", stamp: "post", setUp: true });
+      const f = await phoneOpen(browser, BASE, {
+        app: "buy", stamp: "post", setUp: true, noGate: true, offering: ["lifetime", "annual"],
+      });
       try {
         await servePark(f.context, ROOT);
         await f.page.goto(BASE + "/subscribe.html?from=" + from);
-        await f.page.waitForFunction(() => /\$/.test((document.getElementById("iapCard") || {}).innerText || ""), null, { timeout: 8000 });
+        await f.page.locator("#iapLife").waitFor({ timeout: 8000 });
         return await f.page.evaluate((key) => ({
           offer: document.body.classList.contains("offer"),
           title: (document.getElementById("offerTitle") || {}).textContent || "",
@@ -883,11 +885,13 @@ if (present && hasContract) {
           name: Sona.GAME_ACTS[key].name,
           said: document.body.innerText,
           url: location.pathname,
+          gate: sessionStorage.getItem("sona.gate.v1"),
         }), from).then((s) => Object.assign(s, { errors: f.errors }));
       } finally { await f.context.close(); }
     };
     const grey = await look("stack");
     ok("control: a grey game (?from=stack) opens the offer, named and pictured", grey.offer && grey.title.includes(grey.name) && grey.art.some((a) => /home-stack\.webp/.test(a)), JSON.stringify([grey.offer, grey.title, grey.art]));
+    ok("the offer opens without a grown-ups stamp", grey.gate === null, grey.gate);
     for (const key of ["racecar", "balloon", "peekaboo"]) {
       const s = await look(key);
       ok("a typed ?from=" + key + " is Settings › Your plan: no offer, the game named nowhere, its picture nowhere",

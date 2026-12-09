@@ -510,6 +510,13 @@ export async function serve(opts = {}) {
   return { base, hits, root, close: () => new Promise((resolve) => server.close(resolve)) };
 }
 
+export function legacyApplePaywall(src, sellYearly = false) {
+  const choices = /var APPLE_PLAN_CHOICES = \[[^\r\n]*\];/;
+  if (!choices.test(src)) throw new Error("Missing Apple paywall plan choices");
+  const kinds = sellYearly ? ["annual", "monthly", "lifetime"] : ["monthly", "lifetime"];
+  return src.replace(choices, `var APPLE_PLAN_CHOICES = ${JSON.stringify(kinds)};`);
+}
+
 // One fake phone: a context in ZONE with reduced motion, the init script, and
 // every request to another host aborted (and still written down). `requests`
 // holds EVERY request, any host: { url, method, body }. The page is not
@@ -521,30 +528,37 @@ export async function open(browser, base, cfg = {}, viewport = { width: 390, hei
   // own route (a stubbed Home, a held price page) answers before this one is
   // asked, and "never requests subscribe.html" has to see those too
   context.on("request", (req) => { requests.push({ url: req.url(), method: req.method(), body: req.postData() }); });
-  // the yearly row (sellYearly): the card stopped selling it on 23 Oct 2026
-  // (IAP_SELL_YEARLY in sona.js), and its code stays for the day it comes
-  // back, so a suite can still serve a sona.js with the switch on. Per load:
-  // the returned sellYearly(on) changes it for this context's next requests.
-  const live = { sellYearly: !!cfg.sellYearly };
+  // Older checkout scenarios opt into the monthly-first card. The returned
+  // sellYearly(on) changes the annual switch for this context's next requests.
+  const live = { sellYearly: cfg.sellYearly ?? (cfg.legacyApple ? false : undefined) };
   await context.route("**/*", async (route) => {
     const url = route.request().url();
     if (!url.startsWith(base + "/")) return route.abort();
-    if (live.sellYearly && new URL(url).pathname === "/sona.js") {
-      const res = await route.fetch(), src = await res.text(), on = src.replace("const IAP_SELL_YEARLY = false;", "const IAP_SELL_YEARLY = true;");
-      // already on: as it is. Renamed: no sona.js at all, so the suite fails loudly
-      if (on === src && !/\n  const IAP_SELL_YEARLY = true;/.test(src)) { console.error("_phone.mjs: sona.js has no `const IAP_SELL_YEARLY` switch to turn on"); return route.abort(); }
-      return route.fulfill({ response: res, body: on });
+    const path = new URL(url).pathname;
+    if (live.sellYearly !== undefined && path === "/sona.js") {
+      const res = await route.fetch(), src = await res.text();
+      const switchLine = /const IAP_SELL_YEARLY = (true|false);/;
+      if (!switchLine.test(src)) throw new Error("Missing IAP_SELL_YEARLY switch");
+      return route.fulfill({ response: res, body: src.replace(switchLine, `const IAP_SELL_YEARLY = ${live.sellYearly};`) });
     }
-    // Desktop Chromium has zero safe-area insets. Swap in the device's real
-    // ones so a footer collision is exercised, not hidden.
-    if (cfg.safeArea && /\.(html|css)$/.test(new URL(url).pathname)) {
+    const legacy = cfg.legacyApple && path === "/subscribe.html";
+    // Desktop Chromium has zero safe-area insets. Use the device's insets
+    // when testing whether a footer overlaps the card.
+    const safeArea = cfg.safeArea && /\.(html|css)$/.test(path);
+    if (legacy || safeArea) {
+      let res;
+      let body;
       try {
-        const res = await route.fetch();
-        const body = (await res.text())
+        res = await route.fetch();
+        body = await res.text();
+      } catch (e) { return route.continue(); }
+      if (legacy) body = legacyApplePaywall(body, live.sellYearly);
+      if (safeArea) {
+        body = body
           .replace(/env\(safe-area-inset-top\)/g, (cfg.safeArea.top || 0) + "px")
           .replace(/env\(safe-area-inset-bottom\)/g, (cfg.safeArea.bottom || 0) + "px");
-        return route.fulfill({ response: res, body });
-      } catch (e) { return route.continue(); }
+      }
+      return route.fulfill({ response: res, body });
     }
     return route.continue();
   });

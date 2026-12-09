@@ -49,7 +49,7 @@ async function scenario(name, fn) { try { await fn(); } catch (e) { ok(name + " 
 // set up is sent there by Home, and the rule checks below read Sona on
 // whatever page they land on.
 async function fresh(cfg = {}, viewport = { width: 390, height: 844 }) {
-  const o = await open(browser, BASE, cfg, viewport);
+  const o = await open(browser, BASE, { legacyApple: true, ...cfg }, viewport);
   await o.context.route("**/onboarding.html", (r) => r.fulfill({ contentType: "text/html", body: '<!doctype html><title>setup</title><p>setup</p><script src="/sona.js"></script>' }));
   return o;
 }
@@ -210,7 +210,7 @@ try {
     ["a child of 3 (Fruit Slice, not Feed Echo)", ["P"], "3", false],
     ["a child whose story today is already done", ["R"], "7", true],
   ]) await scenario("the free days start, then the hand-off, " + label, async () => {
-    const { context, page, errors } = await open(browser, BASE, { app: "buy", stamp: "post", setUp: true, age, marker: true, intro: "free3" });
+    const { context, page, errors } = await open(browser, BASE, { app: "buy", stamp: "post", setUp: true, age, marker: true, intro: "free3", legacyApple: true });
     try {
       await context.route("**/today.html", (r) => r.fulfill({ contentType: "text/html", body: "<!doctype html><title>home</title><p>home</p>" }));
       await context.route("**/charge.html**", (r) => r.fulfill({ contentType: "text/html", body: '<!doctype html><title>game</title><p>game</p><script src="/sona.js"></script>' }));
@@ -374,8 +374,8 @@ try {
       await page.goto(BASE + "/today.html"); await page.waitForFunction(() => window.Sona && Sona.premium);
       await page.evaluate(() => localStorage.setItem("sona.founder", "1"));
       await page.goto(BASE + "/subscribe.html?from=stack");
-      await page.waitForURL(/\/today\.html\?gate=1/, { timeout: 6000 }).catch(() => {});
-      ok("a ?from= visit that shows no offer (this family has Premium) is Settings › Your plan, and asks the grown-up check", /\/today\.html\?gate=1/.test(page.url()), page.url());
+      const state = await page.evaluate(() => ({ path: location.pathname, offer: document.body.classList.contains("offer"), gate: sessionStorage.getItem("sona.gate.v1") }));
+      ok("a family with Premium can view its plan directly without an offer or a parent code", state.path === "/subscribe.html" && !state.offer && state.gate === null, state);
     } finally { await context.close(); }
   });
 
