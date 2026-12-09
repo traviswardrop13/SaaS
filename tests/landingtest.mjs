@@ -420,22 +420,24 @@ charterReply = null;
   } }));
   // Travis: "literally just focus on grabbing the email ... just have the
   // button be like Get Started ... your email you@example.com".
-  ok("/ has a headline, subheadline, one email box and Get Started", await page.evaluate(() => {
+  ok("/ has a headline, subheadline, one email box, Get Started and Lindi's review", await page.evaluate(() => {
     const form = document.getElementById("optin");
     return !!form && [...form.querySelectorAll("input,select")].map(el => el.id).join() === "oEmail" &&
       document.getElementById("oGo").textContent.trim() === "Get Started" && !document.getElementById("pricing") &&
       document.querySelector('label[for="oEmail"]').textContent.trim() === "Your email" &&
       document.getElementById("oEmail").placeholder === "you@example.com" &&
-      document.querySelector("main h1")?.textContent.trim() === "Send home speech practice kids can play." &&
+      document.querySelector("main h1")?.textContent.trim() === "Speech practice kids actually want to do." &&
       document.querySelector("main .lede")?.textContent.trim() ===
-        "Choose each child’s target sounds and share a family login. Kids can practice at home with games and sound books." &&
-      document.querySelectorAll("main section").length === 1 && !document.querySelector("main .trust, main .point");
+        "Send home games and storybooks that help kids practice their target sounds between sessions." &&
+      document.querySelector("#heroQuote figcaption")?.textContent.includes("Lindi") &&
+      document.querySelectorAll("main section").length === 1 &&
+      !document.querySelector("header .signin, main .trust, main .point");
   }));
   // Travis, 25 Nov 2026: "I didn't want to change the opt-in page. Just have
   // that be get started." The big capital button is /plans' alone.
   ok("/'s button says Get Started as written, not the plans page's big capital button", await page.evaluate(() => {
     const cs = getComputedStyle(document.getElementById("oGo"));
-    return cs.textTransform === "none" && parseFloat(cs.minHeight || "0") < 62 && !document.querySelector(".hero.hero-q, #heroQuote");
+    return cs.textTransform === "none" && parseFloat(cs.minHeight || "0") < 62;
   }));
   const pixel = await page.evaluate(() => (window.fbq?.queue || []).map(args => Array.from(args)));
   const init = pixel.findIndex(args => args[0] === "init");
