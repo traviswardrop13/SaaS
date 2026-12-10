@@ -1049,9 +1049,12 @@ for (const [when, count, first] of [["2026-10-01T09:00:00", 36, null]]   /* ever
   const before = posts.length;
   const went = live.page.waitForURL((u) => u.pathname === "/stripe-fake", { timeout: 5000 }).then(() => true, () => false);
   await live.page.click("#dGo");
+  // The page posts, then waits 150ms before leaving. Read the post after
+  // that leave, or a slow server looks like the button did nothing.
+  const left = await went;
   const posted = posts.slice(before);
   ok("the button opens Sona Pro checkout with the redemption offer and does not ask for a trial",
-    (await went) && posted.length === 1 && posted[0].path === "/api/slp/checkout" && posted[0].body.plan === "pro" && posted[0].body.offer === "discount-2026" && !posted[0].body.trial,
+    left && posted.length === 1 && posted[0].path === "/api/slp/checkout" && posted[0].body.plan === "pro" && posted[0].body.offer === "discount-2026" && !posted[0].body.trial,
     JSON.stringify(posted));
   ok("…no page errors", live.errors.length === 0, live.errors);
   await live.context.close();
@@ -1079,7 +1082,7 @@ for (const [when, count, first] of [["2026-10-01T09:00:00", 36, null]]   /* ever
   checkoutReply = { ok: false, unavailable: true, status: 409, error: "This offer is unavailable." };
   const refused = await fresh({ path: "/discount", now: "2026-12-12T18:00:00Z" });
   await refused.page.click("#dGo");
-  await refused.page.waitForTimeout(400);
+  await refused.page.waitForFunction(() => document.getElementById("dH").textContent === "This offer has ended.");
   const afterRefuse = await refused.page.evaluate(() => ({
     h: document.getElementById("dH").textContent,
     here: location.pathname,
