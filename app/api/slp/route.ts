@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { readSession, liveSession, kvConfigured, rosterKey, healLegacyRoster } from "@/lib/slpAuth";
 import { readAllHomework, hwStatus, type Homework, type HomeworkRecord } from "@/lib/homework";
-import { readMeta, readInvites, readGone, readAccount, rosterCommand, type ChildMeta } from "@/lib/roster";
+import { readFollowUpDates, readMeta, readInvites, readGone, readAccount, rosterCommand, type ChildMeta } from "@/lib/roster";
 import { dashboardGate } from "@/lib/proGate";
 import { loginsFor } from "@/lib/familyLogin";
 
@@ -83,6 +83,7 @@ export async function GET(req: NextRequest) {
   const result = await Promise.all([
     rosterCommand(["HGETALL", rosterKey(code)]),
     readMeta(code, rosterCommand),
+    readFollowUpDates(code, rosterCommand),
     readAllHomework(code, rosterCommand),
     readGone(code, rosterCommand),
     readInvites(code, rosterCommand),          // pending only; drops index rows whose 30-day data key has expired
@@ -91,7 +92,7 @@ export async function GET(req: NextRequest) {
   if (!result || !Array.isArray(result[0])) {
     return unavailable();
   }
-  const [flat, meta, homework, gone, invites, logins] = result;
+  const [flat, meta, followUps, homework, gone, invites, logins] = result;
 
   // The hash FIELD is the child's id; the row's own childId is what the
   // device claimed, and the two agree except for malformed rows we skip.
@@ -120,6 +121,7 @@ export async function GET(req: NextRequest) {
       childId,
       synced: !!row,
       meta: meta[childId] || null,
+      followUpDate: followUps.get(childId) || null,
       hw: hwFor(homework[childId]),
       login: logins["cid:" + childId] || null,
     });
