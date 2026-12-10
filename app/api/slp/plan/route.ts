@@ -362,7 +362,7 @@ export async function POST(req: NextRequest) {
     const billing = annual ? await annualOfferCheckout(stripe) : {
       line_items,
       custom_text: { submit: { message: terms } },
-      ...(bfCoupon ? { discounts: [{ coupon: bfCoupon }] } : { allow_promotion_codes: true }),
+      ...(bfCoupon ? { discounts: [{ coupon: bfCoupon }] } : {}),
     };
     const session = await stripe.checkout.sessions.create({
       mode: "subscription",
