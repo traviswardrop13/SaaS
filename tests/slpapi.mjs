@@ -218,7 +218,11 @@ if (R) {
     await R.finishClaim("rachel-k4", mine.token, "kid1", kv);
     const other = await R.createInvite("rachel-k4", { ...good, label: "B." }, kv);
     ok("nobody is gone to begin with", (await R.isGone("rachel-k4", "kid1", kv)) === false);
+    await kv(["HSET", "slpfollowup:rachel-k4", "kid1", "2028-02-29"]);
+    await kv(["HSET", "slpfollowup:rachel-k4", "kid2", "2028-03-01"]);
     const r = await R.removeChild("rachel-k4", "kid1", kv);
+    ok("removing a child or withdrawing consent removes only their private follow-up date",
+      !kv.H.get("slpfollowup:rachel-k4").has("kid1") && kv.H.get("slpfollowup:rachel-k4").has("kid2"));
     ok("removeChild reports the child it removed", r && r.removed === "kid1", JSON.stringify(r));
     ok("…the roster row is gone, and the sibling's is not", !kv.H.get("slp:rachel-k4").has("kid1") && kv.H.get("slp:rachel-k4").has("kid2"));
     ok("…the homework row is gone", !kv.H.get("hw:rachel-k4").has("kid1"));
@@ -843,6 +847,42 @@ if (A) {
   ok("a parent's plan arrives only as one of planWord's two words, rides in the safe copy, and goes to the list",
     /plan: planWord\(body\?\.plan\),/.test(lead) &&
     /plan: lead\.plan,/.test(lead) && /source: safeLead\.source, plan: safeLead\.plan \}\)/.test(lead) && /plan: safeLead\.plan,/.test(lead));
+}
+
+// Private, clinician-chosen dates belong only to the authenticated roster.
+{
+  ok("the clinician can set a calendar follow-up without writing the family's homework or account",
+    !!(R && R.validFollowUpDate && R.readFollowUpDates && R.setFollowUpDate));
+  if (R && R.validFollowUpDate && R.readFollowUpDates && R.setFollowUpDate) {
+    ok("follow-ups accept real calendar dates including leap days",
+      R.validFollowUpDate("2028-02-29") && R.validFollowUpDate("2027-12-31"));
+    ok("follow-ups reject rolled-over dates, timestamps, missing values, and surplus characters",
+      [null, undefined, "", "2026-02-29", "2026-02-31", "0000-01-01", "2027-2-9", "2026-12-10T00:00:00Z", "2026-12-10 "]
+        .every(value => !R.validFollowUpDate(value)));
+    const kv = fakeKv();
+    await kv(["HSET", "slpfollowup:rachel-k4", "kid1", "2028-02-29"]);
+    await kv(["HSET", "slpfollowup:rachel-k4", "kid2", "invalid"]);
+    await kv(["HSET", "slpfollowup:another-slp", "kid1", "2028-03-01"]);
+    const dates = await R.readFollowUpDates("RACHEL-K4", kv);
+    ok("the clinician roster only reads its own valid dates", dates.get("kid1") === "2028-02-29" && !dates.has("kid2"));
+    let call;
+    const save = async cmd => { call = cmd; return 1 };
+    ok("setting a date uses a single atomic scoped write and a bounded retention period",
+      await R.setFollowUpDate("RACHEL-K4", "kid1", "2028-03-01", save) === true &&
+        call[0] === "EVAL" && call.includes("slpfollowup:rachel-k4") && call.includes("slpgone:rachel-k4") &&
+        call.includes("slp:rachel-k4") && call.includes("slpmeta:rachel-k4") && call.includes(R.HASH_TTL));
+    ok("clearing a date uses the same deletion-aware ownership guard",
+      await R.setFollowUpDate("RACHEL-K4", "kid1", null, save) === true && call.includes(""));
+    ok("a missing or withdrawn family cannot be updated",
+      await R.setFollowUpDate("our-code", "someone-else", "2027-01-01", async () => 0) === false);
+    let rejected = false;
+    try { await R.setFollowUpDate("our-code", "kid", null, async () => undefined); } catch { rejected = true; }
+    ok("a failed storage operation is never reported as a successful follow-up", rejected);
+  }
+  ok("the private follow-up leaves with a deleted clinician account", /followUpKey\(code\)/.test(read("lib/slpDelete.ts")));
+  ok("only the session-scoped clinician roster returns the date",
+    /followUpDate: followUps\.get\(childId\)/.test(read("app/api/slp/route.ts")) &&
+    ["app/api/pilot/route.ts", "app/api/homework/route.ts", "app/api/slp/team/route.ts"].every(p => !read(p).includes("followUpDate")));
 }
 
 console.log(fails ? fails + " FAILURES" : "ALL GREEN");
