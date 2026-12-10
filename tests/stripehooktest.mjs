@@ -41,7 +41,7 @@ function loadTs(file, cache = new Map()) {
 const KV_URL = "https://kv.stripehook.test.invalid";
 const HOOK = "https://services.leadconnectorhq.com/hooks/TEST/webhook-trigger/TEST";
 const K = new Map();
-let kvDown = false, crmStatus = 200, stripeDown = false, CUST_EMAIL = "New@Clinic.org", mailStatus = 200;
+let kvDown = false, crmStatus = 200, stripeDown = false, CUST_EMAIL = "New@Clinic.org", mailStatus = 200, LINE_ITEMS = [];
 const SENT = [], STRIPE = [], MAILS = [];
 globalThis.fetch = async (url, init = {}) => {
   const u = String(url);
@@ -52,8 +52,9 @@ globalThis.fetch = async (url, init = {}) => {
     if (op === "SET") { if (a.includes("NX") && K.has(a[0])) result = null; else { K.set(a[0], String(a[1])); result = "OK"; } }
     else if (op === "DEL") result = K.delete(a[0]) ? 1 : 0;
     else if (op === "GET") result = K.get(a[0]) ?? null;
+    else if (op === "GETDEL") { result = K.has(a[0]) ? K.get(a[0]) : null; K.delete(a[0]); }
     else if (op === "EXPIRE") result = 1;
-    else if (op === "EVAL" && String(a[0]).startsWith("-- slpbuymail:release\n")) result = K.get(a[2]) === a[3] ? (K.delete(a[2]) ? 1 : 0) : 0;
+    else if (op === "EVAL" && (String(a[0]).startsWith("-- slpbuymail:release\n") || String(a[0]).startsWith("-- parentmail:release\n"))) result = K.get(a[2]) === a[3] ? (K.delete(a[2]) ? 1 : 0) : 0;
     else throw new Error("fake kv does not speak " + op);
     return Response.json({ result });
   }
@@ -63,6 +64,7 @@ globalThis.fetch = async (url, init = {}) => {
     if (stripeDown) return new Response(JSON.stringify({ error: { message: "down" } }), { status: 500, headers: { "content-type": "application/json" } });
     if (pathOnly.startsWith("/v1/customers/")) return Response.json({ id: pathOnly.split("/").pop(), object: "customer", email: CUST_EMAIL });
     if (pathOnly.startsWith("/v1/subscriptions/")) return Response.json({ id: pathOnly.split("/").pop(), object: "subscription", metadata: {} });
+    if (pathOnly.endsWith("/line_items")) return Response.json({ object: "list", data: LINE_ITEMS });
     throw new Error("fake stripe does not speak " + pathOnly);
   }
   if (u === "https://api.resend.com/emails") {
@@ -73,6 +75,7 @@ globalThis.fetch = async (url, init = {}) => {
     SENT.push({ url: u, body: JSON.parse(init.body) });
     return new Response("{}", { status: crmStatus });
   }
+  if (u.endsWith("/api/lead")) return Response.json({ ok: false, captured: false });
   throw new Error("unexpected outbound call " + u);
 };
 
@@ -99,7 +102,7 @@ async function post(e, secret = SECRET) {
   const r = await route.POST(req);
   return { status: r.status, j: await r.json() };
 }
-const reset = () => { K.clear(); SENT.length = 0; STRIPE.length = 0; MAILS.length = 0; kvDown = false; crmStatus = 200; stripeDown = false; CUST_EMAIL = "New@Clinic.org"; mailStatus = 200; };
+const reset = () => { K.clear(); SENT.length = 0; STRIPE.length = 0; MAILS.length = 0; kvDown = false; crmStatus = 200; stripeDown = false; CUST_EMAIL = "New@Clinic.org"; mailStatus = 200; LINE_ITEMS = []; };
 
 // ── the meaning of each event (no network) ──
 {
@@ -291,10 +294,236 @@ reset();
   delete process.env.RESEND_API_KEY;
 }
 
+// ── a Stripe payment becomes a Sona login (10 Dec 2026) ──
+// The $27 parent lifetime payment link, and a Sona Pro checkout that never
+// signed anyone in. One grant, one email, a retry does not repeat either.
+{
+  process.env.RESEND_API_KEY = "re_test_fake";
+  const { readLifetime, lifetimeIds, isLifetimeGrant, parentLifeKey } = loadTs(path.join(REPO, "lib/stripePurchase.ts"));
+  const { parentTokKey } = loadTs(path.join(REPO, "lib/parentWelcome.ts"));
+  const welcome = loadTs(path.join(REPO, "app/api/family/welcome/route.ts"));
+  const ids = lifetimeIds();
+  ok("the live $27 price, product and payment link are the default mapping",
+    ids.has("prod_ViHc2rxApucCcP") && ids.has("price_1Ugr3MEg0RAWkp6ZqwJq9gQt") && ids.has("plink_1UlFeaEg0RAWkp6ZTdItxVnH"));
+  const life = (over = {}) => ({
+    id: "cs_life1", object: "checkout.session", mode: "payment", payment_status: "paid", status: "complete",
+    customer_details: { email: "Parent.Buyer@example.com" }, payment_intent: "pi_life1",
+    payment_link: "plink_1UlFeaEg0RAWkp6ZTdItxVnH", amount_total: 2700, currency: "usd", metadata: {},
+    client_reference_id: "someone.else@example.com", ...over,
+  });
+
+  reset();
+  let r = await post(evt("checkout.session.completed", life()));
+  const grant = K.get(parentLifeKey("parent.buyer@example.com"));
+  const mail = MAILS[0] || {};
+  const tok = String(mail.text || "").match(/https:\/\/app\.speaksona\.com\/api\/family\/welcome\?token=([^\s]+)/);
+  const token = tok ? decodeURIComponent(tok[1]) : "";
+  ok("a paid $27 payment link grants lifetime access for the checkout email, not client_reference_id",
+    r.status === 200 && r.j.sent === true && isLifetimeGrant(grant) && JSON.parse(grant).ref === "pi_life1" &&
+    K.get("parentlife:ref:pi_life1") === "parent.buyer@example.com" && !K.has("parentlife:someone.else@example.com"), r);
+  ok("…and Resend gets one welcome from Rachel, with the app steps and a one-time link, and no password",
+    MAILS.length === 1 && JSON.stringify(mail.to) === JSON.stringify(["parent.buyer@example.com"]) &&
+    /rachel@speaksona\.com/.test(mail.from) && mail.reply_to === "rachel@speaksona.com" &&
+    /iPhone/.test(mail.text) && /iPad/.test(mail.text) && /Settings/.test(mail.text) && /Restore access/.test(mail.text) &&
+    /apps\.apple\.com/.test(mail.text) && token && K.get(parentTokKey(token)) === "parent.buyer@example.com" &&
+    !/password/i.test(mail.text + mail.html) && SENT.length === 0, mail.subject);
+  ok("…the price was known from the payment link, so Stripe was not asked for line items",
+    !STRIPE.some((x) => x.path.endsWith("/line_items")));
+  await post(evt("checkout.session.completed", life()));
+  ok("Stripe's retry does not grant twice or email twice", MAILS.length === 1 && [...K.keys()].filter((k) => k.startsWith("parenttok:")).length === 1);
+
+  const page = await welcome.GET(new NextRequest("https://app.speaksona.com/api/family/welcome?token=" + encodeURIComponent(token)));
+  const getHtml = await page.text();
+  ok("opening the link does not spend it, and shows the email to type into the app",
+    page.status === 200 && getHtml.includes("Parent.Buyer@example.com") === false && getHtml.includes("parent.buyer@example.com") &&
+    /Settings/.test(getHtml) && /Restore/.test(getHtml) && K.get(parentTokKey(token)) === "parent.buyer@example.com");
+  const posted = await welcome.POST(new NextRequest("https://app.speaksona.com/api/family/welcome?token=" + encodeURIComponent(token), { method: "POST", headers: { origin: "https://app.speaksona.com" } }));
+  const postHtml = await posted.text();
+  ok("the button turns Sona on in that browser and spends the link",
+    posted.status === 200 && /sona\.sub\.v1/.test(postHtml) && /active:true/.test(postHtml) && postHtml.includes("parent.buyer@example.com") &&
+    !K.has(parentTokKey(token)));
+  const again = await welcome.POST(new NextRequest("https://app.speaksona.com/api/family/welcome?token=" + encodeURIComponent(token), { method: "POST", headers: { origin: "https://app.speaksona.com" } }));
+  const againHtml = await again.text();
+  ok("a second press says the link has expired and does not sign another browser in",
+    againHtml.includes("expired") && !/sona\.sub\.v1/.test(againHtml));
+
+  r = await post(evt("charge.refunded", { object: "charge", refunded: false, amount: 2700, amount_refunded: 500, payment_intent: "pi_life1" }));
+  ok("a partial refund leaves the access in place", r.j.ignored === "not-ours" && isLifetimeGrant(K.get(parentLifeKey("parent.buyer@example.com"))));
+  r = await post(evt("charge.refunded", { object: "charge", refunded: true, amount: 2700, amount_refunded: 2700, payment_intent: "pi_life1" }));
+  ok("a full refund removes the access", r.j.ignored === "revoked" && !K.has(parentLifeKey("parent.buyer@example.com")) && !K.has("parentlife:ref:pi_life1"), r);
+
+  reset(); LINE_ITEMS = [{ price: { id: "price_1Ugr3MEg0RAWkp6ZqwJq9gQt", product: "prod_ViHc2rxApucCcP" } }];
+  r = await post(evt("checkout.session.completed", life({ id: "cs_byprice", payment_intent: "pi_byprice", payment_link: null, customer_details: { email: "price.buyer@example.com" } })));
+  ok("the same purchase is recognized by its price when the event has no line items of its own",
+    r.j.sent === true && isLifetimeGrant(K.get(parentLifeKey("price.buyer@example.com"))) && STRIPE.some((x) => x.path.endsWith("/line_items")), r);
+
+  reset(); LINE_ITEMS = [{ price: { id: "price_other", product: "prod_other" } }];
+  r = await post(evt("checkout.session.completed", life({ id: "cs_other", payment_intent: "pi_other", payment_link: null, metadata: {}, amount_total: 2700 })));
+  ok("twenty-seven dollars on some other product is not lifetime access",
+    r.j.ignored === "not-ours" && MAILS.length === 0 && ![...K.keys()].some((k) => k.startsWith("parentlife:")), r);
+
+  reset();
+  process.env.STRIPE_LIFETIME_IDS = "";
+  r = await post(evt("checkout.session.completed", life({ id: "cs_meta", payment_intent: "pi_meta", payment_link: null, metadata: { plan: "parent-lifetime" }, line_items: { data: [] } })));
+  ok("metadata plan parent-lifetime matches even with the id list turned off",
+    r.j.sent === true && isLifetimeGrant(K.get(parentLifeKey("parent.buyer@example.com"))));
+  delete process.env.STRIPE_LIFETIME_IDS;
+
+  reset();
+  r = await post(evt("checkout.session.completed", life({ mode: "subscription", status: "complete", subscription: "sub_notlife", metadata: { plan: "family" } })));
+  ok("a subscription checkout is never the parent lifetime grant",
+    r.j.ignored === "not-ours" && MAILS.length === 0 && ![...K.keys()].some((k) => k.startsWith("parentlife:")));
+
+  reset();
+  r = await post(evt("checkout.session.completed", life({ payment_status: "unpaid" })));
+  ok("an unpaid session grants nothing", r.j.ignored === "not-ours" && MAILS.length === 0);
+
+  reset(); CUST_EMAIL = "retrieved.parent@example.com";
+  r = await post(evt("checkout.session.completed", life({ id: "cs_cust", payment_intent: "pi_cust", customer_details: null, customer_email: null, customer: "cus_retrieved" })));
+  ok("with no address on the session, the Stripe customer's email is the buyer",
+    r.j.sent === true && JSON.stringify((MAILS[0] || {}).to) === JSON.stringify(["retrieved.parent@example.com"]), r);
+
+  reset(); CUST_EMAIL = "";
+  r = await post(evt("checkout.session.completed", life({ id: "cs_nobody", payment_intent: "pi_nobody", customer_details: null, customer_email: null, customer: "cus_nobody" })));
+  ok("a payment with no email is left alone", r.j.ignored === "no-email" && MAILS.length === 0 && !STRIPE.some((x) => x.method === "POST"), r);
+
+  reset(); stripeDown = true; CUST_EMAIL = "down@example.com";
+  r = await post(evt("checkout.session.completed", life({ id: "cs_down", payment_intent: "pi_down", customer_details: null, customer: "cus_down" })));
+  ok("Stripe not answering for the buyer is a 503, and nothing is granted",
+    r.status === 503 && MAILS.length === 0 && ![...K.keys()].some((k) => k.startsWith("parentlife:")), r);
+
+  reset(); mailStatus = 500;
+  r = await post(evt("checkout.session.completed", life({ id: "cs_mailfail", payment_intent: "pi_mailfail" })));
+  ok("an email that did not go is a 503, the grant is kept, and the send mark is given back",
+    r.status === 503 && isLifetimeGrant(K.get(parentLifeKey("parent.buyer@example.com"))) && !K.has("parentmail:pi_mailfail"), r);
+  mailStatus = 200;
+  r = await post(evt("checkout.session.completed", life({ id: "cs_mailfail", payment_intent: "pi_mailfail" })));
+  ok("…and Stripe's retry sends it", r.status === 200 && r.j.sent === true && MAILS.length === 2 && K.get("parentmail:pi_mailfail") === "sent", [r, MAILS.length]);
+
+  reset();
+  process.env.GHL_API_TOKEN = "ghl-test"; process.env.GHL_LOCATION_ID = "loc-test";
+  r = await post(evt("checkout.session.completed", life({ id: "cs_resend", payment_intent: "pi_resend" })));
+  ok("the welcome goes through Resend even when GoHighLevel is configured",
+    r.j.sent === true && MAILS.length === 1 && /rachel@speaksona\.com/.test((MAILS[0] || {}).from));
+  delete process.env.GHL_API_TOKEN; delete process.env.GHL_LOCATION_ID;
+
+  reset();
+  const saveEnv = process.env.VERCEL_ENV; process.env.VERCEL_ENV = "production";
+  r = await post(evt("checkout.session.completed", life({ id: "cs_testmode", payment_intent: "pi_testmode" }), undefined, false));
+  ok("a test-mode payment is ignored on production", r.j.ignored === "test-mode" && MAILS.length === 0);
+  if (saveEnv === undefined) delete process.env.VERCEL_ENV; else process.env.VERCEL_ENV = saveEnv;
+
+  // Sona Pro from a payment link: no signed-in dashboard, so stamp the buyer and email the sign-in link.
+  const { readFreeDashboardSignup } = loadTs(path.join(REPO, "lib/slpAuth.ts"));
+  reset(); CUST_EMAIL = "created.link@example.com";
+  r = await post(evt("customer.subscription.created", proSub({ id: "sub_createdlink", status: "active", customer: "cus_cl", metadata: { plan: "slp-pro" } })));
+  const stamp = STRIPE.find((x) => x.method === "POST" && x.path === "/v1/subscriptions/sub_createdlink");
+  const proMail = MAILS[0] || {};
+  const pend = [...K.entries()].filter(([k]) => k.startsWith("slptok:")).map(([, v]) => readFreeDashboardSignup(String(v))).find((p) => p && p.email);
+  ok("a Sona Pro subscription with no buyer is stamped with the Stripe customer's email and emailed a sign-in link",
+    r.status === 200 && !!stamp && stamp.body.includes("metadata[slp]=created.link%40example.com") && stamp.body.includes("metadata[source]=link") &&
+    MAILS.length === 1 && JSON.stringify(proMail.to) === JSON.stringify(["created.link@example.com"]) &&
+    !!pend && pend.email === "created.link@example.com" && K.get("slpbuymail:sub_createdlink") === "sent" &&
+    !K.has("slpacct:created.link@example.com"), [r, stamp && stamp.body, MAILS.length]);
+  ok("…and GoHighLevel hears the start for that clinician",
+    SENT.length === 1 && SENT[0].body.email === "created.link@example.com" && SENT[0].body.event === "started");
+  await post(evt("customer.subscription.created", proSub({ id: "sub_createdlink", status: "active", customer: "cus_cl", metadata: { plan: "slp-pro", slp: "created.link@example.com", source: "link" } })));
+  ok("a second delivery does not send a second sign-in link", MAILS.length === 1);
+
+  reset();
+  const existing = JSON.stringify({ email: "link.buyer@clinic.org", code: "KEEPME", terms: "pro-2026-11-12" });
+  K.set("slpacct:link.buyer@clinic.org", existing);
+  K.set("slpplan-pro:link.buyer@clinic.org", JSON.stringify({ none: true }));
+  r = await post(evt("checkout.session.completed", {
+    id: "cs_prolink1", object: "checkout.session", mode: "subscription", status: "complete", payment_status: "paid", amount_total: 1999,
+    customer_details: { email: "Link.Buyer@clinic.org" }, subscription: "sub_prolink1", payment_link: "plink_pro_test", metadata: { plan: "slp-pro" },
+  }));
+  ok("a Sona Pro payment-link checkout stamps the subscription, emails the sign-in link, and does not rewrite an account that already exists",
+    r.status === 200 && r.j.sent === true && K.get("slpacct:link.buyer@clinic.org") === existing && !K.has("slpplan-pro:link.buyer@clinic.org") &&
+    STRIPE.some((x) => x.method === "POST" && x.path === "/v1/subscriptions/sub_prolink1" && x.body.includes("metadata[slp]=link.buyer%40clinic.org")) &&
+    MAILS.length === 1 && JSON.stringify(MAILS[0].to) === JSON.stringify(["link.buyer@clinic.org"]) && K.get("slpbuymail:sub_prolink1") === "sent", r);
+
+  reset();
+  r = await post(evt("checkout.session.completed", {
+    id: "cs_dashbuy", object: "checkout.session", mode: "subscription", status: "complete", amount_total: 1999,
+    customer_details: { email: "dash@clinic.org" }, subscription: "sub_dashbuy", metadata: { plan: "slp-pro", slp: "dash@clinic.org" },
+  }));
+  ok("a dashboard checkout, where the clinician was already signed in, sends no sign-in email",
+    r.j.ignored === "signed-in" && MAILS.length === 0 && STRIPE.length === 0, r);
+
+  ok("readLifetime ignores a subscription and an unpaid payment",
+    readLifetime({ mode: "subscription", payment_status: "paid", payment_link: "plink_1UlFeaEg0RAWkp6ZTdItxVnH", id: "cs_x" }).kind === "no" &&
+    readLifetime({ mode: "payment", payment_status: "unpaid", id: "cs_y", payment_intent: "pi_y", payment_link: "plink_1UlFeaEg0RAWkp6ZTdItxVnH" }).kind === "no");
+
+  // The weekend /discount checkout: Sona Pro, coupon sona-pro-bf-2026, $9.99
+  // for 3 months. Same login email as /plans, and the link signs the buyer
+  // into the dashboard.
+  const bfMeta = { plan: "slp-pro", slp: "Promo.Buyer@clinic.org", from: "plans", offer: "bf-2026" };
+  reset();
+  r = await post(evt("customer.subscription.created", proSub({ id: "sub_bf1", status: "active", metadata: bfMeta })));
+  const bfMail = MAILS[0] || {};
+  const bfTok = String(bfMail.text || "").match(/https:\/\/app\.speaksona\.com\/api\/slp\/auth\/verify\?token=([^\s]+)/);
+  const bfToken = bfTok ? decodeURIComponent(bfTok[1]) : "";
+  ok("a discounted Sona Pro start ($9.99 coupon, from /plans or /discount) emails one sign-in link",
+    r.status === 200 && MAILS.length === 1 && JSON.stringify(bfMail.to) === JSON.stringify(["promo.buyer@clinic.org"]) &&
+    /Sona Pro is on/.test(bfMail.subject || "") && /slp-login\.html/.test(bfMail.text || "") && !!bfToken &&
+    K.get("slpbuymail:sub_bf1") === "sent" && !K.has("slpacct:promo.buyer@clinic.org"), r);
+  r = await post(evt("checkout.session.completed", {
+    id: "cs_bf1", object: "checkout.session", mode: "subscription", status: "complete", payment_status: "paid", amount_total: 999,
+    customer_details: { email: "Promo.Buyer@clinic.org" }, subscription: "sub_bf1",
+    metadata: bfMeta, discounts: [{ coupon: "sona-pro-bf-2026" }],
+  }));
+  ok("…the checkout session for that same subscription does not send a second email",
+    r.status === 200 && MAILS.length === 1, r);
+
+  const verify = loadTs(path.join(REPO, "app/api/slp/auth/verify/route.ts"));
+  const verifyUrl = "https://app.speaksona.com/api/slp/auth/verify?token=" + encodeURIComponent(bfToken);
+  const seen = await verify.GET(new NextRequest(verifyUrl));
+  const seenHtml = await seen.text();
+  ok("the link opens a sign-in button and does not use itself up",
+    seen.status === 200 && /Sign in/.test(seenHtml) && [...K.keys()].some((k) => k.startsWith("slptok:")));
+  const signed = await verify.POST(new NextRequest(verifyUrl, { method: "POST", headers: { origin: "https://app.speaksona.com" } }));
+  let acct = null;
+  try { acct = JSON.parse(K.get("slpacct:promo.buyer@clinic.org") || "null"); } catch { acct = null; }
+  ok("pressing the button creates the account, sets the dashboard cookie, and opens the dashboard",
+    signed.status === 303 && signed.headers.get("location") === "https://app.speaksona.com/slp.html?start=trial" &&
+    /slp_session=/.test(signed.headers.get("set-cookie") || "") && acct && acct.email === "promo.buyer@clinic.org" && acct.terms === "pro-2026-11-12",
+    { status: signed.status, location: signed.headers.get("location"), cookie: signed.headers.get("set-cookie"), acct });
+  const spent = await verify.GET(new NextRequest(verifyUrl));
+  ok("the same link does not sign anyone in twice; the sign-in page is where a fresh link is requested",
+    spent.status === 302 && spent.headers.get("location") === "https://app.speaksona.com/slp-login.html?err=expired");
+  const dash = readFileSync(path.join(REPO, "public/slp.html"), "utf8");
+  ok("that dashboard address opens another checkout only while the dashboard is locked and a free trial is still offered",
+    /start&&dashLocked\(\)&&proOffer\(\)&&proTrial\(\)/.test(dash));
+
+  // The promo page may stamp the coupon and the email without from: plans.
+  reset();
+  r = await post(evt("checkout.session.completed", {
+    id: "cs_disc1", object: "checkout.session", mode: "subscription", status: "complete", payment_status: "paid", amount_total: 999,
+    customer_details: { email: "Weekend.Buyer@clinic.org" }, subscription: "sub_disc1",
+    metadata: { plan: "slp-pro", slp: "Weekend.Buyer@clinic.org", offer: "bf-2026" },
+    discounts: [{ coupon: { id: "sona-pro-bf-2026" } }],
+  }));
+  ok("a /discount checkout with the coupon and no from: plans still emails the dashboard sign-in, once",
+    r.status === 200 && r.j.sent === true && MAILS.length === 1 && JSON.stringify(MAILS[0].to) === JSON.stringify(["weekend.buyer@clinic.org"]) &&
+    /\/api\/slp\/auth\/verify\?token=/.test(MAILS[0].text || "") && K.get("slpbuymail:sub_disc1") === "sent", r);
+  r = await post(evt("customer.subscription.created", proSub({
+    id: "sub_disc1", status: "active",
+    metadata: { plan: "slp-pro", slp: "weekend.buyer@clinic.org", offer: "bf-2026" },
+    discount: { coupon: { id: "sona-pro-bf-2026", object: "coupon" } },
+  })));
+  ok("…and the subscription event for it does not send another", MAILS.length === 1 && r.status === 200, r);
+
+  delete process.env.RESEND_API_KEY;
+}
+
 // ── the source never logs an address or keeps money ──
 {
-  const src = readFileSync(path.join(REPO, "app/api/stripe/webhook/route.ts"), "utf8") + readFileSync(path.join(REPO, "lib/stripeHook.ts"), "utf8");
+  const src = readFileSync(path.join(REPO, "app/api/stripe/webhook/route.ts"), "utf8") + readFileSync(path.join(REPO, "lib/stripeHook.ts"), "utf8") +
+    readFileSync(path.join(REPO, "lib/stripePurchase.ts"), "utf8") + readFileSync(path.join(REPO, "lib/parentWelcome.ts"), "utf8") +
+    readFileSync(path.join(REPO, "app/api/family/welcome/route.ts"), "utf8");
   ok("no console line carries an email", !/console\.[a-z]+\([^)]*email/i.test(src));
+  ok("the welcome never contains a password", !/password/i.test(readFileSync(path.join(REPO, "lib/parentWelcome.ts"), "utf8") + readFileSync(path.join(REPO, "app/api/family/welcome/route.ts"), "utf8")));
 }
 
 console.log(`\n${passes} passed, ${fails} failed`);

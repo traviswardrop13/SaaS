@@ -1348,6 +1348,19 @@ const count = (pred) => S.calls.filter(pred).length;
   ok("…nor on a clinician's OWN Premium: that reaches their phone by the dashboard's link", r.json.active === false, JSON.stringify(r.json));
   S.subs.delete("sub_restore_self");
 
+  const lifeEmail = "lifetime.mom@example.com";
+  const beforeLife = S.calls.length;
+  KV.K.set("parentlife:" + lifeEmail, JSON.stringify({ kind: "parent-lifetime", ref: "pi_life1", at: "2026-12-10T00:00:00.000Z" }));
+  r = await call(R.subscription, "GET", "/api/subscription?email=Lifetime.Mom@example.com");
+  ok("a recorded one-time parent purchase restores, without asking Stripe",
+    r.status === 200 && r.json.active === true && r.json.kind === "once" && !S.calls.slice(beforeLife).some((c) => c[0] === "customers.list"), JSON.stringify(r.json));
+  KV.K.set("parentlife:stray@example.com", "1");
+  r = await call(R.subscription, "GET", "/api/subscription?email=stray@example.com");
+  ok("a stray mark is not access: restore still asks Stripe and finds nothing",
+    r.json.active === false && S.calls.some((c) => c[0] === "customers.list" && c[1] === "stray@example.com"), JSON.stringify(r.json));
+  KV.K.delete("parentlife:" + lifeEmail);
+  KV.K.delete("parentlife:stray@example.com");
+
   CH._resetCharterMemo();
   const spots = await CH.charterSpots({ subscriptions: { search: async () => ({ data: [S.subs.get("sub_good"), S.subs.get("sub_lost")], has_more: false }) } });
   ok("a caseload subscription (no tier) is never counted as a charter spot", spots.taken === 0 && spots.source === "stripe", JSON.stringify(spots));
