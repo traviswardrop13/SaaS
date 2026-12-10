@@ -561,10 +561,10 @@ ok("there are pages for the glob to cover", pages.length > 20, String(pages.leng
     const bfShown = bfPage.replace(/<!--[\s\S]*?-->/g, "").replace(/<script[\s\S]*?<\/script>/g, "").replace(/<[^>]+>/g, " ").replace(/&rsquo;/g, "'").replace(/\s+/g, " ");
     // Travis, 25 Nov 2026: "not have anything about pricing in the email
     // collection": the opt-in only takes the email; the figures are /plans'.
-    ok("the Black Friday opt-in leads with the practice, says when the deal ends, shows no price or trial, and under the button only \"Unsubscribe anytime.\"",
+    ok("the Black Friday opt-in leads with the practice, says when the deal ends, and shows no price, trial, or unsubscribe line",
       bfShown.includes("Give families speech homework they’ll actually use. Kids say their sound to play. Free for every family on your caseload.") && !/half off/i.test(bfPage) &&
       bfShown.includes("Ends Sunday, November 29 at 11:59 PM Mountain.") && !/\$\d/.test(bfShown) &&
-      !/free trial|days free|email you about/i.test(bfShown) && bfShown.includes("Unsubscribe anytime."), bfShown.slice(0, 300));
+      !/free trial|days free|email you about|Unsubscribe anytime/i.test(bfShown), bfShown.slice(0, 300));
     // One word for the deal across the funnel (Travis, 25 Nov 2026: the
     // emails, the buttons and the checkout say "50% off"), and a share card
     // that never promises free days the deal does not give.

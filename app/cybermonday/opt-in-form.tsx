@@ -104,7 +104,7 @@ export function CyberOptInForm({ endsAt, initiallyOpen }: { endsAt: number; init
           maxLength={254} required aria-describedby={error ? "cm-optin-consent cm-optin-error" : "cm-optin-consent"} />
         <button type="submit" className="cm-cta" disabled={busy}>{busy ? "One moment…" : "Get Started"}</button>
       </div>
-      <p id="cm-optin-consent">We’ll email you about Sona. Unsubscribe anytime.</p>
+      <p id="cm-optin-consent">We’ll email you about Sona.</p>
       {error && <p id="cm-optin-error" role="alert">{error}</p>}
     </form>
   );
