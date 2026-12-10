@@ -1044,7 +1044,7 @@ for (const [when, count, first] of [["2026-10-01T09:00:00", 36, null]]   /* ever
     ended: document.getElementById("endedGo").hidden,
     love: /Kids love playing the games and reading the picture books\./.test(document.body.innerText),
     one: /One SLP price/.test(document.body.innerText) && /Not a price per student/.test(document.body.innerText),
-    earn: /\$8/.test(document.body.innerText) && /\$24/.test(document.body.innerText) && /Families never count/.test(document.body.innerText),
+    earn: /Refer 3 SLPs, get Sona Pro free/.test(document.body.innerText) && /Once 3 SLPs you referred are paying, your Sona Pro is free for as long as they keep paying/.test(document.body.innerText) && !/\$8\b/.test(document.body.innerText),
   }));
   ok("before the end: the $9.99 price, a countdown, and the three things the page is for",
     shown.h === "50% off Sona Pro." && shown.badge === "50% off" && /\$19\.99/.test(shown.price) && /\$9\.99/.test(shown.price) && /a month/.test(shown.price) &&

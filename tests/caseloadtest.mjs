@@ -3127,13 +3127,12 @@ const count = (pred) => S.calls.filter(pred).length;
     !/offer: "discount-2026"|DISCOUNT_OFFER/.test(readFileSync(path.join(ROOT, "public/for-slps.html"), "utf8")));
   ok("the page names the same end, the $9.99 for 3 months, then $19.99, and stops at /plans",
     page.includes("var DISCOUNT_ENDS_AT = Date.UTC(2026, 11, 14, 6, 59, 0);") && page.includes("var OFFER = \"discount-2026\";") &&
-    page.includes("$9.99") && page.includes("$19.99") && page.includes("for 3 months") && page.includes('href="/plans"') &&
+    page.includes("$9.99") && page.includes("$19.99") && page.includes("first 3 months") && page.includes('href="/plans"') &&
     page.includes("This offer has ended.") && page.includes("Unlimited family accounts"));
-  const rf = readFileSync(path.join(ROOT, "lib/referral.ts"), "utf8");
-  const pay = (/export const REFERRAL_PAY = "([^"]+)"/.exec(rf) || [])[1];
-  ok("the page's referral line is the real Share & earn program: " + pay + " a month, three of them",
-    page.includes(">" + pay + "<") && page.includes(">$" + (3 * Number((/export const REFERRAL_CENTS = (\d+)/.exec(rf) || [])[1]) / 100) + "<") &&
-    page.includes("Families never count."));
+  ok("the discount page says refer 3 SLPs and Sona Pro is free, and never the $8 a month payout",
+    page.includes("Refer 3 SLPs, get Sona Pro free.") &&
+    page.includes("Once 3 SLPs you referred are paying, your Sona Pro is free for as long as they keep paying.") &&
+    !/\$8\b/.test(page) && !/a month for each SLP/.test(page));
 
   at("2026-12-12T18:00:00Z");
   const who = "redeem@brightsteps.example";
