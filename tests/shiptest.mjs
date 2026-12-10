@@ -331,16 +331,16 @@ ok("there are pages for the glob to cover", pages.length > 20, String(pages.leng
     (form.match(/<button\b/g) || []).length === 1 &&
     !/<input\b/.test(form) && !/<select\b/.test(form) && !/<textarea\b/.test(form) && !/id="fEmail"/.test(slps) &&
     (slps.match(/<form\b/g) || []).length === 1 && !/id="startModal"/.test(slps));
-  ok("both clinician calls to action say Start your free trial, and the closing one buys (Stripe) or asks for the email",
-    /\$\("finalGo"\)\.onclick = function \(\) \{ buyOrAsk\(PICK \|\| "pro"\); \};/.test(slps) &&
-    (slps.replace(/<!--[\s\S]*?-->/g, "").match(/>Start your free trial</g) || []).length === 2 && !/Get the free dashboard/.test(slps));
-  // SLPPRO1 (17 Nov 2026): the trial's terms beside its button, read from
-  // lib/caseload.ts (the static page cannot import it, so this pins them).
+  ok("the closing clinician button starts the trial through the existing checkout",
+    slps.includes('$("finalGo").onclick = function () { buyOrAsk(PICK || "pro"); };') &&
+    /id="finalGo" type="button">Start your free trial<\/button>/.test(slps) && !/Get the free dashboard/.test(slps));
+  // The main button names the trial duration and the plan card shows the price.
   {
     const cl = readFileSync(APP + "/lib/caseload.ts", "utf8");
     const price = /export const PRO_PRICE = "([^"]+)"/.exec(cl)[1], per = /export const PRO_PER = "([^"]+)"/.exec(cl)[1], days = /export const PRO_TRIAL_DAYS = (\d+)/.exec(cl)[1];
-    ok("the signup button names the trial's terms from lib/caseload: " + days + " days free, then " + price + " " + per + ", cancel anytime",
-      /aria-describedby="fTerms fNext"/.test(form) && new RegExp('id="fTerms">' + days + " days free, then \\" + price + " " + per + "\\. Cancel anytime\\.<").test(form), (form.match(/id="fTerms">[^<]*/) || [""])[0]);
+    ok("the main clinician button names the trial duration, with the price on the plan card",
+      form.includes('aria-describedby="fTerms fNext">Start Your ' + days + '-Day Free Trial!</button>') &&
+      form.includes('id="fTerms" hidden></p>') && slps.includes('<b>' + price + '</b> ' + per + '</p>'));
   }
   ok("…and says the next step is Stripe's checkout (BUYNOW1)",
     /id="fNext">Secure checkout with Stripe\.</.test(form));

@@ -138,7 +138,7 @@ header {
 .hero-quote figcaption { margin-top: 9px; color: var(--muted); font-size: 14px; }
 .hero-quote figcaption b { color: var(--teal-deep); }
 .next-step { color: var(--body); font-size: 13px; }
-/* the trial's terms, said beside its button (SLPPRO1) */
+/* The charge shown to signed-in clinicians who already used their trial. */
 .next-step.trial-terms { color: var(--ink); font-size: 14px; font-weight: 800; margin-bottom: -6px; }
 .serr { color: #a52c38; font-size: 14px; font-weight: 900; }
 .serr:empty { display: none; }
@@ -352,6 +352,10 @@ a.btn { text-decoration: none; }
 .plans-hero { background: linear-gradient(140deg, #172443 25%, #233658 70%, #1b4549); color: #fffaf0; }
 .plans-hero .eyebrow { color: #d8efe2; }
 .plans-hero .hero h1 span { color: inherit; }
+.plans-hero:not(.bf-band) .hero-intro { row-gap: clamp(14px, 1.5vw, 20px); }
+.plans-hero:not(.bf-band) .hero h1 { line-height: 1.04; }
+.plans-hero:not(.bf-band) .hero-l { padding-top: clamp(2px, .6vw, 8px); gap: clamp(16px, 1.7vw, 25px); }
+.plans-hero:not(.bf-band) .trial-terms { margin-bottom: 0; }
 :is(.optin-hero, .plans-hero) .lede { color: #e5ecee; }
 
 /* ── Black Friday (BF1, 24 Nov 2026): /blackfriday and /plans' mode ── */
