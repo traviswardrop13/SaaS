@@ -4,6 +4,7 @@ import { readSession, liveSession, kvConfigured, kvCmd } from "@/lib/slpAuth";
 import { tellCrm } from "@/lib/slpLead";
 import { rateLimit } from "@/lib/rateLimit";
 import { ANNUAL_OFFER, annualOfferOpen, annualOfferCheckout } from "@/lib/slpAnnualOffer";
+import { DISCOUNT_OFFER, discountOn, discountTerms, ensureDiscountCoupon } from "@/lib/slpDiscount";
 import {
   planStatus, selfStatus, proStatus, clinicStatus, beforeProSale, dashboardOpen, alsoRenews, activateFromSession, readAcct, readPlan, grandfathered, StoreUnavailable, clinicOn,
   PRO_CENTS, PRO_PRICE, PRO_PER, PRO_INTERVAL, PRO_TRIAL_DAYS, PRO_PLAN, PRO_NAME,
@@ -211,7 +212,11 @@ export async function POST(req: NextRequest) {
   // clinician never read.
   const kind = body && body.plan === "pro" ? "pro" : body && body.plan === "clinic" ? "clinic" : null;
   const annual = kind === "pro" && body.offer === ANNUAL_OFFER;
-  if (body.offer !== undefined && (!annual || !annualOfferOpen())) {
+  // The redemption weekend (/discount). A signed-in clinician uses this
+  // route, the same Sona Pro checkout as the dashboard, with the coupon
+  // only when the offer is still open. No offer: the ordinary trial.
+  const discount = kind === "pro" && body.offer === DISCOUNT_OFFER;
+  if (body.offer !== undefined && !(annual && annualOfferOpen()) && !(discount && discountOn())) {
     return NextResponse.json({ ok: false, unavailable: true, error: "This offer is unavailable." }, { status: 409 });
   }
   if (!kind) {
@@ -315,7 +320,14 @@ export async function POST(req: NextRequest) {
   // the checkout is the ordinary one (the trial, if they have it) and its
   // words below say so.
   let bfCoupon = "";
-  if (kind === "pro" && !annual && bfOn()) {
+  let discounting = false;
+  if (discount) {
+    discounting = true;
+    if (!discountOn()) return NextResponse.json({ ok: false, unavailable: true, error: "This offer is unavailable." }, { status: 409 });
+    try { bfCoupon = await ensureDiscountCoupon(stripe); }
+    catch (e) { console.error("[slp plan] the redemption coupon is unavailable:", e instanceof Error ? e.message : String(e)); }
+    if (!bfCoupon || !discountOn()) return NextResponse.json({ ok: false, unavailable: true, error: "This offer is unavailable." }, { status: 409 });
+  } else if (kind === "pro" && !annual && bfOn()) {
     try { bfCoupon = await ensureBfCoupon(stripe); }
     catch (e) { console.error("[slp plan] the Black Friday coupon is unavailable:", e instanceof Error ? e.message : String(e)); }
   }
@@ -343,7 +355,7 @@ export async function POST(req: NextRequest) {
   // Clinic `slp` is the OWNER, the clinician paying. Never a `tier`:
   // lib/charter counts `tier: charter` subscriptions as the fifty FAMILY
   // spots, and neither plan is one.
-  const campaign = annual ? ANNUAL_OFFER : bfCoupon ? BF_OFFER : "";
+  const campaign = annual ? ANNUAL_OFFER : discounting ? DISCOUNT_OFFER : bfCoupon ? BF_OFFER : "";
   const metadata: Record<string, string> = { plan: offer.plan, slp: s.email, ...(campaign ? { offer: campaign } : {}) };
   const code = String((acct && acct.code) || "");
   // WHAT THE CLINICIAN AGREES TO, said beside the button they press (an
@@ -354,9 +366,11 @@ export async function POST(req: NextRequest) {
   const bfThen = BF_PRICE + " a month for your first " + BF_MONTHS + " months (Black Friday), then ";
   const terms = trial
     ? "No charge today. Your free trial lasts " + offer.trialDays + " days; after that, " + offer.price + " " + offer.per + " until you cancel. Cancel before the trial ends and you pay nothing."
-    : bfCoupon
-      ? bfThen + offer.price + " " + offer.per + ". Charged today and every month until you cancel. Cancel anytime: " + offer.keeps
-      : offer.price + " " + offer.per + ", charged today and every month until you cancel. Cancel anytime: " + offer.keeps;
+    : discounting
+      ? discountTerms()
+      : bfCoupon
+        ? bfThen + offer.price + " " + offer.per + ". Charged today and every month until you cancel. Cancel anytime: " + offer.keeps
+        : offer.price + " " + offer.per + ", charged today and every month until you cancel. Cancel anytime: " + offer.keeps;
 
   try {
     const billing = annual ? await annualOfferCheckout(stripe) : {
@@ -384,7 +398,7 @@ export async function POST(req: NextRequest) {
       success_url: `${origin}/slp.html?plan_session={CHECKOUT_SESSION_ID}#premium`,
       // From /plans (BUYNOW1, 25 Nov 2026: the plan buttons open Stripe
       // straight away), Cancel goes back to /plans, never the dashboard.
-      cancel_url: annual ? `${origin}/cybermonday/plans#offer` : body.back === "plans" ? `${origin}/plans#pricing` : `${origin}/slp.html#premium`,
+      cancel_url: annual ? `${origin}/cybermonday/plans#offer` : discounting ? `${origin}/discount` : body.back === "plans" ? `${origin}/plans#pricing` : `${origin}/slp.html#premium`,
     });
     if (!session.url) return NextResponse.json({ ok: false, error: "Checkout failed." }, { status: 502 });
     // `cancelPro`: they hold Sona Pro and are buying Sona Clinic. The page

@@ -144,7 +144,7 @@ ok("there are pages for the glob to cover", pages.length > 20, String(pages.leng
     /rel="canonical" href="https:\/\/www\.speaksona\.com\/"/.test(start) &&
     /og:url" content="https:\/\/www\.speaksona\.com\/"/.test(start));
   ok("every landing route revalidates (a rewritten path is not on the list read from disk)",
-    ["/", "/plans", "/checkout", "/blackfriday", "/blackfriday/plans", "/for-parents"].every((r) => new RegExp('source: "' + r.replace(/\//g, "\\/") + '", headers: noStore').test(code)));
+    ["/", "/plans", "/checkout", "/blackfriday", "/blackfriday/plans", "/discount", "/for-parents"].every((r) => new RegExp('source: "' + r.replace(/\//g, "\\/") + '", headers: noStore').test(code)));
 
   // A LINK WITH NO CARD IS A GREY BOX. The pages are static and inherit
   // nothing from app/layout.tsx, so each carries its own.
@@ -387,7 +387,7 @@ ok("there are pages for the glob to cover", pages.length > 20, String(pages.leng
   // as a clinician (role "slp", through /onboarding.html?slp=1, which nothing
   // links to) and never in the iPhone app.
   // parents.html is checked above: exactly one footer link, nothing else.
-  const CLIN = new Set(["for-slps.html", "start.html", "bf.html", "slp.html", "slp-login.html", "settings.html", "parents.html"]);
+  const CLIN = new Set(["for-slps.html", "start.html", "bf.html", "discount.html", "slp.html", "slp-login.html", "settings.html", "parents.html"]);
   const TO_CLIN = /href=["'](https?:\/\/(www\.)?speaksona\.com)?\/(for-slps|slp-login|slps\b|slp\.html|slp["'?#])/;
   const fam = pages.filter((f) => !CLIN.has(f) && TO_CLIN.test(strip(readFileSync(APP + "/public/" + f, "utf8"))))
     .concat(["app/families/page.tsx", "app/terms/page.tsx", "app/support/page.tsx", "app/privacy/page.tsx", "app/layout.tsx", "lib/nurture.ts", "lib/report.ts", "lib/revenuecat.ts"]

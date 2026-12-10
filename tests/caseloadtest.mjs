@@ -3108,6 +3108,146 @@ const count = (pred) => S.calls.filter(pred).length;
   delete process.env.STRIPE_PRICE_ID_SLP_PRO_ANNUAL;
 }
 
+// ── REDEMPTION WEEKEND (/discount): the Black Friday price again, only when
+// the checkout asks for it, until Sunday 13 Dec 2026 at 11:59 PM Mountain.
+// /plans, with no offer, stays the 14-day trial at $19.99. ──
+{
+  const realNow = Date.now;
+  const at = (iso) => { const t = Date.parse(iso); Date.now = () => t; };
+  const D = L("lib/slpDiscount.ts");
+  delete process.env.SONA_BF_FORCE;
+  delete process.env.STRIPE_PRICE_ID_SLP_PRO;
+  ok("the redemption weekend ends Sunday 13 Dec 2026 at 11:59 PM in Boise (MST, UTC-7)",
+    D.DISCOUNT_ENDS_AT === Date.parse("2026-12-14T06:59:00.000Z") && D.discountOn(D.DISCOUNT_ENDS_AT - 1) === true && D.discountOn(D.DISCOUNT_ENDS_AT) === false &&
+    D.DISCOUNT_OFFER === "discount-2026" && D.DISCOUNT_COUPON === "sona-pro-bf-2026" && D.DISCOUNT_FALLBACK_COUPON === "sona-pro-discount-2026");
+  const page = readFileSync(path.join(ROOT, "public/discount.html"), "utf8");
+  const cfg = readFileSync(path.join(ROOT, "next.config.js"), "utf8");
+  ok("/discount is its own page, and /plans is still the ordinary plans page",
+    /source: "\/discount", destination: "\/discount\.html"/.test(cfg) && /source: "\/plans", destination: "\/for-slps\.html"/.test(cfg) &&
+    !/offer: "discount-2026"|DISCOUNT_OFFER/.test(readFileSync(path.join(ROOT, "public/for-slps.html"), "utf8")));
+  ok("the page names the same end, the $9.99 for 3 months, then $19.99, and stops at /plans",
+    page.includes("var DISCOUNT_ENDS_AT = Date.UTC(2026, 11, 14, 6, 59, 0);") && page.includes("var OFFER = \"discount-2026\";") &&
+    page.includes("$9.99") && page.includes("$19.99") && page.includes("for 3 months") && page.includes('href="/plans"') &&
+    page.includes("This offer has ended.") && page.includes("Unlimited family accounts"));
+  const rf = readFileSync(path.join(ROOT, "lib/referral.ts"), "utf8");
+  const pay = (/export const REFERRAL_PAY = "([^"]+)"/.exec(rf) || [])[1];
+  ok("the page's referral line is the real Share & earn program: " + pay + " a month, three of them",
+    page.includes(">" + pay + "<") && page.includes(">$" + (3 * Number((/export const REFERRAL_CENTS = (\d+)/.exec(rf) || [])[1]) / 100) + "<") &&
+    page.includes("Families never count."));
+
+  at("2026-12-12T18:00:00Z");
+  const who = "redeem@brightsteps.example";
+  seedAcct(who, { terms: C.PRO_TERMS, code: "redeem-k4", familyKey: "REDEEMK2" });
+  S.coupons.clear(); S.calls.length = 0;
+  let r = await call(R.buy, "POST", "/api/slp/checkout", { body: { email: who, plan: "pro", offer: "discount-2026", ref: "abcd2345" } });
+  const made = (S.calls.find((c) => c[0] === "coupons.create") || [])[1];
+  let p = (S.calls.find((c) => c[0] === "checkout.sessions.create") || [])[1];
+  ok("during the weekend the first checkout makes sona-pro-bf-2026: $10 off for 3 months, until the deadline",
+    r.status === 200 && r.json.ok && made && made.id === "sona-pro-bf-2026" && made.amount_off === 1000 && made.currency === "usd" &&
+    made.duration === "repeating" && made.duration_in_months === 3 && made.redeem_by === Math.floor(D.DISCOUNT_ENDS_AT / 1000), JSON.stringify(made));
+  ok("…and the session is Sona Pro with that coupon, no trial, the same stamps a /plans buyer gets, plus the offer",
+    p && p.discounts[0].coupon === "sona-pro-bf-2026" && !("trial_period_days" in p.subscription_data) &&
+    JSON.stringify(p.subscription_data.metadata) === JSON.stringify({ plan: "slp-pro", slp: who, from: "plans", offer: "discount-2026", ref: "abcd2345" }) &&
+    p.custom_text.submit.message === D.discountTerms() && p.line_items[0].price_data.unit_amount === 1999 &&
+    p.success_url === "https://sona.test.invalid/discount?paid={CHECKOUT_SESSION_ID}" && p.cancel_url === "https://sona.test.invalid/discount",
+    JSON.stringify(p && p.subscription_data));
+  S.calls.length = 0;
+  r = await call(R.plan, "POST", "/api/slp/plan", { as: who, body: { plan: "pro", offer: "discount-2026", back: "discount" } });
+  p = (S.calls.find((c) => c[0] === "checkout.sessions.create") || [])[1];
+  ok("a signed-in clinician gets the same Sona Pro subscription, the coupon, and the dashboard when Stripe is done",
+    r.status === 200 && p && p.discounts[0].coupon === "sona-pro-bf-2026" && !("trial_period_days" in p.subscription_data) &&
+    JSON.stringify(p.subscription_data.metadata) === JSON.stringify({ plan: "slp-pro", slp: who, offer: "discount-2026" }) &&
+    /\/slp\.html\?plan_session=/.test(p.success_url) && p.cancel_url === "https://sona.test.invalid/discount", JSON.stringify(p && p.subscription_data));
+
+  S.coupons.clear(); S.calls.length = 0;
+  S.coupons.set("sona-pro-bf-2026", { id: "sona-pro-bf-2026", object: "coupon", valid: false, amount_off: 1000, currency: "usd", duration: "repeating", duration_in_months: 3 });
+  r = await call(R.buy, "POST", "/api/slp/checkout", { body: { plan: "pro", offer: "discount-2026" } });
+  const fallback = (S.calls.find((c) => c[0] === "coupons.create") || [])[1];
+  p = (S.calls.find((c) => c[0] === "checkout.sessions.create") || [])[1];
+  ok("when Stripe says sona-pro-bf-2026 is no longer valid, checkout makes the same $10 off for 3 months under a new id and still does not charge $19.99",
+    r.status === 200 && fallback && fallback.id === "sona-pro-discount-2026" && fallback.amount_off === 1000 && fallback.duration_in_months === 3 &&
+    p && p.discounts[0].coupon === "sona-pro-discount-2026" && !("trial_period_days" in p.subscription_data) && p.line_items[0].price_data.unit_amount === 1999,
+    JSON.stringify(fallback));
+  S.coupons.get("sona-pro-discount-2026").valid = false; S.calls.length = 0;
+  r = await call(R.buy, "POST", "/api/slp/checkout", { body: { plan: "pro", offer: "discount-2026" } });
+  ok("when neither coupon will redeem, the discounted checkout is refused and no full-price session is opened",
+    r.status === 409 && r.json.unavailable === true && count((c) => c[0] === "checkout.sessions.create") === 0, JSON.stringify(r.json));
+
+  S.coupons.clear(); S.calls.length = 0;
+  r = await call(R.buy, "POST", "/api/slp/checkout", { body: { email: who, plan: "pro" } });
+  p = (S.calls.find((c) => c[0] === "checkout.sessions.create") || [])[1];
+  ok("the same weekend, /plans with no offer is still the 14-day trial at $19.99 and does not touch the coupon",
+    r.status === 200 && count((c) => c[0].startsWith("coupons.")) === 0 && p && !p.discounts && p.subscription_data.trial_period_days === 14 &&
+    !("offer" in p.subscription_data.metadata) && p.success_url === "https://sona.test.invalid/plans?paid={CHECKOUT_SESSION_ID}#pricing" &&
+    p.cancel_url === "https://sona.test.invalid/plans#pricing", JSON.stringify(p && p.subscription_data));
+
+  at("2026-12-14T06:59:00.000Z"); S.calls.length = 0;
+  r = await call(R.buy, "POST", "/api/slp/checkout", { body: { plan: "pro", offer: "discount-2026" } });
+  const signed = await call(R.plan, "POST", "/api/slp/plan", { as: who, body: { plan: "pro", offer: "discount-2026" } });
+  ok("from 11:59 PM Sunday Mountain the server refuses the offer and opens no checkout",
+    r.status === 409 && r.json.unavailable === true && signed.status === 409 && signed.json.unavailable === true &&
+    count((c) => c[0] === "checkout.sessions.create" || c[0].startsWith("coupons.")) === 0, JSON.stringify([r.json, signed.json]));
+
+  // The page sends nobody's email (Stripe's card page asks). The session is
+  // still stamped from: plans and plan: slp-pro, which is what
+  // /api/slp/checkout/done and Stripe's webhook both read before they email
+  // the sign-in link. Opening that link makes the account.
+  const buyer = "discountbuyer@clinic.example";
+  const sub = mkSub("sub_disc_login", { plan: "slp-pro", status: "active", interval: "month" });
+  sub.metadata.from = "plans";
+  sub.metadata.offer = "discount-2026";
+  S.sessions.set("cs_test_disclogin0001", {
+    id: "cs_test_disclogin0001", status: "complete", payment_status: "paid",
+    metadata: { plan: "slp-pro", from: "plans", offer: "discount-2026" },
+    customer_details: { email: " DiscountBuyer@Clinic.example " },
+    subscription: "sub_disc_login",
+  });
+  for (const k of [...KV.K.keys()]) if (k.startsWith("slptok:")) KV.K.delete(k);
+  RESEND.sent.length = 0;
+  r = await call(R.buyDone, "POST", "/api/slp/checkout/done", { body: { session: "cs_test_disclogin0001" } });
+  const mail = RESEND.sent[0] || {};
+  const tok = /\/api\/slp\/auth\/verify\?token=([^"&\s]+)/.exec(mail.html || "");
+  const token = tok ? decodeURIComponent(tok[1]) : "";
+  const hook = read("app/api/stripe/webhook/route.ts");
+  ok("a /discount buyer gets the same sign-in email as /plans, once Stripe has their address",
+    r.status === 200 && r.json.activated === true && r.json.sent === true && r.json.trial === false &&
+    sub.metadata.slp === buyer && (storedPro(buyer) || {}).sub === "sub_disc_login" &&
+    RESEND.sent.length === 1 && JSON.stringify(mail.to) === JSON.stringify([buyer]) &&
+    /Sona Pro is on\./.test((mail.html || "") + (mail.text || "")) && /slp-login\.html/.test((mail.html || "") + (mail.text || "")) && !!token &&
+    /md\.from === "plans" \|\| md\.source === "plans"\) && md\.plan === PRO_PLAN/.test(hook),
+    JSON.stringify([r.json, mail.subject, sub.metadata]));
+  const verify = L("app/api/slp/auth/verify/route.ts");
+  const opened = await call(verify, "POST", "/api/slp/auth/verify?token=" + encodeURIComponent(token));
+  let acct = null;
+  try { acct = JSON.parse(KV.K.get("slpacct:" + buyer)); } catch { acct = null; }
+  ok("opening that link makes the SLP account and signs them into the dashboard",
+    opened.status === 303 && /\/slp\.html/.test(opened.location || "") && acct && acct.email === buyer && acct.terms === C.PRO_TERMS &&
+    /slp_session=/.test(opened.cookie || ""), JSON.stringify([opened.status, opened.location, acct && acct.terms]));
+  const dash = await call(R.plan, "GET", "/api/slp/plan", { headers: { cookie: String(opened.cookie || "").split(";")[0] } });
+  ok("that session finds Sona Pro already on, so the new account is not sent to buy a trial",
+    dash.status === 200 && dash.json.dashboard && dash.json.dashboard.open === true && dash.json.pro && dash.json.pro.active === true && dash.json.pro.status === "active",
+    JSON.stringify(dash.json && { dash: dash.json.dashboard, pro: dash.json.pro && { active: dash.json.pro.active, status: dash.json.pro.status } }));
+
+  // slp-login.html always asks for a code (wantCode). The same address gets
+  // one, and typing it on that page opens the same dashboard.
+  RESEND.sent.length = 0;
+  const request = L("app/api/slp/auth/request/route.ts");
+  const asked = await call(request, "POST", "/api/slp/auth/request", { body: { email: buyer, wantCode: true } });
+  const loginMail = RESEND.sent[0] || {};
+  const codeMatch = /Your sign-in code: (\d{3}) (\d{3})/.exec((loginMail.text || "") + "\n" + (loginMail.html || ""));
+  const code = codeMatch ? codeMatch[1] + codeMatch[2] : "";
+  ok("the sign-in page emails a 6-digit code for that same address",
+    asked.status === 200 && asked.json.ok === true && asked.json.sent === true && /^\d{6}$/.test(code), JSON.stringify([asked.status, asked.json, loginMail.subject]));
+  const codeRoute = L("app/api/slp/auth/code/route.ts");
+  const typed = await call(codeRoute, "POST", "/api/slp/auth/code", { body: { email: buyer, code } });
+  const again = await call(R.plan, "GET", "/api/slp/plan", { headers: { cookie: String(typed.cookie || "").split(";")[0] } });
+  ok("typing that code on the sign-in page opens the same dashboard, with Sona Pro on",
+    typed.status === 200 && typed.json.ok === true && /slp_session=/.test(typed.cookie || "") &&
+    again.status === 200 && again.json.dashboard.open === true && again.json.pro.active === true,
+    JSON.stringify([typed.status, typed.json, again.status]));
+  Date.now = realNow;
+}
+
 console.error = realErr;
 console.log(fails ? fails + " FAILURES" : "ALL GREEN");
 process.exit(fails ? 1 : 0);

@@ -6,6 +6,7 @@ import { rateLimit } from "@/lib/rateLimit";
 import { foreignOrigin } from "@/lib/origin";
 import { cleanRef } from "@/lib/referral";
 import { ANNUAL_OFFER, annualOfferOpen, annualOfferCheckout } from "@/lib/slpAnnualOffer";
+import { DISCOUNT_OFFER, discountOn, discountTerms, ensureDiscountCoupon } from "@/lib/slpDiscount";
 import {
   beforeProSale, proStatus, readAcct, readPlan, StoreUnavailable,
   PRO_CENTS, PRO_PRICE, PRO_PER, PRO_INTERVAL, PRO_TRIAL_DAYS, PRO_PLAN, PRO_NAME,
@@ -74,7 +75,12 @@ export async function POST(req: NextRequest) {
   // own checkout (/api/slp/plan), which knows the buyer.
   if (body.plan !== undefined && body.plan !== "pro") return reply({ ok: false, unavailable: true, error: "Sign in to your Sona dashboard to buy this plan." }, 409);
   const annual = body.plan === "pro" && body.offer === ANNUAL_OFFER;
-  if (body.offer !== undefined && (!annual || !annualOfferOpen())) {
+  // The redemption weekend (/discount) is its own offer. Anything else that
+  // names an offer, including this one after its end, is refused before
+  // Stripe is asked. A checkout with no offer is the ordinary Sona Pro
+  // checkout: the 14-day trial and $19.99, unchanged.
+  const discount = body.plan === "pro" && body.offer === DISCOUNT_OFFER;
+  if (body.offer !== undefined && !(annual && annualOfferOpen()) && !(discount && discountOn())) {
     return reply({ ok: false, unavailable: true, error: "This offer is unavailable." }, 409);
   }
   const email = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
@@ -117,8 +123,18 @@ export async function POST(req: NextRequest) {
   }
 
   // BLACK FRIDAY (BF1): the coupon until the end, and no free trial.
+  // The redemption weekend is a separate ask (offer: discount-2026). It
+  // never rides the ordinary /plans checkout, and it never falls through
+  // to full price: if neither coupon will redeem, the checkout is refused.
   let bfCoupon = "";
-  if (!annual && bfOn()) {
+  let discounting = false;
+  if (discount) {
+    discounting = true;
+    if (!discountOn()) return reply({ ok: false, unavailable: true, error: "This offer is unavailable." }, 409);
+    try { bfCoupon = await ensureDiscountCoupon(stripe); }
+    catch (e) { console.error("[slp checkout] the redemption coupon is unavailable:", e instanceof Error ? e.message : String(e)); }
+    if (!bfCoupon || !discountOn()) return reply({ ok: false, unavailable: true, error: "This offer is unavailable." }, 409);
+  } else if (!annual && bfOn()) {
     try { bfCoupon = await ensureBfCoupon(stripe); }
     catch (e) { console.error("[slp checkout] the Black Friday coupon is unavailable:", e instanceof Error ? e.message : String(e)); }
   }
@@ -145,14 +161,16 @@ export async function POST(req: NextRequest) {
   // (lib/plansMail). A referral code (Share & earn) rides on the checkout
   // and the subscription until that email's sign-in makes the account.
   const ref = cleanRef(body.ref);
-  const campaign = annual ? ANNUAL_OFFER : bfCoupon ? BF_OFFER : "";
+  const campaign = annual ? ANNUAL_OFFER : discounting ? DISCOUNT_OFFER : bfCoupon ? BF_OFFER : "";
   const metadata: Record<string, string> = { plan: PRO_PLAN, ...(email ? { slp: email } : {}), from: "plans", ...(campaign ? { offer: campaign } : {}), ...(ref ? { ref } : {}) };
   const keeps = "your families keep every game to the end of the month you paid for.";
   const terms = trial
     ? "No charge today. Your free trial lasts " + PRO_TRIAL_DAYS + " days; after that, " + PRO_PRICE + " " + PRO_PER + " until you cancel. Cancel before the trial ends and you pay nothing."
-    : bfCoupon
-      ? BF_PRICE + " a month for your first " + BF_MONTHS + " months (Black Friday), then " + PRO_PRICE + " " + PRO_PER + ". Charged today and every month until you cancel. Cancel anytime: " + keeps
-      : PRO_PRICE + " " + PRO_PER + ", charged today and every month until you cancel. Cancel anytime: " + keeps;
+    : discounting
+      ? discountTerms()
+      : bfCoupon
+        ? BF_PRICE + " a month for your first " + BF_MONTHS + " months (Black Friday), then " + PRO_PRICE + " " + PRO_PER + ". Charged today and every month until you cancel. Cancel anytime: " + keeps
+        : PRO_PRICE + " " + PRO_PER + ", charged today and every month until you cancel. Cancel anytime: " + keeps;
 
   let url = "";
   try {
@@ -173,8 +191,8 @@ export async function POST(req: NextRequest) {
       ...(customer ? { customer } : email ? { customer_email: email } : {}),
       ...(email ? { client_reference_id: email } : {}),
       billing_address_collection: "auto",
-      success_url: `${origin}/plans?paid={CHECKOUT_SESSION_ID}#pricing`,
-      cancel_url: annual ? `${origin}/cybermonday/plans#offer` : `${origin}/plans#pricing`,
+      success_url: discounting ? `${origin}/discount?paid={CHECKOUT_SESSION_ID}` : `${origin}/plans?paid={CHECKOUT_SESSION_ID}#pricing`,
+      cancel_url: annual ? `${origin}/cybermonday/plans#offer` : discounting ? `${origin}/discount` : `${origin}/plans#pricing`,
     });
     url = session.url || "";
   } catch (e: unknown) {
