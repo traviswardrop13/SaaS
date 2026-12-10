@@ -1,9 +1,10 @@
-// REFER1 / CHAT1 (20 Nov 2026). Share & earn: every clinician's own link to
-// send other speech therapists; $8 a month for each one who pays for Sona Pro
-// (real cash, paid by hand from /leads.html). Only a brand-new account takes
-// a code, never your own, never an existing account. And the dashboard's
-// chat button: a plain text box (the keyboard's own dictation is the mic),
-// to the same inbox as Talk to Rachel. No browser speech API anywhere.
+// REFER1 / CHAT1 (20 Nov 2026; reward changed 10 Dec 2026). Refer 3 SLPs:
+// every clinician's own link to send other speech therapists. When 3 of them
+// have an active, paid Sona Pro, the referrer's own Sona Pro is free (a
+// 100%-off Stripe coupon, on and off with the count). Only a brand-new
+// account takes a code, never your own, never an existing account. And the
+// dashboard's chat button: a plain text box (the keyboard's own dictation
+// is the mic), to the same inbox as Talk to Rachel. No browser speech API.
 import { readFileSync, existsSync, statSync } from "node:fs";
 import { createRequire } from "node:module";
 import { createServer } from "node:http";
@@ -68,6 +69,7 @@ function kvExec(cmd) {
     case "HLEN": return KV.H.has(key) ? KV.H.get(key).size : 0;
     case "SADD": { if (!KV.S) KV.S = new Map(); if (!KV.S.has(key)) KV.S.set(key, new Set()); let n = 0; for (const m of c.slice(2)) if (!KV.S.get(key).has(m)) { KV.S.get(key).add(m); n++; } return n; }
     case "SMEMBERS": return KV.S && KV.S.has(key) ? [...KV.S.get(key)] : [];
+    case "SISMEMBER": return KV.S && KV.S.has(key) && KV.S.get(key).has(c[2]) ? 1 : 0;
     case "SCAN": return ["0", []];
     case "LRANGE": return [];
     default: throw new Error("fake kv does not speak " + op);
@@ -155,7 +157,7 @@ if (A && RF && R.referral) {
   const link = r.json && r.json.link || "";
   const code = (link.match(/\?ref=([a-z0-9]{8})$/) || [])[1];
   ok("a clinician gets one link to the trial page, ?ref=<8 letters>", r.status === 200 && !!code && link.startsWith("https://sona.test.invalid/?ref="), r);
-  ok("…with nothing earned yet", r.json.signedUp === 0 && r.json.paying === 0 && r.json.monthly === "$0" && r.json.pay === "$8", r.json);
+  ok("…with nothing toward free Sona Pro yet", r.json.signedUp === 0 && r.json.paying === 0 && r.json.free === false && r.json.need === 3 && r.json.progress === "0 of 3 paying" && !("monthly" in r.json) && !("pay" in r.json), r.json);
   ok("the code is kept on the account and points back to it", acct(AMY).refCode === code && KV.K.get("slpref:" + code) === AMY);
   r = await call(R.referral, "GET", "/api/slp/referral", { as: AMY });
   ok("asking again keeps the same link", r.json && r.json.link === link, r.json);
@@ -177,30 +179,121 @@ if (A && RF && R.referral) {
 
   mirror("bo@riverside.org", "active"); mirror("cy@riverside.org", "trialing");
   r = await call(R.referral, "GET", "/api/slp/referral", { as: AMY });
-  ok("the counts: 2 signed up, 1 on trial, 1 paying, $8 a month", r.json && r.json.signedUp === 2 && r.json.trialing === 1 && r.json.paying === 1 && r.json.monthly === "$8", r.json);
+  ok("the counts: 2 signed up, 1 on trial, 1 paying, not free yet", r.json && r.json.signedUp === 2 && r.json.trialing === 1 && r.json.paying === 1 && r.json.free === false && r.json.progress === "1 of 3 paying", r.json);
   mirror("cy@riverside.org", "active");
   for (const e of ["f1@x.org", "f2@x.org"]) { await signUp(e, code); mirror(e, "active"); }
   mirror("f2@x.org", "past_due");
   r = await call(R.referral, "GET", "/api/slp/referral", { as: AMY });
-  ok("three paying is $24 a month (a payment problem does not count)", r.json && r.json.paying === 3 && r.json.monthly === "$24", r.json);
+  ok("three paying Sona Pros, and a payment problem does not count", r.json && r.json.paying === 3 && r.json.free === true && r.json.progress === "Sona Pro is free", r.json);
+  await signUp("cliniconly@riverside.org", code);
+  KV.K.set("slpplan-clinic:cliniconly@riverside.org", JSON.stringify({ sub: "sub_clinic", customer: "cus", status: "active", periodEnd: null, cancelAtPeriodEnd: false, checkedAt: Date.now() }));
+  r = await call(R.referral, "GET", "/api/slp/referral", { as: AMY });
+  ok("an owned Sona Clinic is not a paying Sona Pro", r.json && r.json.paying === 3 && r.json.free === true, r.json);
 
   r = await call(R.founders, "GET", "/api/founders/referrals");
   ok("the founders' list needs the founder key", r.status !== 200, r);
   process.env.FOUNDER_KEY = "refer-founder-key-123";
   r = await call(R.founders, "GET", "/api/founders/referrals", { headers: { "x-founder-key": "refer-founder-key-123" } });
-  ok("the founders' list says who earns what this month", r.status === 200 && r.json.owed === "$24" && r.json.rows.length === 1 && r.json.rows[0].email === AMY && r.json.rows[0].paying === 3, r.json);
+  ok("the founders' list says whose Sona Pro is free, and totals no payout", r.status === 200 && r.json.free === 1 && !("owed" in r.json) && r.json.rows.length === 1 && r.json.rows[0].email === AMY && r.json.rows[0].paying === 3 && r.json.rows[0].free === true && !("monthly" in r.json.rows[0]), r.json);
+
+  // The coupon. Two paying: nothing written. Three: 100% off, keeping a
+  // Black Friday discount already on the subscription. Back under three:
+  // only the referral coupon comes off. proration_behavior none, so nobody
+  // is charged or credited mid-month.
+  const state = {
+    coupon: null,
+    created: [],
+    updates: [],
+    sub: {
+      id: "sub_amy", object: "subscription", status: "active", customer: "cus_amy",
+      metadata: { plan: "slp-pro", slp: AMY },
+      items: { data: [{ current_period_end: 2000000000 }] },
+      cancel_at_period_end: false, cancel_at: null,
+      discounts: [{ id: "di_bf", source: { type: "coupon", coupon: { id: "sona-pro-bf-2026" } } }],
+    },
+  };
+  const rewardStripe = {
+    coupons: {
+      retrieve: async (id) => {
+        if (!state.coupon || state.coupon.id !== id) { const e = new Error("missing"); e.code = "resource_missing"; throw e; }
+        return state.coupon;
+      },
+      create: async (p) => {
+        state.created.push(p);
+        state.coupon = { id: p.id, valid: true, percent_off: p.percent_off, duration: p.duration, name: p.name };
+        return state.coupon;
+      },
+    },
+    subscriptions: {
+      retrieve: async (id) => { if (id !== "sub_amy") throw new Error("not Amy's subscription"); return state.sub; },
+      update: async (id, params) => {
+        state.updates.push(JSON.parse(JSON.stringify(params)));
+        if (params.discounts === "") state.sub.discounts = [];
+        else if (Array.isArray(params.discounts)) {
+          state.sub.discounts = params.discounts.map((d) => d.discount
+            ? { id: d.discount, source: { type: "coupon", coupon: { id: d.discount === "di_bf" ? "sona-pro-bf-2026" : d.coupon || "kept" } } }
+            : { id: "di_ref", source: { type: "coupon", coupon: { id: d.coupon } } });
+        }
+        return state.sub;
+      },
+      search: async () => ({ data: [] }),
+    },
+  };
+  KV.K.set("slpplan-pro:" + AMY, JSON.stringify({ sub: "sub_amy", customer: "cus_amy", status: "active", periodEnd: 2000000000, cancelAtPeriodEnd: false, checkedAt: 0 }));
+  mirror("f1@x.org", "past_due");
+  let sync = await RF.syncReferralReward(AMY, { stripe: rewardStripe });
+  ok("two paying referrals do not touch the subscription", sync.paying === 2 && sync.free === false && sync.action === "already" && state.updates.length === 0 && state.created.length === 0, sync);
+  mirror("f1@x.org", "active");
+  sync = await RF.syncReferralReward(AMY, { stripe: rewardStripe });
+  ok("three paying referrals make a 100%-off forever coupon, once, and put it on her Sona Pro",
+    sync.action === "applied" && sync.free === true && state.created.length === 1 && state.created[0].id === "sona-pro-refer-3" && state.created[0].percent_off === 100 && state.created[0].duration === "forever" && state.created[0].name.length <= 40, state.created);
+  ok("…the update keeps the other discount, adds the coupon, and does not prorate",
+    state.updates.length === 1 && state.updates[0].proration_behavior === "none" && JSON.stringify(state.updates[0].discounts) === JSON.stringify([{ discount: "di_bf" }, { coupon: "sona-pro-refer-3" }]), state.updates);
+  sync = await RF.syncReferralReward(AMY, { stripe: rewardStripe });
+  ok("running it again, already free, writes nothing", sync.action === "already" && state.updates.length === 1, sync);
+  mirror("f1@x.org", "past_due");
+  sync = await RF.syncReferralReward(AMY, { stripe: rewardStripe });
+  ok("dropping under 3 takes off only the referral coupon",
+    sync.action === "removed" && sync.paying === 2 && state.updates.length === 2 && state.updates[1].proration_behavior === "none" && JSON.stringify(state.updates[1].discounts) === JSON.stringify([{ discount: "di_bf" }]), state.updates[1]);
+  state.sub.discounts = [{ id: "di_ref", source: { type: "coupon", coupon: { id: "sona-pro-refer-3" } } }];
+  sync = await RF.syncReferralReward(AMY, { stripe: rewardStripe });
+  ok("…and with no other discount, the list is cleared rather than left in place",
+    sync.action === "removed" && state.updates[2].discounts === "" && state.sub.discounts.length === 0, state.updates[2]);
+  state.sub.discounts = ["di_unknown"];
+  mirror("f1@x.org", "active");
+  const before = state.updates.length;
+  sync = await RF.syncReferralReward(AMY, { stripe: rewardStripe });
+  ok("an unexpanded discount is left alone (it might be one we would otherwise drop)", sync.action === "unexpanded" && state.updates.length === before, sync);
+  state.sub.status = "canceled";
+  state.sub.discounts = [];
+  sync = await RF.syncReferralReward(AMY, { stripe: rewardStripe });
+  ok("a cancelled Sona Pro is not updated", sync.action === "no-subscription" && state.updates.length === before, sync);
+  state.sub.status = "trialing";
+  sync = await RF.touchReferralReward({ type: "customer.subscription.updated", data: { object: { metadata: { plan: "slp-pro", slp: "f1@x.org" } } } }, { stripe: rewardStripe });
+  ok("a referred therapist's subscription webhook applies the coupon to the referrer, including while her own plan is still on its trial",
+    state.updates.length === before + 1 && state.updates.at(-1).discounts.some((d) => d.coupon === "sona-pro-refer-3") && state.sub.status === "trialing", state.updates.at(-1));
+  ok("a checkout she opens while she qualifies carries that same coupon", (await RF.referralCheckoutCoupon(AMY, rewardStripe)) === "sona-pro-refer-3");
+  mirror("f1@x.org", "past_due");
+  ok("…and one she opens before she qualifies does not", (await RF.referralCheckoutCoupon(AMY, rewardStripe)) === "");
+  const cron = read("app/api/cron/nurture/route.ts"), hook = read("app/api/stripe/webhook/route.ts");
+  ok("the daily cron and the subscription webhook both re-check the reward",
+    /syncAllReferralRewards\(/.test(cron) && /touchReferralReward\(/.test(hook));
 }
 
 // ── the pages ──
 const slp = read("public/slp.html"), plans = read("public/for-slps.html"), leads = read("public/leads.html");
-ok("the dashboard has Share & earn in its menu and its own page, both web only (data-sells)",
-  /class="nav-item" data-page="refer" href="#refer" data-sells/.test(slp) && /id="page-refer" data-sells/.test(slp) && /refer:1/.test(slp));
-ok("…it says $8 a month and that three paying therapists cover their own Sona Pro",
-  /Earn \$8 a month for each therapist who pays/.test(slp) && /Three paying therapists cover your own Sona Pro/.test(slp));
+ok("the dashboard has Refer SLPs in its menu and its own page, both web only (data-sells)",
+  /class="nav-item" data-page="refer" href="#refer" data-sells/.test(slp) && /id="page-refer" data-sells/.test(slp) && /refer:1/.test(slp) && /Refer SLPs/.test(slp));
+ok("…it says Refer 3 SLPs, get Sona Pro free, and shows progress",
+  /Refer 3 SLPs, get Sona Pro free/.test(slp) && /id="refPaying"/.test(slp) && /id="refReward"/.test(slp) && /id="refProgress"/.test(slp) &&
+  !/\$8|you earn|set up payment|Share &amp; earn/.test(slp));
 ok("…and that families on the caseload never count", /Only speech therapists count, not the families on your caseload/.test(slp));
-ok("the trial page keeps ?ref= for 60 days and sends it with the sign-up",
+ok("the plans page keeps ?ref= for 60 days and sends it with the sign-up",
   /sona\.slp\.ref/.test(plans) && /REF_DAYS = 60/.test(plans) && /ref: ref \|\| undefined/.test(plans));
-ok("/leads.html lists the referrals to pay", /id="rRows"/.test(leads) && /\/api\/founders\/referrals/.test(leads));
+ok("the plans page says Refer 3 SLPs, get Sona Pro free, with no cash payout",
+  /Refer 3 SLPs, get Sona Pro free/.test(plans) && !/\$8 a month|not a discount|Share &amp; earn/.test(plans));
+ok("/leads.html lists who has Sona Pro free, and no longer a payout",
+  /id="rRows"/.test(leads) && /id="rFree"/.test(leads) && /\/api\/founders\/referrals/.test(leads) && !/Owed this month|1099/.test(leads));
 const live = noComments(slp);
 ok("the chat button: a text box sent to the feedback inbox, Help / Idea / Problem",
   /id="chatFab"/.test(slp) && /id="chatText"/.test(slp) && /data-cat="question"[^>]*>Help/.test(slp) && /data-cat="feature"[^>]*>Idea/.test(slp) && /data-cat="bug"[^>]*>Problem/.test(slp) &&

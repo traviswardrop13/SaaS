@@ -88,9 +88,9 @@
     <div class="tw"><table id="tDays" hidden></table></div>
     <div class="tw" style="margin-top:10px"><table id="tPlay" hidden></table></div>
 
-    <!-- SHARE & EARN (REFER1, 20 Nov 2026): therapists whose link brought in
-         another therapist. $8 a month for each one who pays (past the free
-         trial). Pay these by hand each month. -->
+    <!-- REFER 3 SLPs (10 Dec 2026): therapists whose link brought in another
+         therapist. 3 paying Sona Pros (past the free trial) make their own
+         Sona Pro free. The $8 hand payout is no longer totaled here. -->
     <!-- BLACK FRIDAY (BFMAIL1, 25 Nov 2026): today's email to every speech
          therapist on the list, by a press (the daily cron sends Thu-Sun). -->
     <h2>Black Friday email</h2>
@@ -99,9 +99,9 @@
     <p class="muted" id="bfSay" role="status"></p>
 
     <h2>Referrals</h2>
-    <p class="muted">Therapists whose link brought in another therapist. Pay $8 a month for each one who is paying (past the free trial). Paid by hand; anyone paid $600 or more in a year needs a 1099.</p>
+    <p class="muted">Therapists whose link brought in another therapist. When 3 of those therapists are paying for Sona Pro (past the free trial), this therapist&rsquo;s own Sona Pro is free. The old monthly payments stopped. This page no longer adds up money to pay.</p>
     <div class="cards">
-      <div class="card"><span class="muted">Owed this month</span><b id="rOwed">$0</b></div>
+      <div class="card"><span class="muted">Sona Pro free</span><b id="rFree">0</b></div>
     </div>
     <p class="muted" id="rWait">Loading…</p>
     <div class="tw"><table id="rRows" hidden></table></div>
@@ -312,12 +312,12 @@
         .then(function (r) { return r.json(); })
         .then(function (j) {
           if (!j || !j.ok) { $("rWait").textContent = (j && j.error) || "Couldn't load the referrals."; return; }
-          $("rOwed").textContent = j.owed || "$0";
+          $("rFree").textContent = j.free || 0;
           if (!j.rows || !j.rows.length) { $("rWait").textContent = "No referrals yet."; return; }
           $("rWait").textContent = "";
           var e = function (v) { return String(v).replace(/[<>&"]/g, ""); };
-          var rows = "<tr><th>Therapist</th><th>Signed up</th><th>On trial</th><th>Paying</th><th>Owed a month</th></tr>";
-          j.rows.forEach(function (r) { rows += "<tr><td>" + e(r.email) + "</td><td>" + r.signedUp + "</td><td>" + r.trialing + "</td><td>" + r.paying + "</td><td>" + e(r.monthly) + "</td></tr>"; });
+          var rows = "<tr><th>Therapist</th><th>Signed up</th><th>On trial</th><th>Paying</th><th>Sona Pro</th></tr>";
+          j.rows.forEach(function (r) { rows += "<tr><td>" + e(r.email) + "</td><td>" + r.signedUp + "</td><td>" + r.trialing + "</td><td>" + r.paying + "</td><td>" + e(r.free ? "Free" : (r.progress || "")) + "</td></tr>"; });
           $("rRows").innerHTML = rows; $("rRows").hidden = false;
         })
         .catch(function () { $("rWait").textContent = "Network hiccup loading the referrals."; });

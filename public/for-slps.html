@@ -344,7 +344,7 @@
         <li>Everything in Sona Lite</li>
         <li>Unlimited accounts for clients</li>
         <li>SLP dashboard to track at-home practice</li>
-        <li class="gift">Share &amp; earn <a href="#earn">$8 a month</a> for each SLP you bring</li>
+        <li class="gift"><a href="#earn">Refer 3 SLPs, get Sona Pro free</a></li>
       </ul>
       <button class="btn" type="button" data-plan="pro" id="proGo">Try Sona Pro free</button>
       <p class="terms" id="proTerms">Cancel anytime.</p>
@@ -369,26 +369,22 @@
   </template>
 </section>
 
-<!-- SHARE & EARN on the page (REFER1, 20 Nov 2026; here since GHLEXIT1,
-     Travis, 24 Nov 2026: "they can refer to other SLPs and make $8 a month
-     per referral. So if they refer 3, they get it free, or essentially $24
-     a month"). The figures are lib/referral.ts's REFERRAL_PAY and three of
-     it (tests/shiptest.mjs pins both). Its rule, said plainly: a NEW
-     account made through your link, another clinician's, on Sona Pro and
-     past its free trial. Real money, paid by hand each month (he chose cash
-     over a bill credit). -->
+<!-- REFER 3 SLPs (10 Dec 2026). The cash program is gone: three paying
+     Sona Pros make the referrer's own Sona Pro free.
+     lib/referral.ts REFERRAL_FREE_AT is the 3. A new account through the
+     link, another clinician's, on Sona Pro and past its free trial. -->
 <section class="earn" id="earn" aria-labelledby="earnH">
   <div class="wrap in">
     <div class="txt">
-      <p class="eyebrow">Share &amp; earn, with Sona Pro</p>
-      <h2 id="earnH">Bring 3 SLPs. Sona Pro pays for itself.</h2>
-      <p>Your dashboard gives you a link to share with other SLPs and SLPAs. When someone new signs up through it and pays for Sona Pro, you earn $8 a month for as long as they keep paying.</p>
+      <p class="eyebrow">With Sona Pro</p>
+      <h2 id="earnH">Refer 3 SLPs, get Sona Pro free.</h2>
+      <p>Your dashboard gives you a link to share with other speech therapists. When 3 of them are paying for Sona Pro, your own Sona Pro is free, for as long as those 3 keep paying.</p>
     </div>
     <div class="earn-tiles">
-      <div class="tile"><b>$8</b><span>a month for each SLP who pays</span></div>
-      <div class="tile big"><b>$24</b><span>a month with 3. That&rsquo;s more than Sona Pro costs.</span></div>
+      <div class="tile"><b>3</b><span>paying SLPs</span></div>
+      <div class="tile big"><b>Free</b><span>your Sona Pro, while they keep paying</span></div>
     </div>
-    <p class="fine">Real money, paid to you each month, not a discount. It starts once their free trial ends and they pay. Speech therapists only: families never count.</p>
+    <p class="fine">It starts once their free trial ends and they pay. Speech therapists only: the families on your caseload never count.</p>
   </div>
 </section>
 
@@ -465,8 +461,8 @@
       <p class="a" id="a7" hidden>Sona Pro: in your dashboard's Settings, under Manage billing. Cancel during the free trial and you pay nothing. Sona Lite: Apple bills it, so you cancel it in your iPhone's settings, under Subscriptions.</p>
     </div>
     <div class="q">
-      <button type="button" aria-expanded="false" aria-controls="a8" id="q8">How does Share &amp; earn pay?<span>+</span></button>
-      <p class="a" id="a8" hidden>Your dashboard's Share &amp; earn page gives you a link. When a speech therapist starts Sona Pro with your link and keeps paying, we pay you $8 every month. They count once their free trial ends and they pay. Only speech therapists count, not the families on your caseload. We'll email you to set up payment once you're earning.</p>
+      <button type="button" aria-expanded="false" aria-controls="a8" id="q8">How does Refer 3 SLPs work?<span>+</span></button>
+      <p class="a" id="a8" hidden>Your dashboard gives you a link. When 3 speech therapists start Sona Pro with your link and keep paying, your own Sona Pro is free for as long as those 3 keep paying. They count once their free trial ends and they pay. Only speech therapists count, not the families on your caseload.</p>
     </div>
   </div>
 </section>

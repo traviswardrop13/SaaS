@@ -10,6 +10,7 @@ import {
   BF_PRICE, BF_MONTHS, BF_OFFER, bfOn, ensureBfCoupon,
   CLINIC_CENTS, CLINIC_PRICE, CLINIC_PER, CLINIC_INTERVAL, CLINIC_TRIAL_DAYS, CLINIC_PLAN, CLINIC_NAME, CLINIC_SEATS,
 } from "@/lib/caseload";
+import { referralCheckoutCoupon, referralFreeTerms } from "@/lib/referral";
 
 /**
  * THE TWO CLINICIAN PLANS ON SALE (lib/caseload says who is covered and why):
@@ -320,6 +321,11 @@ export async function POST(req: NextRequest) {
     catch (e) { console.error("[slp plan] the Black Friday coupon is unavailable:", e instanceof Error ? e.message : String(e)); }
   }
   if (annual || bfCoupon) trial = false;
+  // Refer 3 SLPs: someone who already has 3 paying referrals starts (or
+  // comes back to) Sona Pro free. The trial can stay; the coupon keeps it
+  // free afterwards. Clinic and the annual offer are not this coupon.
+  let referCoupon = "";
+  if (kind === "pro" && !annual) referCoupon = await referralCheckoutCoupon(s.email, stripe);
 
   const origin = originOf(req);
   // A fixed Stripe Price when one is configured (so the Stripe dashboard's
@@ -352,17 +358,19 @@ export async function POST(req: NextRequest) {
   // dates; this says the terms in the same words /plans and the Terms use.
   // With the Black Friday coupon (never with a trial), its three months first.
   const bfThen = BF_PRICE + " a month for your first " + BF_MONTHS + " months (Black Friday), then ";
-  const terms = trial
-    ? "No charge today. Your free trial lasts " + offer.trialDays + " days; after that, " + offer.price + " " + offer.per + " until you cancel. Cancel before the trial ends and you pay nothing."
-    : bfCoupon
-      ? bfThen + offer.price + " " + offer.per + ". Charged today and every month until you cancel. Cancel anytime: " + offer.keeps
-      : offer.price + " " + offer.per + ", charged today and every month until you cancel. Cancel anytime: " + offer.keeps;
+  const terms = referCoupon
+    ? referralFreeTerms(offer.price, offer.per, offer.trialDays, trial)
+    : trial
+      ? "No charge today. Your free trial lasts " + offer.trialDays + " days; after that, " + offer.price + " " + offer.per + " until you cancel. Cancel before the trial ends and you pay nothing."
+      : bfCoupon
+        ? bfThen + offer.price + " " + offer.per + ". Charged today and every month until you cancel. Cancel anytime: " + offer.keeps
+        : offer.price + " " + offer.per + ", charged today and every month until you cancel. Cancel anytime: " + offer.keeps;
 
   try {
     const billing = annual ? await annualOfferCheckout(stripe) : {
       line_items,
       custom_text: { submit: { message: terms } },
-      ...(bfCoupon ? { discounts: [{ coupon: bfCoupon }] } : {}),
+      ...((referCoupon || bfCoupon) ? { discounts: [{ coupon: referCoupon || bfCoupon }] } : {}),
     };
     const session = await stripe.checkout.sessions.create({
       mode: "subscription",

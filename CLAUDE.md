@@ -389,29 +389,35 @@ doing (Travis, 20 Nov 2026: the web app "lags and is jumpy" and the
 keyboard covers things) must make it work first, end to end, with no price
 screen for a covered family.
 
-## Share & earn, and the chat button (REFER1, CHAT1, 20 Nov 2026)
-Travis: every dashboard account gets a link to share with other SLPs and
-earns $8 a month per active paying customer, "so that they get the product
-free as long as they have 3 active paying customers"; asked, he chose **real
-cash payouts**. And "a chat button for them to leave feedback ... use a
+## Refer 3 SLPs, and the chat button (REFER1, CHAT1, 20 Nov 2026; reward changed 10 Dec 2026)
+Travis: every dashboard account gets a link to share with other SLPs.
+From 20 Nov to 10 Dec 2026 that paid **$8 a month cash** per active paying
+customer, by hand from /leads.html (he had chosen cash over a bill credit).
+On 10 Dec 2026 he replaced it: SLPs feel weird earning money off their
+friends. **Refer 3 SLPs who are paying for Sona Pro, and your own Sona Pro
+is free for as long as those 3 keep paying.** No new cash accrual. Nothing
+was stored as a balance, so there is no ledger to pay down; do not delete
+the referral records. And "a chat button for them to leave feedback ... use a
 microphone if they want to just speak"; asked, he chose **the phone's own
 dictation**. (He chose not to have a GoHighLevel app-builder prompt: the
 dashboard works on phones, and the Sona for SLPs app is ready to submit.)
-- **Share & earn** (`lib/referral.ts`, `/api/slp/referral`, the dashboard's
+- **Refer 3 SLPs** (`lib/referral.ts`, `/api/slp/referral`, the dashboard's
   `#refer` page and menu item, both `data-sells`, so web only). Each account
   gets one code (`refCode`, `slpref:<code>`); the link is
-  app.speaksona.com/?ref=<code>. The trial page keeps it 60 days
+  app.speaksona.com/?ref=<code>. The plans page keeps it 60 days
   (`sona.slp.ref`) and sends it with the sign-up; it rides in the signed
   pending sign-up, and **only a brand-new account takes it** (`referredBy`,
   set once in `finishSignIn`), never your own, never an existing account.
-  **Paying** = a referred clinician's Sona Pro (or owned Sona Clinic) in
-  Stripe status `active` (past the free trial); trialing and past_due do
-  not count. **Therapist to therapist only:** nothing a family does is ever
-  read, so the creator-only rule below (no clinician earns on their own
-  caseload) holds by construction.
-- **Paid by hand:** /leads.html's "Referrals" (`/api/founders/referrals`)
-  lists who earns what this month. Travis's to know: a 1099 for anyone paid
-  $600 or more in a year, and a buyer from the GoHighLevel checkout counts
+  **Paying** = a referred clinician's own Sona Pro in Stripe status
+  `active` (past the free trial). Trialing, past_due, and an owned Sona
+  Clinic do not count. At 3, coupon `sona-pro-refer-3` (100% off, forever,
+  made the first time someone qualifies) goes on the referrer's own Sona
+  Pro and comes off again below 3. `proration_behavior: none`. Re-checked
+  on the subscription webhook and the daily cron. **Therapist to therapist
+  only:** nothing a family does is ever read, so the creator-only rule
+  below (no clinician earns on their own caseload) holds by construction.
+- **/leads.html's "Referrals"** lists who is at 3 (Sona Pro free). It no
+  longer totals a payout. A buyer from the GoHighLevel checkout counts
   only if their account was made through a referral link.
 - **The chat button** (`#chatFab`, bottom right, every dashboard page, the
   app too: it sells nothing): "Message the Sona team", Help / Idea / Problem
@@ -3130,11 +3136,11 @@ MAIL1, the CRM webhook, STRIPEHOOK1's events, GHLPRO1's checkout).
     and the own-phone link, a real build.
   - **Sona Pro** keeps its figures, trial terms and button (`best`, "Best
     for your caseload"), with "Everything in Sona Lite" and Share & earn.
-  - **Share & earn** (`#earn`): lib/referral's `REFERRAL_PAY` and three of
-    it ($24), "more than Sona Pro costs", in the dashboard's own rules (a new
-    account through your link, past its trial and paying; therapists only;
-    paid each month, not a discount). `shiptest` holds both figures to
-    lib/referral and every other price to what is charged.
+  - **Refer 3 SLPs** (`#earn`): "Refer 3 SLPs, get Sona Pro free." Three
+    referred clinicians with an active, paid Sona Pro, and the referrer's
+    own Sona Pro is free while they keep paying. No cash figure on the page.
+    `shiptest` holds the line to lib/referral's `REFERRAL_FREE_AT` and every
+    price to what is charged.
 - **`/checkout` serves the plans, opened at `#pricing`**: GoHighLevel's lead
   form and emails sent people there. A Vercel project route (platform
   rewrite) did the same until this shipped; remove it after, since a

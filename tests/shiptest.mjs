@@ -509,13 +509,11 @@ ok("there are pages for the glob to cover", pages.length > 20, String(pages.leng
   // Printed exactly as charged: never rounded, never "$99.00", never split
   // per clinician. The one other figure is what parents pay, below.
   const figures = [...flat.matchAll(/\$\d[\d,.]*\d|\$\d/g)].map((m) => m[0]);
-  // Share & earn's two figures (GHLEXIT1) are lib/referral.ts's: what one
-  // paying therapist earns, and three of them.
+  // Refer 3 SLPs (10 Dec 2026) puts no dollar figure of its own on the page.
   const rf = readFileSync(APP + "/lib/referral.ts", "utf8");
-  const REF_PAY = (/export const REFERRAL_PAY = "([^"]+)"/.exec(rf) || [])[1], REF_CENTS = Number((/export const REFERRAL_CENTS = (\d+)/.exec(rf) || [])[1]);
-  const REF3 = "$" + (3 * REF_CENTS / 100);
-  ok("every price on the page is one checkout charges (or the parents' and Sona Lite's $9.99, or Share & earn's)", figures.length >= 4 &&
-    figures.every((f) => [PRO.price, CLINIC.price, "$9.99", REF_PAY, REF3].includes(f)) && !/\$20\b|\$100\b|\$99\.00|\$[\d.]+ (a|per|each) clinician|a clinician a month/.test(flat), figures.join(" "));
+  const REF_NEED = Number((/export const REFERRAL_FREE_AT = (\d+)/.exec(rf) || [])[1]);
+  ok("every price on the page is one checkout charges (or Sona Lite's $9.99)", figures.length >= 3 &&
+    figures.every((f) => [PRO.price, CLINIC.price, "$9.99"].includes(f)) && !/\$20\b|\$100\b|\$99\.00|\$[\d.]+ (a|per|each) clinician|a clinician a month/.test(flat), figures.join(" "));
   // WHAT PARENTS PAY (Travis, 17 Nov 2026), only where it is true: hidden
   // until /api/charter answers that families are paying. "$9.99", never
   // "$10"; App Store Connect owns the figure (NATIVE.md).
@@ -523,8 +521,8 @@ ok("there are pages for the glob to cover", pages.length > 20, String(pages.leng
   ok("no parents' price box under Sona Pro, and no /api/charter call for it",
     !/parent-price|parentPrice/.test(slps) && !/\/api\/charter/.test(slps));
   // THE SONA PRO LINES (Travis, 25 Nov 2026), in this order.
-  ok("the Sona Pro card's four lines: Sona Lite, unlimited client accounts, the SLP dashboard, and Share & earn with a gift",
-    /<li>Everything in Sona Lite<\/li>\s*<li>Unlimited accounts for clients<\/li>\s*<li>SLP dashboard to track at-home practice<\/li>\s*<li class="gift">Share &amp; earn <a href="#earn">\$8 a month<\/a> for each SLP you bring<\/li>/.test(pro) && !/Bonus/.test(pro));
+  ok("the Sona Pro card's four lines: Sona Lite, unlimited client accounts, the SLP dashboard, and Refer 3 SLPs with a gift",
+    /<li>Everything in Sona Lite<\/li>\s*<li>Unlimited accounts for clients<\/li>\s*<li>SLP dashboard to track at-home practice<\/li>\s*<li class="gift"><a href="#earn">Refer 3 SLPs, get Sona Pro free<\/a><\/li>/.test(pro) && !/Bonus/.test(pro));
   // SONA LITE, FOR THE CLINICIAN'S OWN SESSIONS (GHLEXIT1, Travis, 24 Nov
   // 2026: "$9.99/mo for just the kids app ... for the slp/slpa to use in
   // sessions", named so it is plainly not Pro). It is the Sona Premium Apple
@@ -537,12 +535,13 @@ ok("there are pages for the glob to cover", pages.length > 20, String(pages.leng
     app.includes("<h3>Sona Lite</h3>") && app.includes("<b>$9.99</b> a month") && !!APP_URL && app.includes('href="' + APP_URL + '"') &&
     app.includes('<p class="terms" id="appTerms">Cancel anytime.</p>') && !/free|trial|data-plan/i.test(app) &&
     /<li>Everything in Sona Lite<\/li>/.test(card("planPro")), app.slice(0, 300));
-  // SHARE & EARN ON THE PAGE (GHLEXIT1; REFER1's rule, in the dashboard's
-  // own words): three paying therapists earn more than Sona Pro costs.
+  // REFER 3 SLPs (10 Dec 2026): three paying therapists, and your own Sona
+  // Pro is free. No cash figure, and not "not a discount".
   const earn = (shown.match(/<section class="earn" id="earn"[\s\S]*?<\/section>/) || [""])[0];
-  ok("Share & earn: lib/referral's " + REF_PAY + " a month and three of it, " + REF3 + ", which is more than Sona Pro's " + PRO.price,
-    !!REF_PAY && earn.includes("<b>" + REF_PAY + "</b>") && earn.includes("<b>" + REF3 + "</b>") && 3 * REF_CENTS > Number(String(PRO.price).replace(/[^\d]/g, "")) &&
-    /It starts once their free trial ends and they pay\. Speech therapists only: families never count\./.test(earn) && /not a discount/.test(earn), earn.slice(0, 200));
+  ok("Refer 3 SLPs: lib/referral's " + REF_NEED + ", and your own Sona Pro is free while they keep paying",
+    REF_NEED === 3 && /Refer 3 SLPs, get Sona Pro free/.test(earn) && /for as long as those 3 keep paying/.test(earn) &&
+    /It starts once their free trial ends and they pay\. Speech therapists only: the families on your caseload never count\./.test(earn) &&
+    !/\$\d|not a discount|a month for each/.test(earn), earn.slice(0, 240));
   // BLACK FRIDAY (BF1, Travis, 24 Nov 2026: 50% off Sona Pro for 3 months,
   // no free trial, until Sunday 11:59 PM Mountain). One end, three copies
   // that must agree (lib/caseload.ts, bf.html, this page), and the figures
