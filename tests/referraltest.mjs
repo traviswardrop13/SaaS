@@ -204,6 +204,8 @@ if (A && RF && R.referral) {
     coupon: null,
     created: [],
     updates: [],
+    comped: new Set(),
+    live: null,
     sub: {
       id: "sub_amy", object: "subscription", status: "active", customer: "cus_amy",
       metadata: { plan: "slp-pro", slp: AMY },
@@ -225,7 +227,26 @@ if (A && RF && R.referral) {
       },
     },
     subscriptions: {
-      retrieve: async (id) => { if (id !== "sub_amy") throw new Error("not Amy's subscription"); return state.sub; },
+      retrieve: async (id) => {
+        if (id === "sub_amy") return state.sub;
+        // A referred therapist's own Sona Pro, as the mirror last said, unless
+        // this test is pretending Stripe has a newer answer (state.live).
+        if (typeof id === "string" && id.startsWith("sub_")) {
+          const email = id.slice(4);
+          const raw = KV.K.get("slpplan-pro:" + email);
+          const mirror = raw ? JSON.parse(raw) : null;
+          const status = (state.live && state.live[email]) || (mirror && mirror.status) || "none";
+          const comped = state.comped && state.comped.has(email);
+          return {
+            id, object: "subscription", status, customer: "cus",
+            metadata: { plan: "slp-pro", slp: email },
+            items: { data: [{ current_period_end: 2000000000 }] },
+            cancel_at_period_end: false, cancel_at: null,
+            discounts: comped ? [{ id: "di_ref", source: { type: "coupon", coupon: { id: "sona-pro-refer-3", percent_off: 100 } } }] : [],
+          };
+        }
+        const e = new Error("missing"); e.code = "resource_missing"; throw e;
+      },
       update: async (id, params) => {
         state.updates.push(JSON.parse(JSON.stringify(params)));
         if (params.discounts === "") state.sub.discounts = [];
@@ -278,6 +299,74 @@ if (A && RF && R.referral) {
   const cron = read("app/api/cron/nurture/route.ts"), hook = read("app/api/stripe/webhook/route.ts");
   ok("the daily cron and the subscription webhook both re-check the reward",
     /syncAllReferralRewards\(/.test(cron) && /touchReferralReward\(/.test(hook));
+
+  // A friend whose own Sona Pro is free is not "paying".
+  mirror("f1@x.org", "active");
+  state.comped.add("bo@riverside.org");
+  state.sub.discounts = [];
+  state.sub.status = "active";
+  const beforeFree = state.updates.length;
+  sync = await RF.syncReferralReward(AMY, { stripe: rewardStripe });
+  ok("a referred therapist on the free coupon does not count toward the 3, and does not keep hers free",
+    sync.paying === 2 && sync.free === false && sync.complete === true && sync.action === "already" && state.updates.length === beforeFree, sync);
+  r = await call(R.referral, "GET", "/api/slp/referral", { as: AMY });
+  ok("…the page says the same, from the mark the check just wrote", r.json && r.json.paying === 2 && r.json.free === false && r.json.progress === "2 of 3 paying", r.json);
+  state.comped.delete("bo@riverside.org");
+
+  // The store not answering is not "zero paying". The coupon stays.
+  state.sub.discounts = [{ id: "di_ref", source: { type: "coupon", coupon: { id: "sona-pro-refer-3" } } }];
+  const beforeGap = state.updates.length;
+  const gapKv = async (cmd) => (cmd[0] === "SMEMBERS" ? undefined : kvExec(cmd));
+  sync = await RF.syncReferralReward(AMY, { stripe: rewardStripe, kv: gapKv });
+  ok("a missed read does not take the free coupon off", sync.action === "incomplete" && sync.complete === false && state.updates.length === beforeGap, sync);
+
+  // Checkout asks Stripe, not the ten-minute mirror. The mirror still says
+  // "on trial"; Stripe says they paid.
+  const qa = "qa@clinic.org";
+  KV.K.set("slpacct:" + qa, JSON.stringify({ email: qa, terms: "pro-2026-11-12" }));
+  for (const e of ["q1@x.org", "q2@x.org", "q3@x.org"]) {
+    await kvExec(["SADD", "slpreferred:" + qa, e]);
+    mirror(e, "trialing");
+  }
+  state.live = { "q1@x.org": "active", "q2@x.org": "active", "q3@x.org": "active" };
+  const stale = await RF.referralStats(qa, { stripe: rewardStripe });
+  ok("a fresh mirror still on trial is what the page would show", stale.paying === 0 && stale.complete === true, stale);
+  ok("checkout reads Stripe instead, and the first invoice is free", (await RF.referralCheckoutCoupon(qa, rewardStripe)) === "sona-pro-refer-3");
+  state.live = null;
+
+  // The daily check continues where it stopped, in a stable order.
+  const boxK = new Map(), boxS = new Map();
+  const localKv = async (cmd) => {
+    const c = cmd.map(String); const [op, key] = c;
+    if (op === "GET") return boxK.has(key) ? boxK.get(key) : null;
+    if (op === "SET") { boxK.set(key, c[2]); return "OK"; }
+    if (op === "DEL") { boxK.delete(key); return 1; }
+    if (op === "SMEMBERS") return boxS.has(key) ? [...boxS.get(key)] : [];
+    if (op === "SADD") { if (!boxS.has(key)) boxS.set(key, new Set()); c.slice(2).forEach((m) => boxS.get(key).add(m)); return 1; }
+    if (op === "SISMEMBER") return boxS.has(key) && boxS.get(key).has(c[2]) ? 1 : 0;
+    return null;
+  };
+  for (const e of ["c@x.org", "a@x.org", "b@x.org"]) await localKv(["SADD", "slpreferrers", e]);
+  const seen = [];
+  const quiet = {
+    coupons: { retrieve: async () => { const e = new Error("missing"); e.code = "resource_missing"; throw e; }, create: async () => { throw new Error("no"); } },
+    subscriptions: {
+      retrieve: async () => { const e = new Error("missing"); e.code = "resource_missing"; throw e; },
+      search: async ({ query }) => { seen.push(query); return { data: [] }; },
+      update: async () => { throw new Error("no write"); },
+    },
+  };
+  const realNow = Date.now;
+  let ticks = 0;
+  Date.now = () => (ticks++ === 0 ? 100 : 9999);
+  let all = await RF.syncAllReferralRewards({ kv: localKv, stripe: quiet, now: 100, deadline: 500 });
+  Date.now = realNow;
+  ok("a daily check that runs out of time saves its place after the people it finished",
+    all.checked === 1 && boxK.get("slpref-sync-at") === "a@x.org", { all, at: boxK.get("slpref-sync-at"), seen });
+  seen.length = 0;
+  all = await RF.syncAllReferralRewards({ kv: localKv, stripe: quiet, now: 100, deadline: realNow() + 60000 });
+  ok("the next day starts after that place, and finishes the list",
+    all.checked === 2 && seen[0].includes("b@x.org") && !boxK.has("slpref-sync-at"), { all, seen });
 }
 
 // ── the pages ──

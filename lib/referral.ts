@@ -57,6 +57,10 @@ const OPENABLE = new Set(["active", "trialing", "past_due", "unpaid"]);
 export const refKey = (code: string) => "slpref:" + code;
 export const referredKey = (email: string) => "slpreferred:" + email.trim().toLowerCase();
 export const REFERRERS = "slpreferrers";
+/** This clinician's own Sona Pro is free right now (the referral coupon is on it). */
+export const compKey = (email: string) => "slpreffree:" + email.trim().toLowerCase();
+/** Where the daily check stopped, so the next run continues instead of repeating the front of the list. */
+const SYNC_AT = "slpref-sync-at";
 
 export function cleanRef(v: unknown): string {
   const s = typeof v === "string" ? v.trim().toLowerCase() : "";
@@ -111,6 +115,11 @@ export type ReferralStats = {
   free: boolean;
   /** "2 of 3 paying", or "Sona Pro is free" once they are there. */
   progress: string;
+  /**
+   * False when the list of referrals, or one of their plans, did not answer.
+   * A billing change must not treat that as "nobody is paying".
+   */
+  complete: boolean;
 };
 
 export function referralProgress(paying: number): string {
@@ -118,30 +127,69 @@ export function referralProgress(paying: number): string {
   return paying + " of " + REFERRAL_FREE_AT + " paying";
 }
 
+const emptyStats = (complete: boolean): ReferralStats => ({
+  signedUp: 0, trialing: 0, paying: 0, need: REFERRAL_FREE_AT, free: false,
+  progress: referralProgress(0), complete,
+});
+
+/**
+ * True when this subscription carries the referral coupon (100% off, so
+ * they are not paying). undefined when the discounts could not be read:
+ * the caller must not treat that as "not free" and then take a coupon away.
+ */
+async function compedSub(stripe: Stripe, subId: string): Promise<boolean | undefined> {
+  try {
+    const sub = await stripe.subscriptions.retrieve(subId, { expand: ["discounts"] });
+    const list = (Array.isArray(sub.discounts) ? sub.discounts : []) as (string | DiscountLike)[];
+    if (list.some((d) => typeof d === "string")) return undefined;
+    return list.some((d) => couponOf(d) === REFERRAL_COUPON);
+  } catch {
+    return undefined;
+  }
+}
+
 /**
  * What the referrer's link has brought in. "Paying" is a referred
- * clinician's own Sona Pro in status `active` only. One Stripe hiccup
- * costs that row this time, never the page.
+ * clinician's own Sona Pro in status `active`, and not itself free from
+ * this reward: three friends who pay nothing do not make yours free.
+ * `complete` is false when the list or a plan did not answer. The page
+ * can skip a row; a billing change must not.
  */
 export async function referralStats(email: string, opts: PlanOpts = {}): Promise<ReferralStats> {
   const kv = opts.kv ?? kvCmd;
   const raw = await kv(["SMEMBERS", referredKey(email)]);
-  const members = Array.isArray(raw) ? (raw as unknown[]).filter((m): m is string => typeof m === "string").slice(0, 300) : [];
-  let trialing = 0, paying = 0;
+  // undefined is "the store did not answer", not "nobody". An empty list is [].
+  if (raw === undefined) return emptyStats(false);
+  const all = Array.isArray(raw) ? (raw as unknown[]).filter((m): m is string => typeof m === "string") : [];
+  const members = all.slice(0, 300);
+  let trialing = 0, paying = 0, complete = all.length <= 300;
+  const stripe = opts.force ? stripeClient(opts.stripe) : null;
   for (const m of members) {
     try {
       const rec = await currentPlan(m, { ...opts, kind: "pro" });
-      if (rec && rec.status === "active") paying++;
-      else if (rec && rec.status === "trialing") trialing++;
-    } catch { /* one Stripe hiccup costs that row this time, never the page */ }
+      if (rec && rec.status === "active") {
+        const marked = await kv(["GET", compKey(m)]);
+        if (marked === undefined) { complete = false; continue; }
+        let free = marked === "1";
+        // A fresh read sees a coupon the mark does not know about yet.
+        if (stripe && rec.sub) {
+          const live = await compedSub(stripe, rec.sub);
+          if (live === undefined) { complete = false; continue; }
+          free = live;
+          await kv(live ? ["SET", compKey(m), "1"] : ["DEL", compKey(m)]);
+        }
+        if (!free) paying++;
+      } else if (rec && rec.status === "trialing") trialing++;
+    } catch { complete = false; }
   }
   return {
-    signedUp: members.length,
+    signedUp: complete ? all.length : members.length,
     trialing,
     paying,
     need: REFERRAL_FREE_AT,
     free: paying >= REFERRAL_FREE_AT,
     progress: referralProgress(paying),
+    complete,
   };
 }
 
@@ -205,8 +253,11 @@ export async function ensureReferralCoupon(stripe: Stripe): Promise<string> {
  */
 export async function referralCheckoutCoupon(email: string, stripe: Stripe, opts: PlanOpts = {}): Promise<string> {
   try {
-    const stats = await referralStats(email, { ...opts, stripe });
-    if (!stats.free) return "";
+    // Fresh from Stripe. A ten-minute mirror can still say "on trial" after
+    // the third therapist has paid, and this invoice is the one a later
+    // coupon does not refund.
+    const stats = await referralStats(email, { ...opts, stripe, force: true });
+    if (!stats.complete || !stats.free) return "";
     return await ensureReferralCoupon(stripe);
   } catch (e) {
     console.error("[referral] checkout coupon:", e instanceof Error ? e.message : String(e));
@@ -228,8 +279,12 @@ function couponOf(d: string | DiscountLike): string {
 }
 
 export type ReferralSync = ReferralStats & {
-  action: "applied" | "removed" | "already" | "no-stripe" | "no-subscription" | "coupon-unavailable" | "unexpanded";
+  action: "applied" | "removed" | "already" | "no-stripe" | "no-subscription" | "coupon-unavailable" | "unexpanded" | "incomplete";
 };
+
+async function rememberFree(email: string, has: boolean, kv: Kv): Promise<void> {
+  await kv(has ? ["SET", compKey(email), "1"] : ["DEL", compKey(email)]);
+}
 
 function stripeClient(given?: Stripe | null): Stripe | null {
   if (given) return given;
@@ -246,8 +301,11 @@ function stripeClient(given?: Stripe | null): Stripe | null {
  */
 export async function syncReferralReward(email: string, opts: PlanOpts = {}): Promise<ReferralSync> {
   const who = email.trim().toLowerCase();
-  const stats = await referralStats(who, { ...opts, force: true });
+  const kv = opts.kv ?? kvCmd;
+  const stats = await referralStats(who, { ...opts, kv, force: true });
   const base = (action: ReferralSync["action"]): ReferralSync => ({ ...stats, action });
+  // A missing list or a failed plan read is not "under 3". Leave the coupon.
+  if (!stats.complete && !stats.free) return base("incomplete");
   const stripe = stripeClient(opts.stripe);
   if (!stripe) return base("no-stripe");
   const plan = await currentPlan(who, { ...opts, stripe, kind: "pro", force: true });
@@ -265,7 +323,10 @@ export async function syncReferralReward(email: string, opts: PlanOpts = {}): Pr
   // one. Replacing the list without knowing would drop the one we cannot see.
   if (list.some((d) => typeof d === "string")) return base("unexpanded");
   const has = list.some((d) => couponOf(d) === REFERRAL_COUPON);
-  if (stats.free === has) return base("already");
+  if (stats.free === has) {
+    await rememberFree(who, has, kv);
+    return base("already");
+  }
   const keep = list
     .filter((d): d is DiscountLike => typeof d !== "string" && !!d.id && couponOf(d) !== REFERRAL_COUPON)
     .map((d) => ({ discount: d.id as string }));
@@ -276,6 +337,7 @@ export async function syncReferralReward(email: string, opts: PlanOpts = {}): Pr
       discounts: [...keep, { coupon }],
       proration_behavior: "none",
     });
+    await rememberFree(who, true, kv);
     return base("applied");
   }
   await stripe.subscriptions.update(sub.id, {
@@ -283,6 +345,7 @@ export async function syncReferralReward(email: string, opts: PlanOpts = {}): Pr
     discounts: keep.length ? keep : "",
     proration_behavior: "none",
   });
+  await rememberFree(who, false, kv);
   return base("removed");
 }
 
@@ -312,13 +375,14 @@ export async function touchReferralReward(evt: unknown, opts: PlanOpts = {}): Pr
       if (typeof acct.referredBy === "string") referredBy = acct.referredBy.trim().toLowerCase();
     } catch { /* an unreadable account is not a referral */ }
   }
-  if (referredBy && referredBy !== email) {
-    try { await syncReferralReward(referredBy, { ...opts, kv }); }
-    catch (err) { console.error("[referral] could not sync a reward:", err instanceof Error ? err.message : String(err)); }
-  }
   const member = await kv(["SISMEMBER", REFERRERS, email]);
+  // Their own coupon first, so the person who referred them counts it on this same event.
   if (member === 1 || member === "1") {
     try { await syncReferralReward(email, { ...opts, kv }); }
+    catch (err) { console.error("[referral] could not sync a reward:", err instanceof Error ? err.message : String(err)); }
+  }
+  if (referredBy && referredBy !== email) {
+    try { await syncReferralReward(referredBy, { ...opts, kv }); }
     catch (err) { console.error("[referral] could not sync a reward:", err instanceof Error ? err.message : String(err)); }
   }
 }
@@ -330,20 +394,35 @@ export async function touchReferralReward(evt: unknown, opts: PlanOpts = {}): Pr
 export async function syncAllReferralRewards(opts: PlanOpts & { deadline?: number } = {}): Promise<{ checked: number; applied: number; removed: number; skipped: number }> {
   const kv = opts.kv ?? kvCmd;
   const raw = await kv(["SMEMBERS", REFERRERS]);
-  const who = Array.isArray(raw) ? (raw as unknown[]).filter((m): m is string => typeof m === "string").slice(0, 500) : [];
-  let checked = 0, applied = 0, removed = 0, skipped = 0;
-  for (const email of who) {
+  const who = Array.isArray(raw)
+    ? (raw as unknown[]).filter((m): m is string => typeof m === "string").map((m) => m.trim().toLowerCase()).sort()
+    : [];
+  const out = { checked: 0, applied: 0, removed: 0, skipped: 0 };
+  if (!who.length) return out;
+  // Stable order, then a saved stop, so a run that runs out of time continues
+  // tomorrow instead of checking the same people and never reaching the rest.
+  const saved = await kv(["GET", SYNC_AT]);
+  let start = 0;
+  if (typeof saved === "string" && saved) {
+    const at = who.findIndex((e) => e > saved);
+    start = at === -1 ? 0 : at;
+  }
+  let i = start;
+  for (; i < who.length; i++) {
     if (opts.deadline && Date.now() > opts.deadline) break;
-    checked++;
+    const email = who[i];
+    out.checked++;
     try {
       const r = await syncReferralReward(email, { ...opts, kv });
-      if (r.action === "applied") applied++;
-      else if (r.action === "removed") removed++;
-      else skipped++;
+      if (r.action === "applied") out.applied++;
+      else if (r.action === "removed") out.removed++;
+      else out.skipped++;
     } catch (err) {
-      skipped++;
+      out.skipped++;
       console.error("[referral] could not sync a reward:", err instanceof Error ? err.message : String(err));
     }
   }
-  return { checked, applied, removed, skipped };
+  if (i >= who.length) await kv(["DEL", SYNC_AT]);
+  else if (i > start) await kv(["SET", SYNC_AT, who[i - 1]]);
+  return out;
 }

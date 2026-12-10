@@ -24,6 +24,7 @@ export async function GET(req: NextRequest) {
   const code = await refCodeFor(s.email);
   if (!code) return NextResponse.json({ ok: false, error: "Couldn't load your link just now. Try again in a moment." }, { status: 503 });
   const stats = await referralStats(s.email);
+  if (!stats.complete) return NextResponse.json({ ok: false, error: "Couldn't load your link just now. Try again in a moment." }, { status: 503 });
   return NextResponse.json(
     {
       ok: true,
