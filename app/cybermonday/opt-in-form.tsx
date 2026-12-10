@@ -101,10 +101,9 @@ export function CyberOptInForm({ endsAt, initiallyOpen }: { endsAt: number; init
       <label htmlFor="cm-optin-email">Your email</label>
       <div className="cm-optin-fields">
         <input type="email" id="cm-optin-email" ref={input} autoComplete="email" inputMode="email" placeholder="you@example.com"
-          maxLength={254} required aria-describedby={error ? "cm-optin-consent cm-optin-error" : "cm-optin-consent"} />
+          maxLength={254} required aria-describedby={error ? "cm-optin-error" : undefined} />
         <button type="submit" className="cm-cta" disabled={busy}>{busy ? "One moment…" : "Get Started"}</button>
       </div>
-      <p id="cm-optin-consent">We’ll email you about Sona.</p>
       {error && <p id="cm-optin-error" role="alert">{error}</p>}
     </form>
   );

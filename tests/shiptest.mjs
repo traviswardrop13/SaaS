@@ -565,6 +565,10 @@ ok("there are pages for the glob to cover", pages.length > 20, String(pages.leng
       bfShown.includes("Give families speech homework they’ll actually use. Kids say their sound to play. Free for every family on your caseload.") && !/half off/i.test(bfPage) &&
       bfShown.includes("Ends Sunday, November 29 at 11:59 PM Mountain.") && !/\$\d/.test(bfShown) &&
       !/free trial|days free|email you about|Unsubscribe anytime/i.test(bfShown), bfShown.slice(0, 300));
+    const cmForm = readFileSync(APP + "/app/cybermonday/opt-in-form.tsx", "utf8");
+    const home = readFileSync(APP + "/public/start.html", "utf8");
+    ok("the homepage and Cyber Monday signup have no line under Get Started",
+      !/Unsubscribe anytime|email you about Sona|cm-optin-consent|id="oMail"/.test(cmForm + home));
     // One word for the deal across the funnel (Travis, 25 Nov 2026: the
     // emails, the buttons and the checkout say "50% off"), and a share card
     // that never promises free days the deal does not give.
