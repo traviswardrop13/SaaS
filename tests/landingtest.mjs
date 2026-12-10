@@ -1035,17 +1035,20 @@ for (const [when, count, first] of [["2026-10-01T09:00:00", 36, null]]   /* ever
   const live = await fresh({ path: "/discount", now: "2026-12-12T18:00:00Z" });
   const shown = await live.page.evaluate(() => ({
     h: document.getElementById("dH").textContent,
+    price: document.getElementById("priceLine").innerText,
     days: document.getElementById("cdD").textContent,
     hours: document.getElementById("cdH").textContent,
     cd: !document.getElementById("cd").hidden,
     btn: document.getElementById("dGo").textContent,
+    badge: document.getElementById("offBadge").textContent,
     ended: document.getElementById("endedGo").hidden,
     love: /Kids love playing the games and reading the picture books\./.test(document.body.innerText),
     one: /One SLP price/.test(document.body.innerText) && /Not a price per student/.test(document.body.innerText),
     earn: /\$8/.test(document.body.innerText) && /\$24/.test(document.body.innerText) && /Families never count/.test(document.body.innerText),
   }));
   ok("before the end: the $9.99 price, a countdown, and the three things the page is for",
-    shown.h.indexOf("$9.99") >= 0 && shown.cd && shown.days === "1" && shown.hours === "12" && shown.btn === "Get Sona Pro at $9.99" && shown.ended && shown.love && shown.one && shown.earn, shown);
+    shown.h === "50% off Sona Pro." && shown.badge === "50% off" && /\$19\.99/.test(shown.price) && /\$9\.99/.test(shown.price) && /a month/.test(shown.price) &&
+    shown.cd && shown.days === "1" && shown.hours === "12" && shown.btn === "Get Sona Pro at 50% off" && shown.ended && shown.love && shown.one && shown.earn, shown);
   const before = posts.length;
   const went = live.page.waitForURL((u) => u.pathname === "/stripe-fake", { timeout: 5000 }).then(() => true, () => false);
   await live.page.click("#dGo");

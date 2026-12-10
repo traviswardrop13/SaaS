@@ -48,6 +48,19 @@
 
   <link href="/fonts.css" rel="stylesheet">
   <link href="/for-slps.css" rel="stylesheet">
+  <style>
+    /* This page only. /plans keeps for-slps.css as it is. */
+    .off-badge { justify-self: start; margin: 0; padding: 6px 14px; border-radius: 99px; background: var(--butter); color: var(--ink); font: 900 16px/1 var(--display); letter-spacing: .01em; }
+    .price-now { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 12px; margin: 0; }
+    .price-now .was { color: #c9c2ae; font: 800 clamp(1.35rem, 3vw, 1.8rem)/1 var(--display); text-decoration: line-through 3px; }
+    .price-now .now { color: #fff; font: 800 clamp(3.4rem, 8vw, 5.2rem)/.9 var(--display); letter-spacing: -.04em; }
+    .price-now .per { color: #fff7df; font: 800 clamp(1.2rem, 2.4vw, 1.6rem)/1 var(--display); }
+    .hero-intro .countdown { margin-top: 2px; }
+    @media (max-width: 700px) {
+      .off-badge { justify-self: center; }
+      .price-now { justify-content: center; }
+    }
+  </style>
 
   <script src="/pixel.js" data-autoconfig="off"></script>
   <script src="/analytics.js"></script>
@@ -71,8 +84,10 @@
   <div class="wrap hero hero-q">
   <div class="hero-intro">
     <p class="bf-tag" id="dTag">Redemption weekend · for SLPs and SLPAs</p>
-    <h1 id="dH">Sona Pro for $9.99 a month, for your first 3 months.</h1>
-    <p class="bf-sub" id="dSub">Missed Black Friday? Same price, this weekend. Then $19.99 a month. One price for every family on your link, not a price per student.</p>
+    <p class="off-badge" id="offBadge">50% off</p>
+    <h1 id="dH">50% off Sona Pro.</h1>
+    <p class="bf-sub" id="dSub">Missed Black Friday? One price for every family on your link, not a price per student.</p>
+    <p class="price-now" id="priceLine"><s class="was">$19.99</s> <b class="now">$9.99</b> <span class="per">a month</span></p>
     <div class="countdown" id="cd" role="timer" aria-label="Time left in the redemption weekend">
       <div><b id="cdD">0</b><span>days</span></div>
       <div><b id="cdH">00</b><span>hours</span></div>
@@ -80,6 +95,7 @@
       <div><b id="cdS">00</b><span>sec</span></div>
     </div>
     <p class="bf-ends" id="dEnds">Ends Sunday, December 13 at 11:59 PM Mountain.</p>
+    <p class="bf-sub" id="fine">$9.99 a month for your first 3 months, then $19.99 a month.</p>
   </div>
 
   <div class="hero-r" aria-hidden="true">
@@ -94,8 +110,7 @@
 
   <div class="hero-l">
     <form class="signup" id="buy" novalidate>
-      <p class="bf-deal" id="deal"><span><b>$9.99</b> a month for 3 months, then $19.99.</span><span>Charged today. No free trial on this price.</span></p>
-      <button class="btn" id="dGo" type="submit">Get Sona Pro at $9.99</button>
+      <button class="btn" id="dGo" type="submit">Get Sona Pro at 50% off</button>
       <p class="next-step" id="dTerms">$9.99 a month for your first 3 months, then $19.99 a month. Cancel anytime.</p>
       <p class="next-step" id="dNext">Secure checkout with Stripe.</p>
       <a class="btn" id="endedGo" href="/plans" hidden>See plans</a>
@@ -126,10 +141,10 @@
       <p>A separate price for every student means every new family is another charge. A bigger caseload costs more.</p>
     </article>
     <article class="plan best" id="planPro">
-      <p class="tag">This weekend</p>
+      <p class="tag">50% off</p>
       <h3>Sona Pro</h3>
       <p class="for">For you and your whole caseload</p>
-      <p class="price" id="planDeal"><s class="was">$19.99 a month</s> <b>$9.99</b> a month for 3 months</p>
+      <p class="price" id="planDeal"><s class="was">$19.99</s> <b>$9.99</b> a month</p>
       <p id="planEnded" hidden>The weekend price has ended. <a href="/plans">See plans</a>.</p>
       <ul>
         <li>Unlimited family accounts on your link</li>
@@ -137,8 +152,8 @@
         <li>Every game for every family who joins through your link</li>
         <li class="gift">Share &amp; earn <a href="#earn">$8 a month</a> for each SLP you bring</li>
       </ul>
-      <button class="btn" type="button" id="proGo">Get Sona Pro at $9.99</button>
-      <p class="terms" id="proTerms">Then $19.99 a month. Cancel anytime.</p>
+      <button class="btn" type="button" id="proGo">Get Sona Pro at 50% off</button>
+      <p class="terms" id="proTerms">$9.99 a month for your first 3 months, then $19.99 a month. Cancel anytime.</p>
     </article>
   </div>
 </section>
@@ -191,7 +206,7 @@
     var OFFER = "discount-2026";
     var timer = 0, dead = false, SIGNED_IN = false, LEAVING = false;
     var LEAVE_MS = 150;
-    var LABEL = "Get Sona Pro at $9.99";
+    var LABEL = "Get Sona Pro at 50% off";
 
     function live() { return Date.now() < DISCOUNT_ENDS_AT; }
     function two(n) { return (n < 10 ? "0" : "") + n; }
@@ -201,9 +216,11 @@
       $("dH").textContent = "This offer has ended.";
       $("dSub").textContent = "The redemption weekend is over. Sona Pro is on the plans page.";
       $("dTag").textContent = "Sona for SLPs and SLPAs";
+      $("offBadge").hidden = true;
+      $("priceLine").hidden = true;
+      $("fine").hidden = true;
       $("cd").hidden = true;
       $("dEnds").hidden = true;
-      $("deal").hidden = true;
       $("dGo").hidden = true;
       $("dTerms").hidden = true;
       $("dNext").hidden = true;
