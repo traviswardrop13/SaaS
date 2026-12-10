@@ -538,7 +538,7 @@ const count = (pred) => S.calls.filter(pred).length;
     p && p.custom_text && p.custom_text.submit.message === "No charge today. Your free trial lasts 14 days; after that, $19.99 a month until you cancel. Cancel before the trial ends and you pay nothing.",
     JSON.stringify(p && p.custom_text));
   ok("…to the signed-in address, referenced by the clinic code, promotion codes allowed",
-    p && p.customer_email === nu && !p.customer && p.client_reference_id === "pronew-k4" && p.allow_promotion_codes === true);
+    p && p.customer_email === nu && !p.customer && p.client_reference_id === "pronew-k4" && !("allow_promotion_codes" in p));
   ok("…returning to the dashboard's plan page with the session id for activation",
     p && p.success_url === "https://sona.test.invalid/slp.html?plan_session={CHECKOUT_SESSION_ID}#premium" && p.cancel_url === "https://sona.test.invalid/slp.html#premium",
     p && p.success_url);
@@ -2779,7 +2779,7 @@ const count = (pred) => S.calls.filter(pred).length;
   r = await call(R.plan, "POST", "/api/slp/plan", { as: bfu, body: { plan: "pro" } });
   p = (S.calls.find((c) => c[0] === "checkout.sessions.create") || [])[1];
   ok("a coupon Stripe calls invalid: the ordinary checkout, the trial back, the code box back, no offer stamp, and the ordinary words",
-    r.status === 200 && p && !p.discounts && p.allow_promotion_codes === true && !("offer" in p.subscription_data.metadata) && p.subscription_data.trial_period_days === 14 &&
+    r.status === 200 && p && !p.discounts && !("allow_promotion_codes" in p) && !("offer" in p.subscription_data.metadata) && p.subscription_data.trial_period_days === 14 &&
     p.custom_text.submit.message === "No charge today. Your free trial lasts 14 days; after that, $19.99 a month until you cancel. Cancel before the trial ends and you pay nothing.",
     JSON.stringify(p));
   // Two checkouts made it at once: the other's is the coupon.
@@ -2796,7 +2796,7 @@ const count = (pred) => S.calls.filter(pred).length;
   r = await call(R.plan, "POST", "/api/slp/plan", { as: bfu, body: { plan: "pro" } });
   p = (S.calls.find((c) => c[0] === "checkout.sessions.create") || [])[1];
   ok("from 11:59 PM Sunday Mountain: Stripe is not asked about the coupon, and the checkout is the ordinary one, the trial back",
-    r.status === 200 && count((c) => c[0].startsWith("coupons.")) === 0 && p && !p.discounts && p.allow_promotion_codes === true &&
+    r.status === 200 && count((c) => c[0].startsWith("coupons.")) === 0 && p && !p.discounts && !("allow_promotion_codes" in p) &&
     JSON.stringify(p.subscription_data.metadata) === JSON.stringify({ plan: "slp-pro", slp: bfu }) && p.subscription_data.trial_period_days === 14);
   // A clinician whose trial is spent, during the sale: charged today, at $9.99.
   at("2026-11-27T18:00:00Z");
@@ -2878,7 +2878,7 @@ const count = (pred) => S.calls.filter(pred).length;
   r = await call(R.buy, "POST", "/api/slp/checkout", { body: { email: "aftersale@brightsteps.example" } });
   p = (S.calls.find((c) => c[0] === "checkout.sessions.create") || [])[1];
   ok("after Black Friday: the 14-day free trial, card up front, the code box back, its words beside the button",
-    r.status === 200 && p && p.subscription_data.trial_period_days === 14 && p.payment_method_collection === "always" && !p.discounts && p.allow_promotion_codes === true &&
+    r.status === 200 && p && p.subscription_data.trial_period_days === 14 && p.payment_method_collection === "always" && !p.discounts && !("allow_promotion_codes" in p) &&
     p.custom_text.submit.message === "No charge today. Your free trial lasts 14 days; after that, $19.99 a month until you cancel. Cancel before the trial ends and you pay nothing.", JSON.stringify(p));
 
   // NO EMAIL (Travis, 26 Nov 2026: "Remove the email entry on the checkout
