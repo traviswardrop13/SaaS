@@ -3,10 +3,12 @@
 <head>
   <meta charset="utf-8" />
   <script>
-// Clinician tools live in the browser: the native apps never show this page
-// (the same guard as / and /plans).
+// Clinician tools live in the browser. A restored link in the native shell
+// must return to the family app before rendering or making clinician requests.
 (function () {
   var native = false;
+  // The clinicians' own app (SLPAPP1, 16 Nov 2026) opens its dashboard: the
+  // websites have sign-up and price pages that app never shows.
   try { if (/\bSonaSLPApp\/\d/.test(navigator.userAgent || "")) { window.__sonaFamilyRedirect = true; document.documentElement.style.visibility = "hidden"; window.location.replace("/slp.html"); return; } } catch (e) {}
   try {
     var bridge = window.Capacitor;
@@ -15,53 +17,69 @@
   if (!native) return;
   window.__sonaFamilyRedirect = true;
   document.documentElement.style.visibility = "hidden";
+  // Home owns active-child selection and the first-run setup guard.
   window.location.replace("/today.html");
 })();
   </script>
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <title>Sona Pro for $9.99 — redemption weekend for speech therapists</title>
-  <meta name="description" content="Missed Black Friday? Sona Pro is $9.99 a month for your first 3 months, then $19.99 a month. One price for unlimited family accounts. Ends Sunday, December 13 at 11:59 PM Mountain." />
-  <!-- REDEMPTION WEEKEND (10 Dec 2026). The Black Friday price again, for
-       speech therapists who missed it: Sona Pro at $9.99 a month for the
-       first 3 months, then $19.99 (lib/caseload.ts). The end is
-       lib/slpDiscount.ts's DISCOUNT_ENDS_AT, Sunday 13 Dec 2026 at 11:59 PM
-       Mountain. Checkout is the ordinary Sona Pro checkout with that
-       coupon, and only while the offer is open. After the end the page
-       says so and links to /plans; it does not open the discounted
-       checkout. noindex: a weekend's page. -->
+  <title>Sona for speech therapists — redemption weekend, 50% off</title>
+  <meta name="description" content="Redemption weekend: Sona Pro is $9.99 a month for your first 3 months, then $19.99 a month. Ends Sunday, December 13 at 11:59 PM Mountain." />
   <meta name="robots" content="noindex" />
+  <!-- THE CLINICIANS' PLANS PAGE (17 Nov 2026, the free packet left out on
+       20 Nov 2026). Served at /plans and /checkout (next.config.js); since
+       24 Nov 2026 (GHLEXIT1) / is the opt-in (start.html), whose email
+       box sends the visitor here with it already filled in. -->
   <link rel="canonical" href="https://www.speaksona.com/discount" />
+
+  <!-- WHAT A SHARED LINK LOOKS LIKE. Clinicians pass this link around, so it
+       gets pasted into a Facebook group, a district Slack and a text message
+       — and a link with no card is a grey box with a URL in it. This page is
+       static and inherits nothing from app/layout.tsx, so it carries its own.
+       Absolute URLs, because a scraper resolves these against nothing. The
+       picture is rendered from tools/og/og-slp.html. -->
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="Sona" />
   <meta property="og:url" content="https://www.speaksona.com/discount" />
-  <meta property="og:title" content="Sona Pro for $9.99 a month, for your first 3 months." />
-  <meta property="og:description" content="A redemption weekend for SLPs and SLPAs who missed Black Friday. One price for unlimited family accounts. Ends Sunday, December 13 at 11:59 PM Mountain." />
+  <meta property="og:title" content="Give families speech homework they’ll actually use." />
+  <meta property="og:description" content="Sona Pro for speech therapists: play Sona games in your sessions, share the app with clients, and see who practiced at home." />
   <meta property="og:image" content="https://speaksona.com/og-slp.png?v=6" />
   <meta property="og:image:width" content="1200" />
   <meta property="og:image:height" content="630" />
+  <meta property="og:image:alt" content="Sona for speech therapists." />
   <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="Give families speech homework they’ll actually use." />
+  <meta name="twitter:description" content="Sona Pro for speech therapists: play Sona games in your sessions, share the app with clients, and see who practiced at home." />
+  <meta name="twitter:image" content="https://speaksona.com/og-slp.png?v=6" />
 
+  <!-- The bird with no card behind him. The home-screen icon keeps its
+       background on purpose: iOS fills a transparent one with black. -->
   <link rel="icon" type="image/png" href="/favicon.png?v=2" />
   <link rel="apple-touch-icon" href="/apple-touch-icon.png?v=2" />
   <link rel="manifest" href="/manifest.webmanifest" />
-  <meta name="theme-color" content="#1d2b4f" />
+  <meta name="theme-color" content="#fff8e7" />
 
+  <!-- Self-hosted Baloo 2 and Nunito, not Google Fonts: every weight the
+       design uses is in the variable files, and a page whose privacy section
+       says what third parties it talks to should not add one for typefaces. -->
   <link href="/fonts.css" rel="stylesheet">
   <link href="/for-slps.css" rel="stylesheet">
   <style>
-    /* This page only. /plans keeps for-slps.css as it is. */
-    .off-badge { justify-self: start; margin: 0; padding: 6px 14px; border-radius: 99px; background: var(--butter); color: var(--ink); font: 900 16px/1 var(--display); letter-spacing: .01em; }
-    .price-now { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 12px; margin: 0; }
-    .price-now .was { color: #c9c2ae; font: 800 clamp(1.35rem, 3vw, 1.8rem)/1 var(--display); text-decoration: line-through 3px; }
-    .price-now .now { color: #fff; font: 800 clamp(3.4rem, 8vw, 5.2rem)/.9 var(--display); letter-spacing: -.04em; }
-    .price-now .per { color: #fff7df; font: 800 clamp(1.2rem, 2.4vw, 1.6rem)/1 var(--display); }
-    .hero-intro .countdown { margin-top: 2px; }
-    @media (max-width: 700px) {
-      .off-badge { justify-self: center; }
-      .price-now { justify-content: center; }
-    }
+    /* Countdown sits on the light plan card. The shared sheet styles it for the dark hero. */
+    #planPro .countdown { margin: 2px 0 0; }
+    #planPro .countdown div { min-width: 52px; padding: 8px 6px 6px; border: 1px solid #e6e0d2; border-radius: 12px; background: #fff; }
+    #planPro .countdown b { color: #1d2b4f; font-size: 22px; }
+    #planPro .countdown span { color: #5c6570; }
+    #planPro .bf-ends { margin: 0; color: #5c6570; font-size: 13px; font-weight: 800; }
   </style>
 
+  <!-- THE AD LANDS HERE, SO THE PIXEL BELONGS HERE. The root used to be the
+       Next page, which loads this from app/layout.tsx; rewriting / to this
+       static page once took the pixel off the landing page without anyone
+       noticing, and a campaign with no PageView and no Lead optimises on
+       clicks. Nothing a child ever sees loads it (tests/telemetrytest.mjs
+       holds the list), and no event below carries a name, an age or a child.
+       The privacy answers further down say it is here. A trial started here
+       is the Lead. -->
   <script src="/pixel.js" data-autoconfig="off"></script>
   <script src="/analytics.js"></script>
 </head>
@@ -80,22 +98,36 @@
 </header>
 
 <main>
-<section class="hero-band bf-band">
+<!-- BLACK FRIDAY (BF1, 24 Nov 2026): shown only in its mode, until the end
+     (the script at the foot says when). The price, said once at the top; the
+     time left is the hero's countdown under it (25 Nov 2026). -->
+<div class="bf-bar" id="redeemBar">
+  <div class="wrap in"><span id="redeemText"><b>Redemption weekend:</b> 50% off</span></div>
+</div>
+<section class="hero-band plans-hero">
   <div class="wrap hero hero-q">
   <div class="hero-intro">
-    <p class="bf-tag" id="dTag">Redemption weekend · for SLPs and SLPAs</p>
-    <p class="off-badge" id="offBadge">50% off</p>
-    <h1 id="dH">50% off Sona Pro.</h1>
-    <p class="bf-sub" id="dSub">Missed Black Friday? One price for every family on your link, not a price per student.</p>
-    <p class="price-now" id="priceLine"><s class="was">$19.99</s> <b class="now">$9.99</b> <span class="per">a month</span></p>
-    <div class="countdown" id="cd" role="timer" aria-label="Time left in the redemption weekend">
-      <div><b id="cdD">0</b><span>days</span></div>
-      <div><b id="cdH">00</b><span>hours</span></div>
-      <div><b id="cdM">00</b><span>min</span></div>
-      <div><b id="cdS">00</b><span>sec</span></div>
+    <p class="eyebrow" id="heroEye">Sona for speech therapists</p>
+    <!-- A HEADLINE THAT NAMES THE PROBLEM (Travis, 25 Nov 2026: "a more
+         compelling headline", with GoHighLevel's Black Friday page to draw
+         on; then "speech homework kids ask for"; then, 26 Nov 2026, "give
+         families speech homework they'll actually use" — headline only, the
+         lede under it is unchanged). -->
+    <h1 id="heroH">Give families <span class="speech-homework">speech homework</span> <span>they’ll actually use.</span></h1>
+    <p class="lede" id="heroLede">Play Sona games in your sessions, share the app with clients, and see who practiced at home.</p>
+    <!-- THE OPT-IN'S TOP, WORD FOR WORD, THIS WEEK (Travis, 25 Nov 2026: "i
+         want this same vibe and copy on the checkout page too"): while the
+         Black Friday mode is on, the script at the foot gives this band
+         /blackfriday's colors, tag, headline, line, countdown and end
+         (bf.html), then puts the words above back at the end. -->
+    <p class="bf-sub" id="bfSub" hidden>Kids say their sound to play. Free for every family on your caseload.</p>
+    <div class="countdown" id="bfCd" role="timer" aria-label="Time left in the Black Friday deal" hidden>
+      <div><b id="bfCdD">0</b><span>days</span></div>
+      <div><b id="bfCdH">00</b><span>hours</span></div>
+      <div><b id="bfCdM">00</b><span>min</span></div>
+      <div><b id="bfCdS">00</b><span>sec</span></div>
     </div>
-    <p class="bf-ends" id="dEnds">Ends Sunday, December 13 at 11:59 PM Mountain.</p>
-    <p class="bf-sub" id="fine">$9.99 a month for your first 3 months, then $19.99 a month.</p>
+    <p class="bf-ends" id="bfEnds" hidden>Ends Sunday, November 29 at 11:59 PM Mountain.</p>
   </div>
 
   <div class="hero-r" aria-hidden="true">
@@ -109,60 +141,265 @@
   </div>
 
   <div class="hero-l">
-    <form class="signup" id="buy" novalidate>
-      <button class="btn" id="dGo" type="submit">Get Sona Pro at 50% off</button>
-      <p class="next-step" id="dTerms">$9.99 a month for your first 3 months, then $19.99 a month. Cancel anytime.</p>
-      <p class="next-step" id="dNext">Secure checkout with Stripe.</p>
-      <a class="btn" id="endedGo" href="/plans" hidden>See plans</a>
-      <div class="serr" id="dErr" role="alert"></div>
+    <form class="signup" id="signup" novalidate>
+      <!-- NO EMAIL BOX (Travis, 26 Nov 2026: "Remove the email entry on the
+           checkout page"): the button opens Stripe, whose page asks for the
+           email. An email typed at the opt-in in this tab still rides along
+           (sessionStorage), so Stripe's box comes filled in. -->
+      <!-- THE TRIAL, NOT A FREE DASHBOARD (SLPPRO1, 17 Nov 2026, Travis: "i
+           want this to be sona pro tho. this is what they access when they
+           create a free trial"). The price and the days are lib/caseload's
+           PRO_PRICE, PRO_PER and PRO_TRIAL_DAYS (tests/shiptest pins them):
+           the email proves the inbox, then the dashboard opens on Sona Pro's
+           page with the trial's button, card up front at Stripe. -->
+      <button class="btn" id="fGo" type="submit" aria-describedby="fTerms fNext">Get Sona Pro</button>
+      <p class="next-step trial-terms" id="fTerms" hidden></p>
+      <p class="next-step" id="fNext">Secure checkout with Stripe.</p>
+      <div class="serr" id="fErr" role="alert"></div>
     </form>
     <div class="sent" id="sent" role="status" hidden>
       <div class="t" id="sentT">You're in!</div>
       <div class="m" id="sentMsg"></div>
       <div class="sent-acts" id="sentActs" hidden>
-        <button class="btn" type="button" id="sentRetry" hidden>Check again</button>
+        <button class="btn" type="button" id="sentRetry" hidden>Send my link again</button>
         <a class="sent-in" id="sentIn" href="/slp-login.html" hidden>Sign in with your email</a>
       </div>
+      <div class="devbox" id="devbox" hidden></div>
     </div>
     <div class="trust">
       <img src="/assets/rachel-wardrop-profile.jpg" alt="" width="44" height="44">
       <p><b>Built with Rachel, MS, CF-SLP</b></p>
     </div>
   </div>
+
+  <!-- A PARENT'S OWN WORDS (Travis, 25 Nov 2026): Lindi's App Store review
+       of the family app, her title and the start of her words, cut at the
+       "…" so it stays two lines on a phone ("Try to make it 2 lines"). Her
+       review goes on: "and thinks the games are fun so it's a win-win.
+       We're so glad we found it!" A real review only; never one written
+       for the page, and never a word of hers changed. -->
+  <figure class="hero-quote" id="heroQuote">
+    <div class="stars" aria-label="5 out of 5 stars">★★★★★</div>
+    <p class="qt">Makes practicing fun!</p>
+    <blockquote><p>This app has been so helpful for my 3 year old. She has improved so much&hellip;</p></blockquote>
+    <figcaption><b>Lindi</b>, parent &middot; App Store review</figcaption>
+  </figure>
+
   </div>
 </section>
 
-<section class="wrap pricing" id="pricing">
-  <h2 id="pricingH">One SLP price. Not a price per student.</h2>
-  <div class="plans">
-    <article class="plan">
-      <h3>Paying per student</h3>
-      <p class="for">A bill that grows with your caseload</p>
-      <p>A separate price for every student means every new family is another charge. A bigger caseload costs more.</p>
+<!-- WHAT YOU CAN DO, with a little pizzazz (Travis, 25 Nov 2026: "keep what
+     you can do with sona but add a tiny bit of pizazz to it just a little"):
+     a drawn icon in its own soft colour on each card, and a small lift under
+     a pointer (none under Reduce Motion). The words are as they were. -->
+<section class="wrap how" id="how">
+  <h2>What you can do with Sona.</h2>
+  <ul class="workflow">
+    <li class="workflow-step c-teal">
+      <span class="w-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="2.5" y="7" width="19" height="11" rx="5.5"/><path d="M7.5 10.5v4M5.5 12.5h4"/><circle cx="15.5" cy="11.5" r=".6"/><circle cx="17.5" cy="13.5" r=".6"/></svg></span>
+      <h3>Pick Sona games for each session</h3>
+      <p>Choose a sound and an age. Sona picks three of its games, and you play them right on your device, set to that child’s sound.</p>
+    </li>
+    <li class="workflow-step c-butter">
+      <span class="w-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M21 3 10 14"/><path d="M21 3 14.5 21l-4.5-7-7-4.5Z"/></svg></span>
+      <h3>Share the app with clients</h3>
+      <p>Email a family a login for the Sona app, or send a link, so parents can set up Sona on their own device.</p>
+    </li>
+    <li class="workflow-step c-coral">
+      <span class="w-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg></span>
+      <h3>See who practiced at home</h3>
+      <p>Days practiced and words said out loud for every child, with a progress note you can copy.</p>
+    </li>
+    <li class="workflow-step c-mint">
+      <span class="w-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 11 12 4l9 7"/><path d="M5.5 9.5V20h13V9.5"/><path d="M10 20v-5h4v5"/></svg></span>
+      <h3>Send homework home</h3>
+      <p>Pick the sound and how many words a day. It’s waiting in the family’s Sona app.</p>
+    </li>
+  </ul>
+</section>
+
+<!-- THE GAMES AND BOOKS (Travis, 25 Nov 2026: "at one point we had a
+     carousel of the games and books going across the screen. replace the
+     home practice is the hard part section with the carousel"). The parent
+     page's two strips, tile for tile, and its counts: tests/shiptest.mjs
+     holds both pages to the catalog (every game Home opens, never a Coming
+     soon one; every book on the shelf), so add a game or a book to both.
+     The script at the foot loops them, as parents.html does. -->
+<section class="lib" id="library" aria-labelledby="libraryH">
+  <div class="wrap">
+    <p class="lib-kicker">Games and books</p>
+    <h2 id="libraryH"><span class="n">25</span> games. <span class="n" id="bookCount">36</span> picture books.</h2>
+    <p class="lib-sub">Games for ages 3 to 8 and picture books read along with Echo. Kids say their sound to play.</p>
+  </div>
+  <div class="strip go" aria-label="Sona's games" data-pace="18">
+    <ul class="track">
+          <li class="tile g"><img src="/assets/site/games/slice.webp" width="240" height="240" loading="lazy" decoding="async" alt=""><span>Fruit Slice</span></li>
+          <li class="tile g"><img src="/assets/site/games/tiles.webp" width="240" height="240" loading="lazy" decoding="async" alt=""><span>Piano Tiles</span></li>
+          <li class="tile g"><img src="/assets/site/games/stack.webp" width="240" height="240" loading="lazy" decoding="async" alt=""><span>Block Stacker</span></li>
+          <li class="tile g"><img src="/assets/site/games/run.webp" width="240" height="240" loading="lazy" decoding="async" alt=""><span>Sound Sprint</span></li>
+          <li class="tile g"><img src="/assets/site/games/glide.webp" width="240" height="240" loading="lazy" decoding="async" alt=""><span>Flappy Glide</span></li>
+          <li class="tile g"><img src="/assets/site/games/hoops.webp" width="240" height="240" loading="lazy" decoding="async" alt=""><span>Hoops</span></li>
+          <li class="tile g"><img src="/assets/site/games/soccer.webp" width="240" height="240" loading="lazy" decoding="async" alt=""><span>Soccer Goal</span></li>
+          <li class="tile g"><img src="/assets/site/games/dino.webp" width="240" height="240" loading="lazy" decoding="async" alt=""><span>Dino Dig</span></li>
+          <li class="tile g"><img src="/assets/site/games/rise.webp" width="240" height="240" loading="lazy" decoding="async" alt=""><span>Rise Up</span></li>
+          <li class="tile g"><img src="/assets/site/games/feed.webp" width="240" height="240" loading="lazy" decoding="async" alt=""><span>Feed Echo</span></li>
+          <li class="tile g"><img src="/assets/site/games/bubbles.webp" width="240" height="240" loading="lazy" decoding="async" alt=""><span>Bubble Pop</span></li>
+          <li class="tile g"><img src="/assets/site/games/peekaboo.webp" width="240" height="240" loading="lazy" decoding="async" alt=""><span>Peekaboo</span></li>
+          <li class="tile g"><img src="/assets/site/games/balloon.webp" width="240" height="240" loading="lazy" decoding="async" alt=""><span>Balloon Party</span></li>
+          <li class="tile g"><img src="/assets/site/games/flower.webp" width="240" height="240" loading="lazy" decoding="async" alt=""><span>Grow a Flower</span></li>
+          <li class="tile g"><img src="/assets/site/games/rocket.webp" width="240" height="240" loading="lazy" decoding="async" alt=""><span>Rocket Blast</span></li>
+          <li class="tile g"><img src="/assets/site/games/snowman.webp" width="240" height="240" loading="lazy" decoding="async" alt=""><span>Build a Snowman</span></li>
+          <li class="tile g"><img src="/assets/site/games/train.webp" width="240" height="240" loading="lazy" decoding="async" alt=""><span>Choo-Choo Train</span></li>
+          <li class="tile g"><img src="/assets/site/games/stars.webp" width="240" height="240" loading="lazy" decoding="async" alt=""><span>Bedtime Stars</span></li>
+          <li class="tile g"><img src="/assets/site/games/cake.webp" width="240" height="240" loading="lazy" decoding="async" alt=""><span>Birthday Cake</span></li>
+          <li class="tile g"><img src="/assets/site/games/racecar.webp" width="240" height="240" loading="lazy" decoding="async" alt=""><span>Race Car</span></li>
+          <li class="tile g"><img src="/assets/site/games/treasure.webp" width="240" height="240" loading="lazy" decoding="async" alt=""><span>Treasure Map</span></li>
+          <li class="tile g"><img src="/assets/site/games/robot.webp" width="240" height="240" loading="lazy" decoding="async" alt=""><span>Robot Builder</span></li>
+          <li class="tile g"><img src="/assets/site/games/castle.webp" width="240" height="240" loading="lazy" decoding="async" alt=""><span>Castle Builder</span></li>
+          <li class="tile g"><img src="/assets/site/games/space.webp" width="240" height="240" loading="lazy" decoding="async" alt=""><span>Space Trip</span></li>
+          <li class="tile g"><img src="/assets/site/games/pizza.webp" width="240" height="240" loading="lazy" decoding="async" alt=""><span>Pizza Chef</span></li>
+    </ul>
+  </div>
+  <div class="strip go rev" aria-label="Sona's picture books">
+    <ul class="track">
+          <li class="tile b"><img src="/assets/books/rory-rainbow/cover.webp" width="240" height="240" loading="lazy" decoding="async" alt=""><span>Rory and the Rainbow</span></li>
+          <li class="tile b"><img src="/assets/books/sid-the-seagull/cover.webp" width="240" height="240" loading="lazy" decoding="async" alt=""><span>Sid the Seagull</span></li>
+          <li class="tile b"><img src="/assets/books/shay-the-shy-shark/cover.webp" width="240" height="240" loading="lazy" decoding="async" alt=""><span>Shay the Shy Shark</span></li>
+          <li class="tile b"><img src="/assets/books/leo-lucky-leaf/cover.webp" width="240" height="240" loading="lazy" decoding="async" alt=""><span>Leo&rsquo;s Lucky Leaf</span></li>
+          <li class="tile b"><img src="/assets/books/theo-thunder-day/cover.webp" width="240" height="240" loading="lazy" decoding="async" alt=""><span>Theo&rsquo;s Thunder Day</span></li>
+          <li class="tile b"><img src="/assets/books/rosie-red-wagon/cover.webp" width="240" height="240" loading="lazy" decoding="async" alt=""><span>Rosie and the Red Wagon</span></li>
+          <li class="tile b"><img src="/assets/books/ray-lost-ring/cover.webp" width="240" height="240" loading="lazy" decoding="async" alt=""><span>Ray and the Lost Ring</span></li>
+          <li class="tile b"><img src="/assets/books/sam-sailboat/cover.webp" width="240" height="240" loading="lazy" decoding="async" alt=""><span>Sam&rsquo;s Sailboat</span></li>
+          <li class="tile b"><img src="/assets/books/sophie-silly-soup/cover.webp" width="240" height="240" loading="lazy" decoding="async" alt=""><span>Sophie&rsquo;s Silly Soup</span></li>
+          <li class="tile b"><img src="/assets/books/libby-lemon/cover.webp" width="240" height="240" loading="lazy" decoding="async" alt=""><span>Libby and the Lemon</span></li>
+          <li class="tile b"><img src="/assets/books/leon-lantern/cover.webp" width="240" height="240" loading="lazy" decoding="async" alt=""><span>Leon&rsquo;s Lantern</span></li>
+          <li class="tile b"><img src="/assets/books/shane-shiny-shell/cover.webp" width="240" height="240" loading="lazy" decoding="async" alt=""><span>Shane and the Shiny Shell</span></li>
+          <li class="tile b"><img src="/assets/books/shawn-shadow/cover.webp" width="240" height="240" loading="lazy" decoding="async" alt=""><span>Shawn and His Shadow</span></li>
+          <li class="tile b"><img src="/assets/books/thor-thank-you/cover.webp" width="240" height="240" loading="lazy" decoding="async" alt=""><span>Thor Says Thank You</span></li>
+          <li class="tile b"><img src="/assets/books/thelma-thirsty-plant/cover.webp" width="240" height="240" loading="lazy" decoding="async" alt=""><span>Thelma&rsquo;s Thirsty Plant</span></li>
+          <li class="tile b"><img src="/assets/books/kip-kite/cover.webp" width="240" height="240" loading="lazy" decoding="async" alt=""><span>Kip&rsquo;s Kite</span></li>
+          <li class="tile b"><img src="/assets/books/zoe-and-the-zipper/cover.webp" width="240" height="240" loading="lazy" decoding="async" alt=""><span>Zoe and the Zipper</span></li>
+          <li class="tile b"><img src="/assets/books/chip-the-chipmunk/cover.webp" width="240" height="240" loading="lazy" decoding="async" alt=""><span>Chip the Chipmunk</span></li>
+          <li class="tile b"><img src="/assets/books/goldie-guitar/cover.webp" width="240" height="240" loading="lazy" decoding="async" alt=""><span>Goldie&rsquo;s Guitar</span></li>
+          <li class="tile b"><img src="/assets/books/jax-and-the-jam-jar/cover.webp" width="240" height="240" loading="lazy" decoding="async" alt=""><span>Jax and the Jam Jar</span></li>
+          <li class="tile b"><img src="/assets/books/this-bear-that-bee/cover.webp" width="240" height="240" loading="lazy" decoding="async" alt=""><span>This Bear, That Bee</span></li>
+          <li class="tile b"><img src="/assets/books/toby-tiny-tuba/cover.webp" width="240" height="240" loading="lazy" decoding="async" alt=""><span>Toby&rsquo;s Tiny Tuba</span></li>
+          <li class="tile b"><img src="/assets/books/finn-finds-a-feather/cover.webp" width="240" height="240" loading="lazy" decoding="async" alt=""><span>Finn Finds a Feather</span></li>
+          <li class="tile b"><img src="/assets/books/val-the-van/cover.webp" width="240" height="240" loading="lazy" decoding="async" alt=""><span>Val the Van</span></li>
+          <li class="tile b"><img src="/assets/books/penny-pebble-party/cover.webp" width="240" height="240" loading="lazy" decoding="async" alt=""><span>Penny&rsquo;s Pebble Party</span></li>
+          <li class="tile b"><img src="/assets/books/ned-needs-a-net/cover.webp" width="240" height="240" loading="lazy" decoding="async" alt=""><span>Ned Needs a Net</span></li>
+          <li class="tile b"><img src="/assets/books/dot-digs-a-pool/cover.webp" width="240" height="240" loading="lazy" decoding="async" alt=""><span>Dot Digs a Pool</span></li>
+          <li class="tile b"><img src="/assets/books/bo-beach-day/cover.webp" width="240" height="240" loading="lazy" decoding="async" alt=""><span>Bo&rsquo;s Beach Day</span></li>
+          <li class="tile b"><img src="/assets/books/mia-makes-muffins/cover.webp" width="240" height="240" loading="lazy" decoding="async" alt=""><span>Mia Makes Muffins</span></li>
+          <li class="tile b"><img src="/assets/books/bear-lost-ball/cover.webp" width="240" height="240" loading="lazy" decoding="async" alt=""><span>Bear&rsquo;s Lost Ball</span></li>
+          <li class="tile b"><img src="/assets/books/rabbit-rocket-rescue/cover.webp" width="240" height="240" loading="lazy" decoding="async" alt=""><span>Rabbit and the Rocket</span></li>
+          <li class="tile b"><img src="/assets/books/seal-sandy-sock/cover.webp" width="240" height="240" loading="lazy" decoding="async" alt=""><span>Seal and the Sock</span></li>
+          <li class="tile b"><img src="/assets/books/lion-locked-box/cover.webp" width="240" height="240" loading="lazy" decoding="async" alt=""><span>Lion and the Lock</span></li>
+          <li class="tile b"><img src="/assets/books/sheep-ship-rescue/cover.webp" width="240" height="240" loading="lazy" decoding="async" alt=""><span>Sheep and the Ship</span></li>
+          <li class="tile b"><img src="/assets/books/chicken-picnic/cover.webp" width="240" height="240" loading="lazy" decoding="async" alt=""><span>Chicken and the Picnic</span></li>
+          <li class="tile b"><img src="/assets/books/thumb-paint-gift/cover.webp" width="240" height="240" loading="lazy" decoding="async" alt=""><span>My Thumb Paints a Gift</span></li>
+    </ul>
+  </div>
+</section>
+
+<!-- THE PLANS (Travis, 17 Nov 2026). The figures are typed here because a
+     static page cannot import lib/caseload.ts; tests/shiptest.mjs holds every
+     one to the constants checkout charges. Printed exactly as charged: never
+     "$20", never divided per clinician. The trial's terms sit at the point of
+     purchase, as renewal laws ask. A button here only remembers which plan
+     was wanted (the dashboard reads it once, to open that plan's trial
+     checkout from the email link) and brings the visitor to the one form:
+     checkout needs a signed-in clinician, so the email comes first. Kept
+     short (Travis, 18 Nov 2026: "drastically simplify").
+     SONA CLINIC IS HIDDEN, NOT DELETED (SLPSITE1, Travis, 18 Nov 2026: "i
+     actually wanna get rid of the 99 or hide it for now"). The markup below
+     is the switch-off state: the Sona Pro card alone, centred (.plans.one),
+     and the Clinic card inert in a <template> under it. CLINIC_ON in the
+     script at the foot, pinned equal to lib/caseload.ts's by
+     tests/shiptest.mjs, puts it on the page again with the heading's choice
+     and the kid-side line's plan names.
+     TWO PLANS (GHLEXIT1, Travis, 24 Nov 2026: "$9.99/mo for just the kids
+     app ... for the slp/slpa to use in sessions" and "$19.99/mo 14 day trial
+     + slp dashboard and unlimited accounts"). The $9.99 one is Sona Lite
+     (Travis: "lets not call it sona premium ... like Sona lite or somethin
+     that indicated not pro"): the Sona Premium Apple sells in the iPhone app
+     (RevenueCat), exactly what a family buys, so the card says that is its
+     name there. Its button is the App Store, never a form, and nothing here
+     sells it. Its figure is App Store Connect's, as the parents' line's is: if that
+     price changes, both change (NATIVE.md). Apple's free days are Apple's to
+     show; this page promises none for it. -->
+<section class="wrap pricing" id="pricing" aria-labelledby="pricingH">
+  <h2 id="pricingH">Pick your plan.</h2>
+  <div class="plans" id="plans">
+    <article class="plan" id="planApp">
+      <h3>Sona Lite</h3>
+      <p class="for">Just the kids&rsquo; app, for your sessions</p>
+      <p class="price"><b>$9.99</b> a month</p>
+      <ul>
+        <li>Every Sona game and picture book</li>
+        <li>On your own iPhone or iPad</li>
+        <li>Set the sound you&rsquo;re working on, then play</li>
+      </ul>
+      <a class="btn ghost" id="appGo" href="https://apps.apple.com/us/app/sona-speech/id6785755867">Get it on the App Store</a>
+      <p class="terms" id="appTerms">Cancel anytime.</p>
     </article>
     <article class="plan best" id="planPro">
-      <p class="tag">50% off</p>
+      <p class="tag">Best for your caseload</p>
       <h3>Sona Pro</h3>
       <p class="for">For you and your whole caseload</p>
-      <p class="price" id="planDeal"><s class="was">$19.99</s> <b>$9.99</b> a month</p>
-      <p id="planEnded" hidden>The weekend price has ended. <a href="/plans">See plans</a>.</p>
+      <p class="price" id="planDeal"><s class="was" id="proWas">$19.99</s> <b id="proPrice">$9.99</b> a month</p>
+      <div class="countdown" id="cd" role="timer" aria-label="Time left in the redemption weekend">
+        <div><b id="cdD">0</b><span>days</span></div>
+        <div><b id="cdH">00</b><span>hours</span></div>
+        <div><b id="cdM">00</b><span>min</span></div>
+        <div><b id="cdS">00</b><span>sec</span></div>
+      </div>
+      <p class="bf-ends" id="dEnds">Ends Sunday, December 13 at 11:59 PM Mountain.</p>
+      <p class="terms" id="proTerms">$9.99 a month for your first 3 months, then $19.99 a month.</p>
       <ul>
-        <li>Unlimited family accounts on your link</li>
-        <li>Your dashboard, and every game for you</li>
-        <li>Every game for every family who joins through your link</li>
+        <li>Everything in Sona Lite</li>
+        <li>Unlimited accounts for clients</li>
+        <li>SLP dashboard to track at-home practice</li>
         <li class="gift"><a href="#earn">Refer 3 SLPs, get Sona Pro free</a></li>
       </ul>
-      <button class="btn" type="button" id="proGo">Get Sona Pro at 50% off</button>
-      <p class="terms" id="proTerms">$9.99 a month for your first 3 months, then $19.99 a month. Cancel anytime.</p>
+      <button class="btn" type="button" data-plan="pro" id="proGo">Get Sona Pro</button>
     </article>
+  </div>
+  <!-- Sona Clinic's card, inert in a <template> while CLINIC_ON is false: not
+       on the page, not read aloud, not counted by search. The script at the
+       foot puts it after the Sona Pro card when the switch is on. -->
+  <template id="planClinicTpl">
+    <article class="plan" id="planClinic">
+      <h3>Sona Clinic</h3>
+      <p class="for">For your whole practice</p>
+      <p class="price"><b>$99</b> a month</p>
+      <ul>
+        <li>Everything in Sona Pro for up to 25 clinicians, you included</li>
+        <li>Each clinician gets their own dashboard</li>
+        <li>See how many children each clinician has on Sona and how many practiced this week. Never a child&rsquo;s name.</li>
+      </ul>
+      <button class="btn" type="button" data-plan="clinic">Try Sona Clinic free</button>
+      <p class="terms">14 days free, then $99 a month. Card required. Cancel during the trial and you pay nothing. One free trial per clinician.</p>
+    </article>
+  </template>
+</section>
+
+<!-- Referral line on this page only: refer 3 paying SLPs, Sona Pro is free. -->
+<section class="earn" id="earn" aria-labelledby="earnH">
+  <div class="wrap in">
+    <div class="txt">
+      <p class="eyebrow">Refer 3 SLPs</p>
+      <h2 id="earnH">Refer 3 SLPs, get Sona Pro free.</h2>
+      <p>Once 3 SLPs you referred are paying, your Sona Pro is free for as long as they keep paying.</p>
+    </div>
   </div>
 </section>
 
 <section class="kidside">
   <div class="wrap in">
     <div class="txt">
-      <h2>Kids play the games and read the books.</h2>
-      <p>Kids love playing the games and reading the picture books. They say their sound to play, and they read along with Echo. Families who join through your link get every game and book while your Sona Pro plan is on.</p>
+      <h2>A game to play. A story to read.</h2>
+      <p>Kids can play games, read sound-focused picture books and earn coins for new buddies. Families who join through your link get every game while your <span id="planNames">Sona Pro</span> plan is on. Without a plan, they get daily practice and free games.</p>
     </div>
     <div class="play-gallery">
       <figure><img src="/assets/crafted/home-piano.webp" width="768" height="432" loading="lazy" alt=""><figcaption>Piano Tiles</figcaption></figure>
@@ -171,13 +408,81 @@
   </div>
 </section>
 
-<section class="earn" id="earn" aria-labelledby="earnH">
-  <div class="wrap in">
-    <div class="txt">
-      <p class="eyebrow">Refer 3 SLPs</p>
-      <h2 id="earnH">Refer 3 SLPs, get Sona Pro free.</h2>
-      <p>Once 3 SLPs you referred are paying, your Sona Pro is free for as long as they keep paying.</p>
+<!-- RACHEL (GHLEXIT1). Her credential word for word, as everywhere
+     (tests/shiptest.mjs holds every page to it), and what CLAUDE.md says is
+     hers to decide. No quote: nothing she has not said. -->
+<section class="wrap rachel" id="rachel" aria-labelledby="rachelH">
+  <img src="/assets/rachel-wardrop-profile.jpg" alt="Rachel" width="160" height="160" loading="lazy">
+  <div class="txt">
+    <p class="eyebrow">Meet Rachel</p>
+    <h2 id="rachelH">Built with Rachel.</h2>
+    <p>Rachel, MS, CF-SLP.</p>
+    <p>The words a child is asked to say, how each sound is cued, and the age a sound opens at are her call.</p>
+  </div>
+</section>
+
+<section class="wrap privacy" id="privacy">
+  <div class="l">
+    <h2>Your questions, answered.</h2>
+    <p>Every check runs on the child's phone. No cloud scorer, no third-party listener, and the app never sends a child's voice anywhere.</p>
+    <p class="more">More questions? <a href="mailto:privacy@speaksona.com">privacy@speaksona.com</a> · <a href="/privacy.html">Full privacy policy</a></p>
+  </div>
+  <!-- Each answer is what the code does, not what would be nice to say. A
+       reviewer opens the network tab; an answer that disagrees with it ends
+       the conversation. So a parent's email is "handed to Resend", not "kept
+       nowhere" (24 Sep 2026): the address and the link do reach Resend, which
+       keeps delivery logs, and privacy.html already said so. -->
+  <div class="faq" id="faq">
+    <div class="q">
+      <button type="button" aria-expanded="true" aria-controls="a0" id="q0">Is a child's voice recorded or sent anywhere?<span>+</span></button>
+      <p class="a" id="a0">No. Every check happens on the child's own phone, in the moment, and the app never saves or sends a child's voice.</p>
     </div>
+    <div class="q">
+      <button type="button" aria-expanded="false" aria-controls="a1" id="q1">Who enters the child's name?<span>+</span></button>
+      <p class="a" id="a1" hidden>The parent, on their own device, after consenting. If you add a child ahead of time you type initials or a nickname, and Sona discards that once the family joins. You never send Sona a student's name.</p>
+    </div>
+    <div class="q">
+      <button type="button" aria-expanded="false" aria-controls="a2" id="q2">What's stored, and where?<span>+</span></button>
+      <p class="a" id="a2" hidden>If you start from this page: your email, kept by Sona and on our email list at Resend so Rachel's tips can reach you. Your account: email, name, clinic and code. Your card, when you start a free trial: held by Stripe, which runs the checkout and the billing. Sona never sees the card number. For each consenting family: the child's first name and age, target sounds, practice days and counts, pass rate per sound, your assignments, and when the parent consented. Hosted on Vercel, stored in Upstash, emails and the email list via Resend. If you type a parent's email when you add a child, we hand it to Resend to deliver that one email with the link. Sona's own server keeps no copy: not stored, not logged. Add a family emails the parent their Sona login too, so that email holds the password; Sona's server keeps only a scrambled copy of it. Session games sends Anthropic, our AI provider, the sound, word position, age band and session length you choose and the few words you type about what the child loves, to pick the games, and Sona doesn't keep them; leave out children's names. A game you play from Session games runs on your device and saves nothing to a family's Sona. Analytics (PostHog) on grown-up pages, and anonymous counts our server passes on from the app, and a Meta ad pixel on this sign-up page so we can tell which of our ads work — neither ever runs where a child practices, and neither is sent a child's name. No ads in the app, no data sales, no profiling.</p>
+    </div>
+    <div class="q">
+      <button type="button" aria-expanded="false" aria-controls="a3" id="q3">How is data deleted?<span>+</span></button>
+      <p class="a" id="a3" hidden>Two ways, immediately: the parent taps "stop sharing", or you remove the child from your caseload. Otherwise it ages out about 150 days after your caseload's last practice. Unopened invites delete themselves after 30 days.</p>
+    </div>
+    <div class="q">
+      <button type="button" aria-expanded="false" aria-controls="a4" id="q4">Do you sign agreements, like a BAA?<span>+</span></button>
+      <p class="a" id="a4" hidden>Ask us and we'll answer in writing, ideally before you share the link. Families share data with us directly after consenting on their own phone, rather than the clinic sharing it for them. If we confirm a breach, we notify affected clinicians and parents within 72 hours.</p>
+    </div>
+    <!-- THE PLANS' QUESTIONS (GHLEXIT1, 24 Nov 2026), in the words the
+         dashboard and the cards above already use. -->
+    <div class="q">
+      <button type="button" aria-expanded="false" aria-controls="a5" id="q5">Which plan is right for me?<span>+</span></button>
+      <p class="a" id="a5" hidden>Sona Lite, if you only want Sona's games in your own sessions. Sona Pro, if you also want families practicing at home on your link, homework, and a dashboard that shows who practiced.</p>
+    </div>
+    <div class="q">
+      <button type="button" aria-expanded="false" aria-controls="a6" id="q6">Do families pay?<span>+</span></button>
+      <p class="a" id="a6" hidden>Not on your link. Families who join through it get every game while your Sona Pro plan is on. Without a plan, they get daily practice and free games.</p>
+    </div>
+    <div class="q">
+      <button type="button" aria-expanded="false" aria-controls="a7" id="q7">How do I cancel?<span>+</span></button>
+      <p class="a" id="a7" hidden>Sona Pro: in your dashboard's Settings, under Manage billing. Cancel during the free trial and you pay nothing. Sona Lite: Apple bills it, so you cancel it in your iPhone's settings, under Subscriptions.</p>
+    </div>
+    <div class="q">
+      <button type="button" aria-expanded="false" aria-controls="a8" id="q8">What if I refer other SLPs?<span>+</span></button>
+      <p class="a" id="a8" hidden>Refer 3 SLPs, get Sona Pro free. Once 3 SLPs you referred are paying, your Sona Pro is free for as long as they keep paying.</p>
+    </div>
+  </div>
+</section>
+
+<section class="wrap final">
+  <div class="in">
+    <div class="l">
+      <img src="/assets/site/echo.webp" alt="" width="120" height="120" loading="lazy">
+      <div class="t">
+        <h2>Bring more play to home practice.</h2>
+      </div>
+    </div>
+    <button class="btn yel" id="finalGo" type="button">Get Sona Pro</button>
   </div>
 </section>
 </main>
@@ -191,54 +496,38 @@
   (function () {
     if (window.__sonaFamilyRedirect) return;
     var $ = function (id) { return document.getElementById(id); };
+    // Where the sign-up came from, so the CRM can tell ad traffic from the
+    // rest. utm_source if the ad set one, else the page itself.
+    var src = "for-slps";
+    /**
+     * WHICH AD BROUGHT THEM. Several creatives run at once, so "an SLP
+     * signed up" is only half a fact — the useful half is which image and
+     * which headline produced her. These ride along to the CRM, where they
+     * become fields on the contact; /api/lead already forwards this exact
+     * set. fbclid is Meta's own click id, kept so a sign-up can be matched
+     * back to a click even when the UTMs are missing.
+     *
+     * Read once, at load, and clamped because they arrive from a URL a
+     * stranger controls.
+     */
+    var attrib = {};
+    try {
+      var q = new URLSearchParams(location.search);
+      var clean = function (v, n) { return String(v || "").replace(/[^\w .\-|/]/g, "").slice(0, n || 120); };
+      ["utm_source", "utm_medium", "utm_campaign", "utm_content", "utm_term", "fbclid"].forEach(function (k) {
+        var v = q.get(k); if (v) attrib[k] = clean(v);
+      });
+      attrib.referrer = clean(document.referrer, 200);
+      attrib.landing = clean(location.pathname, 120);
+      if (attrib.utm_source) src = attrib.utm_source.replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 30) || src;
+    } catch (e) {}
 
     /*
-     * THE END: Sunday 13 Dec 2026, 11:59 PM in Boise (MST, UTC-7). The same
-     * instant as lib/slpDiscount.ts's DISCOUNT_ENDS_AT. After it, this page
-     * does not open the discounted checkout.
+     * SHARE & EARN (REFER1, 20 Nov 2026): another therapist's link carries
+     * ?ref=<code>. Kept on this browser for 60 days, so a visitor who comes
+     * back later still counts for them, and sent with the trial sign-up. The
+     * server takes it only for a brand-new account, never your own.
      */
-    var DISCOUNT_ENDS_AT = Date.UTC(2026, 11, 14, 6, 59, 0);
-    var OFFER = "discount-2026";
-    var timer = 0, dead = false, SIGNED_IN = false, LEAVING = false;
-    var LEAVE_MS = 150;
-    var LABEL = "Get Sona Pro at 50% off";
-
-    function live() { return Date.now() < DISCOUNT_ENDS_AT; }
-    function two(n) { return (n < 10 ? "0" : "") + n; }
-    function over() {
-      dead = true;
-      if (timer) { clearInterval(timer); timer = 0; }
-      $("dH").textContent = "This offer has ended.";
-      $("dSub").textContent = "The redemption weekend is over. Sona Pro is on the plans page.";
-      $("dTag").textContent = "Sona for SLPs and SLPAs";
-      $("offBadge").hidden = true;
-      $("priceLine").hidden = true;
-      $("fine").hidden = true;
-      $("cd").hidden = true;
-      $("dEnds").hidden = true;
-      $("dGo").hidden = true;
-      $("dTerms").hidden = true;
-      $("dNext").hidden = true;
-      $("endedGo").hidden = false;
-      $("planDeal").hidden = true;
-      $("planEnded").hidden = false;
-      $("proGo").hidden = true;
-      $("proTerms").hidden = true;
-      var tag = document.querySelector("#planPro .tag");
-      if (tag) tag.hidden = true;
-    }
-    function tick() {
-      var left = DISCOUNT_ENDS_AT - Date.now();
-      if (left <= 0) { over(); return; }
-      var s = Math.floor(left / 1000);
-      $("cdD").textContent = String(Math.floor(s / 86400));
-      $("cdH").textContent = two(Math.floor((s % 86400) / 3600));
-      $("cdM").textContent = two(Math.floor((s % 3600) / 60));
-      $("cdS").textContent = two(s % 60);
-    }
-    tick();
-    if (live()) timer = setInterval(tick, 1000);
-
     var ref = "";
     try {
       var REF_KEY = "sona.slp.ref", REF_DAYS = 60;
@@ -250,77 +539,298 @@
       }
     } catch (e) {}
 
+    var LABEL = $("fGo").textContent;
+
+    // CAME THROUGH THE OPT-IN (GHLEXIT1, 24 Nov 2026): / took this visitor's
+    // email in this tab and counted it as the Lead, so a trial sign-up here
+    // is the next step (InitiateCheckout), never a second Lead.
+    var OPTED_IN = false;
+    try { OPTED_IN = sessionStorage.getItem("sona.optin.lead") === "1"; } catch (e) {}
+
+    /*
+     * BLACK FRIDAY MODE (BF1, Travis, 24 Nov 2026), on this page wherever it
+     * is served (/plans, /blackfriday/plans, /checkout) until the end:
+     * lib/caseload.ts's BF_ENDS_AT, the same instant (tests/shiptest.mjs pins
+     * the two equal), because every Sona Pro checkout until then is the deal
+     * (/api/slp/plan): $9.99 a month for 3 months and no free trial (Travis:
+     * "but no free trial on the promo"), charged that day. So the page says
+     * so: the bar and the time left, the card's line, the deal's words on
+     * every button and under them. At the end, on an open page, its ordinary
+     * words come back.
+     */
+    var BF_ENDS_AT = Date.UTC(2026, 10, 30, 6, 59, 0);
+    // This page is not Black Friday mode. The redemption price is the card's.
+    var BF = false, bfTimer = 0, bfWas = null;
+    var BF_LABEL = "Get Sona Pro at 50% off";
+    // (Travis, 25 Nov 2026) The deal's words are the card's own line and the
+    // struck-out price; under the buttons, only "Cancel anytime."
+    var proPrice = document.querySelector("#planPro .price b");
+    function bfTick() {
+      var left = BF_ENDS_AT - Date.now();
+      if (left <= 0) { bfEnd(); return; }
+      var s = Math.floor(left / 1000);
+      var two = function (n) { return (n < 10 ? "0" : "") + n; };
+      $("cdD").textContent = String(Math.floor(s / 86400));
+      $("cdH").textContent = two(Math.floor((s % 86400) / 3600));
+      $("cdM").textContent = two(Math.floor((s % 3600) / 60));
+      $("cdS").textContent = two(s % 60);
+    }
+    // THE OPT-IN'S TOP (Travis, 25 Nov 2026: "this same vibe and copy on the
+    // checkout page too"): bf.html's navy band and its words, the ordinary
+    // ones kept to put back.
+    var heroBand = document.querySelector(".hero-band");
+    var heroWas = { eye: $("heroEye").className, h: $("heroH").innerHTML };
+    function bfHero(on) {
+      heroBand.classList.toggle("bf-band", on);
+      $("heroEye").className = on ? "bf-tag" : heroWas.eye;
+      $("heroEye").textContent = on ? "Black Friday \u00b7 for SLPs and SLPAs" : "Sona for speech therapists";
+      if (on) $("heroH").textContent = "Give families speech homework they’ll actually use."; else $("heroH").innerHTML = heroWas.h;
+      $("heroLede").hidden = on; $("bfSub").hidden = !on; $("cd").hidden = !on; $("bfEnds").hidden = !on;
+    }
+    // The page's own words, kept to put back at the end.
+    function bfWords() { return { label: LABEL, f: $("fTerms").textContent, pro: $("proGo").textContent, fin: $("finalGo").textContent }; }
+    function bfEnd() {
+      if (bfTimer) { clearInterval(bfTimer); bfTimer = 0; }
+      BF = false;
+      bfHero(false);
+      $("bfBar").hidden = true; $("bfDeal").hidden = true; $("proWas").hidden = true;
+      proPrice.textContent = "$19.99";
+      if (bfWas) {
+        LABEL = bfWas.label; if (!$("fGo").disabled) $("fGo").textContent = LABEL;
+        $("fTerms").textContent = bfWas.f; $("fTerms").hidden = !bfWas.f;
+        $("proGo").textContent = bfWas.pro; $("finalGo").textContent = bfWas.fin;
+        bfWas = null;
+      }
+    }
+    if (BF) {
+      bfWas = bfWords();
+      LABEL = BF_LABEL; $("fGo").textContent = BF_LABEL; $("finalGo").textContent = BF_LABEL; $("proGo").textContent = "Get Sona Pro";
+      $("fTerms").hidden = true; $("proWas").hidden = false; proPrice.textContent = "$9.99";
+      $("bfBar").hidden = false; $("bfDeal").hidden = false;
+      bfHero(true);
+      bfTick(); bfTimer = setInterval(bfTick, 1000);
+    }
+
+    // REDEMPTION WEEKEND. Sunday 13 Dec 2026, 11:59 PM Boise (MST, UTC-7),
+    // the same instant as lib/slpDiscount.ts. After it, the buttons go to
+    // /plans and this page does not open the discounted checkout.
+    var DISCOUNT_ENDS_AT = Date.UTC(2026, 11, 14, 6, 59, 0);
+    var OFFER = "discount-2026";
+    var dead = false, dealTimer = 0;
+    function two(n) { return (n < 10 ? "0" : "") + n; }
+    function over() {
+      dead = true;
+      if (dealTimer) { clearInterval(dealTimer); dealTimer = 0; }
+      $("redeemText").innerHTML = "<b>This offer has ended.</b> <a href=\"/plans\">See plans</a>";
+      $("cd").hidden = true;
+      $("dEnds").hidden = true;
+      $("proWas").hidden = true;
+      $("proPrice").textContent = "$19.99";
+      $("proTerms").textContent = "Cancel anytime.";
+      LABEL = "See plans";
+      $("fGo").textContent = LABEL;
+      $("proGo").textContent = LABEL;
+      $("finalGo").textContent = LABEL;
+    }
+    function dealTick() {
+      var left = DISCOUNT_ENDS_AT - Date.now();
+      if (left <= 0) { over(); return; }
+      var s = Math.floor(left / 1000);
+      $("cdD").textContent = String(Math.floor(s / 86400));
+      $("cdH").textContent = two(Math.floor((s % 86400) / 3600));
+      $("cdM").textContent = two(Math.floor((s % 3600) / 60));
+      $("cdS").textContent = two(s % 60);
+    }
+    dealTick();
+    if (!dead) dealTimer = setInterval(dealTick, 1000);
+
+    // THE ERROR SITS UNDER THE BUTTON, which on a laptop is the bottom edge of
+    // the window — so a refused sign-up looked like a button that did nothing.
+    // Every message is brought into view as it is shown.
     function err(msg) {
-      var e = $("dErr"); e.textContent = msg;
+      var e = $("fErr"); e.textContent = msg;
       try { e.scrollIntoView({ block: "nearest", behavior: "smooth" }); } catch (x) { e.scrollIntoView(false); }
     }
-    function busy(on) {
-      $("dGo").disabled = on;
-      $("proGo").disabled = on;
-      $("dGo").textContent = on ? "Opening checkout…" : LABEL;
-      $("proGo").textContent = on ? "Opening checkout…" : LABEL;
+    function busy(on) { $("fGo").disabled = on; $("fGo").textContent = on ? "Opening checkout…" : LABEL; }
+
+    // The closing button brings the visitor back to the signup form.
+    function toForm() {
+      var target = $("sent").hidden ? $("signup") : $("sent");
+      target.scrollIntoView({ behavior: "smooth", block: "center" });
+      if ($("sent").hidden) setTimeout(function () { try { $("fGo").focus({ preventScroll: true }); } catch (e) { $("fGo").focus(); } }, 450);
     }
+    $("finalGo").onclick = function () { buyOrAsk(PICK || "pro"); };
+
+    /**
+     * SONA CLINIC, HIDDEN FOR NOW (SLPSITE1, Travis, 18 Nov 2026: "i actually
+     * wanna get rid of the 99 or hide it for now"). One switch, two copies:
+     * this and CLINIC_ON in lib/caseload.ts, which tests/shiptest.mjs pins
+     * equal (as the launch switch's copies are). Off, the page is its
+     * markup: the Sona Pro card alone, centred. On, the Clinic card comes out
+     * of its <template>, the heading offers the choice and the kid-side line
+     * names both plans. The server refuses a Clinic checkout while it is
+     * off, so a stale copy of this page can sell nothing.
+     */
+    var CLINIC_ON = false;
+    if (CLINIC_ON) {
+      var tpl = $("planClinicTpl");
+      if (tpl && tpl.content) $("plans").appendChild(tpl.content.cloneNode(true));
+      $("plans").className = "plans";
+      $("pricingH").textContent = "Pick your plan.";
+      $("planNames").textContent = "Sona Pro or Sona Clinic";
+    }
+
+    /**
+     * EVERY BUY BUTTON OPENS STRIPE (BUYNOW1, Travis, 25 Nov 2026: "the Get
+     * Black Friday price button, along with Get Sona Pro for $9.99, needs to
+     * go to like a Stripe checkout, not the SLP dashboard"). Until then a
+     * button sent a signed-in clinician to the dashboard, which opened the
+     * checkout, and asked anyone else for an email that carried a sign-in
+     * link to it.
+     *  - Signed in: /api/slp/plan, the dashboard's own checkout; Cancel comes
+     *    back here (`back: "plans"`), Stripe's success goes to the dashboard.
+     *  - Not signed in: /api/slp/checkout and Stripe at once, with no email
+     *    box (26 Nov 2026): Stripe's page asks for it. An email typed at the
+     *    opt-in in this tab rides along. Once Stripe says it is paid, /plans?paid=… asks
+     *    /api/slp/checkout/done to email the sign-in link to the dashboard.
+     * The Pixel's event (the Lead, or InitiateCheckout after the opt-in's
+     * Lead, GHLEXIT1) fires as the page leaves for Stripe, with no form data;
+     * LEAVE_MS gives it time to get out (parents.html's number).
+     */
+    var PICK = "";
+    var LEAVING = false;
+    var LEAVE_MS = 150;
+    var EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
     function toStripe(url) {
       LEAVING = true;
-      try { if (window.sonaTrack) sonaTrack("InitiateCheckout"); } catch (e) {}
+      try { if (window.sonaTrack) { if (OPTED_IN) sonaTrack("InitiateCheckout"); else sonaTrack("Lead"); } } catch (e) {}
       setTimeout(function () { location.assign(url); }, LEAVE_MS);
     }
-    function refused(j) {
-      busy(false);
-      if (j && (j.unavailable || !live())) { over(); return; }
-      err((j && j.error) || "Couldn't open checkout. Try again.");
+    function signedOut() {
+      SIGNED_IN = false;
+      $("fNext").hidden = false;
     }
-    function go() {
-      if (dead || !live() || LEAVING) { if (!live()) over(); return; }
-      $("dErr").textContent = "";
+    function checkoutSignedIn(plan) {
+      if (LEAVING) return;
+      if (dead || Date.now() >= DISCOUNT_ENDS_AT) { over(); location.assign("/plans"); return; }
       busy(true);
-      var email = "";
-      try {
-        var keptEmail = (sessionStorage.getItem("sona.optin.email") || "").trim();
-        if (/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(keptEmail)) email = keptEmail;
-      } catch (e) {}
-      if (SIGNED_IN) {
-        fetch("/api/slp/plan", {
-          method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ plan: "pro", offer: OFFER, back: "discount" }),
-        }).then(function (r) { return r.json().then(function (j) { return { status: r.status, j: j }; }); }).then(function (x) {
-          if (x.j && x.j.ok && x.j.url && live()) { toStripe(x.j.url); return; }
-          refused(x.j);
-        }).catch(function () { busy(false); err("Network hiccup — try again."); });
-        return;
-      }
-      fetch("/api/slp/checkout", {
-        method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ plan: "pro", offer: OFFER, ref: ref || undefined, email: email || undefined }),
-      }).then(function (r) { return r.json(); }).then(function (j) {
-        if (j && j.ok && j.url && live()) { toStripe(j.url); return; }
-        refused(j);
-      }).catch(function () { busy(false); err("Network hiccup — try again."); });
+      fetch("/api/slp/plan", {
+        method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ plan: plan === "clinic" ? "clinic" : "pro", offer: OFFER, back: "discount" }),
+      }).then(function (r) { return r.json().then(function (j) { return { status: r.status, j: j }; }); }).then(function (x) {
+        if (x.j && x.j.unavailable) { over(); busy(false); return; }
+        if (x.j && x.j.ok && x.j.url && !dead) { toStripe(x.j.url); return; }
+        busy(false);
+        toForm();
+        // The session ended in another tab: the next press goes signed out.
+        if (x.status === 401) { signedOut(); err("Try again."); return; }
+        err((x.j && x.j.error) || "Couldn't open checkout. Try again.");
+      }).catch(function () { busy(false); toForm(); err("Network hiccup — try again."); });
     }
-    $("buy").onsubmit = function (e) { e.preventDefault(); go(); };
-    $("proGo").onclick = function () { go(); };
+    function buyOrAsk(plan) {
+      PICK = plan || "pro";
+      if (SIGNED_IN) { checkoutSignedIn(PICK); return; }
+      go();
+    }
+    var planBtns = document.querySelectorAll("[data-plan]");
+    for (var b = 0; b < planBtns.length; b++) {
+      planBtns[b].onclick = function () { buyOrAsk(this.getAttribute("data-plan")); };
+    }
 
+    /**
+     * ALREADY SIGNED IN (SLPSITE1, 18 Nov 2026). A clinician who came from
+     * the dashboard's locked screen ("See plans") is signed in already, and
+     * needs no email: every button that starts the trial (a plan button,
+     * the form's, the closing one) takes them straight back to the
+     * dashboard, which reads the plan just remembered and opens its checkout
+     * (Stripe's page, never a dashboard page). The form then asks for no
+     * email and says so. Only the server's yes counts; no answer, or
+     * anything else, leaves every button as above (the form).
+     *
+     * TRIAL ALREADY HAD: the plan is asked too, and when the server says the
+     * free trial is spent, the buttons and their small print say what the
+     * checkout will do, "Get Sona Pro" and charged today, never "free".
+     * The figures are the server's (lib/caseload PRO_PRICE and PRO_PER).
+     * Reads only; sends nothing.
+     */
+    var SIGNED_IN = false;
+    function signedIn(used, price, per) {
+      SIGNED_IN = true;
+      $("fNext").hidden = true;
+    }
     try {
       fetch("/api/slp/auth/me", { cache: "no-store", credentials: "same-origin" }).then(function (r) { return r.json(); }).then(function (j) {
-        if (j && j.ok === true && j.email) SIGNED_IN = true;
+        if (!(j && j.ok === true && j.email)) return;
+        signedIn(false);
+        return fetch("/api/slp/plan", { cache: "no-store", credentials: "same-origin" }).then(function (r) { return r.json(); }).then(function (p) {
+          var pro = p && p.ok === true && p.pro;
+          if (pro && pro.trialAvailable === false && typeof pro.price === "string" && typeof pro.per === "string") signedIn(true, pro.price, pro.per);
+        });
       }).catch(function () {});
     } catch (e) {}
 
-    // BACK FROM STRIPE, PAID (?paid=cs_…). The same sign-in email as /plans:
-    // this checkout is stamped from: plans and plan: slp-pro, so
-    // /api/slp/checkout/done opens the same Sona Pro account.
+    // An email typed earlier in this tab (sessionStorage, never the address
+    // bar) goes to Stripe with the checkout, so its box comes filled in.
+    function keptEmail() {
+      try {
+        var kept = (sessionStorage.getItem("sona.optin.email") || "").trim();
+        return EMAIL_RE.test(kept) ? kept : "";
+      } catch (e) { return ""; }
+    }
+
+    function showDone(msg) {
+      $("sentMsg").textContent = msg;
+      $("signup").hidden = true;
+      $("sent").hidden = false;
+      $("sent").scrollIntoView({ block: "nearest" });
+    }
+
+    function go() {
+      if ($("fGo").disabled || LEAVING) return;
+      if (dead || Date.now() >= DISCOUNT_ENDS_AT) { over(); location.assign("/plans"); return; }
+      if (SIGNED_IN) { checkoutSignedIn(PICK || "pro"); return; }
+      var email = keptEmail();
+      $("fErr").textContent = "";
+      busy(true);
+      fetch("/api/slp/checkout", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: email || undefined, plan: PICK || "pro", offer: OFFER, source: src, attrib: attrib, ref: ref || undefined }),
+      }).then(function (r) { return r.json(); }).then(function (j) {
+        if (j && j.unavailable) { over(); busy(false); return; }
+        if (j && j.ok && j.url && !dead) { toStripe(j.url); return; }
+        busy(false);
+        err((j && j.error) || "Couldn't open checkout. Try again.");
+      }).catch(function () {
+        busy(false);
+        err("Network hiccup — try again.");
+      });
+    }
+
+    // BACK FROM STRIPE, PAID (?paid=cs_…, BUYNOW1). Stripe comes here only
+    // after the payment went through. The page says only what the server
+    // answered: "Checking…" first, "We emailed you a link" once the email
+    // went (now, or earlier from Stripe's webhook). Until then `paid` stays
+    // in the address, so a reload asks again; the server never sends twice.
+    // `bought=` is the same return from the first cut of BUYNOW1 (#317), whose
+    // checkouts opened before this build still come back that way.
     (function () {
-      var m = /[?&]paid=(cs_[A-Za-z0-9_]{10,240})(?:&|$)/.exec(location.search);
+      var m = /[?&](?:paid|bought)=(cs_[A-Za-z0-9_]{10,240})(?:&|$)/.exec(location.search);
       if (!m) return;
+      // Meta hears of the sale once per checkout, however often the page is
+      // reloaded: a free trial is StartTrial, a charge today Purchase.
+      function told(j) {
+        var k = "sona.paidtold." + m[1];
+        try { if (sessionStorage.getItem(k)) return; sessionStorage.setItem(k, "1"); } catch (e) {}
+        try { if (window.sonaTrack) { if (j.trial) sonaTrack("StartTrial"); else sonaTrack("Purchase"); } } catch (e) {}
+      }
       function say(title, msg, retry, signIn) {
         $("sentT").textContent = title;
+        if (retry) $("sentRetry").textContent = retry;
         $("sentRetry").hidden = !retry;
         $("sentRetry").disabled = false;
         $("sentIn").hidden = !signIn;
         $("sentActs").hidden = !(retry || signIn);
-        $("sentMsg").textContent = msg;
-        $("buy").hidden = true;
-        $("sent").hidden = false;
+        showDone(msg);
       }
       say("Checking your payment…", "One moment.", false, false);
       function done(left) {
@@ -329,17 +839,24 @@
           body: JSON.stringify({ session: m[1] }),
         }).then(function (r) { return r.json().then(function (j) { return { status: r.status, j: j }; }); }).then(function (x) {
           var j = x.j || {};
-          if (j.ok && j.activated) {
-            try { if (window.sonaTrack && !sessionStorage.getItem("sona.paidtold." + m[1])) { sessionStorage.setItem("sona.paidtold." + m[1], "1"); sonaTrack(j.trial ? "StartTrial" : "Purchase"); } } catch (e) {}
+          if (j.ended) {
+            say("This checkout has ended.", "Sign in to see your current Sona Pro plan.", false, true);
+            return;
           }
+          if (j.ok && j.activated) told(j);
           if (j.ok && j.activated && j.sent) {
             try { history.replaceState(null, "", location.pathname + location.hash); } catch (e) {}
             say("You're in!", "Sona Pro is on. We emailed you a link to open your dashboard.", false, false);
             return;
           }
           if ((j.retry || x.status >= 500 || x.status === 409) && left > 0) { setTimeout(function () { done(left - 1); }, 3000); return; }
+          if (j.pending) {
+            say("Still checking your annual plan.", "Your payment or plan is still being confirmed. You can check here again.", "Check again", true);
+            return;
+          }
           if (j.ok && j.activated) {
-            say("Sona Pro is on.", "Sign in with the email you paid with to open your dashboard.", false, true);
+            if (j.retry) say("Sona Pro is on.", "We couldn't send your sign-in email just now.", "Send my link again", true);
+            else say("Sona Pro is on.", "Sign in with the email you paid with to open your dashboard.", false, true);
             return;
           }
           say("Almost there.", "We couldn't confirm your payment yet.", "Check again", true);
@@ -348,9 +865,76 @@
           say("Almost there.", "We couldn't check your payment. Check your connection.", "Check again", true);
         });
       }
-      $("sentRetry").onclick = function () { this.disabled = true; done(2); };
-      done(4);
+      $("sentRetry").onclick = function () {
+        this.disabled = true;
+        $("sentT").textContent = "Checking your payment…";
+        done(1);
+      };
+      done(3);
     })();
+    $("signup").addEventListener("submit", function (e) { e.preventDefault(); go(); });
+
+    // /checkout (GHLEXIT1): the address GoHighLevel's lead form and its
+    // emails sent people to. It is this page, opened at the plans.
+    try {
+      if (/^\/checkout\/?$/.test(location.pathname) && !location.hash) {
+        setTimeout(function () { try { $("pricing").scrollIntoView(); } catch (e) {} }, 0);
+      }
+    } catch (e) {}
+
+    // THE GAMES AND BOOKS STRIPS (25 Nov 2026), parents.html's loop. The
+    // book count is only the books the shelf has opened (a tile with a later
+    // data-opens says when). The tiles that start on screen are fetched at
+    // once; the rest stay lazy. Each track is repeated until it is wider than
+    // the screen, then doubled and slid by exactly half; every copy is hidden
+    // from screen readers. Under Reduce Motion nothing is copied or moves.
+    (function () {
+      var reduce = false;
+      try { reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches; } catch (e) {}
+      var d = new Date(), today = d.getFullYear() + "-" + ("0" + (d.getMonth() + 1)).slice(-2) + "-" + ("0" + d.getDate()).slice(-2), open = 0;
+      [].forEach.call(document.querySelectorAll(".lib .tile.b"), function (li) {
+        var o = li.getAttribute("data-opens");
+        if (!o || o <= today) open++;
+        else li.hidden = true;
+      });
+      if ($("bookCount")) $("bookCount").textContent = open;
+      var tracks = document.querySelectorAll(".lib .strip .track");
+      [].forEach.call(tracks, function (t) {
+        var imgs = t.querySelectorAll("img"), k = t.children;
+        var step = k.length > 1 ? k[1].offsetLeft - k[0].offsetLeft : 166;
+        for (var i = 0, n = Math.ceil(window.innerWidth / (step || 166)) + 1; i < imgs.length && i < n; i++) imgs[i].setAttribute("loading", "eager");
+      });
+      if (reduce) { [].forEach.call(document.querySelectorAll(".lib .strip"), function (s) { s.classList.remove("go"); }); return; }
+      [].forEach.call(tracks, function (t) {
+        var items = [].slice.call(t.children).filter(function (li) { return !li.hidden; }), want = Math.max(window.innerWidth, 800) + 200, guard = 0;
+        function copy(li) { var c = li.cloneNode(true); c.setAttribute("aria-hidden", "true"); t.appendChild(c); }
+        while (t.scrollWidth < want && guard++ < 12) items.forEach(copy);
+        [].slice.call(t.children).forEach(copy);
+        // The speed is pixels a second, so a longer strip loops longer, not
+        // faster. The games go at half the books' pace (Travis, 25 Nov 2026:
+        // "can you have the games going across the screen slower"): the
+        // strip's own data-pace, else 36.
+        var pace = +t.parentNode.getAttribute("data-pace") || 36;
+        t.style.setProperty("--dur", Math.round(t.scrollWidth / 2 / pace) + "s");
+        t.parentNode.classList.add("on");
+      });
+    })();
+
+    // One answer open at a time; the first starts open.
+    var qs = document.querySelectorAll("#faq .q button");
+    for (var i = 0; i < qs.length; i++) {
+      qs[i].onclick = function () {
+        var wasOpen = this.getAttribute("aria-expanded") === "true";
+        for (var k = 0; k < qs.length; k++) {
+          qs[k].setAttribute("aria-expanded", "false");
+          $(qs[k].getAttribute("aria-controls")).hidden = true;
+        }
+        if (!wasOpen) {
+          this.setAttribute("aria-expanded", "true");
+          $(this.getAttribute("aria-controls")).hidden = false;
+        }
+      };
+    }
   })();
 </script>
 </body>

@@ -1034,24 +1034,23 @@ for (const [when, count, first] of [["2026-10-01T09:00:00", 36, null]]   /* ever
   ok("/discount rewrites to the redemption page", rewrites.get("/discount") === "/discount.html");
   const live = await fresh({ path: "/discount", now: "2026-12-12T18:00:00Z" });
   const shown = await live.page.evaluate(() => ({
-    h: document.getElementById("dH").textContent,
-    price: document.getElementById("priceLine").innerText,
+    h: document.querySelector("h1").textContent,
+    banner: document.getElementById("redeemText").textContent,
+    price: document.getElementById("planDeal").innerText,
     days: document.getElementById("cdD").textContent,
     hours: document.getElementById("cdH").textContent,
     cd: !document.getElementById("cd").hidden,
-    btn: document.getElementById("dGo").textContent,
-    badge: document.getElementById("offBadge").textContent,
-    ended: document.getElementById("endedGo").hidden,
-    love: /Kids love playing the games and reading the picture books\./.test(document.body.innerText),
-    one: /One SLP price/.test(document.body.innerText) && /Not a price per student/.test(document.body.innerText),
+    btn: document.getElementById("fGo").textContent,
+    navy: document.querySelector(".hero-band").classList.contains("bf-band"),
+    plansHero: document.querySelector(".hero-band").classList.contains("plans-hero"),
     earn: /Refer 3 SLPs, get Sona Pro free/.test(document.body.innerText) && /Once 3 SLPs you referred are paying, your Sona Pro is free for as long as they keep paying/.test(document.body.innerText) && !/\$8\b/.test(document.body.innerText),
   }));
-  ok("before the end: the $9.99 price, a countdown, and the three things the page is for",
-    shown.h === "50% off Sona Pro." && shown.badge === "50% off" && /\$19\.99/.test(shown.price) && /\$9\.99/.test(shown.price) && /a month/.test(shown.price) &&
-    shown.cd && shown.days === "1" && shown.hours === "12" && shown.btn === "Get Sona Pro at 50% off" && shown.ended && shown.love && shown.one && shown.earn, shown);
+  ok("before the end: the plans page, a small 50% off banner, $19.99 crossed out, $9.99, and the countdown",
+    /Give families/.test(shown.h) && shown.banner === "Redemption weekend: 50% off" && /\$19\.99/.test(shown.price) && /\$9\.99/.test(shown.price) &&
+    shown.cd && shown.days === "1" && shown.hours === "12" && shown.btn === "Get Sona Pro" && !shown.navy && shown.plansHero && shown.earn, shown);
   const before = posts.length;
   const went = live.page.waitForURL((u) => u.pathname === "/stripe-fake", { timeout: 5000 }).then(() => true, () => false);
-  await live.page.click("#dGo");
+  await live.page.click("#proGo");
   // The page posts, then waits 150ms before leaving. Read the post after
   // that leave, or a slow server looks like the button did nothing.
   const left = await went;
@@ -1064,18 +1063,16 @@ for (const [when, count, first] of [["2026-10-01T09:00:00", 36, null]]   /* ever
 
   const late = await fresh({ path: "/discount", now: "2026-12-14T06:59:00.000Z" });
   const done = await late.page.evaluate(() => ({
-    h: document.getElementById("dH").textContent,
-    href: document.getElementById("endedGo").href,
-    endedHidden: document.getElementById("endedGo").hidden,
-    buyHidden: document.getElementById("dGo").hidden,
+    banner: document.getElementById("redeemText").innerText,
+    href: document.querySelector("#redeemText a").href,
     cd: document.getElementById("cd").hidden,
-    price: document.body.innerText,
+    pro: document.getElementById("proPrice").textContent,
+    btn: document.getElementById("fGo").textContent,
   }));
-  ok("at 11:59 PM Mountain the page says the offer has ended, links to /plans, and shows no $9.99 or $19.99",
-    done.h === "This offer has ended." && done.href.endsWith("/plans") && !done.endedHidden && done.buyHidden && done.cd &&
-    !/\$9\.99|\$19\.99/.test(done.price), done);
+  ok("at 11:59 PM Mountain the banner says the offer has ended and the Pro price is $19.99 again",
+    /This offer has ended/.test(done.banner) && done.href.endsWith("/plans") && done.cd && done.pro === "$19.99" && done.btn === "See plans", done);
   const postsBefore = posts.length;
-  await late.page.click("#endedGo");
+  await late.page.click("#fGo");
   await late.page.waitForURL((u) => u.pathname === "/plans", { timeout: 5000 });
   ok("…that link does not open a checkout", posts.length === postsBefore && late.page.url().includes("/plans"), posts.slice(postsBefore));
   ok("…no page errors", late.errors.length === 0, late.errors);
@@ -1084,15 +1081,14 @@ for (const [when, count, first] of [["2026-10-01T09:00:00", 36, null]]   /* ever
   const saved = checkoutReply;
   checkoutReply = { ok: false, unavailable: true, status: 409, error: "This offer is unavailable." };
   const refused = await fresh({ path: "/discount", now: "2026-12-12T18:00:00Z" });
-  await refused.page.click("#dGo");
-  await refused.page.waitForFunction(() => document.getElementById("dH").textContent === "This offer has ended.");
+  await refused.page.click("#proGo");
+  await refused.page.waitForFunction(() => /This offer has ended/.test(document.getElementById("redeemText").textContent));
   const afterRefuse = await refused.page.evaluate(() => ({
-    h: document.getElementById("dH").textContent,
+    banner: document.getElementById("redeemText").textContent,
     here: location.pathname,
-    buyHidden: document.getElementById("dGo").hidden,
   }));
   ok("if the server says the offer is unavailable, the page stops and does not leave for Stripe",
-    afterRefuse.h === "This offer has ended." && afterRefuse.here === "/discount" && afterRefuse.buyHidden, afterRefuse);
+    /This offer has ended/.test(afterRefuse.banner) && afterRefuse.here === "/discount", afterRefuse);
   checkoutReply = saved;
   ok("…no page errors", refused.errors.length === 0, refused.errors);
   await refused.context.close();
