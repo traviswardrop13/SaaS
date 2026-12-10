@@ -428,7 +428,8 @@ charterReply = null;
       document.getElementById("oEmail").placeholder === "you@example.com" &&
       document.querySelector("main h1")?.textContent.trim() === "Speech practice kids actually want to do." &&
       document.querySelector("main .lede")?.textContent.trim() ===
-        "Send home games and storybooks that help kids practice their target sounds between sessions." &&
+        "Send games that help kids practice their target sounds at home." &&
+      document.querySelector("#oMail")?.textContent.trim() === "Unsubscribe anytime." &&
       document.querySelector("#heroQuote figcaption")?.textContent.includes("Lindi") &&
       document.querySelectorAll("main section").length === 1 &&
       !document.querySelector("header .signin, main .trust, main .point");
@@ -580,10 +581,10 @@ const keepTracks = () => Object.defineProperty(window, "sonaTrack", { configurab
     document.getElementById("heroEye").textContent === "Sona for speech therapists" && document.getElementById("heroEye").className === "eyebrow" &&
     !document.querySelector(".hero-band").classList.contains("bf-band") && document.getElementById("cd").hidden && document.getElementById("bfSub").hidden && document.getElementById("bfEnds").hidden &&
     document.getElementById("heroH").innerText.replace(/\s+/g, " ").trim() === "Give families speech homework they’ll actually use." && !document.getElementById("heroLede").hidden &&
-    document.getElementById("fTerms").textContent === "14 days free, then $19.99 a month. Cancel anytime." && !document.getElementById("fTerms").hidden &&
+    document.getElementById("fTerms").hidden && !document.getElementById("fTerms").textContent &&
     document.getElementById("proWas").hidden && document.querySelector("#planPro .price b").textContent === "$19.99" &&
     document.getElementById("proTerms").textContent === "Cancel anytime." &&
-    document.getElementById("fGo").textContent === "Start your free trial" && document.getElementById("proGo").textContent === "Try Sona Pro free" &&
+    document.getElementById("fGo").textContent === "Start Your 14-Day Free Trial!" && document.getElementById("proGo").textContent === "Try Sona Pro free" &&
     document.getElementById("finalGo").textContent === "Start your free trial");
   ok("/blackfriday/plans three seconds before the end shows the deal, and at 11:59 PM goes back to the trial and its ordinary words", before && after);
   ok("…no page errors", errors.length === 0, errors);
@@ -600,7 +601,7 @@ const keepTracks = () => Object.defineProperty(window, "sonaTrack", { configurab
   const went = page.waitForURL((u) => u.pathname === "/plans", { timeout: 5000 }).then(() => true, () => false);
   await page.click("#oGo");
   ok("…its box leads to the ordinary plans, where there is no Black Friday mode", await went && await page.evaluate(() =>
-    document.getElementById("bfBar").hidden && document.getElementById("fTerms").textContent === "14 days free, then $19.99 a month. Cancel anytime."));
+    document.getElementById("bfBar").hidden && document.getElementById("fTerms").hidden));
   ok("…no page errors", errors.length === 0, errors);
   await context.close();
 }
@@ -662,11 +663,11 @@ const PLANS_CLINIC_ON = /var CLINIC_ON = true;/.test(PLANS_SRC);
   }));
   ok("the plans page points parents to /for-parents and keeps no consent line of its own", await page.evaluate(() =>
     !document.querySelector(".consent, #mNext, .hnote") && document.querySelector('a[href="/for-parents"]') !== null));
-  ok("its buttons start the free trial, its terms beside the first, and it shows Sona Pro with its price and the trial's terms", await page.evaluate(() => {
+  ok("the main button names the 14-day trial, and Sona Pro shows its price in the pricing section", await page.evaluate(() => {
     const t = document.getElementById("pricing").innerText;
-    return document.getElementById("fGo").textContent.trim() === "Start your free trial" &&
+    return document.getElementById("fGo").textContent.trim() === "Start Your 14-Day Free Trial!" &&
       document.getElementById("finalGo").textContent.trim() === "Start your free trial" &&
-      document.getElementById("fTerms").textContent.trim() === "14 days free, then $19.99 a month. Cancel anytime." &&
+      document.getElementById("fTerms").hidden && !document.getElementById("fTerms").textContent &&
       /Sona Pro/.test(t) && /\$19\.99\s*a month/.test(t) && document.getElementById("proTerms").textContent === "Cancel anytime." &&
       !/free dashboard|community/i.test(document.body.innerText);
   }));
@@ -804,13 +805,13 @@ for (const used of [false, true]) {
   const st = used ? await settles(page, () => document.getElementById("fGo").textContent === "Get Sona Pro") : await settles(page, () => document.getElementById("fNext").hidden);
   if (!used) await page.waitForTimeout(300);   // the plan's answer, which changes nothing here
   const st2 = await page.evaluate(() => ({ field: !document.getElementById("fEmail"), nextHidden: document.getElementById("fNext").hidden, go: document.getElementById("fGo").textContent, terms: document.getElementById("fTerms").textContent,
-    pro: document.getElementById("proGo").textContent, proTerms: document.getElementById("proTerms").textContent, fin: document.getElementById("finalGo").textContent }));
+    termsHidden: document.getElementById("fTerms").hidden, pro: document.getElementById("proGo").textContent, proTerms: document.getElementById("proTerms").textContent, fin: document.getElementById("finalGo").textContent }));
   // No "You're signed in" line (Travis, 25 Nov 2026); the Pro card says only "Cancel anytime."
   if (!used) ok("signed in, the trial still there: the form asks for no email and adds no line about it",
-    !!st && st2.field && st2.nextHidden && st2.go === "Start your free trial" && st2.pro === "Try Sona Pro free" && st2.proTerms === "Cancel anytime.", st2);
+    !!st && st2.field && st2.nextHidden && st2.go === "Start Your 14-Day Free Trial!" && st2.termsHidden && st2.pro === "Try Sona Pro free" && st2.proTerms === "Cancel anytime.", st2);
   else ok("signed in, the trial already had: \"Get Sona Pro\" on every button, \"$19.99 a month, charged today. Cancel anytime.\", never \"free\"",
     st2.field && st2.nextHidden && st2.go === "Get Sona Pro" && st2.pro === "Get Sona Pro" && st2.fin === "Get Sona Pro" &&
-    st2.terms === "$19.99 a month, charged today. Cancel anytime." && st2.proTerms === "Cancel anytime.", st2);
+    !st2.termsHidden && st2.terms === "$19.99 a month, charged today. Cancel anytime." && st2.proTerms === "Cancel anytime.", st2);
   await page.click(used ? "#finalGo" : "#fGo");
   const left = await settles(page, () => window.__left.length === 1) ? (await page.evaluate(() => window.__left))[0] : null;
   ok(`…and ${used ? "the closing button" : "the form's button"} opens Stripe's checkout for Sona Pro, sending no email`,
@@ -879,7 +880,7 @@ for (const used of [false, true]) {
   checkoutReply = { ok: false, error: "Checkout failed.", status: 502 };
   await page.click("#fGo");
   const canRetry = await settles(page, () => /Checkout failed/.test(document.getElementById("fErr").textContent)) &&
-    await page.locator("#fGo").isEnabled() && (await page.textContent("#fGo")) === "Start your free trial";
+    await page.locator("#fGo").isEnabled() && (await page.textContent("#fGo")) === "Start Your 14-Day Free Trial!";
   ok("a checkout Stripe would not open leaves the form ready to try again, with no conversion", canRetry && (await page.evaluate(() => window.__track.length)) === 0);
   checkoutReply = { ok: true, url: STRIPE + "?who=new" };
   await page.click("#fGo");

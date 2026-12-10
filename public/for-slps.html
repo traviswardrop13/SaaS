@@ -143,8 +143,8 @@
            PRO_PRICE, PRO_PER and PRO_TRIAL_DAYS (tests/shiptest pins them):
            the email proves the inbox, then the dashboard opens on Sona Pro's
            page with the trial's button, card up front at Stripe. -->
-      <button class="btn" id="fGo" type="submit" aria-describedby="fTerms fNext">Start your free trial</button>
-      <p class="next-step trial-terms" id="fTerms">14 days free, then $19.99 a month. Cancel anytime.</p>
+      <button class="btn" id="fGo" type="submit" aria-describedby="fTerms fNext">Start Your 14-Day Free Trial!</button>
+      <p class="next-step trial-terms" id="fTerms" hidden></p>
       <p class="next-step" id="fNext">Secure checkout with Stripe.</p>
       <div class="serr" id="fErr" role="alert"></div>
     </form>
@@ -536,7 +536,7 @@
       }
     } catch (e) {}
 
-    var LABEL = "Start your free trial";
+    var LABEL = $("fGo").textContent;
 
     // CAME THROUGH THE OPT-IN (GHLEXIT1, 24 Nov 2026): / took this visitor's
     // email in this tab and counted it as the Lead, so a trial sign-up here
@@ -590,11 +590,12 @@
       if (bfTimer) { clearInterval(bfTimer); bfTimer = 0; }
       BF = false;
       bfHero(false);
-      $("bfBar").hidden = true; $("bfDeal").hidden = true; $("proWas").hidden = true; $("fTerms").hidden = false;
+      $("bfBar").hidden = true; $("bfDeal").hidden = true; $("proWas").hidden = true;
       proPrice.textContent = "$19.99";
       if (bfWas) {
         LABEL = bfWas.label; if (!$("fGo").disabled) $("fGo").textContent = LABEL;
-        $("fTerms").textContent = bfWas.f; $("proGo").textContent = bfWas.pro; $("finalGo").textContent = bfWas.fin;
+        $("fTerms").textContent = bfWas.f; $("fTerms").hidden = !bfWas.f;
+        $("proGo").textContent = bfWas.pro; $("finalGo").textContent = bfWas.fin;
         bfWas = null;
       }
     }
@@ -724,7 +725,8 @@
       // these are what its end puts back.
       if (BF && bfWas) { bfWas = { label: "Get Sona Pro", f: charged, pro: "Get Sona Pro", fin: "Get Sona Pro" }; return; }
       LABEL = "Get Sona Pro";
-      $("fGo").textContent = LABEL; $("fTerms").textContent = charged;
+      $("fGo").textContent = LABEL;
+      $("fTerms").textContent = charged; $("fTerms").hidden = false;
       $("proGo").textContent = LABEL;
       $("finalGo").textContent = LABEL;
     }
