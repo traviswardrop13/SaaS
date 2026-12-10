@@ -9,7 +9,7 @@ import { claimPlansSub, plansUnclaimed } from "@/lib/plansClaim";
 import { sendParentLifetimeMail } from "@/lib/parentWelcome";
 import {
   cleanEmail, lifetimeIds, parentLifeKey, parentLifeRefKey, readLifetime, readProCheckout,
-  isPromoPro, refundedPayment, saveParentGrant, sessionBuyerEmail,
+  dropParentGrant, isPromoPro, refundedPayment, saveParentGrant, sessionBuyerEmail,
 } from "@/lib/stripePurchase";
 
 /**
@@ -270,7 +270,8 @@ async function grantLifetime(session: Stripe.Checkout.Session, life: { email: st
   if (!buyer) return ok("no-email");
   if (!kvConfigured()) return fail("no data store", 503);
   const saved = await saveParentGrant(kvCmd, buyer, life.ref, life.sessionId || String(session.id || ""));
-  if (!saved) return fail("store", 503);
+  if (saved === "refunded") return ok("refunded");
+  if (saved !== "saved") return fail("store", 503);
   const mail = await sendParentLifetimeMail({
     email: buyer, ref: life.ref, origin: linkOrigin("https://app.speaksona.com"), kv: kvCmd,
   });
@@ -339,14 +340,9 @@ async function onRefund(evt: Stripe.Event): Promise<NextResponse> {
   const ref = refundedPayment(evt.data.object);
   if (!ref) return ok("not-ours");
   if (!kvConfigured()) return fail("no data store", 503);
-  const who = await kvCmd(["GET", parentLifeRefKey(ref)]);
-  if (who === undefined) return fail("store", 503);
-  const buyer = cleanEmail(who);
-  if (!buyer) return ok("not-ours");
-  const dropped = await kvCmd(["DEL", parentLifeKey(buyer)]);
-  const index = await kvCmd(["DEL", parentLifeRefKey(ref)]);
-  if (dropped === undefined || index === undefined) return fail("store", 503);
-  return ok("revoked");
+  const dropped = await dropParentGrant(kvCmd, ref);
+  if (dropped === "failed") return fail("store", 503);
+  return ok(dropped === "noted" ? "refunded" : dropped);
 }
 
 /**

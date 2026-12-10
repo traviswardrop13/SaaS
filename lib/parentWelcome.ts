@@ -13,13 +13,17 @@ import { cleanEmail, type GrantKv } from "@/lib/stripePurchase";
  * The mark `parentmail:<payment>` is a random value while one send is in
  * flight and "sent" for a year after. Stripe retries the same event; a
  * second delivery finds it sent. A send that did not go gives the mark
- * back, so the retry can send.
+ * back, so the retry can send. The link itself is chosen once per payment
+ * and kept: a timeout can mean Resend already delivered it, and the retry
+ * must send that same link (the same idempotency key, the same body).
  */
 
 export const PARENT_LINK_DAYS = 7;
 export const PARENT_LINK_SEC = PARENT_LINK_DAYS * 86400;
 export const parentMailKey = (ref: string) => "parentmail:" + ref;
 export const parentTokKey = (token: string) => "parenttok:" + hashToken(token);
+/** The link for this payment, kept so a retry sends the same URL Resend may already have delivered. */
+export const parentLinkTokenKey = (ref: string) => "parentmail:token:" + ref;
 
 const HOLD_SEC = 120;
 const KEEP_SEC = 365 * 86400;
@@ -89,9 +93,17 @@ export async function sendParentLifetimeMail(o: {
     try { await kv(["EVAL", RELEASE, 1, key, mine]); } catch { /* the hold runs out */ }
     return "failed";
   };
-  const token = randomToken();
-  const tokKey = parentTokKey(token);
-  if ((await kv(["SET", tokKey, email, "EX", PARENT_LINK_SEC])) !== "OK") return giveBack();
+  // One link per payment. A failed or timed-out send must not delete it:
+  // Resend may already have delivered that URL, and the idempotency key
+  // would return that same email on the retry.
+  const kept = await kv(["GET", parentLinkTokenKey(o.ref)]);
+  if (kept === undefined) return giveBack();
+  let token = typeof kept === "string" ? kept : "";
+  if (!token) {
+    token = randomToken();
+    if ((await kv(["SET", parentTokKey(token), email, "EX", PARENT_LINK_SEC])) !== "OK") return giveBack();
+    if ((await kv(["SET", parentLinkTokenKey(o.ref), token, "EX", PARENT_LINK_SEC])) !== "OK") return giveBack();
+  }
   const link = o.origin.replace(/\/$/, "") + "/api/family/welcome?token=" + encodeURIComponent(token);
   const body = letter(email, link);
   try {
@@ -104,12 +116,8 @@ export async function sendParentLifetimeMail(o: {
       text: body.text,
       idempotencyKey: "lifetime-" + o.ref.slice(0, 200),
     }, { channel: "resend" });
-    if (!r.ok) {
-      await kv(["DEL", tokKey]);
-      return giveBack();
-    }
+    if (!r.ok) return giveBack();
   } catch {
-    await kv(["DEL", tokKey]);
     return giveBack();
   }
   await kv(["SET", key, "sent", "EX", KEEP_SEC]);

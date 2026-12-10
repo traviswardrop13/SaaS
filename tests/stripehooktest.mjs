@@ -55,7 +55,38 @@ globalThis.fetch = async (url, init = {}) => {
     else if (op === "GETDEL") { result = K.has(a[0]) ? K.get(a[0]) : null; K.delete(a[0]); }
     else if (op === "EXPIRE") result = 1;
     else if (op === "EVAL" && (String(a[0]).startsWith("-- slpbuymail:release\n") || String(a[0]).startsWith("-- parentmail:release\n"))) result = K.get(a[2]) === a[3] ? (K.delete(a[2]) ? 1 : 0) : 0;
-    else throw new Error("fake kv does not speak " + op);
+    else if (op === "EVAL" && String(a[0]).startsWith("-- parentlife:add\n")) {
+      const refundedKey = a[2], grantKey = a[3], indexKey = a[4], ref = a[5], email = a[6], at = a[7], session = a[8];
+      if (K.has(refundedKey)) result = "refunded";
+      else {
+        let refs = [];
+        if (K.has(grantKey)) {
+          try { const j = JSON.parse(K.get(grantKey)); refs = String(j.refs || j.ref || "").split(",").filter(Boolean); } catch { refs = []; }
+        }
+        if (!refs.includes(ref)) refs.push(ref);
+        K.set(grantKey, JSON.stringify({ kind: "parent-lifetime", email, ref: refs[refs.length - 1], refs: refs.join(","), session, at }));
+        K.set(indexKey, email);
+        result = "saved";
+      }
+    } else if (op === "EVAL" && String(a[0]).startsWith("-- parentlife:drop\n")) {
+      const refundedKey = a[2], indexKey = a[3], ref = a[4];
+      K.set(refundedKey, "1");
+      const email = K.has(indexKey) ? K.get(indexKey) : "";
+      if (!email) result = "noted";
+      else {
+        const grantKey = "parentlife:" + email;
+        let refs = [];
+        let raw = null;
+        if (K.has(grantKey)) {
+          try { raw = JSON.parse(K.get(grantKey)); refs = String(raw.refs || raw.ref || "").split(",").filter(Boolean); } catch { refs = []; }
+        }
+        const kept = refs.filter((x) => x !== ref);
+        if (!kept.length) K.delete(grantKey);
+        else K.set(grantKey, JSON.stringify({ ...(raw || {}), kind: "parent-lifetime", email, ref: kept[kept.length - 1], refs: kept.join(",") }));
+        K.delete(indexKey);
+        result = kept.length ? "kept" : "revoked";
+      }
+    } else throw new Error("fake kv does not speak " + op);
     return Response.json({ result });
   }
   if (u.startsWith("https://api.stripe.com/")) {
@@ -350,7 +381,12 @@ reset();
   r = await post(evt("charge.refunded", { object: "charge", refunded: false, amount: 2700, amount_refunded: 500, payment_intent: "pi_life1" }));
   ok("a partial refund leaves the access in place", r.j.ignored === "not-ours" && isLifetimeGrant(K.get(parentLifeKey("parent.buyer@example.com"))));
   r = await post(evt("charge.refunded", { object: "charge", refunded: true, amount: 2700, amount_refunded: 2700, payment_intent: "pi_life1" }));
-  ok("a full refund removes the access", r.j.ignored === "revoked" && !K.has(parentLifeKey("parent.buyer@example.com")) && !K.has("parentlife:ref:pi_life1"), r);
+  ok("a full refund removes the access and remembers the payment",
+    r.j.ignored === "revoked" && !K.has(parentLifeKey("parent.buyer@example.com")) && !K.has("parentlife:ref:pi_life1") && K.get("parentlife:refunded:pi_life1") === "1", r);
+  const againPaid = MAILS.length;
+  r = await post(evt("checkout.session.completed", life()));
+  ok("a retry of that checkout after the refund does not give the access back",
+    r.j.ignored === "refunded" && !isLifetimeGrant(K.get(parentLifeKey("parent.buyer@example.com"))) && MAILS.length === againPaid, r);
 
   reset(); LINE_ITEMS = [{ price: { id: "price_1Ugr3MEg0RAWkp6ZqwJq9gQt", product: "prod_ViHc2rxApucCcP" } }];
   r = await post(evt("checkout.session.completed", life({ id: "cs_byprice", payment_intent: "pi_byprice", payment_link: null, customer_details: { email: "price.buyer@example.com" } })));
@@ -360,7 +396,25 @@ reset();
   reset(); LINE_ITEMS = [{ price: { id: "price_other", product: "prod_other" } }];
   r = await post(evt("checkout.session.completed", life({ id: "cs_other", payment_intent: "pi_other", payment_link: null, metadata: {}, amount_total: 2700 })));
   ok("twenty-seven dollars on some other product is not lifetime access",
-    r.j.ignored === "not-ours" && MAILS.length === 0 && ![...K.keys()].some((k) => k.startsWith("parentlife:")), r);
+    r.j.ignored === "not-ours" && MAILS.length === 0 && ![...K.keys()].some((k) => k.startsWith("parentlife:") && !k.startsWith("parentlife:refunded:")), r);
+
+  reset();
+  r = await post(evt("charge.refunded", { object: "charge", refunded: true, payment_intent: "pi_early" }));
+  ok("a refund that arrives before the checkout is remembered", r.j.ignored === "refunded" && K.get("parentlife:refunded:pi_early") === "1", r);
+  r = await post(evt("checkout.session.completed", life({ id: "cs_early", payment_intent: "pi_early" })));
+  ok("…and the checkout that follows does not grant access",
+    r.j.ignored === "refunded" && !isLifetimeGrant(K.get(parentLifeKey("parent.buyer@example.com"))) && MAILS.length === 0, r);
+
+  reset();
+  await post(evt("checkout.session.completed", life({ id: "cs_twice1", payment_intent: "pi_twice1" })));
+  r = await post(evt("checkout.session.completed", life({ id: "cs_twice2", payment_intent: "pi_twice2" })));
+  const both = JSON.parse(K.get(parentLifeKey("parent.buyer@example.com")) || "{}");
+  ok("a second payment on the same email is kept beside the first",
+    r.j.sent === true && both.refs === "pi_twice1,pi_twice2", both);
+  r = await post(evt("charge.refunded", { object: "charge", refunded: true, payment_intent: "pi_twice1" }));
+  const left = JSON.parse(K.get(parentLifeKey("parent.buyer@example.com")) || "{}");
+  ok("refunding the first payment leaves the second payment's access",
+    r.j.ignored === "kept" && left.refs === "pi_twice2" && isLifetimeGrant(K.get(parentLifeKey("parent.buyer@example.com"))), left);
 
   reset();
   process.env.STRIPE_LIFETIME_IDS = "";
@@ -394,11 +448,16 @@ reset();
 
   reset(); mailStatus = 500;
   r = await post(evt("checkout.session.completed", life({ id: "cs_mailfail", payment_intent: "pi_mailfail" })));
-  ok("an email that did not go is a 503, the grant is kept, and the send mark is given back",
-    r.status === 503 && isLifetimeGrant(K.get(parentLifeKey("parent.buyer@example.com"))) && !K.has("parentmail:pi_mailfail"), r);
+  const failedLink = String((MAILS[0] || {}).text || "").match(/token=([^\s]+)/);
+  ok("an email that did not go is a 503, the grant and the link are kept, and the send mark is given back",
+    r.status === 503 && isLifetimeGrant(K.get(parentLifeKey("parent.buyer@example.com"))) && !K.has("parentmail:pi_mailfail") &&
+    !!failedLink && K.get("parentmail:token:pi_mailfail") === decodeURIComponent(failedLink[1]), r);
   mailStatus = 200;
   r = await post(evt("checkout.session.completed", life({ id: "cs_mailfail", payment_intent: "pi_mailfail" })));
-  ok("…and Stripe's retry sends it", r.status === 200 && r.j.sent === true && MAILS.length === 2 && K.get("parentmail:pi_mailfail") === "sent", [r, MAILS.length]);
+  const retriedLink = String((MAILS[1] || {}).text || "").match(/token=([^\s]+)/);
+  ok("…and Stripe's retry sends the same link",
+    r.status === 200 && r.j.sent === true && MAILS.length === 2 && K.get("parentmail:pi_mailfail") === "sent" &&
+    !!retriedLink && retriedLink[1] === failedLink[1], [r, MAILS.length]);
 
   reset();
   process.env.GHL_API_TOKEN = "ghl-test"; process.env.GHL_LOCATION_ID = "loc-test";

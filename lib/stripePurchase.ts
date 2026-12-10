@@ -188,29 +188,111 @@ export function refundedPayment(charge: unknown): string {
 
 export const parentLifeKey = (email: string) => "parentlife:" + cleanEmail(email);
 export const parentLifeRefKey = (ref: string) => "parentlife:ref:" + ref;
+/** A full refund of this payment. Kept so a later delivery of the checkout cannot grant it again. */
+export const parentLifeRefundedKey = (ref: string) => "parentlife:refunded:" + ref;
+const REFUND_KEEP_SEC = 2 * 365 * 86400;
 
-export function isLifetimeGrant(raw: unknown): boolean {
-  if (typeof raw !== "string" || !raw) return false;
+export function grantRefs(raw: unknown): string[] {
+  if (typeof raw !== "string" || !raw) return [];
   try {
-    const j = JSON.parse(raw) as { kind?: unknown };
-    return j.kind === PARENT_LIFETIME_PLAN;
+    const j = JSON.parse(raw) as { kind?: unknown; refs?: unknown; ref?: unknown };
+    if (j.kind !== PARENT_LIFETIME_PLAN) return [];
+    const list = typeof j.refs === "string" ? j.refs.split(",") : (typeof j.ref === "string" ? [j.ref] : []);
+    return list.map((s) => s.trim()).filter(Boolean);
   } catch {
-    return false;
+    return [];
   }
 }
 
+export function isLifetimeGrant(raw: unknown): boolean {
+  return grantRefs(raw).length > 0;
+}
+
 export type GrantKv = (cmd: (string | number)[]) => Promise<unknown>;
+export type GrantSave = "saved" | "refunded" | "failed";
+export type GrantDrop = "noted" | "revoked" | "kept" | "failed";
+
+/**
+ * Add this payment to the buyer's lifetime access, unless it was already
+ * refunded (including a refund that arrived before the checkout event).
+ * One script, so the refund mark and the grant cannot pass each other.
+ * `refs` lists every payment still paid; refunding one leaves the others.
+ */
+const ADD_GRANT = `-- parentlife:add
+if redis.call("EXISTS", KEYS[1]) == 1 then return "refunded" end
+local raw = redis.call("GET", KEYS[2])
+local refs = ARGV[1]
+if raw then
+  local old = string.match(raw, '"refs":"([^"]*)"')
+  if not old then old = string.match(raw, '"ref":"([^"]*)"') or "" end
+  if old ~= "" then
+    if not string.find("," .. old .. ",", "," .. ARGV[1] .. ",", 1, true) then refs = old .. "," .. ARGV[1] else refs = old end
+  end
+end
+local last = refs
+local comma = string.match(refs, "^.*,([^,]+)$")
+if comma then last = comma end
+local rec = '{"kind":"parent-lifetime","email":"' .. ARGV[2] .. '","ref":"' .. last .. '","refs":"' .. refs .. '","session":"' .. ARGV[4] .. '","at":"' .. ARGV[3] .. '"}'
+redis.call("SET", KEYS[2], rec)
+redis.call("SET", KEYS[3], ARGV[2])
+return "saved"`;
+
+/**
+ * Record the refund first, then take only this payment off the grant.
+ * The payment index is removed in the same script, so a failed run leaves
+ * both the grant and the way back to its buyer.
+ */
+const DROP_GRANT = `-- parentlife:drop
+redis.call("SET", KEYS[1], "1", "EX", ARGV[2])
+local email = redis.call("GET", KEYS[2])
+if not email then return "noted" end
+local grant = "parentlife:" .. email
+local raw = redis.call("GET", grant)
+local old = ""
+if raw then
+  old = string.match(raw, '"refs":"([^"]*)"')
+  if not old then old = string.match(raw, '"ref":"([^"]*)"') or "" end
+end
+local kept = {}
+for part in string.gmatch(old, "[^,]+") do
+  if part ~= ARGV[1] then table.insert(kept, part) end
+end
+if #kept == 0 then
+  redis.call("DEL", grant)
+else
+  local list = table.concat(kept, ",")
+  local last = kept[#kept]
+  local session = string.match(raw, '"session":"([^"]*)"') or ""
+  local at = string.match(raw, '"at":"([^"]*)"') or ""
+  redis.call("SET", grant, '{"kind":"parent-lifetime","email":"' .. email .. '","ref":"' .. last .. '","refs":"' .. list .. '","session":"' .. session .. '","at":"' .. at .. '"}')
+end
+redis.call("DEL", KEYS[2])
+if #kept == 0 then return "revoked" end
+return "kept"`;
 
 /** Remember that this address paid for parent lifetime access. Safe to repeat. */
 export async function saveParentGrant(
   kv: GrantKv, email: string, ref: string, sessionId: string,
-): Promise<boolean> {
+): Promise<GrantSave> {
   const who = cleanEmail(email);
-  if (!who || !ref) return false;
-  const rec = JSON.stringify({
-    kind: PARENT_LIFETIME_PLAN, email: who, ref, session: sessionId, at: new Date().toISOString(),
-  });
-  const saved = await kv(["SET", parentLifeKey(who), rec]);
-  const indexed = await kv(["SET", parentLifeRefKey(ref), who]);
-  return saved === "OK" && indexed === "OK";
+  if (!who || !ref) return "failed";
+  const answer = await kv([
+    "EVAL", ADD_GRANT, 3,
+    parentLifeRefundedKey(ref), parentLifeKey(who), parentLifeRefKey(ref),
+    ref, who, new Date().toISOString(), sessionId,
+  ]);
+  if (answer === "saved" || answer === "refunded") return answer;
+  return "failed";
+}
+
+/** Take one payment back. A refund that arrives before the checkout is remembered. */
+export async function dropParentGrant(kv: GrantKv, ref: string): Promise<GrantDrop> {
+  if (!ref) return "failed";
+  const answer = await kv([
+    "EVAL", DROP_GRANT, 2,
+    parentLifeRefundedKey(ref), parentLifeRefKey(ref),
+    ref, REFUND_KEEP_SEC,
+  ]);
+  if (answer === "noted" || answer === "revoked" || answer === "kept") return answer;
+  return "failed";
 }
