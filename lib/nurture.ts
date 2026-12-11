@@ -20,7 +20,8 @@ import { APP_ORIGIN } from "@/lib/site";
  *   Once per address, ever (`nurture:0:<email>`, set NX before sending, so a
  *   double tap or a retry cannot send two; its value is the sign-up time).
  *   An email given INSIDE the app (IN_APP_SOURCES: setup's email step,
- *   Settings' weekly report switch, or a purchase's plan post) starts with
+ *   Settings' weekly report switch, the plan screen's receipt step, or a
+ *   purchase's plan post) starts with
  *   "The 5-minute trick" instead of "Here's Sona", whose whole point is the
  *   App Store link they have no use for (Travis, 13 Oct 2026, with setup's
  *   email box moved before the price).
@@ -53,7 +54,7 @@ export const DUE_KEY = "nurture:due";
  * (sona.js _tellPlan), which can be the first time the server hears the
  * address if the setup post never arrived.
  */
-export const IN_APP_SOURCES = ["app-setup", "app-settings", "app-trial", "app-paid"] as const;
+export const IN_APP_SOURCES = ["app-setup", "app-settings", "app-trial", "app-paid", "app-receipt"] as const;
 export const inAppSource = (s: unknown): boolean => typeof s === "string" && (IN_APP_SOURCES as readonly string[]).includes(s);
 /** The day-0 email: "Here's Sona" (the App Store link) from the website, "The 5-minute trick" from inside the app. */
 export const WEB_START: Id = "hello";

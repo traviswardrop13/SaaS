@@ -82,7 +82,13 @@ function kvExec([op, ...a]) {
       return withScores ? rows.flatMap(([m, s]) => [m, String(s)]) : rows.map(([m]) => m);
     }
     case "HGET": return (KV.H.get(a[0]) || new Map()).get(String(a[1])) ?? null;
-    case "HSET": { const h = KV.H.get(a[0]) || new Map(); h.set(String(a[1]), String(a[2])); KV.H.set(a[0], h); return 1; }
+    case "HSET": {
+      const h = KV.H.get(a[0]) || new Map();
+      for (let i = 1; i + 1 < a.length; i += 2) h.set(String(a[i]), String(a[i + 1]));
+      KV.H.set(a[0], h); return 1;
+    }
+    case "HDEL": { const h = KV.H.get(a[0]); return h && h.delete(String(a[1])) ? 1 : 0; }
+    case "SREM": { const s = KV.S.get(a[0]); return s && s.delete(String(a[1])) ? 1 : 0; }
     case "HGETALL": return [...(KV.H.get(a[0]) || new Map())].flat();
     case "LPUSH": { const l = KV.L.get(a[0]) || []; l.unshift(a[1]); KV.L.set(a[0], l); return l.length; }
     case "LTRIM": return "OK";
@@ -131,9 +137,24 @@ globalThis.fetch = async (url, init = {}) => {
     SENT.push({ body, headers: init.headers, status });
     return new Response(JSON.stringify({ id: "re_" + SENT.length }), { status, headers: { "content-type": "application/json" } });
   }
+  if (u.startsWith("https://api.resend.com/")) {
+    const method = String(init.method || "GET").toUpperCase();
+    LISTED.push({ url: u, method, body: init.body ? JSON.parse(init.body) : null });
+    if (method === "GET" && u.includes("/segments?")) {
+      return Response.json({ data: [
+        { id: "seg_parent", name: "Parents" }, { id: "seg_slp", name: "Speech therapists" },
+        { id: "seg_other", name: "Other" }, { id: "seg_plan", name: "Started Premium" },
+      ], has_more: false });
+    }
+    if (method === "GET" && u.includes("/contact-properties")) {
+      return Response.json({ data: [{ key: "role" }, { key: "source" }, { key: "plan" }], has_more: false });
+    }
+    return Response.json({ id: "ct_ok" });
+  }
   throw new Error("unexpected outbound call " + u);
 };
-const reset = () => { KV.K.clear(); KV.T.clear(); KV.H.clear(); KV.Z.clear(); KV.S.clear(); KV.L.clear(); KV.log.length = 0; KV.down = false; KV.failOn = null; SENT.length = 0; resendStatus = 200; resendQueue = []; };
+const LISTED = [];
+const reset = () => { KV.K.clear(); KV.T.clear(); KV.H.clear(); KV.Z.clear(); KV.S.clear(); KV.L.clear(); KV.log.length = 0; KV.down = false; KV.failOn = null; SENT.length = 0; resendStatus = 200; resendQueue = []; LISTED.length = 0; };
 
 const ENV_KEYS = ["KV_REST_API_URL", "KV_REST_API_TOKEN", "UPSTASH_REDIS_REST_URL", "UPSTASH_REDIS_REST_TOKEN", "RESEND_API_KEY", "UNSUB_SECRET",
   "EMAIL_POSTAL", "NURTURE_FROM", "NURTURE_REPLY_TO", "REVENUECAT_WEBHOOK_AUTH", "REVENUECAT_WEBHOOK_AUTH_PREV", "REVENUECAT_SANDBOX"];
@@ -599,6 +620,13 @@ await scenario("transfer", async () => {
   ok("…so the run sends no reminder", (await R.runRc(kv, fetch, run1, quiet)).reminded === 0 && SENT.length === 0);
   await hook(move({ event_timestamp_ms: S + 30 * 60e3 }));
   ok("an older TRANSFER arriving later never moves the kept time back", KV.K.get(R.movedKey(A)) === String(S + HOUR));
+  // logIn's alias: anonymous customer → sona:<hash>. Same family, not a move.
+  reset(); joinList();
+  await hook(ev({ event_timestamp_ms: S, expiration_at_ms: E, app_user_id: A, original_app_user_id: A }));
+  const stable = "sona:" + "ab".repeat(16);
+  r = await hook(move({ transferred_to: [stable], app_user_id: stable, original_app_user_id: stable }));
+  ok("a logIn onto sona:<id> keeps the free days and the reminder, and links the new id",
+    r.status === 200 && plan().s === "trial" && zscore(R.REMIND_KEY) === E - 50 * HOUR && KV.K.get(R.uidKey(stable)) === "mom@example.com" && !KV.K.has(R.movedKey(A)), [r, plan()]);
   r = await hook(ev({ type: "INITIAL_PURCHASE", event_timestamp_ms: S + 2 * HOUR, expiration_at_ms: E + 2 * HOUR, app_user_id: A, original_app_user_id: A }));
   ok("a message from after the move (the family bought again on that phone) counts as ever",
     r.status === 200 && plan().s === "trial" && zscore(R.REMIND_KEY) === E + 2 * HOUR - 50 * HOUR, [r, plan()]);
@@ -672,10 +700,14 @@ await scenario("wiring", async () => {
   ok("/leads.html shows a Premium column and counts by state, from that answer, every value escaped",
     /\["premium", "Premium"\]/.test(page) && /pTrial/.test(page) && /pPaid/.test(page) && /pEnded/.test(page) && /j\.plans/.test(page) && /return "<td" \+ cls \+ ">" \+ esc\(v\)/.test(page));
   const sona = read("public/sona.js");
-  const fn = sona.slice(sona.indexOf("function _rcEmail("), sona.indexOf("function _iapActive("));
-  ok("the phone hands RevenueCat the parent's email only, optionally, never waited on",
-    /typeof P\.setEmail !== "function"/.test(fn) && /const email = parentEmail\(\);/.test(fn) && /_soon\(\(\) => P\.setEmail\(\{ email: email \}\)\)\.catch\(/.test(fn) && !/childName|kidName|profile\./.test(fn), fn.slice(0, 300));
-  ok("…once the store is set up, never on the purchase's own path", /_iapReady\.then\(\(\) => _rcEmail\(P\)\);/.test(sona) && !/_rcEmail/.test(sona.slice(sona.indexOf("function buyPlan("), sona.indexOf("function buyPlan(") + 1500)));
+  const fn = sona.slice(sona.indexOf("function _rcEmail("), sona.indexOf("function _rcLogin("));
+  const login = sona.slice(sona.indexOf("function _rcLogin("), sona.indexOf("function _iapActive("));
+  ok("the phone hands RevenueCat the parent's email only",
+    /typeof P\.setEmail === "function"/.test(fn) && /const email = parentEmail\(\);/.test(fn) && /P\.setEmail\(\{ email: email \}\)/.test(fn) && !/childName|kidName/.test(fn), fn.slice(0, 400));
+  ok("…and a purchase waits for that hand-off, briefly, before Apple's sheet",
+    /_rcWait\(_rcPrepare\(\), 2500\)\.then\(\(\) => _soon\(\(\) => iapPurchase/.test(sona));
+  ok("logIn aliases only an anonymous customer, and never switches an identified one",
+    /\$RCAnonymousID:/.test(login) && /P\.logIn\(\{ appUserID: id \}\)/.test(login) && /indexOf\("\$RCAnonymousID:"\) !== 0/.test(login));
   const priv = read("public/privacy.html");
   ok("the privacy page says the app gives RevenueCat the parent's email, and what RevenueCat tells Sona",
     /the app also gives that\s+email to RevenueCat, and RevenueCat tells our server when your Premium starts, renews, is\s+cancelled or ends/.test(priv));
@@ -689,6 +721,33 @@ await scenario("wiring", async () => {
   ok("…and that a phone test takes both the sandbox switch in Vercel and the webhook's environment in RevenueCat",
     /`REVENUECAT_SANDBOX=1` in Vercel AND switch this webhook's environment\s+to Sandbox/.test(native));
   ok("…and the App Privacy answers it owes", /RevenueCat webhook/.test(native) && /Purchase History/.test(native));
+});
+
+await scenario("the buyer joins Parents, and web restore sees the plan", async () => {
+  delete process.env.STRIPE_SECRET_KEY;
+  reset(); joinList();
+  const listedAt = LISTED.length;
+  let r = await hook(ev({ type: "INITIAL_PURCHASE", period_type: "NORMAL", price: 59.99 }));
+  const created = LISTED.slice(listedAt).filter((c) => c.method === "POST" && /\/contacts$/.test(new URL(c.url).pathname));
+  ok("a purchase with an email is added to Resend as a parent",
+    r.status === 200 && created.length === 1 && created[0].body.email === "mom@example.com" && created[0].body.properties.role === "parent" &&
+    Array.isArray(created[0].body.segments) && created[0].body.segments.some((s) => s.id === "seg_parent"), created[0] && created[0].body);
+  ok("…and not as a child: the body has no name", created.length === 1 && !created[0].body.first_name && !/mia/i.test(JSON.stringify(created[0].body)));
+  const sub = loadTs(path.join(REPO, "app/api/subscription/route.ts"), {}, cache);
+  const ask = async (email) => {
+    const res = await sub.GET(new NextRequest("https://speaksona.com/api/subscription?email=" + encodeURIComponent(email)));
+    return { status: res.status, json: await res.json() };
+  };
+  r = await ask("Mom@Example.com");
+  ok("web restore recognizes that RevenueCat buyer by email, without Stripe",
+    r.status === 200 && r.json.active === true && r.json.kind === "apple", r);
+  r = await ask("nobody@example.com");
+  ok("…and an address RevenueCat has not mentioned is not a buyer (no Stripe key: 500, as before)",
+    r.status === 500 && r.json.ok === false, r);
+  ok("a one payment (paid, no end) still grants, and an ended plan does not",
+    R.appleAccess({ s: "paid", exp: 0, ts: 1, at: "" }) === true && R.appleAccess({ s: "ended", exp: 0, ts: 1, at: "" }) === false &&
+    R.appleAccess({ s: "cancelled", exp: Date.now() + 86400000, ts: 1, at: "" }) === true &&
+    R.appleAccess({ s: "cancelled", exp: Date.now() - 1000, ts: 1, at: "" }) === false);
 });
 
 console.log(`\n${passes} passed, ${fails} failed`);

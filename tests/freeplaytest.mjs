@@ -73,6 +73,11 @@ await scenario("a family that can buy, with the free round on", async () => {
     ok("\"Keep playing!\" opens the price as setup's offer, with no grown-ups check in between",
       await page.evaluate(() => document.body.classList.contains("offer") && !document.getElementById("gateOvl")), page.url());
     await tap(page, "#iapBuy");
+    // Setup skipped the email step, so the price asks where the receipt goes
+    // before Apple's sheet.
+    await page.locator("#iapReceipt").waitFor({ state: "visible", timeout: 8000 });
+    await page.locator("#iapReceiptEmail").fill("parent@example.com");
+    await tap(page, "#iapReceiptGo");
     await page.waitForURL(/\/today\.html$/, { timeout: 12000 });
     ok("a purchase there goes Home (the microphone was asked already), with Fruit Slice open",
       await page.evaluate(() => Sona.gameAccess("slice").allowed && !Sona.trialFirst()), page.url());

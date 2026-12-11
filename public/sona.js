@@ -892,6 +892,9 @@
     if (target) next.targetSound = target; else delete next.targetSound;
     save(PKEY, next);
     if (setUpNow) { try { _questAnchor(null, true); } catch (e) {} }
+    // A parent email just saved (setup, the plan screen's receipt step, Settings):
+    // hand it to RevenueCat if this phone can buy. Never waits, never throws.
+    if (patch && typeof patch.email === "string" && patch.email) { try { _rcPrepare(); } catch (e) {} }
     // …and pay it: today's reps already said earn against the lowered goal
     // now (30 once it is met, like any goal day), not at a next rep that may
     // never come that day (the ledger never goes back to an earlier day).
@@ -3567,7 +3570,12 @@
       const r = await fetch("/api/subscription?email=" + encodeURIComponent(email));
       const j = await r.json();
       if (j && j.ok && j.active) {
-        saveSub({ active: true, email: email, source: "stripe", since: Date.now(), checked: Date.now() });
+        // "apple": the server recognized an App Store purchase by this address
+        // (RevenueCat's webhook). Kept as its own source, so a later "nothing
+        // in Stripe" can end it, while Apple's own check only ever clears
+        // source "apple" (a purchase this phone's Apple ID holds).
+        const source = j.kind === "apple" ? "revenuecat" : "stripe";
+        saveSub({ active: true, email: email, source: source, since: Date.now(), checked: Date.now() });
         return { ok: true, active: true };
       }
       if (j && j.ok) {
@@ -9282,37 +9290,114 @@
     const P = iapPlugin(); if (!P) return Promise.reject(new Error("no-iap"));
     if (!_iapReady) {
       _iapReady = Promise.resolve(P.configure({ apiKey: IAP_KEY })).catch(() => {}); // configure is idempotent enough; never block on it twice
-      _iapReady.then(() => _rcEmail(P));
+      _iapReady.then(() => { try { _rcPrepare(); } catch (e) {} });
     }
     return _iapReady.then(() => P);
   }
   // THE PARENT'S EMAIL, TO REVENUECAT (RCHOOK1, Travis, 16 Oct 2026: "Yes,
-  // show emails", over keeping RevenueCat's customers ANONYMOUS). Once the
-  // store is set up on a page, the household's parent email (parentEmail():
-  // the address the parent typed on setup's email step) is handed to
-  // RevenueCat as this customer's email. RevenueCat shows it beside each
-  // trial, payment and cancellation, and puts it in every message it sends
-  // Sona's server (/api/revenuecat): that is how the welcome emails stop for
-  // a family who bought, and how "Your free days end soon" finds the right
-  // parent. That address only, never a child's name or anything about their
-  // practice, and nothing when no email was given. Optional like every new
-  // native call: a build without setEmail, or one that throws or refuses,
-  // changes nothing, and nothing waits on it (RevenueCat keeps the address
-  // on the phone and sends it with the next purchase, restore or sync).
+  // show emails", over keeping RevenueCat's customers ANONYMOUS). Whenever
+  // this phone knows the household's parent email (parentEmail(): setup's
+  // email step, Settings' weekly report, or the plan screen's receipt step),
+  // it is handed to RevenueCat as this customer's $email. RevenueCat shows
+  // it beside each trial, payment and cancellation, and puts it in every
+  // message it sends Sona's server (/api/revenuecat). That address only,
+  // never a child's name or anything about their practice, and nothing when
+  // no email was given.
+  //
+  // ALSO A STABLE CUSTOMER, WHEN IT CANNOT STRAND A PURCHASE. RevenueCat's
+  // logIn aliases an anonymous app user id onto a new one and merges that
+  // customer's purchases (their docs, "Logging in after configuration":
+  // anonymous → an id that does not already have an anonymous alias merges;
+  // a non-anonymous id is switched away from, and nothing merges). So logIn
+  // runs only while the customer is still anonymous, onto one id chosen from
+  // the first email on this phone (sona.rcid.v1, a hash, never the address
+  // itself: RevenueCat asks apps not to use an email as the id). An already
+  // identified customer is left alone. If logIn comes back without Premium
+  // this phone already held, one syncPurchases sends the receipt across,
+  // which is the case their table does not merge. Optional like setEmail:
+  // missing, throwing or refusing changes nothing.
+  const RCID_KEY = "sona.rcid.v1";
+  let _rcSent = "", _rcFlight = null, _rcFlightEmail = null;
+  function _rcWait(p, ms) {
+    return new Promise((resolve) => {
+      let done = false;
+      const t = setTimeout(() => { if (!done) { done = true; resolve(); } }, ms);
+      Promise.resolve(p).then(() => { if (!done) { done = true; clearTimeout(t); resolve(); } }, () => { if (!done) { done = true; clearTimeout(t); resolve(); } });
+    });
+  }
+  function _rcId(email) {
+    let stored = "";
+    try { stored = localStorage.getItem(RCID_KEY) || ""; } catch (e) {}
+    if (/^sona:[a-f0-9]{32}$/.test(stored)) return Promise.resolve(stored);
+    const norm = String(email || "").trim().toLowerCase();
+    try {
+      if (!norm || !global.crypto || !crypto.subtle || typeof TextEncoder !== "function") return Promise.resolve("");
+      return crypto.subtle.digest("SHA-256", new TextEncoder().encode("sona-rc-v1:" + norm)).then((buf) => {
+        let hex = "";
+        const b = new Uint8Array(buf);
+        for (let i = 0; i < 16; i++) hex += (b[i] < 16 ? "0" : "") + b[i].toString(16);
+        const id = "sona:" + hex;
+        try { localStorage.setItem(RCID_KEY, id); } catch (e) {}
+        return id;
+      }, () => "");
+    } catch (e) { return Promise.resolve(""); }
+  }
+  // One hand-off per address at a time. A finished hand-off that did not
+  // stick (setEmail refused) is forgotten, so the purchase tries once more.
+  function _rcPrepare() {
+    const email = parentEmail() || "";
+    if (_rcFlight && _rcFlightEmail === email) return _rcFlight;
+    if (!iapPlugin()) return Promise.resolve();
+    _rcFlightEmail = email;
+    _rcFlight = iapConfigure().then((P) => _rcEmail(P).then(() => email ? _rcLogin(P) : null)).then(() => {
+      if (email && _rcSent !== email) _rcFlight = null;
+    }, () => { _rcFlight = null; });
+    return _rcFlight;
+  }
   function _rcEmail(P) {
+    const jobs = [];
     try {
       // TRIAL1: the anonymous family id every usage beacon already carries
       // (fid(): random, minted on this phone, never a name), so RevenueCat's
-      // own message about a free trial (it became paid, was cancelled, ended)
-      // reaches the free-week report even when the family never opens Sona
-      // again. Optional like setEmail: missing or refusing changes nothing.
+      // own message about a free trial reaches the free-week report even
+      // when the family never opens Sona again. Not waited on: a missing
+      // call changes nothing.
       if (P && typeof P.setAttributes === "function") { const id = fid(); if (id) _soon(() => P.setAttributes({ sona_fid: id })).catch(() => {}); }
     } catch (e) {}
     try {
-      if (!P || typeof P.setEmail !== "function") return;
       const email = parentEmail();
-      if (email) _soon(() => P.setEmail({ email: email })).catch(() => {});
+      if (email && email !== _rcSent) {
+        if (P && typeof P.setEmail === "function") {
+          _rcSent = email;
+          jobs.push(_soon(() => P.setEmail({ email: email })).catch(() => { if (_rcSent === email) _rcSent = ""; }));
+        } else if (P && typeof P.setAttributes === "function") {
+          _rcSent = email;
+          jobs.push(_soon(() => P.setAttributes({ $email: email })).catch(() => { if (_rcSent === email) _rcSent = ""; }));
+        }
+      }
     } catch (e) {}
+    return Promise.all(jobs);
+  }
+  function _rcLogin(P) {
+    if (!P || typeof P.logIn !== "function" || typeof P.getAppUserID !== "function") return Promise.resolve();
+    const email = parentEmail();
+    if (!email) return Promise.resolve();
+    return _rcId(email).then((id) => {
+      if (!id) return null;
+      return _soon(() => P.getAppUserID()).then((r) => {
+        const cur = String(r && (r.appUserID || r.appUserId) || (typeof r === "string" ? r : ""));
+        if (!cur || cur === id) return null;
+        // Already some other identified customer: logIn would switch away
+        // and leave this phone's purchases behind.
+        if (cur.indexOf("$RCAnonymousID:") !== 0) return null;
+        const had = () => _soon(() => P.getCustomerInfo()).then((info) => _iapActive(info), () => false);
+        return had().then((held) => _soon(() => P.logIn({ appUserID: id })).then((res) => {
+          if (_iapActive(res)) { _iapUnlock(); return null; }
+          if (!held || typeof P.syncPurchases !== "function") return null;
+          return _soon(() => P.syncPurchases()).then((info) => { if (_iapActive(info)) _iapUnlock(); });
+        }));
+      });
+    }).catch(() => {});
   }
   function _iapActive(info) {
     try { const e = info && (info.customerInfo || info); return !!(e && e.entitlements && e.entitlements.active && e.entitlements.active[IAP_ENTITLEMENT]); } catch (e2) { return false; }
@@ -9393,7 +9478,7 @@
     });
   }
   function iapRestore() {
-    return iapConfigure().then((P) => P.restorePurchases()).then((info) => {
+    return iapConfigure().then((P) => _rcWait(_rcPrepare(), 2500).then(() => P.restorePurchases())).then((info) => {
       const active = _iapActive(info);
       if (active) _iapUnlock();
       return active;
@@ -9854,8 +9939,8 @@
   // (RCHOOK1; Kit, which this used to tag, is gone since 16 Oct 2026).
   // What goes: that email and that one word.
   // Never a child's name or anything about their practice. Never without an
-  // email (nobody is asked for one here), and once per kind and address on
-  // this phone.
+  // email (the plan screen asks for one before buyPlan, when the household
+  // has none), and once per kind and address on this phone.
   const PLANTOLD = "sona.plantold.v1";
   function parentEmail() {
     const good = (v) => { const t = typeof v === "string" ? v.trim() : ""; return t.length <= 254 && /^\S+@\S+\.\S+$/.test(t) ? t : ""; };
@@ -10122,6 +10207,7 @@
       fetch("/api/lead", { method: "POST", headers: { "Content-Type": "application/json" }, keepalive: true,
         body: JSON.stringify(Object.assign({ email: e, role: "parent", source: "app-settings", summary: "Turned on the weekly progress report in Settings" }, has ? { premium: true } : {})) }).catch(() => {});
     } catch (e3) {}
+    try { _rcPrepare(); } catch (e5) {}
     _reportDirty = true; // a post already on its way sends again after it, with this address
     // after any Turn off on its way, so this post (which lifts the server's
     // off mark) lands last
@@ -10205,7 +10291,9 @@
   function buyPlan(plan) {
     let p = null; try { p = plan && (plan.state === "free" || plan.state === "paid") && plan._p; } catch (e) {}
     if (!p) return Promise.reject(_buyError("no-plan"));
-    return _soon(() => iapPurchase(plan.kind, p)).then((r) => { _tellPlan(r && r.period, plan); _trialRemindBought(r, plan); _trialTold(r, plan); return { ok: true }; }, (e) => {
+    // Email and, when it is safe, the stable customer, before Apple's sheet,
+    // so this purchase's own message names the parent. 2.5s at most.
+    return _rcWait(_rcPrepare(), 2500).then(() => _soon(() => iapPurchase(plan.kind, p))).then((r) => { _tellPlan(r && r.period, plan); _trialRemindBought(r, plan); _trialTold(r, plan); return { ok: true }; }, (e) => {
       if (e && !e.cancelled && String(e.code) === "6") {
         // "already purchased": the sale is Apple's news that they own it
         return _soon(() => iapRestore()).then((active) => {

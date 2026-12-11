@@ -97,7 +97,7 @@ export const SUBSCRIPTIONS_URL = "https://apps.apple.com/account/subscriptions";
 
 export type RcState = "trial" | "paid" | "cancelled" | "billing" | "ended" | "moved";
 /** `uids`: the customer ids this message is about; `from`: on a TRANSFER, the ones it moved away from. */
-export type RcEvent = { id: string; type: string; ts: number; sandbox: boolean; email: string; exp: number; state: RcState | null; uids: string[]; from: string[]; fid: string; days: number };
+export type RcEvent = { id: string; type: string; ts: number; sandbox: boolean; email: string; exp: number; state: RcState | null; uids: string[]; from: string[]; to: string[]; fid: string; days: number };
 export type Plan = { s: RcState; exp: number; ts: number; at: string };
 
 const STATES: readonly string[] = ["trial", "paid", "cancelled", "billing", "ended", "moved"];
@@ -188,6 +188,13 @@ export function readEvent(body: unknown): RcEvent | null {
       if (u && !from.includes(u)) from.push(u);
     }
   }
+  const to: string[] = [];
+  if (Array.isArray(ev.transferred_to)) {
+    for (const v of ev.transferred_to.slice(0, 10)) {
+      const u = uid(v);
+      if (u && !to.includes(u)) to.push(u);
+    }
+  }
   return {
     id, type,
     ts: ms(ev.event_timestamp_ms),
@@ -195,7 +202,7 @@ export function readEvent(body: unknown): RcEvent | null {
     email: emailOf(ev.subscriber_attributes),
     exp: ms(ev.expiration_at_ms),
     state: stateFor(type, period, reason),
-    uids, from,
+    uids, from, to,
     fid: fidOf(ev.subscriber_attributes),
     // how long the free days are, for a trial starting (TRIAL1)
     days: period === "TRIAL" && ms(ev.expiration_at_ms) > ms(ev.purchased_at_ms) && ms(ev.purchased_at_ms) > 0
@@ -238,7 +245,7 @@ return 0`;
  * what Sona has (the series still stops, and the customer link holds); "retry":
  * the store did not answer, answer 503.
  */
-export async function apply(ev: RcEvent & { state: RcState }, kv: Kv = kvCmd, now: number = Date.now()): Promise<"ok" | "dup" | "stale" | "retry"> {
+export async function apply(ev: RcEvent & { state: RcState }, kv: Kv = kvCmd, now: number = Date.now(), beforeDone?: () => Promise<void>): Promise<"ok" | "dup" | "stale" | "retry"> {
   const seen = await kv(["EXISTS", evtKey(ev.id)]);
   if (seen === undefined || seen === null) return "retry";
   if (Number(seen) === 1) return "dup";
@@ -270,6 +277,10 @@ export async function apply(ev: RcEvent & { state: RcState }, kv: Kv = kvCmd, no
   if (fresh && ev.state === "ended") {
     if ((await kv(["ZADD", MISS_KEY, Math.max(now, ev.ts) + MISS_AFTER_MS, ev.email])) === undefined) return "retry";
   }
+  // Before the done mark, so a delivery cut off while the buyer is being
+  // filed leaves no mark and RevenueCat's retry does it again. A duplicate
+  // returns above, before this, and does not file them twice.
+  if (beforeDone) await beforeDone();
   if ((await kv(["SET", evtKey(ev.id), "1", "EX", EVT_KEEP_SEC])) !== "OK") return "retry";
   return fresh || (moved && Number(put) === 1) ? "ok" : "stale";
 }
@@ -287,11 +298,28 @@ export async function moveAway(ev: RcEvent, kv: Kv = kvCmd, now: number = Date.n
   if (Number(seen) === 1) return "dup";
   const emails: string[] = [];
   for (const u of ev.from) {
-    if ((await kv(["EVAL", MOVED_SCRIPT, 1, movedKey(u), ev.ts, UID_KEEP_SEC])) === undefined) return "retry";
     const e = await kv(["GET", uidKey(u)]);
     if (e === undefined) return "retry";
     const a = addressOk(e);
     if (a && !emails.includes(a)) emails.push(a);
+  }
+  // logIn aliases an anonymous customer onto sona:<hash> (the phone's stable
+  // id). That is the same family, not a subscription that left. Marking it
+  // "moved" would drop the free-days note and, via rc:moved, make the
+  // purchase message itself record as moved. The new id is linked instead,
+  // and no moved-time is written, so a late purchase still counts.
+  const landed = ev.to.filter((id) => id.startsWith("sona:"));
+  if (landed.length) {
+    for (const email of emails) {
+      for (const u of landed) {
+        if ((await kv(["SET", uidKey(u), email, "EX", UID_KEEP_SEC])) !== "OK") return "retry";
+      }
+    }
+    if ((await kv(["SET", evtKey(ev.id), "1", "EX", EVT_KEEP_SEC])) !== "OK") return "retry";
+    return emails.length ? "ok" : "none";
+  }
+  for (const u of ev.from) {
+    if ((await kv(["EVAL", MOVED_SCRIPT, 1, movedKey(u), ev.ts, UID_KEEP_SEC])) === undefined) return "retry";
   }
   for (const email of emails) {
     const rec: Plan = { s: "moved", exp: 0, ts: ev.ts, at: new Date(now).toISOString() };
@@ -301,6 +329,18 @@ export async function moveAway(ev: RcEvent, kv: Kv = kvCmd, now: number = Date.n
   }
   if ((await kv(["SET", evtKey(ev.id), "1", "EX", EVT_KEEP_SEC])) !== "OK") return "retry";
   return emails.length ? "ok" : "none";
+}
+
+/**
+ * Whether a stored RevenueCat plan still grants Premium. A one payment has
+ * no end (`paid` and exp 0). A cancel or a billing problem keeps access
+ * until the period RevenueCat named. Ended, or moved to another customer,
+ * does not.
+ */
+export function appleAccess(plan: Plan | null, now: number = Date.now()): boolean {
+  if (!plan || plan.s === "ended" || plan.s === "moved") return false;
+  if (plan.exp > now) return plan.s === "trial" || plan.s === "paid" || plan.s === "cancelled" || plan.s === "billing";
+  return plan.s === "paid" && plan.exp === 0;
 }
 
 export function parsePlan(raw: unknown): Plan | null {

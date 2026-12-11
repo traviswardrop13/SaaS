@@ -117,7 +117,7 @@ await page.addInitScript(() => {
       },
     },
   };
-  localStorage.setItem("sona.freeera.v1","post"); localStorage.setItem("sona.freeera2.v1","done"); localStorage.setItem("sona.freeera3.v1","done");localStorage.setItem("sona.freeera4.v1","done");localStorage.setItem("sona.freeera5.v1","done"); localStorage.setItem("sona.profile.v1", JSON.stringify({ childName: "Milo", focusSounds: ["R"], onboarded: true }));
+  localStorage.setItem("sona.freeera.v1","post"); localStorage.setItem("sona.freeera2.v1","done"); localStorage.setItem("sona.freeera3.v1","done");localStorage.setItem("sona.freeera4.v1","done");localStorage.setItem("sona.freeera5.v1","done"); localStorage.setItem("sona.profile.v1", JSON.stringify({ childName: "Milo", focusSounds: ["R"], onboarded: true, email: "parent@example.com" }));
   sessionStorage.setItem("sona.gate.v1", String(Date.now()));
   sessionStorage.setItem("sona.paidui", "1");   // reveal the purchase rails; grants nothing
 });
@@ -496,7 +496,7 @@ await web.close();
     if (!sessionStorage.getItem("iap.free.seed")) {
       sessionStorage.setItem("iap.free.seed", "1");
       ["", "2", "3", "4", "5"].forEach((n) => localStorage.setItem("sona.freeera" + n + ".v1", n ? "done" : "post"));
-      localStorage.setItem("sona.profile.v1", JSON.stringify({ childName: "Milo", focusSounds: ["R"], onboarded: true }));
+      localStorage.setItem("sona.profile.v1", JSON.stringify({ childName: "Milo", focusSounds: ["R"], onboarded: true, email: "parent@example.com" }));
       sessionStorage.setItem("sona.gate.v1", String(Date.now()));
       sessionStorage.setItem("sona.paidui", "1");
     }
@@ -1110,7 +1110,7 @@ ok("no pageerrors", errs.length === 0, errs.join(" | "));
     "a one-time mode here is how a lifetime product would come back");
   const sj = readFileSync(ROOT + "/sona.js", "utf8");
   ok("the iPhone's one payment is Apple's alone: its id sits beside the subscriptions for restore, and Restore grants only what Apple's \"full\" entitlement says",
-    /lifetime: "com\.speaksona\.app\.lifetime"/.test(sj) && /function iapRestore\(\) \{\s*return iapConfigure\(\)\.then\(\(P\) => P\.restorePurchases\(\)\)\.then\(\(info\) => \{\s*const active = _iapActive\(info\);/.test(sj) && /const IAP_ENTITLEMENT = "full";/.test(sj));
+    /lifetime: "com\.speaksona\.app\.lifetime"/.test(sj) && /function iapRestore\(\) \{\s*return iapConfigure\(\)\.then\(\(P\) => _rcWait\(_rcPrepare\(\), 2500\)\.then\(\(\) => P\.restorePurchases\(\)\)\)\.then\(\(info\) => \{\s*const active = _iapActive\(info\);/.test(sj) && /const IAP_ENTITLEMENT = "full";/.test(sj));
   // the retired monthly plan is a different thing and must survive: those
   // people are still billed, and a reinstall has to come back paid
   ok("…while an existing monthly subscriber still restores",
