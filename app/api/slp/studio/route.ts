@@ -1,0 +1,62 @@
+import { NextRequest, NextResponse } from "next/server";
+import { liveSession, readSession } from "@/lib/slpAuth";
+import { dashboardGate } from "@/lib/proGate";
+import { clinicianStudioAccess } from "@/lib/studioAccess";
+import { generateStudio, readActivity, readBrief } from "@/lib/studio";
+import {
+  clinicianShelf, MAX_SHARED, openDraft, saveShelf, signDraft, studioBody, studioError, studioJson, studioRef, unavailable,
+} from "@/lib/studioSharing";
+
+export const runtime = "nodejs";
+export const maxDuration = 45;
+
+async function canCreate(email: string) {
+  const locked = await dashboardGate(email);
+  if (locked && locked.status !== 402) throw Error("Plan unavailable");
+  return !locked && await clinicianStudioAccess(email);
+}
+
+export async function POST(req: NextRequest) {
+  try {
+    const body = await studioBody(req, "slp");
+    if (body instanceof NextResponse) return body;
+    const session = await liveSession(readSession(req));
+    if (!session) return studioError("Sign in to your dashboard.", 401);
+    const { action } = body;
+    const ref = studioRef(body);
+    if (!ref || (action !== "create" && action !== "publish" && action !== "list" && action !== "remove")) {
+      return studioError("Choose one family login and an action.");
+    }
+    const shelf = await clinicianShelf(session.email, ref);
+    if (!shelf) return studioError("This family login is no longer available.", 404);
+    const { activities, rec } = shelf;
+    // An expired plan or billing outage must never block revocation.
+    if (action === "remove") {
+      const kept = activities.filter(a => a.id !== body.id);
+      if (kept.length === activities.length) return studioError("Activity not found.", 404);
+      if (!await saveShelf(shelf, kept)) return studioError("This list changed. Reload and try again.", 409);
+      return studioJson({ ok: true, activities: kept, canCreate: await canCreate(session.email).catch(() => false) });
+    }
+    if (action === "list") {
+      return studioJson({ ok: true, activities, canCreate: await canCreate(session.email).catch(() => false) });
+    }
+    if (!await canCreate(session.email)) return studioError("Your plan doesn’t include Studio.", 402);
+    if (activities.length >= MAX_SHARED) return studioError("Remove an activity before adding another. This family has eight.", 409);
+
+    if (action === "create") {
+      const brief = readBrief(body.brief);
+      if (!brief) return studioError("Choose a sound and an interest.");
+      const generated = await generateStudio(brief, session.email);
+      const activity = readActivity(generated.activity);
+      if (!activity) return unavailable();
+      return studioJson({ ok: true, activity, draft: signDraft(rec, activity), source: generated.source });
+    }
+
+    const activity = openDraft(rec, body.draft);
+    if (!activity) return studioError("That preview is no longer valid. Make a new one.");
+    if (activities.some(a => a.id === activity.id)) return studioError("Already shared with this family.", 409);
+    const next = [activity, ...activities];
+    if (!await saveShelf(shelf, next)) return studioError("This list changed. Reload and try again.", 409);
+    return studioJson({ ok: true, activities: next, canCreate: true });
+  } catch { return unavailable(); }
+}

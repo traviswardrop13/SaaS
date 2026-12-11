@@ -1,0 +1,206 @@
+// Exercise the actual dashboard and Studio editor. Requests stay on this page's
+// Playwright route. No site, account, model, or local test server is required.
+import { strict as assert } from "node:assert";
+import { existsSync } from "node:fs";
+import { chromium, ROOT, launchOpts } from "./_env.mjs";
+
+const browser = await chromium.launch(launchOpts());
+const calls = [], errors = [], shelves = {};
+const validLogin = { user:"otter1234" };
+const family = {token:"FAMILYTOKEN2", label:"MK", sounds:["R"], login:validLogin, pos:"i"};
+const fixture = {
+  ok:true, configured:true,
+  invites:[family,{token:"NOTALOGIN123", label:"AB"}],
+  kids:[
+    {childId:"kid1",child:"Test sibling",login:{user:"otter1111"},focus:"K",hw:{status:"active",hw:{sounds:["S"],pos:"i",interests:["space"],repsPerDay:20,start:"2026-12-09",due:"2026-12-19"},days:{}}},
+    {childId:"kid2",child:"No login",focus:"S",hw:{status:"none"}}
+  ]
+};
+let active = false, canCreate = true, retry = false, delay = false, release;
+let activity;
+const web = "http://localhost:8178";
+try {
+  const ctx = await browser.newContext({viewport:{width:1280,height:790}});
+  const page = await ctx.newPage();
+  page.setDefaultTimeout(4000);
+  page.on("pageerror", error => { console.error(error); errors.push(String(error)); });
+  await page.route("**/*",async route => {
+    const req = route.request(), url = new URL(req.url()), path = url.pathname;
+    if (url.origin !== web) return route.abort();
+    const reply = (json, status=200) => route.fulfill({json,status});
+    if (path === "/api/slp/auth/me") return reply({ok:true,name:"SLP",email:"slp@example.org",code:"lab",familyKey:"ABCD2345",onboarded:true});
+    if (path === "/api/slp/plan") return reply({ok:true,active:true,source:"pro",pro:{active:true},dashboard:{open:true}});
+    if (path === "/api/slp") return reply({...fixture,studioEnabled:active});
+    if (path === "/api/slp/family") return reply({ok:true,invite:family,user:validLogin.user,password:"test-only"});
+    if (path === "/api/slp/studio") {
+      const b = req.postDataJSON();
+      calls.push(b);
+      const ref = b.cid || b.inv;
+      if (!shelves[ref]) shelves[ref] = [];
+      if (b.action === "create") {
+        if (retry) {retry=false;return reply({ok:false,error:"Please try again."},503);}
+        if (delay) {delay=false; await new Promise(resolve => {release=resolve;});}
+        const {brief} = b;
+        const words = brief.sound==="S"?["sun","seal","sand","sock"]:["rain","robot","ring","rose"];
+        activity = {...brief,id:"draft-1",title:"The lost star",buddy:"dragon",world:"space",
+          steps:Array.from({length:brief.length}, (_, i)=>({text:i===1?"<b>Plain text only</b>":"The stars sparkle.",item:"⭐",world:"space",word:words[i%4],emoji:"🌈"}))};
+        return reply({ok:true,activity,draft:"server-proof",source:"guided"});
+      }
+      if (b.action === "publish") shelves[ref]=[activity];
+      if (b.action === "remove") shelves[ref]=[];
+      return reply({ok:true,activities:shelves[ref],canCreate});
+    }
+    if (path.startsWith("/api/")) return reply({ok:true});
+    const file = path==="/slp.html"&&process.env.SLP_TEST_HTML || ROOT + path;
+    if (!existsSync(file)) return route.fulfill({status:404,body:""});
+    return route.fulfill({path:file});
+  });
+
+  const loc = s=>page.locator(s);
+  const wait = s=>loc(s).waitFor({state:"visible"});
+  const click = s=>loc(s).click();
+  const fill = s=>loc("#studioMessage").fill(s);
+  const at = async hash=>{await page.goto(web+"/slp.html#"+hash);};
+  const screenshot = async tag=>{
+    if(process.env.STUDIO_SHOTS) await page.screenshot({path:process.env.STUDIO_SHOTS+"-"+tag+".png"});
+  };
+  const fits = async () => {
+    const spill = await loc("#studioDialog").evaluate(el=>[el,...el.querySelectorAll("*")].filter(n=>n.clientWidth&&n.scrollWidth>n.clientWidth+2&&getComputedStyle(n).overflowX!=="hidden").map(n=>n.id||n.className));
+    assert.deepEqual(spill,[]);
+  };
+  await at("caseload");
+  await wait("#invList [data-login=FAMILYTOKEN2]");
+  assert.equal(await loc("#invList [data-studio]").count(),0);
+  assert.equal(calls.length,0);
+  active = true;
+  await page.reload();
+  await wait("#invList [data-login=FAMILYTOKEN2]");
+  assert.equal(await loc("#invList [data-studio]").count(),1,"Only the pending invite with a login offers Studio");
+  assert.equal(calls.length,0,"opening the caseload never fetches private shelves");
+  await click("#invList [data-studio]");
+  await wait("#studioMessage");
+  assert.deepEqual(calls[0],{action:"list",inv:family.token});
+  await fits();
+  await screenshot("compose");
+  await page.getByRole("button", {name:"Book",exact:true}).click();
+  await fill("My child SecretFirstname loves dinosaurs and space. Use the R sound.");
+  assert.equal(await loc("#studioCreate").textContent(),"Create book");
+  await loc(".ss-browse").selectOption("ocean");
+  await page.getByRole("button",{name:"Remove theme ocean"}).click();
+  await click("#studioCreate");
+  await wait("#studioNext");
+  assert.equal(calls[1].action,"create");
+  assert.equal(calls[1].brief.kind,"book");
+  assert.equal(calls[1].brief.sound,"R");
+  assert.deepEqual(calls[1].brief.interests,["dinosaurs","space"]);
+  assert.deepEqual(Object.keys(calls[1]).sort(),["action","brief","inv"]);
+  assert.ok(!JSON.stringify(calls).includes("SecretFirstname"));
+  assert.ok(!await page.evaluate(()=>JSON.stringify([localStorage,sessionStorage]).includes("SecretFirstname")));
+  await fits();
+  await screenshot("review");
+  await click("#studioNext");
+  assert.ok((await loc("#studioDialog").innerText()).includes("<b>Plain text only</b>"));
+  assert.equal(calls.length,2);
+  await fill("Make it a shorter game");
+  await click("#studioCreate");
+  await wait("#studioNext");
+  assert.equal(calls[2].brief.kind,"game");
+  assert.equal(calls[2].brief.length,4);
+  assert.deepEqual(calls[2].brief.interests,calls[1].brief.interests);
+  assert.equal(calls.length,3,"draft requests never send an activity to a family");
+  for (let i=1;i<4;i++) {
+    assert.equal(await loc("#studioPublish:enabled").count(),0);
+    await click("#studioNext");
+  }
+  await fill("Use another theme");
+  await click("#studioPublish");
+  assert.equal(calls.length,3,"changes must be reviewed before sharing");
+  await fill("");
+  await click("#studioPublish");
+  await wait("[data-studio-remove]");
+  assert.deepEqual(calls[3],{action:"publish",inv:family.token,draft:"server-proof"});
+  await screenshot("shelf");
+  await click("#studioClose");
+  await at("child/kid2");
+  await wait("#chName:text('No login')");
+  assert.equal(await loc("#chStudio").isVisible(),false);
+  await at("child/kid1");
+  await click("#chStudio");
+  await wait("#studioMessage");
+  assert.deepEqual(calls.at(-1),{action:"list",cid:"kid1"});
+  assert.ok(!(await loc("#studioDialog").innerText()).includes("SecretFirstname"));
+  assert.equal(await loc("[data-studio-remove]").count(),0);
+  await page.setViewportSize({width:320,height:568});
+  await fits();
+  await screenshot("mobile");
+  retry=true;
+  await fill("Dinosaurs on a rocket. Use the R sound.");
+  await click("#studioCreate");
+  await wait("#studioError:text('Please try again.')");
+  assert.equal(calls.at(-1).brief.sound,"S","an active plan takes precedence over the chat sound");
+  await click("#studioCreate");
+  await wait("#studioNext");
+  await fits();
+  await screenshot("mobile-review");
+  delay=true;
+  await fill("Make it silly.");
+  await click("#studioCreate");
+  await wait("#studioCreate:disabled");
+  await click("#studioClose");
+  canCreate=false;
+  await at("caseload");
+  await click("#invList [data-studio]");
+  await wait("[data-studio-remove]");
+  assert.ok(release);
+  release();
+  assert.equal(await loc("#studioMessage").count(),0,"creation stays off without clinician premium");
+  await click("[data-studio-remove]");
+  assert.equal(calls.at(-1).action,"list","removal needs confirmation");
+  await click("#studioConfirmRemove");
+  await wait("#studioShelfEmpty");
+  assert.deepEqual(calls.at(-1),{action:"remove",id:"draft-1",inv:family.token});
+  await page.keyboard.press("Escape");
+  assert.equal(await loc("#studioDialog").count(),0);
+  await click("#addFamilyTop");
+  await click("#famGo");
+  await click("#famStudio");
+  await wait("#studioShelfEmpty");
+  assert.deepEqual(calls.at(-1),{action:"list",inv:family.token});
+  assert.ok(!JSON.stringify(calls).includes("test-only"));
+  await click("#studioClose");
+  assert.ok(await loc("#famPass").isVisible(),"the one-time login stays available when returning from Studio");
+  await page.keyboard.press("Escape");
+
+  // A full guided draft uses the same production parser and illustrated
+  // activity as native. This also checks the keyboard-only demo adapter.
+  const beforePreview = calls.length;
+  await page.setViewportSize({width:1024,height:768});
+  await page.evaluate(async () => {
+    const catalog = await fetch("/studio-catalog.json").then(r=>r.json());
+    window.SonaStudio.open({inv:"DEMO",label:"Sample",username:"fox1289",sounds:["R"]},{
+      catalog,
+      request: async body => {
+        if (body.action==="list") return {ok:true,canCreate:true,activities:[]};
+        if (body.action!=="create") throw Error("Unexpected preview write");
+        const activity = window.SonaBrief.guided(body.brief,catalog,"d64d659b-afa7-4de4-910a-f90e04c42977");
+        return {ok:true,source:"guided",activity,draft:"local-only"};
+      }
+    });
+  });
+  await fill("Can you make it playful?");
+  await page.keyboard.press("Enter");
+  await wait("#studioError:text('favorite interest')");
+  await fill("A book about lightning, a little fox, and a rocket. Use R words.");
+  await page.keyboard.press("Enter");
+  await wait("#studioNext");
+  assert.equal(await loc(".ss-review .ss-word").count(),1);
+  for (const width of [320,375,390,760,761,768,900,1024,1440]) {
+    await page.setViewportSize({width,height:800});
+    await fits();
+  }
+  await screenshot("guided");
+  await page.keyboard.press("Escape");
+  assert.equal(calls.length,beforePreview,"standalone previews only use the local adapter");
+  assert.deepEqual(errors,[]);
+  console.log("PASS Studio dashboard. Flag, pending and linked accounts, private drafting, staged review, retry, sharing, removal, mobile layout, and household isolation.");
+} finally { await browser.close(); }

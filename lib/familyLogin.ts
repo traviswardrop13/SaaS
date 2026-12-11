@@ -1,6 +1,6 @@
 import crypto from "node:crypto";
 import { kvCmd } from "@/lib/slpAuth";
-import { claimHolder, readInviteData, readInviteIndex } from "@/lib/roster";
+import { claimHolder, HASH_TTL, readInviteData, readInviteIndex } from "@/lib/roster";
 
 /**
  * FAMILY LOGINS (Travis, 14 Nov 2026): "on the first screen of the onboarding
@@ -70,6 +70,27 @@ const lc = (s: string) => String(s || "").toLowerCase();
 export function loginKey(user: string): string { return "famlogin:" + user; }
 export function loginIndexKey(code: string): string { return "famlogins:" + lc(code); }
 export function failKey(user: string): string { return "famloginfail:" + user; }
+
+// Store published activities separately from credentials and progress. The
+// same login follows a pending invite when it becomes a joined child.
+export function studioShelfKey(code: string, user: string): string {
+  return "studio:shelf:" + lc(code) + ":" + user;
+}
+
+export function studioSharingEnabled(): boolean {
+  return process.env.SONA_STUDIO_ENABLED === "1" && !!process.env.SLP_AUTH_SECRET;
+}
+
+// This proof lives inside an enrolment ticket. It follows an invite claim,
+// but a replaced password or recycled username invalidates old tickets for
+// this shelf. It never contains the password hash or the roster child id.
+export function studioLoginProof(rec: LoginRecord): string {
+  if (!studioSharingEnabled()) return "";
+  const proof = crypto.createHmac("sha256", process.env.SLP_AUTH_SECRET!)
+    .update(JSON.stringify(["studio-login-v1", rec.code, rec.user, rec.createdAt, rec.hash]))
+    .digest("base64url");
+  return rec.user + "." + proof;
+}
 
 /** What a login belongs to: an invite the clinician made, or the child it became. */
 export type LoginRef = { inv?: string; cid?: string };
@@ -284,7 +305,7 @@ export async function deleteLogin(code: string, ref: LoginRef, kv: Kv = kvCmd): 
   const user = await kv(["HGET", loginIndexKey(code), field]);
   if (!user) return false;
   const rec = await readLogin(String(user), kv);
-  if (rec && rec.code === lc(code)) await kv(["DEL", loginKey(rec.user)]);
+  if (rec && rec.code === lc(code)) await kv(["DEL", loginKey(rec.user), studioShelfKey(code, rec.user)]);
   await kv(["HDEL", loginIndexKey(code), field]);
   await touchIndex(code, kv);
   return true;
@@ -399,7 +420,14 @@ async function current(rec: LoginRecord, kv: Kv): Promise<LoginRecord | null> {
 export async function markUsed(rec: LoginRecord, kv: Kv = kvCmd): Promise<boolean> {
   const now = await current(rec, kv);
   if (!now || now.hash !== rec.hash) return false;
-  return writeLogin(now, { ...now, usedAt: new Date().toISOString() }, LOGIN_TTL, kv);
+  const saved = await writeLogin(now, { ...now, usedAt: new Date().toISOString() }, LOGIN_TTL, kv);
+  // An unopened invitation and shelf expire together. After first use the
+  // shelf lives as long as homework, even if progress sharing was declined.
+  // EXPIRE never creates an empty shelf or affects ordinary login success.
+  if (saved && !now.usedAt && studioSharingEnabled()) {
+    await kv(["EXPIRE", studioShelfKey(now.code, now.user), HASH_TTL]).catch(() => {});
+  }
+  return saved;
 }
 
 /** The family chooses its own password: from now on the clinician does not know it. False if the login is gone. */

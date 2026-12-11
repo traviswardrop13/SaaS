@@ -3,7 +3,7 @@ import { readSession, liveSession, kvConfigured, rosterKey, healLegacyRoster } f
 import { readAllHomework, hwStatus, type Homework, type HomeworkRecord } from "@/lib/homework";
 import { readMeta, readInvites, readGone, readAccount, rosterCommand, type ChildMeta } from "@/lib/roster";
 import { dashboardGate } from "@/lib/proGate";
-import { loginsFor } from "@/lib/familyLogin";
+import { loginsFor, studioSharingEnabled } from "@/lib/familyLogin";
 
 /**
  * SLP master roster — returns each family's latest progress for the SIGNED-IN
@@ -128,6 +128,7 @@ export async function GET(req: NextRequest) {
 
   return NextResponse.json({
     ok: true,
+    ...(studioSharingEnabled() ? { studioEnabled: true } : {}),
     configured: true,
     kids,
     // Pending invites only — readInvites skips claimed index rows (a claimed

@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { rateLimit } from "@/lib/rateLimit";
 import { kvCmd, kvConfigured, signTicket } from "@/lib/slpAuth";
-import { verifyLogin, markUsed, inviteForLogin } from "@/lib/familyLogin";
+import { verifyLogin, markUsed, inviteForLogin, studioLoginProof } from "@/lib/familyLogin";
 import { countSignup, CAPPED_LOGIN_ERROR } from "@/lib/signups";
 import { cleanChildId } from "@/lib/roster";
 
@@ -91,7 +91,7 @@ export async function POST(req: NextRequest) {
     user: rec.user,
     code: rec.code.toUpperCase(),
     name: String(acct.clinic || acct.name || ""),
-    ticket: signTicket(rec.code, 400, childId),
+    ticket: signTicket(rec.code, 400, childId, { login: studioLoginProof(rec) }),
     inv,
   });
 }

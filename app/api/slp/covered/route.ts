@@ -94,7 +94,10 @@ export async function POST(req: NextRequest) {
     // nothing. Same code, same child binding, same own-phone flag: renewal
     // extends the proof the device already had and never widens it.
     const renew = Number(t.exp) - Date.now() < RENEW_DAYS * 86400000;
-    const fresh = renew ? signTicket(t.code, TICKET_DAYS, t.cid || "", { self: t.self === 1 }) : null;
+    // A link or own-phone ticket never gains access to a private shelf.
+    const fresh = !renew ? null : t.login && !t.self
+      ? signTicket(t.code, TICKET_DAYS, t.cid || "", { login: t.login })
+      : signTicket(t.code, TICKET_DAYS, t.cid || "", { self: t.self === 1 });
     return NextResponse.json(fresh ? { ok: true, covered: yes, ticket: fresh } : { ok: true, covered: yes }, { headers: NO_STORE });
   } catch (e) {
     if (e instanceof StoreUnavailable) return unavailable();

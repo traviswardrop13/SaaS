@@ -279,9 +279,9 @@ export async function liveSession(s: Session | null): Promise<Session | null> {
  * bounds abuse is the redeem endpoint's per-IP limit and per-code cap, not a
  * short expiry that would silently stop a real child's data.
  */
-export type Ticket = { t: "enrol"; code: string; exp: number; cid?: string; self?: 1 };
+export type Ticket = { t: "enrol"; code: string; exp: number; cid?: string; self?: 1; login?: string };
 
-export function signTicket(code: string, ttlDays = 400, childId = "", opts: { self?: boolean } = {}): string {
+export function signTicket(code: string, ttlDays = 400, childId = "", opts: { self?: boolean; login?: string } = {}): string {
   requireAuthSecret();
   const payload: Ticket = { t: "enrol", code: String(code || "").toLowerCase(), exp: Date.now() + ttlDays * 86400000 };
   // Bind the ticket to ONE child where we know which one. A ticket proves the
@@ -298,6 +298,9 @@ export function signTicket(code: string, ttlDays = 400, childId = "", opts: { se
   // read it from the ticket alone; tickets without it are family tickets,
   // which is every ticket minted before this existed.
   if (opts.self) payload.self = 1;
+  // Only a successful family password check supplies this proof. Redeeming
+  // the shared caseload code, even with a known child id, cannot create it.
+  else if (opts.login) payload.login = opts.login;
   const body = Buffer.from(JSON.stringify(payload)).toString("base64url");
   const sig = crypto.createHmac("sha256", SECRET()).update(body).digest("base64url");
   return body + "." + sig;

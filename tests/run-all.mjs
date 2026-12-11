@@ -7,6 +7,10 @@ import path from "path";
 
 const dir = path.dirname(fileURLToPath(import.meta.url));
 const SUITES = [
+  "studiotest.mjs", // Topic matching, authoring, moderation and guided content
+  "studioAccesstest.mjs", // Separate parent & SLP creation rights
+  "studioSharingtest.mjs", // Signed drafts, family login binding and removal
+  "studioDashboardtest.mjs", // Scoped creation, review and publication
   "syntaxtest.mjs",// SYNTAX1: every inline script parses — a broken block kills its whole page
   "domaintest.mjs", // APPHOST1: the app moves to app.speaksona.com and each phone's Sona moves with it, once, from www (never overwriting, never from another site)
   "freetest.mjs",  // FREE1: Sona is free — the two switches agree and no door takes money
