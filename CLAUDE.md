@@ -3503,7 +3503,15 @@ for the same address carries it too; purchases first, 50 a day, each tried
 on at most 7 days, and a send-only key or a busy account costs none; an
 address Resend refuses for good is not owed), then a batch of up
 to 150 of the addresses Sona held before (`everyone()`: the ledger, one
-address's rows read together, and every clinician account), paced. It never
+address's rows read together, and every clinician account), paced. The same
+run, once, adds anyone still in the old **Other** segment onto Parents
+(`moveOtherIntoParents`): the backfill skips an address already in
+`resend:synced`, which is how those people would be left in no segment
+once Other is deleted. It does not recreate Other, it does not remove them
+from it, and it does not change whether they unsubscribed. It keeps its
+place (`resend:othermove`) and finishes on a later day if time runs out.
+Started Premium is not moved: those contacts were already in Parents or
+Speech therapists too. The run never
 writes a clinician's account: the leads page's "in the list" and its "In
 Resend" count read `resend:synced`. **The older addresses wait until Kit's
 leavers have been copied once in full (`resend:kitunsub`), and without

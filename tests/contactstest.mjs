@@ -80,6 +80,11 @@ function fakeResend() {
     let m;
     if (u.pathname === "/segments" && method === "GET") return page(R.segments);
     if (u.pathname === "/segments" && method === "POST") { const s = { id: "seg_" + R.next++, name: body.name }; R.segments.push(s); return res(201, { object: "segment", id: s.id }); }
+    if ((m = u.pathname.match(/^\/segments\/([^/]+)\/contacts$/)) && method === "GET") {
+      const id = decodeURIComponent(m[1]);
+      const rows = [...R.contacts.values()].filter((c) => c.segs && c.segs.has(id)).map((c) => ({ id: c.id, email: c.email, unsubscribed: c.unsubscribed === true }));
+      return page(rows);
+    }
     if (u.pathname === "/contact-properties" && method === "GET") return page(R.props);
     if (u.pathname === "/contact-properties" && method === "POST") { if (R.props.some((p) => p.key === body.key)) return res(409, { message: "exists" }); R.props.push({ id: "prop_" + R.next++, key: body.key, type: body.type }); return res(201, {}); }
     if (u.pathname === "/contacts" && method === "GET") return page([...R.contacts.values()]);
@@ -546,6 +551,48 @@ delete process.env.KIT_API_KEY;
   ok("a property Travis already made is used, not made twice", r.ok && R2.props.filter((p) => p.key === "role").length === 1, r);
 }
 
+// ── people already in Other move to Parents, once ──
+{
+  const { db, R, io } = fresh();
+  await db.cmd(["SET", C.KIT_DONE, "{}"]);
+  R.segments.push(
+    { id: "seg_parents", name: "Parents" },
+    { id: "seg_slp", name: "Speech therapists" },
+    { id: "seg_other", name: "Other" },
+  );
+  R.contacts.set("stay@example.com", { id: "ct_stay", email: "stay@example.com", unsubscribed: true, properties: { role: "other" }, segs: new Set(["seg_other"]) });
+  R.contacts.set("hi@example.com", { id: "ct_hi", email: "hi@example.com", unsubscribed: false, properties: { role: "other" }, segs: new Set(["seg_other"]) });
+  R.contacts.set("both@example.com", { id: "ct_both", email: "both@example.com", unsubscribed: false, properties: {}, segs: new Set(["seg_other", "seg_parents"]) });
+  await db.cmd(["SADD", C.SYNCED, "stay@example.com", "hi@example.com", "both@example.com"]);
+  const r = await C.backfill({ people: async () => [] }, io);
+  const posts = R.calls.filter((c) => c.method === "POST" && /\/segments\//.test(c.path));
+  ok("people already only in Other are added to Parents, and whether they left is unchanged",
+    r.ok && R.inSeg("stay@example.com", "Parents") && R.inSeg("hi@example.com", "Parents") && R.inSeg("both@example.com", "Parents") &&
+    R.contacts.get("stay@example.com").unsubscribed === true && R.contacts.get("hi@example.com").unsubscribed === false &&
+    R.contacts.get("stay@example.com").segs.has("seg_other") &&
+    !R.calls.some((c) => c.method === "PATCH") &&
+    !R.calls.some((c) => c.method === "POST" && c.path === "/segments") &&
+    posts.every((c) => c.path.endsWith("/segments/seg_parents")) &&
+    db.kv.get(C.OTHER_MOVE) === "done", r);
+  const n = R.calls.length;
+  const again = await C.backfill({ people: async () => [] }, io);
+  ok("…and the next day does not ask Resend again", again.added === 0 && R.calls.length === n, R.calls.slice(n).map((c) => c.method + " " + c.path));
+
+  const { db: d2, R: R2, io: i2 } = fresh();
+  R2.segments.push({ id: "seg_parents", name: "Parents" }, { id: "seg_slp", name: "Speech therapists" }, { id: "seg_other", name: "Other" });
+  for (let i = 0; i < 3; i++) R2.contacts.set(`o${i}@example.com`, { id: "ct_o" + i, email: `o${i}@example.com`, unsubscribed: false, properties: {}, segs: new Set(["seg_other"]) });
+  const first = await C.moveOtherIntoParents(i2, { cap: 1 });
+  ok("a run out of room keeps its place and moves the rest the next day, still without creating Other",
+    first.moved === 1 && first.detail === "continues tomorrow" && d2.kv.get(C.OTHER_MOVE) === "ct_o0" &&
+    R2.inSeg("o0@example.com", "Parents") && !R2.inSeg("o1@example.com", "Parents") &&
+    !R2.calls.some((c) => c.method === "POST" && c.path === "/segments"), first);
+  const rest = await C.moveOtherIntoParents(i2, { cap: 10 });
+  ok("…until the last one is in Parents, and then it is done",
+    rest.moved === 2 && rest.detail === "done" && d2.kv.get(C.OTHER_MOVE) === "done" &&
+    ["o0", "o1", "o2"].every((n) => R2.inSeg(n + "@example.com", "Parents")) &&
+    R2.segments.filter((s) => s.name === "Other").length === 1, rest);
+}
+
 // ── the old segments, and a cache that still names them ──
 {
   const { R, io } = fresh();
@@ -721,6 +768,7 @@ delete process.env.KIT_API_KEY;
     /resend:list:v2:/.test(src) && /RETIRED_SEGMENTS/.test(src));
   ok("the leads page says Parents or Speech therapists, and trial or paid — not the retired segments",
     /in Parents or Speech therapists/.test(read("public/leads.html")) && /marked trial or paid/.test(read("public/leads.html")) &&
+    /already in the old Other group is added to Parents/.test(read("public/leads.html")) &&
     !/Started Premium/.test(read("public/leads.html")));
 }
 

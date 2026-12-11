@@ -17,7 +17,9 @@ import { readClinicians, readLeads } from "@/lib/founder";
  * does not know (the Speech Check, the reminder pledge). "Other", "Started
  * Premium" and "General" are not segments anymore (Travis, 10 Dec 2026:
  * contacts live in only those two) and this file must never create them
- * again. Each contact carries three properties: `role`, `source` (where
+ * again. Anyone already sitting only in Other is added to Parents by the
+ * daily run, once, without changing whether they unsubscribed. Each
+ * contact carries three properties: `role`, `source` (where
  * the address was given) and `plan` ("trial" or "paid"). A purchase is the
  * plan property only — it does not add a segment. What reaches Resend: the
  * email address, a CLINICIAN's own first name (never a parent's, never a
@@ -76,6 +78,11 @@ export const PROPERTIES = ["role", "source", "plan"] as const;
 export const SYNCED = "resend:synced";
 /** Set once Kit's unsubscribes are in `email:unsub` (JSON: when, how many). */
 export const KIT_DONE = "resend:kitunsub";
+/**
+ * The one-time move of anyone still in Other onto Parents. "done", or the
+ * id of the last contact already moved (the next run continues after it).
+ */
+export const OTHER_MOVE = "resend:othermove";
 
 export type ListResult = { ok: boolean; status: number; detail: string };
 
@@ -648,8 +655,14 @@ export async function syncUnsubscribes(opts: { deadline?: number } = {}, io: Io 
 /**
  * THE DAILY RUN, PART TWO (after the emails, with the time left). First the
  * posts that did not fully land (RETRY: new sign-ups and purchases, which
- * /api/lead would have added anyway), then a batch of the addresses Sona
- * already held and Resend does not have yet. That second part waits until
+ * /api/lead would have added anyway). Then anyone Resend still has in the
+ * old Other segment is added to Parents (moveOtherIntoParents): the backfill
+ * of new addresses skips anyone already in `resend:synced`, and that is
+ * exactly the people who would be left in no segment once Other is deleted.
+ * It does not recreate Other, it does not take them out of it (Travis
+ * deletes the segment), and it never changes whether they unsubscribed.
+ * Then a batch of the addresses Sona already held and Resend does not have
+ * yet. That part waits until
  * Kit's leavers are in: without KIT_API_KEY it waits for good, because
  * putting someone who left Kit back on a list is the one mistake here that
  * cannot be taken back. A clinician's account is never rewritten here (a
@@ -682,6 +695,13 @@ export async function backfill(opts: { deadline?: number; batch?: number; people
     else if (stop(r)) { out.detail = r.detail; out.ok = true; return out; }
     await io.sleep(600);
   }
+
+  // Other's members, before the older-address batch. A send-only key stops
+  // here, the same as a purchase: nothing below would land either.
+  const moved = await moveOtherIntoParents(io, { deadline });
+  if (!moved.ok && (moved.status === 401 || moved.status === 403 || moved.status === 429)) {
+    out.detail = moved.detail; out.ok = true; return out;
+  }
   let tried = 0;
 
   let kitDone = false;
@@ -706,5 +726,74 @@ export async function backfill(opts: { deadline?: number; batch?: number; people
   out.left = todo.length - out.added;
   out.ok = true;
   if (!out.detail) out.detail = "done";
+  return out;
+}
+
+/**
+ * Anyone Resend still has in Other, onto Parents. One pass, paced, a little
+ * of the daily run at a time: the place it stopped is OTHER_MOVE, and
+ * "done" once Other is gone or its last contact has been added. Adding
+ * them to Parents is the whole change. Nothing is read off the contact
+ * except the address, and nothing is written but the segment, so a person
+ * who unsubscribed stays unsubscribed.
+ *
+ * Started Premium is not moved. The old filing put every one of those
+ * contacts in Parents or Speech therapists as well, so deleting that
+ * segment does not leave them out. General was never a segment this code
+ * filed anyone into.
+ */
+export async function moveOtherIntoParents(io: Io = realIo(), opts: { deadline?: number; cap?: number } = {}):
+  Promise<{ ok: boolean; status: number; moved: number; detail: string }> {
+  const out = { ok: false, status: 0, moved: 0, detail: "" };
+  if (!contactsConfigured()) { out.detail = "not configured"; return out; }
+  const deadline = opts.deadline ?? Date.now() + 20000;
+  const cap = opts.cap ?? 40;
+  let mark = "";
+  try { const v = await io.kv(["GET", OTHER_MOVE]); mark = typeof v === "string" ? v : ""; } catch { mark = ""; }
+  if (mark === "done") { out.ok = true; out.detail = "done"; return out; }
+  const keep = async (at: string) => { try { await io.kv(["SET", OTHER_MOVE, at]); } catch { /* continues from the same place */ } };
+  if (Date.now() > deadline) { out.ok = true; out.detail = "stopped for time"; return out; }
+
+  const list = await ensureList(io);
+  if (!list.ok) { out.status = list.status; out.detail = list.detail; return out; }
+  const parents = list.segs.parent;
+  if (!parents) { out.detail = "no segment"; return out; }
+
+  // Read the names. Never create Other: if Travis has already deleted it,
+  // there is nothing to move.
+  const segs = await listAll(io, "/segments");
+  if (!segs.ok) { out.status = segs.c.status; out.detail = "segments " + why(segs.c); return out; }
+  const other = segs.rows.find((s) => String(s.name || "").toLowerCase() === "other");
+  const otherId = other && String(other.id || "");
+  if (!otherId) { await keep("done"); out.ok = true; out.detail = "Other is already gone"; return out; }
+
+  let after = mark;
+  for (let page = 0; page < 20; page++) {
+    if (out.moved >= cap || Date.now() > deadline) { await keep(after); out.ok = true; out.detail = "continues tomorrow"; return out; }
+    const path = "/segments/" + encodeURIComponent(otherId) + "/contacts?limit=100" + (after ? "&after=" + encodeURIComponent(after) : "");
+    const c = await resend(io, path, "GET");
+    if (!c.ok || !c.json) { await keep(after); out.status = c.status; out.detail = "contacts " + why(c); return out; }
+    const data = Array.isArray(c.json.data) ? (c.json.data as Record<string, unknown>[]) : [];
+    if (!data.length) { await keep("done"); out.ok = true; out.detail = "done"; return out; }
+    for (const row of data) {
+      if (out.moved >= cap || Date.now() > deadline) { await keep(after); out.ok = true; out.detail = "continues tomorrow"; return out; }
+      const email = cleanEmail(row.email);
+      const id = String(row.id || "");
+      if (!email) { if (id) after = id; continue; }
+      await io.sleep(550);
+      const s = await resend(io, "/contacts/" + encodeURIComponent(email) + "/segments/" + encodeURIComponent(parents), "POST");
+      // 409/422: already in Parents. 404: Resend no longer has this contact.
+      // Either way the move is finished for them. Any other refusal stops
+      // here, and tomorrow starts at this same contact.
+      if (!s.ok && s.status !== 409 && s.status !== 422 && s.status !== 404) {
+        await keep(after); out.status = s.status; out.detail = "segment " + why(s); return out;
+      }
+      if (id) after = id;
+      out.moved++;
+    }
+    if (!c.json.has_more) { await keep("done"); out.ok = true; out.detail = "done"; return out; }
+  }
+  await keep(after);
+  out.ok = true; out.detail = "continues tomorrow";
   return out;
 }
