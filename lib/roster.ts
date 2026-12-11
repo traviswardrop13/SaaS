@@ -21,6 +21,8 @@ import { hwKey, planSettings, SOUND_NORM, POSITIONS, HW_MAX_SOUNDS, NOTE_MAX } f
  *                         joinedAt, invitedAt, archived. NO name, NO age —
  *                         the roster row already carries what the parent
  *                         typed, and a second copy is a second thing to erase.
+ *   slpfollowup:<code>   hash childId → clinician-selected calendar date.
+ *                         Independent of the clinical record and family sync.
  *   inv:<code>:<token>    ONE invite, as its own key with its own 30-day
  *                         expiry (SET … EX), so an invite nobody tapped
  *                         genuinely ceases to exist rather than being hidden
@@ -80,6 +82,7 @@ export const TOKEN_LEN = 12;
 
 const lc = (code: string) => String(code || "").toLowerCase();
 export function metaKey(code: string): string { return "slpmeta:" + lc(code); }
+export function followUpKey(code: string): string { return "slpfollowup:" + lc(code); }
 export function invIndexKey(code: string): string { return "inv:" + lc(code); }
 export function invDataKey(code: string, token: string): string { return "inv:" + lc(code) + ":" + token; }
 export function invClaimKey(code: string, token: string): string { return "invclaim:" + lc(code) + ":" + token; }
@@ -167,6 +170,43 @@ export async function writeMeta(code: string, childId: string, patch: Partial<Ch
   const saved = await kv(["HSET", key, childId, JSON.stringify(next)]);
   if (typeof saved !== "number" || await touch(key, kv) !== 1) throw new Error("Couldn't save the client record.");
   return next;
+}
+
+// A calendar date in the clinician’s local time; no time of day or family contact is stored.
+export function validFollowUpDate(value: unknown): value is string {
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value) || value.startsWith("0000")) return false;
+  const date = new Date(value + "T00:00:00Z");
+  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value;
+}
+
+export async function readFollowUpDates(code: string, kv: Kv = rosterCommand): Promise<Map<string, string>> {
+  const flat = await kv(["HGETALL", followUpKey(code)]);
+  if (!Array.isArray(flat)) throw new Error("Couldn't read follow-up dates.");
+  const dates = new Map<string, string>();
+  for (let i = 0; i < flat.length; i += 2) {
+    if (typeof flat[i] === "string" && validFollowUpDate(flat[i + 1])) dates.set(flat[i], flat[i + 1]);
+  }
+  return dates;
+}
+
+// Membership and the write must be atomic with a family withdrawing consent or a clinician closing their account.
+const SAVE_FOLLOW_UP = `
+if redis.call('GET', KEYS[1]) == ARGV[4] or redis.call('HEXISTS', KEYS[2], ARGV[1]) == 1 then return 0 end
+if redis.call('HEXISTS', KEYS[3], ARGV[1]) == 0 and redis.call('HEXISTS', KEYS[4], ARGV[1]) == 0 then return 0 end
+if ARGV[2] == '' then
+  redis.call('HDEL', KEYS[5], ARGV[1])
+else
+  redis.call('HSET', KEYS[5], ARGV[1], ARGV[2])
+end
+redis.call('EXPIRE', KEYS[5], ARGV[3])
+return 1`;
+
+export async function setFollowUpDate(code: string, childId: string, date: string | null, kv: Kv = rosterCommand): Promise<boolean> {
+  const result = await kv(["EVAL", SAVE_FOLLOW_UP, 5,
+    "slpcode:" + lc(code), goneKey(code), rosterKey(code), metaKey(code), followUpKey(code),
+    childId, date ?? "", HASH_TTL, DELETED_CODE]);
+  if (result !== 0 && result !== 1) throw new Error("Couldn't save the follow-up date.");
+  return result === 1;
 }
 
 // ── invites ─────────────────────────────────────────────────────────────────
@@ -387,8 +427,8 @@ export async function readGone(code: string, kv: Kv = kvCmd): Promise<Set<string
 }
 
 export async function markGone(code: string, childId: string, kv: Kv = kvCmd): Promise<void> {
-  await kv(["HSET", goneKey(code), childId, new Date().toISOString()]);
-  await touch(goneKey(code), kv, TOMB_TTL);
+  const saved = await kv(["HSET", goneKey(code), childId, new Date().toISOString()]);
+  if (typeof saved !== "number" || await touch(goneKey(code), kv, TOMB_TTL) !== 1) throw new Error("Couldn't remove the client record.");
 }
 
 /**
@@ -412,6 +452,10 @@ export async function unmarkGone(code: string, childId: string, kv: Kv = kvCmd):
  * unlock; the clinician just stops receiving.
  */
 export async function removeChild(code: string, childId: string, kv: Kv = kvCmd): Promise<{ removed: string }> {
+  await markGone(code, childId, kv);
+  const clearedDate = await kv(["HDEL", followUpKey(code), childId]);
+  if (typeof clearedDate !== "number") throw new Error("Couldn't remove the follow-up date.");
+  if (clearedDate) await touch(followUpKey(code), kv);
   await kv(["HDEL", rosterKey(code), childId]);
   await touch(rosterKey(code), kv);
   await kv(["HDEL", hwKey(code), childId]);
@@ -423,7 +467,6 @@ export async function removeChild(code: string, childId: string, kv: Kv = kvCmd)
   for (const token of Object.keys(index)) {
     if (index[token].claimedBy === childId) await deleteInvite(code, token, kv);
   }
-  await markGone(code, childId, kv);
   return { removed: childId };
 }
 

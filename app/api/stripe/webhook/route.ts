@@ -1,11 +1,16 @@
 import { NextRequest, NextResponse } from "next/server";
 import Stripe from "stripe";
 import { kvCmd, kvConfigured, randomToken, hashToken, sendMagicEmail } from "@/lib/slpAuth";
-import { proEventFor, ghlBody, ghlUrl, proProductIds, untaggedProSub } from "@/lib/stripeHook";
+import { proEventFor, ghlBody, ghlUrl, proProductIds, untaggedProSub, type ProEvent } from "@/lib/stripeHook";
 import { PRO_PLAN, PRO_NAME, planKey } from "@/lib/caseload";
 import { linkOrigin } from "@/lib/site";
 import { plansSignInMail } from "@/lib/plansMail";
 import { claimPlansSub, plansUnclaimed } from "@/lib/plansClaim";
+import { sendParentLifetimeMail } from "@/lib/parentWelcome";
+import {
+  cleanEmail, lifetimeIds, parentLifeKey, parentLifeRefKey, readLifetime, readProCheckout,
+  dropParentGrant, isPromoPro, refundedPayment, saveParentGrant, sessionBuyerEmail,
+} from "@/lib/stripePurchase";
 
 /**
  * STRIPE'S WEBHOOK (STRIPEHOOK1, 17 Nov 2026; lib/stripeHook.ts says what each
@@ -16,9 +21,17 @@ import { claimPlansSub, plansUnclaimed } from "@/lib/plansClaim";
  * Set up (Travis, once): Stripe › Developers › Webhooks › Add endpoint,
  * https://app.speaksona.com/api/stripe/webhook (APPHOST1), events
  * customer.subscription.created, customer.subscription.updated,
- * customer.subscription.deleted and invoice.paid; then its signing secret
- * (whsec_…) in Vercel as STRIPE_WEBHOOK_SECRET (to change it without a gap,
- * move the old one to STRIPE_WEBHOOK_SECRET_PREV first), and redeploy.
+ * customer.subscription.deleted, invoice.paid, checkout.session.completed,
+ * checkout.session.async_payment_succeeded and charge.refunded; then its
+ * signing secret (whsec_…) in Vercel as STRIPE_WEBHOOK_SECRET (to change it
+ * without a gap, move the old one to STRIPE_WEBHOOK_SECRET_PREV first), and
+ * redeploy. STRIPE_SETUP.md lists which of those a purchase login needs.
+ *
+ * A completed Checkout Session for the parent lifetime price (or metadata
+ * plan parent-lifetime) records the grant and emails the buyer. A Sona Pro
+ * Checkout that did not start from a signed-in dashboard stamps the buyer
+ * and emails the same sign-in link /plans already sends. A full refund of
+ * that one-time payment removes the grant.
  *
  * Answers: 200 for anything dealt with or ignored on purpose; 400 for a
  * signature that does not check out; 503 when the secret is not set, the
@@ -61,6 +74,17 @@ export async function POST(req: NextRequest) {
   }
   if (!evt) return fail("bad signature", 400);
   if (evt.livemode === false && process.env.VERCEL_ENV === "production" && process.env.STRIPE_WEBHOOK_TEST !== "1") return ok("test-mode");
+
+  // The buyer's address as the event arrived, before any stamp below writes
+  // one. A dashboard checkout already has it; a payment link does not.
+  const arrivedSlp = evt.type.startsWith("customer.subscription.")
+    ? String(((evt.data.object as Stripe.Subscription).metadata || {}).slp || "").trim()
+    : "";
+
+  if (evt.type === "checkout.session.completed" || evt.type === "checkout.session.async_payment_succeeded") {
+    return onCheckout(evt);
+  }
+  if (evt.type === "charge.refunded") return onRefund(evt);
 
   // GHLPRO1: a Sona Pro bought on the GoHighLevel checkout carries no Sona
   // metadata. Stamp it (the clinician's email from the Stripe customer), so
@@ -114,19 +138,50 @@ export async function POST(req: NextRequest) {
       // finds the plan.
       if (mail === "sent") await kvCmd(["DEL", planKey(who, "pro")]);
     }
+
+    // A payment link (or any Sona Pro checkout that was not the signed-in
+    // dashboard and not /plans) has the plan and not the buyer. Stamp the
+    // address Stripe collected, then email the sign-in link once the plan is
+    // on. /plans and GoHighLevel already emailed above; a dashboard checkout
+    // arrived with the buyer set and is left alone.
+    const from = md.from || "";
+    const source = md.source || "";
+    // /discount (and any Sona Pro carrying the $9.99 coupon) signed nobody
+    // in, even when the email was already on the session. A dashboard
+    // checkout has neither the coupon nor `from`.
+    const promo = isPromoPro(md, o);
+    if (!claimed && md.plan === PRO_PLAN && from !== "plans" && source !== "plans" && source !== "ghl" &&
+        (!arrivedSlp || source === "link" || promo)) {
+      const buyer = who || await customerEmail(o.customer);
+      if (buyer === undefined) return fail("stripe", 503);
+      if (buyer && !who) {
+        const stamped = await stampProBuyer(o, buyer);
+        if (stamped === undefined) return fail("stripe", 503);
+        if (stamped) {
+          o.metadata = { ...(o.metadata || {}), plan: PRO_PLAN, slp: buyer, source: "link" };
+          await kvCmd(["DEL", planKey(buyer, "pro")]);
+        }
+      }
+      const owner = cleanEmail((o.metadata || {}).slp);
+      if (owner && cameOn && ((o.metadata || {}).source === "link" || !arrivedSlp || promo)) {
+        const mail = await plansSignInMail({ email: owner, sub: String(o.id || ""), trial: o.status === "trialing", ref: md.ref, origin: linkOrigin("https://app.speaksona.com") });
+        if (mail === "failed" || mail === "busy" || mail === "off") return fail("mail", 503);
+      }
+    }
   }
 
   const p = proEventFor(evt);
   if (!p) return ok("not-sona-pro");
+  return notifyCrm(p, evt.id);
+}
+
+/** GoHighLevel, once per event and once per subscription start. Extracted so a payment-link Checkout can say the same thing. */
+async function notifyCrm(p: ProEvent, eventId: string): Promise<NextResponse> {
   const hook = process.env.LEAD_WEBHOOK_URL;
   if (!hook) return ok("no-crm");
   if (!kvConfigured()) return fail("no data store", 503);
-
-  // Once per event; and a start shares the checkout return's mark, so a
-  // clinician whose return page already told GoHighLevel is not told twice.
-  const evKey = "stripe:evt:" + evt.id;
+  const evKey = "stripe:evt:" + eventId;
   const startKey = p.event === "started" && p.sub ? "slpcrm-pro:" + p.sub : "";
-  // kvCmd answers undefined when the store did not answer, null when NX lost.
   const mine = await kvCmd(["SET", evKey, "1", "NX", "EX", 14 * DAY]);
   if (mine === undefined) return fail("store", 503);
   if (mine !== "OK") return ok("duplicate");
@@ -135,7 +190,6 @@ export async function POST(req: NextRequest) {
     if (first === undefined) { await kvCmd(["DEL", evKey]); return fail("store", 503); }
     if (first !== "OK") return ok("already-told");
   }
-
   const ctl = new AbortController();
   const fuse = setTimeout(() => ctl.abort(), 8000);
   try {
@@ -147,7 +201,6 @@ export async function POST(req: NextRequest) {
     });
     if (!r.ok) throw new Error("crm " + r.status);
   } catch (e) {
-    // Give the marks back, so Stripe's retry sends it.
     await kvCmd(["DEL", evKey]);
     if (startKey) await kvCmd(["DEL", startKey]);
     console.error("[stripe webhook] GoHighLevel did not take the event:", e instanceof Error ? e.message : String(e));
@@ -156,6 +209,140 @@ export async function POST(req: NextRequest) {
     clearTimeout(fuse);
   }
   return ok("sent");
+}
+
+function stripeClient(): Stripe | null {
+  const key = process.env.STRIPE_SECRET_KEY;
+  if (!key) return null;
+  return new Stripe(key, { httpClient: Stripe.createFetchHttpClient() });
+}
+
+/** The Stripe customer's address, "" when there isn't one, undefined when Stripe did not answer. */
+async function customerEmail(customer: unknown): Promise<string | undefined> {
+  const direct = sessionBuyerEmail({ customer });
+  if (direct) return direct;
+  if (typeof customer !== "string" || !customer) return "";
+  const stripe = stripeClient();
+  if (!stripe) return undefined;
+  try {
+    const cust = await stripe.customers.retrieve(customer);
+    if ("deleted" in cust && cust.deleted) return "";
+    return cleanEmail(cust.email);
+  } catch {
+    return undefined;
+  }
+}
+
+async function stampProBuyer(sub: Stripe.Subscription, buyer: string): Promise<true | undefined> {
+  const stripe = stripeClient();
+  if (!stripe || !sub.id) return undefined;
+  try {
+    await stripe.subscriptions.update(sub.id, { metadata: { plan: PRO_PLAN, slp: buyer, source: "link" } });
+    return true;
+  } catch (e) {
+    console.error("[stripe webhook] could not stamp a payment-link subscription:", e instanceof Error ? e.message : String(e));
+    return undefined;
+  }
+}
+
+async function sessionLines(sessionId: string): Promise<unknown[] | undefined> {
+  const key = process.env.STRIPE_SECRET_KEY;
+  if (!key || !sessionId) return undefined;
+  try {
+    const r = await fetch("https://api.stripe.com/v1/checkout/sessions/" + encodeURIComponent(sessionId) + "/line_items?limit=20", {
+      headers: { Authorization: "Bearer " + key },
+    });
+    if (!r.ok) return undefined;
+    const j = (await r.json()) as { data?: unknown };
+    return Array.isArray(j.data) ? j.data : [];
+  } catch {
+    return undefined;
+  }
+}
+
+async function grantLifetime(session: Stripe.Checkout.Session, life: { email: string; ref: string; sessionId: string }): Promise<NextResponse> {
+  let buyer = life.email;
+  if (!buyer) {
+    const got = await customerEmail(session.customer);
+    if (got === undefined) return fail("stripe", 503);
+    buyer = got;
+  }
+  if (!buyer) return ok("no-email");
+  if (!kvConfigured()) return fail("no data store", 503);
+  const saved = await saveParentGrant(kvCmd, buyer, life.ref, life.sessionId || String(session.id || ""));
+  if (saved === "refunded") return ok("refunded");
+  if (saved !== "saved") return fail("store", 503);
+  const mail = await sendParentLifetimeMail({
+    email: buyer, ref: life.ref, origin: linkOrigin("https://app.speaksona.com"), kv: kvCmd,
+  });
+  if (mail === "failed" || mail === "busy" || mail === "off") return fail("mail", 503);
+  return ok(mail === "sent" ? "sent" : mail);
+}
+
+async function onProCheckout(session: Stripe.Checkout.Session): Promise<NextResponse | null> {
+  const pro = readProCheckout(session);
+  if (!pro) return null;
+  if (pro.dashboard) return ok("signed-in");
+  let buyer = pro.email;
+  if (!buyer) {
+    const got = await customerEmail(session.customer);
+    if (got === undefined) return fail("stripe", 503);
+    buyer = got;
+  }
+  if (!buyer) return ok("no-email");
+  if (!pro.sub) return fail("stripe", 503);
+  if (pro.stamp) {
+    const stamped = await stampProBuyer({ id: pro.sub } as Stripe.Subscription, buyer);
+    if (!stamped) return fail("stripe", 503);
+    await kvCmd(["DEL", planKey(buyer, "pro")]);
+  }
+  const mail = await plansSignInMail({
+    email: buyer,
+    sub: pro.sub,
+    trial: session.amount_total === 0,
+    ref: session.metadata?.ref,
+    origin: linkOrigin("https://app.speaksona.com"),
+  });
+  if (mail === "failed" || mail === "busy" || mail === "off") return fail("mail", 503);
+  const told = proEventFor({
+    id: "checkout:" + (session.id || pro.sub),
+    type: "customer.subscription.created",
+    data: {
+      object: {
+        id: pro.sub,
+        status: session.amount_total === 0 ? "trialing" : "active",
+        metadata: { plan: PRO_PLAN, slp: buyer },
+      },
+    },
+  });
+  if (told) {
+    const crm = await notifyCrm(told, "checkout:" + (session.id || pro.sub));
+    if (crm.status >= 500) return crm;
+  }
+  return ok(mail === "sent" ? "sent" : "already");
+}
+
+async function onCheckout(evt: Stripe.Event): Promise<NextResponse> {
+  const session = evt.data.object as Stripe.Checkout.Session;
+  let life = readLifetime(session, lifetimeIds());
+  if (life.kind === "lines") {
+    const lines = await sessionLines(life.sessionId);
+    if (!lines) return fail("stripe", 503);
+    life = readLifetime({ ...session, line_items: { data: lines } }, lifetimeIds());
+  }
+  if (life.kind === "yes") return grantLifetime(session, life);
+  const pro = await onProCheckout(session);
+  if (pro) return pro;
+  return ok("not-ours");
+}
+
+async function onRefund(evt: Stripe.Event): Promise<NextResponse> {
+  const ref = refundedPayment(evt.data.object);
+  if (!ref) return ok("not-ours");
+  if (!kvConfigured()) return fail("no data store", 503);
+  const dropped = await dropParentGrant(kvCmd, ref);
+  if (dropped === "failed") return fail("store", 503);
+  return ok(dropped === "noted" ? "refunded" : dropped);
 }
 
 /**

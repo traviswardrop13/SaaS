@@ -2,7 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { readSession, liveSession, kvCmd, kvConfigured, rosterKey } from "@/lib/slpAuth";
 import { dashboardGate } from "@/lib/proGate";
 import { rateLimit } from "@/lib/rateLimit";
-import { readAccount, cleanChildId, metaKey, writeMeta, removeChild } from "@/lib/roster";
+import { readAccount, cleanChildId, metaKey, writeMeta, removeChild, validFollowUpDate, setFollowUpDate } from "@/lib/roster";
+import { foreignOrigin } from "@/lib/origin";
 import { deleteLogin } from "@/lib/familyLogin";
 
 /**
@@ -66,7 +67,7 @@ async function onCaseload(code: string, childId: string): Promise<boolean> {
   return r === 1 || m === 1;
 }
 
-// POST { childId, action: "archive" | "unarchive" }
+// POST { childId, action: "archive" | "unarchive" } or { childId, action: "follow-up", date: ISO day | null }
 export async function POST(req: NextRequest) {
   const g = await gate(req);
   if (g instanceof NextResponse) return g;
@@ -76,6 +77,21 @@ export async function POST(req: NextRequest) {
   const childId = cleanChildId(body.childId);
   if (!childId) return NextResponse.json({ ok: false, error: "which child?" }, { status: 400 });
   const action = String(body.action || "");
+  if (action === "follow-up") {
+    if (foreignOrigin(req)) return NextResponse.json({ ok: false, error: "Invalid origin." }, { status: 403 });
+    const date = body.date;
+    if (date !== null && !validFollowUpDate(date)) {
+      return NextResponse.json({ ok: false, error: "Choose a valid follow-up date." }, { status: 400 });
+    }
+    try {
+      if (!(await setFollowUpDate(g.code, childId, date))) {
+        return NextResponse.json({ ok: false, error: "Not on your caseload." }, { status: 404 });
+      }
+      return NextResponse.json({ ok: true, childId, followUpDate: date });
+    } catch {
+      return NextResponse.json({ ok: false, error: "Couldn't save the follow-up date. Try again." }, { status: 503 });
+    }
+  }
   if (action !== "archive" && action !== "unarchive") {
     return NextResponse.json({ ok: false, error: "archive or unarchive" }, { status: 400 });
   }

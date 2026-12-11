@@ -1,6 +1,6 @@
 import crypto from "node:crypto";
 import { kvCmd, rosterKey } from "@/lib/slpAuth";
-import { metaKey, goneKey, invIndexKey, invDataKey, invClaimKey, readInviteIndex, DELETED_CODE } from "@/lib/roster";
+import { metaKey, followUpKey, goneKey, invIndexKey, invDataKey, invClaimKey, readInviteIndex, DELETED_CODE } from "@/lib/roster";
 import { hwKey } from "@/lib/homework";
 import { gamesKey } from "@/lib/childGames";
 import { loginKey, loginIndexKey, failKey, readLoginIndex } from "@/lib/familyLogin";
@@ -137,10 +137,11 @@ export async function deleteClinicianAccount(
     for (const token of Object.keys(invites)) await kv(["DEL", invDataKey(code, token), invClaimKey(code, token)]);
     const logins = await readLoginIndex(code, kv);
     for (const user of Object.values(logins)) if (user) await kv(["DEL", loginKey(user), failKey(user)]);
-    await kv(["DEL",
-      rosterKey(code), "slp:" + code.toUpperCase(), hwKey(code), gamesKey(code), metaKey(code), goneKey(code),
+    const cleared = await kv(["DEL",
+      rosterKey(code), "slp:" + code.toUpperCase(), hwKey(code), gamesKey(code), metaKey(code), followUpKey(code), goneKey(code),
       invIndexKey(code), loginIndexKey(code), "slpredeem:" + code, "slp-feedback:" + code,
     ]);
+    if (typeof cleared !== "number") return { ok: false, why: "store" };
     await scanDel("slpself:" + code + ":*", kv);
   }
 

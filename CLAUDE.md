@@ -3449,14 +3449,22 @@ optional email from setup's email step, before the price), the parent's optional
 Check. An address a clinician types for a parent never reaches it. That route:
 - **keeps every lead first** in the store (`leads:all`, capped), whether or not
   a list takes it — it once forwarded and forgot, and 26 "leads" were unfindable;
-- makes it a **Resend contact** (`lib/contacts.ts`, `upsertContact`): in the
-  segment **Parents**, **Speech therapists** or **Other** by who they said they
-  are (a lead with no role is a parent), and in **Started Premium** once the
-  phone's plan post says "trial" or "paid"; three properties, `role`, `source`
-  (where it was given) and `plan`. The segments and properties are made the
-  first time (or found, by name, if Travis made them) and kept in the store
-  (`resend:list:<hash of the key>`). A contact Resend already has gets the
-  plan and the segments; **nobody is ever re-subscribed**: `unsubscribed` is
+- makes it a **Resend contact** (`lib/contacts.ts`, `upsertContact`): in
+  **Parents** or **Speech therapists**. Someone who said "other", or who
+  sent no role or a role Sona does not know, is a Parent. There is no Other
+  segment, no General segment, and no Started Premium segment (Travis, 10
+  Dec 2026: contacts live in only those two; he deletes the other three in
+  Resend after this ships, and the code must not create them again). Once
+  the phone's plan post says "trial" or "paid", that word is the contact's
+  `plan` property — not a segment. Three properties, `role`, `source`
+  (where it was given) and `plan`. The two segments and the properties are
+  made the first time (or found, by name, if Travis made them) and kept in
+  the store (`resend:list:v2:<hash of the key>`). The previous key
+  (`resend:list:<hash>`) cached ids for Other and Started Premium; it is
+  never read, and a cache that still carries a retired segment field is
+  looked up again by name, so a deleted id cannot make Resend refuse the
+  contact. A contact Resend already has gets the plan and the segment;
+  **nobody is ever re-subscribed**: `unsubscribed` is
   only ever set to true, and an address in `email:unsub` (or its plain
   mailbox) is made unsubscribed. Only Resend holding the address counts;
 - says `captured` only when a list actually said yes.
@@ -3495,7 +3503,15 @@ for the same address carries it too; purchases first, 50 a day, each tried
 on at most 7 days, and a send-only key or a busy account costs none; an
 address Resend refuses for good is not owed), then a batch of up
 to 150 of the addresses Sona held before (`everyone()`: the ledger, one
-address's rows read together, and every clinician account), paced. It never
+address's rows read together, and every clinician account), paced. The same
+run, once, adds anyone still in the old **Other** segment onto Parents
+(`moveOtherIntoParents`): the backfill skips an address already in
+`resend:synced`, which is how those people would be left in no segment
+once Other is deleted. It does not recreate Other, it does not remove them
+from it, and it does not change whether they unsubscribed. It keeps its
+place (`resend:othermove`) and finishes on a later day if time runs out.
+Started Premium is not moved: those contacts were already in Parents or
+Speech therapists too. The run never
 writes a clinician's account: the leads page's "in the list" and its "In
 Resend" count read `resend:synced`. **The older addresses wait until Kit's
 leavers have been copied once in full (`resend:kitunsub`), and without
@@ -3632,7 +3648,8 @@ Wednesday catching up, as REPORT1; a founder's run with `?weekly=1` sends on
 any day, still once a week).
 - **Who:** every address `everyone()` holds whose role is parent or none
   (the Speech Check, the reminder pledge), never a speech therapist, a
-  clinician account or "Other". Not while their welcome series is on
+  clinician account or "Other". (Resend files "other" in Parents; this
+  email still skips them.) Not while their welcome series is on
   (`nurture:due`) or in their first three days, so the three come first.
   Never anyone in `email:unsub` (exact or plain mailbox). An address that
   joined before Resend took the list from Kit (17 Oct 2026, `KIT_CUTOFF`) or
@@ -3818,8 +3835,8 @@ address is on the phone before they buy; on any child's profile) to
 `/api/lead` with `plan: "trial"`
 (Apple's entitlement says TRIAL, or, when Apple's answer says nothing, the card
 sold free days) or `"paid"`. The route keeps those two words, and only those
-(`planWord` in `lib/contacts.ts`): the contact's `plan` property and the
-Started Premium segment, and the welcome series stops; the ledger keeps the
+(`planWord` in `lib/contacts.ts`): the contact's `plan` property (trial or
+paid — not a segment), and the welcome series stops; the ledger keeps the
 plan too. Once per kind and address on that phone (`sona.plantold.v1`); no
 email, nothing sent; nobody is asked for one at that moment. The privacy page
 says the email list holds this. The note before the free days end
@@ -3907,9 +3924,9 @@ a purchase starts, renews, is cancelled or ends.
 - **/leads.html** shows a Premium column and counts (free days, paying,
   cancelled, payment problem, ended, moved to another device), from
   `rc:plans`.
-- **Not done here:** RevenueCat's word does not put anyone in Resend's
-  Started Premium segment (the phone's plan post still does that), so a
-  broadcast to that segment misses a buyer whose phone never reported.
+- **Not done here:** RevenueCat's word does not set the contact's `plan`
+  property (the phone's plan post still does that). There is no Started
+  Premium segment to broadcast to.
 - **Defaults Travis did not pick:** a cancelled-then-ended trial also gets
   "We miss you"; no email for a payment problem (he did not pick it); the
   welcome series stops for good once a family started Premium, even after
