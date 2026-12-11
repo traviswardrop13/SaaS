@@ -144,7 +144,7 @@ ok("there are pages for the glob to cover", pages.length > 20, String(pages.leng
     /rel="canonical" href="https:\/\/www\.speaksona\.com\/"/.test(start) &&
     /og:url" content="https:\/\/www\.speaksona\.com\/"/.test(start));
   ok("every landing route revalidates (a rewritten path is not on the list read from disk)",
-    ["/", "/plans", "/checkout", "/blackfriday", "/blackfriday/plans", "/for-parents"].every((r) => new RegExp('source: "' + r.replace(/\//g, "\\/") + '", headers: noStore').test(code)));
+    ["/", "/plans", "/checkout", "/blackfriday", "/blackfriday/plans", "/discount", "/for-parents"].every((r) => new RegExp('source: "' + r.replace(/\//g, "\\/") + '", headers: noStore').test(code)));
 
   // A LINK WITH NO CARD IS A GREY BOX. The pages are static and inherit
   // nothing from app/layout.tsx, so each carries its own.
@@ -387,7 +387,7 @@ ok("there are pages for the glob to cover", pages.length > 20, String(pages.leng
   // as a clinician (role "slp", through /onboarding.html?slp=1, which nothing
   // links to) and never in the iPhone app.
   // parents.html is checked above: exactly one footer link, nothing else.
-  const CLIN = new Set(["for-slps.html", "start.html", "bf.html", "slp.html", "slp-login.html", "settings.html", "parents.html"]);
+  const CLIN = new Set(["for-slps.html", "start.html", "bf.html", "discount.html", "slp.html", "slp-login.html", "settings.html", "parents.html"]);
   const TO_CLIN = /href=["'](https?:\/\/(www\.)?speaksona\.com)?\/(for-slps|slp-login|slps\b|slp\.html|slp["'?#])/;
   const fam = pages.filter((f) => !CLIN.has(f) && TO_CLIN.test(strip(readFileSync(APP + "/public/" + f, "utf8"))))
     .concat(["app/families/page.tsx", "app/terms/page.tsx", "app/support/page.tsx", "app/privacy/page.tsx", "app/layout.tsx", "lib/nurture.ts", "lib/report.ts", "lib/revenuecat.ts"]
@@ -560,10 +560,14 @@ ok("there are pages for the glob to cover", pages.length > 20, String(pages.leng
     const bfShown = bfPage.replace(/<!--[\s\S]*?-->/g, "").replace(/<script[\s\S]*?<\/script>/g, "").replace(/<[^>]+>/g, " ").replace(/&rsquo;/g, "'").replace(/\s+/g, " ");
     // Travis, 25 Nov 2026: "not have anything about pricing in the email
     // collection": the opt-in only takes the email; the figures are /plans'.
-    ok("the Black Friday opt-in leads with the practice, says when the deal ends, shows no price or trial, and under the button only \"Unsubscribe anytime.\"",
+    ok("the Black Friday opt-in leads with the practice, says when the deal ends, and shows no price, trial, or unsubscribe line",
       bfShown.includes("Give families speech homework they’ll actually use. Kids say their sound to play. Free for every family on your caseload.") && !/half off/i.test(bfPage) &&
       bfShown.includes("Ends Sunday, November 29 at 11:59 PM Mountain.") && !/\$\d/.test(bfShown) &&
-      !/free trial|days free|email you about/i.test(bfShown) && bfShown.includes("Unsubscribe anytime."), bfShown.slice(0, 300));
+      !/free trial|days free|email you about|Unsubscribe anytime/i.test(bfShown), bfShown.slice(0, 300));
+    const cmForm = readFileSync(APP + "/app/cybermonday/opt-in-form.tsx", "utf8");
+    const home = readFileSync(APP + "/public/start.html", "utf8");
+    ok("the homepage and Cyber Monday signup have no line under Get Started",
+      !/Unsubscribe anytime|email you about Sona|cm-optin-consent|id="oMail"/.test(cmForm + home));
     // One word for the deal across the funnel (Travis, 25 Nov 2026: the
     // emails, the buttons and the checkout say "50% off"), and a share card
     // that never promises free days the deal does not give.

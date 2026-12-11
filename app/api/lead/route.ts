@@ -17,8 +17,10 @@ import { sendBfEmail } from "@/lib/bfmail";
  *
  * Every lead is saved in the store first-class (the ledger below), then sent to:
  *   - Resend's contacts (RESEND_API_KEY, a Full access key): the email list,
- *     via lib/contacts — in the Parents, Speech therapists or Other segment,
- *     and Started Premium once the phone says so (Kit until 16 Oct 2026);
+ *     via lib/contacts — Parents or Speech therapists (someone who said
+ *     "other", or never said, is Parents). A purchase sets the contact's
+ *     plan property (trial or paid) and does not add a segment. Kit held
+ *     the list until 16 Oct 2026; Resend has held it since.
  *   - LEAD_WEBHOOK_URL: GoHighLevel's CRM again (Travis, 15 Nov 2026: new
  *     leads into GHL, with speaksona.com staying on Vercel; it was GoHighLevel
  *     until 24 Sep 2026 too). Sent from here, the server, never from a page,
@@ -132,9 +134,9 @@ export async function POST(req: NextRequest) {
     fbclid: clamp(body?.fbclid),
     // A PARENT STARTED SONA PREMIUM IN THE APP (5 Oct 2026): "trial" when
     // Apple started their free days, "paid" when it charged them at once,
-    // sent by sona.js once the purchase has gone through. It puts the
-    // contact in Resend's "Started Premium" segment and stops the welcome
-    // series (lib/nurture stopSeries). Those two words only (planWord).
+    // sent by sona.js once the purchase has gone through. It sets the
+    // contact's plan property in Resend (trial or paid) and stops the
+    // welcome series (lib/nurture stopSeries). Those two words only (planWord).
     plan: planWord(body?.plan),
     at: new Date().toISOString(),
   };

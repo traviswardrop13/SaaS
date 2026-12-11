@@ -1076,18 +1076,22 @@ ok("no pageerrors", errs.length === 0, errs.join(" | "));
     /_grandfatherFreeEra4\(\); \} catch \(e\) \{\}[\s\S]{0,400}_grandfatherFreeEra5\(\); \} catch \(e\) \{\}/.test(src));
 }
 
-// ── THERE IS NO LIFETIME PRODUCT, AND THERE MUST NOT BE ONE ───────────
+// ── A ONE-TIME PURCHASE IS A RECORDED GRANT, NEVER A SESSION SCAN ──────
 // /api/subscription used to scan Checkout Sessions for a one-time purchase and
-// answer kind: "lifetime". Nothing in this codebase has ever SOLD one —
-// /api/checkout opens subscription mode and only that — so the scan could only
-// match something bought outside the app, and in its original form it matched
-// paid SUBSCRIPTION sessions too, which is exactly how a cancelled subscriber
-// restored permanent access. Travis retired the idea outright on 19 Sep 2026.
-// Access comes from a live subscription: the one thing that can expire.
-// (ON THE WEB. The iPhone's one payment, 22 Oct 2026, is Apple's own
-// non-consumable in RevenueCat's "full" entitlement: Apple's record and a
-// restore through it are what grant it, never a Stripe Checkout Session, so
-// everything below still holds.)
+// answer kind: "lifetime". Nothing /api/checkout sells is one-time — it opens
+// subscription mode and only that — so the scan could only match something
+// bought outside the app, and in its original form it matched paid
+// SUBSCRIPTION sessions too, which is exactly how a cancelled subscriber
+// restored permanent access. That scan stays gone (19 Sep 2026).
+//
+// The $27 parent payment link (10 Dec 2026) is a real one-time purchase. The
+// webhook records it under parentlife:<email> after the signature checks out
+// and the configured price, product, payment link or metadata matches.
+// Restore reads that grant and answers kind "once". It still must not walk
+// Checkout Sessions, and it still must not answer kind "lifetime".
+// (The iPhone's one payment, 22 Oct 2026, is Apple's own non-consumable in
+// RevenueCat's "full" entitlement. Apple's record and a restore through it
+// are what grant that one. A Stripe Checkout Session never does.)
 {
   // CODE, not commentary. The route's header explains WHY lifetime is gone and
   // therefore contains the very string being banned — the same describing-vs-
@@ -1103,7 +1107,11 @@ ok("no pageerrors", errs.length === 0, errs.join(" | "));
   ok("…and no longer walks Checkout Sessions looking for one",
     !/checkout\.sessions\.list/.test(sub),
     "a paid session is a receipt for something that happened once, not live access");
-  ok("…so access can only come from a subscription that is currently alive",
+  const lifeSrc = strip(readFileSync(ROOT + "/../lib/stripePurchase.ts", "utf8"));
+  ok("…a one-time parent purchase is the webhook's grant for a configured price, read here",
+    /parentLifeKey/.test(sub) && /isLifetimeGrant/.test(sub) && /kind:\s*"once"/.test(sub) &&
+    /parentlife:/.test(lifeSrc) && /price_1Ugr3MEg0RAWkp6ZqwJq9gQt/.test(lifeSrc) && /plink_1UlFeaEg0RAWkp6ZTdItxVnH/.test(lifeSrc));
+  ok("…and a live subscription still restores, on any billing interval",
     /kind:\s*"subscription"/.test(sub) && /status === "active" \|\| s\.status === "trialing"/.test(sub));
   ok("checkout sells a subscription and nothing else",
     /mode:\s*"subscription"/.test(chk) && !/mode:\s*"payment"/.test(chk),
