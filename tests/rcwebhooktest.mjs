@@ -625,8 +625,14 @@ await scenario("transfer", async () => {
   await hook(ev({ event_timestamp_ms: S, expiration_at_ms: E, app_user_id: A, original_app_user_id: A }));
   const stable = "sona:" + "ab".repeat(16);
   r = await hook(move({ transferred_to: [stable], app_user_id: stable, original_app_user_id: stable }));
-  ok("a logIn onto sona:<id> keeps the free days and the reminder, and links the new id",
+  ok("a logIn onto sona:<id> from an anonymous customer keeps the free days and the reminder, and links the new id",
     r.status === 200 && plan().s === "trial" && zscore(R.REMIND_KEY) === E - 50 * HOUR && KV.K.get(R.uidKey(stable)) === "mom@example.com" && !KV.K.has(R.movedKey(A)), [r, plan()]);
+  reset(); joinList();
+  const momId = "sona:" + "cd".repeat(16), dadId = "sona:" + "ef".repeat(16);
+  await hook(ev({ event_timestamp_ms: S, expiration_at_ms: E, app_user_id: momId, original_app_user_id: momId }));
+  r = await hook(move({ transferred_from: [momId], transferred_to: [dadId], app_user_id: dadId, original_app_user_id: dadId }));
+  ok("a transfer from one sona: customer to another is a real move: the plan leaves, and the new id is not tied to the old address",
+    r.status === 200 && plan().s === "moved" && !zscore(R.REMIND_KEY) && KV.K.get(R.uidKey(dadId)) !== "mom@example.com", [r, plan()]);
   r = await hook(ev({ type: "INITIAL_PURCHASE", event_timestamp_ms: S + 2 * HOUR, expiration_at_ms: E + 2 * HOUR, app_user_id: A, original_app_user_id: A }));
   ok("a message from after the move (the family bought again on that phone) counts as ever",
     r.status === 200 && plan().s === "trial" && zscore(R.REMIND_KEY) === E + 2 * HOUR - 50 * HOUR, [r, plan()]);
@@ -706,8 +712,9 @@ await scenario("wiring", async () => {
     /typeof P\.setEmail === "function"/.test(fn) && /const email = parentEmail\(\);/.test(fn) && /P\.setEmail\(\{ email: email \}\)/.test(fn) && !/childName|kidName/.test(fn), fn.slice(0, 400));
   ok("…and a purchase waits for that hand-off, briefly, before Apple's sheet",
     /_rcWait\(_rcPrepare\(\), 2500\)\.then\(\(\) => _soon\(\(\) => iapPurchase/.test(sona));
-  ok("logIn aliases only an anonymous customer, and never switches an identified one",
-    /\$RCAnonymousID:/.test(login) && /P\.logIn\(\{ appUserID: id \}\)/.test(login) && /indexOf\("\$RCAnonymousID:"\) !== 0/.test(login));
+  ok("logIn aliases only an anonymous customer onto a new id, and logs back out of one that already exists",
+    /\$RCAnonymousID:/.test(login) && /P\.logIn\(\{ appUserID: id \}\)/.test(login) && /indexOf\("\$RCAnonymousID:"\) !== 0/.test(login) &&
+    /const created = !!\(res && \(res\.created === true \|\| res\.created === "true"\)\);/.test(login) && /if \(!created\)/.test(login) && /P\.logOut\(\)/.test(login) && !/if \(!created\)[\s\S]{0,200}_iapUnlock/.test(login));
   const priv = read("public/privacy.html");
   ok("the privacy page says the app gives RevenueCat the parent's email, and what RevenueCat tells Sona",
     /the app also gives that\s+email to RevenueCat, and RevenueCat tells our server when your Premium starts, renews, is\s+cancelled or ends/.test(priv));

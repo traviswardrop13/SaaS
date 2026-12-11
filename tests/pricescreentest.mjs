@@ -1555,7 +1555,7 @@ try {
       buyHidden: document.getElementById("iapBuy").hidden,
     }));
     ok("tapping buy with no email asks where the receipt goes, and Apple's sheet stays closed",
-      asked.title === "Where should we send your receipt and login?" && /occasional tips from Rachel/.test(asked.tips) && /Unsubscribe anytime/.test(asked.tips) && asked.bought === 0 && asked.buyHidden === true, asked);
+      asked.title === "What email should we use for your purchase?" && /occasional tips from Rachel/.test(asked.tips) && /Unsubscribe anytime/.test(asked.tips) && asked.bought === 0 && asked.buyHidden === true, asked);
     await page.locator("#iapReceiptEmail").fill("not-an-email");
     await page.locator("#iapReceiptGo").click();
     ok("a bad address stays on that step", /doesn't look right/.test(await page.locator("#iapReceiptErr").innerText()) && (await page.evaluate(() => window.__phone.bought.length)) === 0);

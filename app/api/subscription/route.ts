@@ -6,18 +6,21 @@ import { PLANS_KEY, appleAccess, parsePlan } from "@/lib/revenuecat";
 import { addressOk } from "@/lib/report";
 import { kvCmd, kvConfigured } from "@/lib/slpAuth";
 
-/** An App Store purchase RevenueCat has told us about, looked up by the parent's email. Never throws. */
-async function revenuecatActive(email: string): Promise<boolean> {
-  if (!kvConfigured()) return false;
+/** An App Store purchase RevenueCat has told us about, or null. `exp` is when it ends (0: a one payment). Never throws. */
+async function revenuecatPlan(email: string): Promise<{ exp: number } | null> {
+  if (!kvConfigured()) return null;
   const addr = addressOk(email);
-  if (!addr) return false;
+  if (!addr) return null;
   try {
-    const raw = await kvCmd(["HGET", PLANS_KEY, addr]);
-    return appleAccess(parsePlan(raw));
+    const plan = parsePlan(await kvCmd(["HGET", PLANS_KEY, addr]));
+    if (!plan || !appleAccess(plan)) return null;
+    return { exp: plan.exp || 0 };
   } catch {
-    return false;
+    return null;
   }
 }
+
+const appleJson = (plan: { exp: number }) => NextResponse.json({ ok: true, active: true, kind: "apple", exp: plan.exp || 0 });
 
 /**
  * Returns whether an email has bought Sona. Stripe is the source of truth, so
@@ -90,7 +93,8 @@ export async function GET(req: NextRequest) {
         if (active) return NextResponse.json({ ok: true, active: true, kind: "subscription" });
       }
     } catch (e: unknown) {
-      if (await revenuecatActive(email)) return NextResponse.json({ ok: true, active: true, kind: "apple" });
+      const duringOutage = await revenuecatPlan(email);
+      if (duringOutage) return appleJson(duringOutage);
       return NextResponse.json(
         { ok: false, error: e instanceof Error ? e.message : "Lookup failed." },
         { status: 502 },
@@ -98,7 +102,8 @@ export async function GET(req: NextRequest) {
     }
   }
   // No Stripe subscription. An App Store buyer who gave this email still restores.
-  if (await revenuecatActive(email)) return NextResponse.json({ ok: true, active: true, kind: "apple" });
+  const apple = await revenuecatPlan(email);
+  if (apple) return appleJson(apple);
   if (!key) {
     return NextResponse.json(
       { ok: false, error: "Server is missing STRIPE_SECRET_KEY." },

@@ -3189,7 +3189,17 @@
   const SKEY = "sona.sub.v1";
   function getSub() { return load(SKEY, { active: false, email: "", since: 0 }); }
   function saveSub(patch) { save(SKEY, Object.assign(getSub(), patch || {})); }
-  function isSubscribed() { return !!getSub().active; }
+  function isSubscribed() {
+    const s = getSub();
+    if (!s.active) return false;
+    // A web restore of an App Store plan keeps the period end. Past that
+    // moment the grant is over, without waiting for another Restore tap.
+    if (s.source === "revenuecat" && Number(s.exp) > 0 && Date.now() > Number(s.exp)) {
+      try { saveSub({ active: false, since: 0, exp: 0 }); } catch (e) {}
+      return false;
+    }
+    return true;
+  }
 
   // --- free trial (no card): email-gated 7-day window, then the paywall ---
   // Stored on this phone only. Nothing starts one any more (no page calls
@@ -3575,7 +3585,8 @@
         // in Stripe" can end it, while Apple's own check only ever clears
         // source "apple" (a purchase this phone's Apple ID holds).
         const source = j.kind === "apple" ? "revenuecat" : "stripe";
-        saveSub({ active: true, email: email, source: source, since: Date.now(), checked: Date.now() });
+        const exp = source === "revenuecat" && Number(j.exp) > 0 ? Number(j.exp) : 0;
+        saveSub({ active: true, email: email, source: source, since: Date.now(), checked: Date.now(), exp: exp });
         return { ok: true, active: true };
       }
       if (j && j.ok) {
@@ -3588,6 +3599,33 @@
       }
       return { ok: false, error: (j && j.error) || "Couldn’t check right now." };
     } catch (e) { return { ok: false, error: "Network error. Try again." }; }
+  }
+  // A web restore of an App Store plan (source "revenuecat") is not Apple's
+  // own check, so iapRefresh never clears it. Ask the server again on the
+  // same six-hour cadence, and only an authoritative answer changes it.
+  // A network failure leaves the grant. One payment has no end (exp 0).
+  let _subFlight = null;
+  function subRefresh(force) {
+    let s; try { s = getSub(); } catch (e) { return Promise.resolve(false); }
+    if (!s || s.source !== "revenuecat" || !s.email) return Promise.resolve(!!(s && s.active && isSubscribed()));
+    if (!isSubscribed()) return Promise.resolve(false);
+    const last = Number(s.checked) || 0;
+    if (!force && Date.now() - last < 6 * 60 * 60 * 1000) return Promise.resolve(true);
+    if (_subFlight) return _subFlight;
+    const email = s.email;
+    _subFlight = fetch("/api/subscription?email=" + encodeURIComponent(email)).then((r) => r.json()).then((j) => {
+      _subFlight = null;
+      if (!(j && j.ok === true)) return isSubscribed();
+      const cur = getSub();
+      if (!(cur.email && cur.email.toLowerCase() === email.toLowerCase() && cur.source === "revenuecat")) return isSubscribed();
+      if (j.active) {
+        saveSub({ active: true, checked: Date.now(), exp: Number(j.exp) > 0 ? Number(j.exp) : 0 });
+        return true;
+      }
+      saveSub({ active: false, since: 0, exp: 0, checked: Date.now() });
+      return false;
+    }).catch(() => { _subFlight = null; return isSubscribed(); });
+    return _subFlight;
   }
 
 
@@ -9317,6 +9355,9 @@
   // which is the case their table does not merge. Optional like setEmail:
   // missing, throwing or refusing changes nothing.
   const RCID_KEY = "sona.rcid.v1";
+  // An id that already belonged to a RevenueCat customer. This phone must
+  // not log into it: that would be someone else's purchases.
+  const RCSKIP_KEY = "sona.rcskip.v1";
   let _rcSent = "", _rcFlight = null, _rcFlightEmail = null;
   function _rcWait(p, ms) {
     return new Promise((resolve) => {
@@ -9384,6 +9425,8 @@
     if (!email) return Promise.resolve();
     return _rcId(email).then((id) => {
       if (!id) return null;
+      let skip = ""; try { skip = localStorage.getItem(RCSKIP_KEY) || ""; } catch (e) {}
+      if (skip === id) return null;
       return _soon(() => P.getAppUserID()).then((r) => {
         const cur = String(r && (r.appUserID || r.appUserId) || (typeof r === "string" ? r : ""));
         if (!cur || cur === id) return null;
@@ -9392,6 +9435,17 @@
         if (cur.indexOf("$RCAnonymousID:") !== 0) return null;
         const had = () => _soon(() => P.getCustomerInfo()).then((info) => _iapActive(info), () => false);
         return had().then((held) => _soon(() => P.logIn({ appUserID: id })).then((res) => {
+          // created: the id did not exist, so any Premium in the answer was
+          // this phone's anonymous customer, merged across. An id that
+          // already existed belongs to whoever saved that email first.
+          // Taking their entitlement, or staying on their customer, would
+          // unlock this phone for an address it has not proved it owns.
+          const created = !!(res && (res.created === true || res.created === "true"));
+          if (!created) {
+            try { localStorage.setItem(RCSKIP_KEY, id); localStorage.removeItem(RCID_KEY); } catch (e) {}
+            const back = (typeof P.logOut === "function") ? _soon(() => P.logOut()).catch(() => {}) : Promise.resolve();
+            return back.then(() => { _rcSent = ""; return _rcEmail(P); });
+          }
           if (_iapActive(res)) { _iapUnlock(); return null; }
           if (!held || typeof P.syncPurchases !== "function") return null;
           return _soon(() => P.syncPurchases()).then((info) => { if (_iapActive(info)) _iapUnlock(); });
@@ -11169,6 +11223,8 @@
   // each set-up child's story calendar (CAL1): written once per child
   try { _questAnchors(); } catch (e) {}
   try { installDebug(); } catch (e) {}
+  // A web restore of an App Store plan expires on its own, and is rechecked.
+  try { subRefresh(); } catch (e) {}
 
-  global.Sona = { sessionPlay, questToday, questEnd, QUEST_DAYS, QUEST_LEN, STORY_DAYS, STORY_TALK_MORE, storyOpen, storyShown, storyEnding, storySeen, storyPlace, storyFound, storyReplay, STORY_SAY_TIMES, STORY_TALK, storyDay, day1For, pcmWave, mediaPCM, voiceAsMedia, libraryPreview, previewPlan, setPreviewPlan, gameKey, gameAccess, gameBounce, finishGameTurn, catalogRun, simpleAdventure, MIC_PROMISE, playStyle, pic, ICONS, icon, heartRow, WORD_STICKERS, COVER_FACES, momWeek, weeklyGoalDays, goalDays, dayReps, dayGoal, weekWins, ALL_SOUNDS, PLAY_ORDER, playMode, soundLabel, SOUND_NORM, soundNorm, STAGES, CHARACTERS, OUTFITS, BACKDROPS, VOICE_PITCH, TTS_CACHE_VERSION, voiceDiagnostic, voiceStatus, HOUSE_PALETTE, goClip, GO_WAIT_MS, WORDS, wordsFor, GAME_WORDS, gameWords, POSITIONS, FAMILY_POSITIONS, posInfo, posPhrase, posHas, soundPos, sylPos, playWords, playPool, hasSound, GAMES_FOLLOW_POS, THEMES, houseArt, dayNum, dayTheme, dailyPick, characterById, outfitById, backdropById, buddyMarkup, kids, activeKid, addKid, switchKid, removeKid, kkey, saveFor, getProfile, saveProfile, getProgress, recordSession, resetProgress, exportData, exportString, importData, undoImport, tickets, addTickets, spendTicket, chargeState, chargeAdd, chargeReset, dailyInfo, dailyFinish, micDenied, stageOf, completeStage, LADDER, LADDER_LABEL, rungOf, rungName, rungLabel, recordRung, rungWin, ladderKey, ladderContent, PRACTICE_TOP, ladderSteps, ladderTop, ladderStart, stepDown, stepLabel, ladderWhere, ladderPlan, GAME_LEVELS, gameTop, gameAsk, gameHold, FREE_MODE, isFree, WEB_SALES, webSales, HUMAN_CLIPS, humanClipsOn, onBackground, ROT_LEN, rotSounds, rotState, rotSound, targetSound, targetSoundOptions, setTargetSound, rotRound, rotAdvance, todayRing, track, EPISODES, episode, episodeNum, episodeBeat, episodeHook, episodeAdvance, dailyStory, dailyChapterNum, chapterScene, chapterPose, storyRead, markStoryRead, dailyGames, adventureGames, DAILY_GAMES, GAME_ACTS, GAME_KEYS, gameAct, activityLibrary, homePicks, bumpReps, repsToday, repGoal, goalState, mintCoins, mintStoryBonus, mysteryCost, mysteryGame, canBuyMystery, buyMystery, pathState, localDay: () => _localDay(), soundFamily, frameShape, soundStory, chestClaimed, claimChest, getMissed: () => getProgress().missed, getCoins, addCoins, spendCoins, owns, addOwned, getSub, saveSub, isSubscribed, premium, caseCovered, caseRefresh, gated, freeVersion, trialFirst, offerOnLock, FREE_BOOKS, freeBooksOnShelf, bookFree, booksOpen, bookLocked, seasonPick, gateVerify, gateOk, requireGate, gateDest, slpCode, slpRedeem, slpChildTicket, familyLogin, loginUser, changeLoginPassword, slpVerified, slpJoinCaseload, slpSharing, slpStopSharing, isFounder, founderUnlock, offerCode, homework, homeworkSounds, homeworkGames, syncHomework, slpGames, practicePos, planMoment, planEligible, planShown, firstGameKey, firstGameStart, firstGameEnd, FREE_PLAY_ON, freePlayOn, freePlayDue, freePlayStart, freePlayActive, freePlayEnd, CRAFTED_CARDS, speak, speakNow, speakUnlock, speechAvailable, speechPerm, speechStart, speechStop, speechTurn, hasSpeechBridge, micNative, micOpen, micProbe, micSource, micDeaf, micRecorder, micQuiet, micStats, micFifo: nmFifo, NATIVE_MIC_GAIN, hearVerdict, stickerSheet, stickerBox, paintSticker, gameSticker, STICKER_FIELDS, isNativeApp, iapAvailable, iapProduct, iapPurchase, iapRestore, iapRefresh, getTrial, startTrial, ensureTrial, demoState, demoDone, demoStart, demoFinish, runActive, gateBounce, trialActive, trialExpired, trialDaysLeft, restore, saveRecording, listRecordings, sfx, music, confetti, pop, GAME_META, gameMeta, session, diff, markLevelDone, levelDone, sessionButtons, utm, startPilot, isPilot, pilotInfo, unlockedThru, logAttempt, outcomes, fid, isoWeek, weekReps, repWeeks, gameRep, repsBeacon, gameBest, gameBestOffer, hasNativeAudio, captureClip, sendProgress, sendFeedback, reportError, debugOn, STICKERS, stickersEarned, hasSticker, awardSticker, awardNextSticker, awardRandomSticker, cue, CUES, coachLine, soundSay, SOUND_SAY, actionCue, repeatCue, praiseLine, PRAISES, trophyState, trophies, coinsNow, PLAY_LEVEL_AT, PLAY_LEVEL_LINES, playLevelsOpen, playLevel, playLevelAsk, setPlayLevel, playLevelInfo, playBest, playBestOffer, buddyId, buddySprite, chestState, chestOpen, ROAD_LANDS, ROAD_STOPS, MONTH_STEPS, roadStop, roadState, roadOpen, monthOpen, roadSettle, roadRolledSeen, buddiesKept, shopItem, buyItem, undoBuy, equip, BOARD_LIVE, boardLive, boardAllowed, boardState, boardStart, boardClaim, boardFlush, boardView, boardNick, boardLeave, boardAsk, boardCancel, parentEmail, reportEmail, reportSync, reportStatus, reportSet, reportOff, reportFlush, homeOfferDue, offerSeen, notifyAvailable, notifyState, notifyRefresh, notifyAsk, trialReminderOn, trialReminderArm, trialReminderSync, trialReminderSold, nudgeConsent, nudgeState, soundMark, clipsSettled, storePlan, buyPlan, planWords, planSay, planBillDate, setupWall, setupAfterMark, setupAfter, setupAfterClear, setupAsks, setupAsksSave, SETUP_THERAPY };
+  global.Sona = { sessionPlay, questToday, questEnd, QUEST_DAYS, QUEST_LEN, STORY_DAYS, STORY_TALK_MORE, storyOpen, storyShown, storyEnding, storySeen, storyPlace, storyFound, storyReplay, STORY_SAY_TIMES, STORY_TALK, storyDay, day1For, pcmWave, mediaPCM, voiceAsMedia, libraryPreview, previewPlan, setPreviewPlan, gameKey, gameAccess, gameBounce, finishGameTurn, catalogRun, simpleAdventure, MIC_PROMISE, playStyle, pic, ICONS, icon, heartRow, WORD_STICKERS, COVER_FACES, momWeek, weeklyGoalDays, goalDays, dayReps, dayGoal, weekWins, ALL_SOUNDS, PLAY_ORDER, playMode, soundLabel, SOUND_NORM, soundNorm, STAGES, CHARACTERS, OUTFITS, BACKDROPS, VOICE_PITCH, TTS_CACHE_VERSION, voiceDiagnostic, voiceStatus, HOUSE_PALETTE, goClip, GO_WAIT_MS, WORDS, wordsFor, GAME_WORDS, gameWords, POSITIONS, FAMILY_POSITIONS, posInfo, posPhrase, posHas, soundPos, sylPos, playWords, playPool, hasSound, GAMES_FOLLOW_POS, THEMES, houseArt, dayNum, dayTheme, dailyPick, characterById, outfitById, backdropById, buddyMarkup, kids, activeKid, addKid, switchKid, removeKid, kkey, saveFor, getProfile, saveProfile, getProgress, recordSession, resetProgress, exportData, exportString, importData, undoImport, tickets, addTickets, spendTicket, chargeState, chargeAdd, chargeReset, dailyInfo, dailyFinish, micDenied, stageOf, completeStage, LADDER, LADDER_LABEL, rungOf, rungName, rungLabel, recordRung, rungWin, ladderKey, ladderContent, PRACTICE_TOP, ladderSteps, ladderTop, ladderStart, stepDown, stepLabel, ladderWhere, ladderPlan, GAME_LEVELS, gameTop, gameAsk, gameHold, FREE_MODE, isFree, WEB_SALES, webSales, HUMAN_CLIPS, humanClipsOn, onBackground, ROT_LEN, rotSounds, rotState, rotSound, targetSound, targetSoundOptions, setTargetSound, rotRound, rotAdvance, todayRing, track, EPISODES, episode, episodeNum, episodeBeat, episodeHook, episodeAdvance, dailyStory, dailyChapterNum, chapterScene, chapterPose, storyRead, markStoryRead, dailyGames, adventureGames, DAILY_GAMES, GAME_ACTS, GAME_KEYS, gameAct, activityLibrary, homePicks, bumpReps, repsToday, repGoal, goalState, mintCoins, mintStoryBonus, mysteryCost, mysteryGame, canBuyMystery, buyMystery, pathState, localDay: () => _localDay(), soundFamily, frameShape, soundStory, chestClaimed, claimChest, getMissed: () => getProgress().missed, getCoins, addCoins, spendCoins, owns, addOwned, getSub, saveSub, isSubscribed, subRefresh, premium, caseCovered, caseRefresh, gated, freeVersion, trialFirst, offerOnLock, FREE_BOOKS, freeBooksOnShelf, bookFree, booksOpen, bookLocked, seasonPick, gateVerify, gateOk, requireGate, gateDest, slpCode, slpRedeem, slpChildTicket, familyLogin, loginUser, changeLoginPassword, slpVerified, slpJoinCaseload, slpSharing, slpStopSharing, isFounder, founderUnlock, offerCode, homework, homeworkSounds, homeworkGames, syncHomework, slpGames, practicePos, planMoment, planEligible, planShown, firstGameKey, firstGameStart, firstGameEnd, FREE_PLAY_ON, freePlayOn, freePlayDue, freePlayStart, freePlayActive, freePlayEnd, CRAFTED_CARDS, speak, speakNow, speakUnlock, speechAvailable, speechPerm, speechStart, speechStop, speechTurn, hasSpeechBridge, micNative, micOpen, micProbe, micSource, micDeaf, micRecorder, micQuiet, micStats, micFifo: nmFifo, NATIVE_MIC_GAIN, hearVerdict, stickerSheet, stickerBox, paintSticker, gameSticker, STICKER_FIELDS, isNativeApp, iapAvailable, iapProduct, iapPurchase, iapRestore, iapRefresh, getTrial, startTrial, ensureTrial, demoState, demoDone, demoStart, demoFinish, runActive, gateBounce, trialActive, trialExpired, trialDaysLeft, restore, saveRecording, listRecordings, sfx, music, confetti, pop, GAME_META, gameMeta, session, diff, markLevelDone, levelDone, sessionButtons, utm, startPilot, isPilot, pilotInfo, unlockedThru, logAttempt, outcomes, fid, isoWeek, weekReps, repWeeks, gameRep, repsBeacon, gameBest, gameBestOffer, hasNativeAudio, captureClip, sendProgress, sendFeedback, reportError, debugOn, STICKERS, stickersEarned, hasSticker, awardSticker, awardNextSticker, awardRandomSticker, cue, CUES, coachLine, soundSay, SOUND_SAY, actionCue, repeatCue, praiseLine, PRAISES, trophyState, trophies, coinsNow, PLAY_LEVEL_AT, PLAY_LEVEL_LINES, playLevelsOpen, playLevel, playLevelAsk, setPlayLevel, playLevelInfo, playBest, playBestOffer, buddyId, buddySprite, chestState, chestOpen, ROAD_LANDS, ROAD_STOPS, MONTH_STEPS, roadStop, roadState, roadOpen, monthOpen, roadSettle, roadRolledSeen, buddiesKept, shopItem, buyItem, undoBuy, equip, BOARD_LIVE, boardLive, boardAllowed, boardState, boardStart, boardClaim, boardFlush, boardView, boardNick, boardLeave, boardAsk, boardCancel, parentEmail, reportEmail, reportSync, reportStatus, reportSet, reportOff, reportFlush, homeOfferDue, offerSeen, notifyAvailable, notifyState, notifyRefresh, notifyAsk, trialReminderOn, trialReminderArm, trialReminderSync, trialReminderSold, nudgeConsent, nudgeState, soundMark, clipsSettled, storePlan, buyPlan, planWords, planSay, planBillDate, setupWall, setupAfterMark, setupAfter, setupAfterClear, setupAsks, setupAsksSave, SETUP_THERAPY };
 })(window);

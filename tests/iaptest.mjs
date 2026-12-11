@@ -1216,6 +1216,19 @@ ok("no pageerrors", errs.length === 0, errs.join(" | "));
   ok("a failed request is not a cancellation on the web rail either",
     r.r.ok === false && r.sub.active === true, JSON.stringify(r));
 
+  r = await pg.evaluate(() => {
+    localStorage.setItem("sona.sub.v1", JSON.stringify({ active: true, source: "revenuecat", email: "parent@example.com", exp: Date.now() - 1000, checked: Date.now() }));
+    const on = Sona.isSubscribed();
+    return { on, sub: JSON.parse(localStorage.getItem("sona.sub.v1") || "{}") };
+  });
+  ok("a restored App Store plan past its end is no longer Premium",
+    r.on === false && r.sub.active === false, JSON.stringify(r));
+  r = await pg.evaluate((exp) => {
+    localStorage.setItem("sona.sub.v1", JSON.stringify({ active: true, source: "revenuecat", email: "parent@example.com", exp: exp, checked: Date.now() }));
+    return Sona.isSubscribed();
+  }, Date.now() + 86400000);
+  ok("a restored App Store plan still inside its period stays on", r === true);
+
   await ctx.close();
 }
 

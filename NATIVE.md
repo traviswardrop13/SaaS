@@ -549,15 +549,17 @@ purchase, already listed with the subscriptions.
 RevenueCat tells Sona's server whenever an App Store purchase of Sona Premium
 starts, renews, is cancelled or ends (`app/api/revenuecat/route.ts`,
 `lib/revenuecat.ts`). The app hands RevenueCat the parent's email (setup's
-email step, the plan screen's "Where should we send your receipt and login?"
-when they tap buy without one, or the weekly report's switch in Settings),
+email step, the plan screen's email step when they tap buy without one,
+or the weekly report's switch in Settings),
 so each message names the parent, and RevenueCat's own
 dashboard shows that email instead of ANONYMOUS. The same moment, if the
 customer is still anonymous, the app calls logIn with a stable id derived
 from the first email on that phone (`sona:` plus a hash, never the address).
-RevenueCat merges that anonymous customer into the new id, so the purchases
-stay. An already identified customer is left alone, because logIn would
-switch accounts and not bring the purchases. Sona then stops the welcome
+RevenueCat merges that anonymous customer only when the id is new, so this
+phone's own purchases stay. If the id already exists, the phone logs back
+out and does not take that customer's Premium: typing someone else's email
+is not proof it is theirs. An already identified customer is left alone,
+because logIn would switch accounts and not bring the purchases. Sona then stops the welcome
 series for a buyer, adds the address to Resend's Parents segment, sends "Your free days end soon" a day or
 two before the free days end (only while they are still on them), and "We
 miss you at Sona" a day after a plan ends. Web Restore recognizes that

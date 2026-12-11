@@ -303,13 +303,23 @@ export async function moveAway(ev: RcEvent, kv: Kv = kvCmd, now: number = Date.n
     const a = addressOk(e);
     if (a && !emails.includes(a)) emails.push(a);
   }
-  // logIn aliases an anonymous customer onto sona:<hash> (the phone's stable
-  // id). That is the same family, not a subscription that left. Marking it
-  // "moved" would drop the free-days note and, via rc:moved, make the
-  // purchase message itself record as moved. The new id is linked instead,
-  // and no moved-time is written, so a late purchase still counts.
+  // logIn aliases an ANONYMOUS customer onto a new sona:<hash>. That is the
+  // same family. A transfer whose source is already a sona: id is a receipt
+  // that changed customers (two different emails), and the prefix on the
+  // destination is not proof otherwise. A destination already tied to a
+  // different address is not an alias either.
+  const fromAnon = ev.from.length > 0 && ev.from.every((id) => id.startsWith("$RCAnonymousID:"));
   const landed = ev.to.filter((id) => id.startsWith("sona:"));
-  if (landed.length) {
+  let alias = fromAnon && landed.length > 0;
+  if (alias) {
+    for (const u of landed) {
+      const e = await kv(["GET", uidKey(u)]);
+      if (e === undefined) return "retry";
+      const a = addressOk(e);
+      if (a && (emails.length === 0 || emails.some((x) => x !== a))) { alias = false; break; }
+    }
+  }
+  if (alias) {
     for (const email of emails) {
       for (const u of landed) {
         if ((await kv(["SET", uidKey(u), email, "EX", UID_KEEP_SEC])) !== "OK") return "retry";

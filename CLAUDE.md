@@ -3845,15 +3845,17 @@ a purchase starts, renews, is cancelled or ends.
 - **The phone hands RevenueCat the parent's email** (`_rcEmail` / `_rcPrepare`
   in sona.js: `setEmail` with `parentEmail()`). It runs when the store is set
   up, when an email is saved (setup, Settings' report switch, the plan
-  screen), before a purchase, and on Restore. If a parent taps buy and no
-  email is known, the plan screen asks "Where should we send your receipt
-  and login?" first (the tips line is on that step), then continues.
+  screen), before a purchase, and on Restore.   If a parent taps buy and no
+  email is known, the plan screen asks "What email should we use for your
+  purchase?" first (the tips line is on that step), then continues. It does
+  not promise a login or a receipt email: Apple sends the receipt.
   RevenueCat's dashboard then shows the parent instead of ANONYMOUS, and
   every message it sends carries the email (`subscriber_attributes.$email`).
   That address only, never a child's name. While the customer is still
   anonymous, `logIn` aliases them onto `sona:` + a hash of the first email
-  (RevenueCat merges that anonymous id; an already identified customer is
-  not switched, because that would drop the purchases). The purchase waits
+  only when that id is new (RevenueCat merges this phone's anonymous
+  customer). If the id already exists, the phone logs back out and does not
+  unlock from it. An already identified customer is not switched. The purchase waits
   up to 2.5s for the hand-off; a missing or refusing native call still buys.
   A purchase from before any email was saved stays anonymous unless that
   phone opens Sona again with an email on it (`planwordstest` "RevenueCat hears the email").
