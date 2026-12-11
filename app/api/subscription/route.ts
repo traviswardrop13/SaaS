@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import Stripe from "stripe";
 import { rateLimit } from "@/lib/rateLimit";
 import { isClinicianPlan } from "@/lib/caseload";
+import { kvCmd, kvConfigured } from "@/lib/slpAuth";
+import { isLifetimeGrant, parentLifeKey } from "@/lib/stripePurchase";
 
 /**
  * Returns whether an email has bought Sona. Stripe is the source of truth, so
@@ -15,16 +17,15 @@ import { isClinicianPlan } from "@/lib/caseload";
  * still hold, because retiring a plan removed it from the PURCHASE path, not
  * from the people billed on it.
  *
- * THERE IS NO LIFETIME PRODUCT (Travis, 19 Sep 2026). This route used to scan
- * Checkout Sessions for a one-time purchase and answer kind: "lifetime". No
- * such product exists anywhere in this codebase — /api/checkout has never sold
- * one — so the scan could only ever match something bought outside the app,
- * and its original form matched paid SUBSCRIPTION sessions too, which is how a
- * cancelled subscriber restored permanent access. Access now comes from one
- * place: a live subscription, which is the only thing that can expire.
- *
- * If a genuine one-time purchase ever does surface in Stripe, it is a support
- * task — grant it through the founder or pilot path — not a branch here.
+ * ONE-TIME ACCESS IS A GRANT THE WEBHOOK RECORDED (10 Dec 2026), not a scan
+ * of Checkout Sessions. This route used to list sessions and answer a
+ * lifetime kind. That scan matched paid subscription sessions too, which is
+ * how a cancelled subscriber restored permanent access. It must not come
+ * back. A parent who paid through the $27 payment link is unlocked only
+ * because /api/stripe/webhook wrote `parentlife:<email>` after the signature
+ * checked out and the price, product, payment link, or metadata matched
+ * (lib/stripePurchase.ts). A missing key is not access. A live subscription
+ * is still the other way in, and it can still expire.
  *
  * SECURITY (interim): knowing a buyer's email is currently enough to unlock a
  * new device (review item F7). Rate-limited here to stop email enumeration /
@@ -62,6 +63,16 @@ export async function GET(req: NextRequest) {
 
   const stripe = new Stripe(key);
 
+  // The webhook's record of a one-time parent purchase. Checked before
+  // Stripe so a buyer is not told "nothing here" while the store is merely
+  // slow: a miss (undefined) is not the same as "no grant" (null).
+  let storeMiss = false;
+  if (kvConfigured()) {
+    const raw = await kvCmd(["GET", parentLifeKey(email)]);
+    if (raw === undefined) storeMiss = true;
+    else if (isLifetimeGrant(raw)) return NextResponse.json({ ok: true, active: true, kind: "once" });
+  }
+
   try {
     // A live subscription, and nothing else. Interval-agnostic on
     // purpose — retiring the monthly plan removed it from the PURCHASE path,
@@ -78,6 +89,9 @@ export async function GET(req: NextRequest) {
         (s) => !isClinicianPlan(s.metadata) && (s.status === "active" || s.status === "trialing"),
       );
       if (active) return NextResponse.json({ ok: true, active: true, kind: "subscription" });
+    }
+    if (storeMiss) {
+      return NextResponse.json({ ok: false, error: "Couldn't check right now." }, { status: 503 });
     }
     return NextResponse.json({ ok: true, active: false });
   } catch (e: unknown) {
