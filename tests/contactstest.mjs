@@ -6,6 +6,7 @@
 // Kit's leavers are copied before any older address is added, and nothing
 // about a child reaches Resend.
 import { readFileSync, existsSync } from "node:fs";
+import { createHash } from "node:crypto";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
@@ -177,29 +178,40 @@ delete process.env.KIT_API_KEY;
   ok("…with no name at all: a parent's lead only ever carries a child's, so none goes", !!c1 && c1.first_name === null && !R.calls.some((c) => c.body && "first_name" in c.body));
   ok("…its role and where it was given as properties, and no plan", !!c1 && JSON.stringify(c1.properties) === JSON.stringify({ role: "parent", source: "parents" }), c1 && c1.properties);
   ok("…subscribed (never a word about it unless they left)", !!c1 && c1.unsubscribed === false && !("unsubscribed" in R.calls.find((c) => c.method === "POST" && c.path === "/contacts").body));
-  ok("the four segments and three properties are made the first time, by name",
-    JSON.stringify(R.segments.map((s) => s.name).sort()) === JSON.stringify(["Other", "Parents", "Speech therapists", "Started Premium"]) &&
+  ok("the two segments and three properties are made the first time, by name",
+    JSON.stringify(R.segments.map((s) => s.name).sort()) === JSON.stringify(["Parents", "Speech therapists"]) &&
     JSON.stringify(R.props.map((p) => p.key).sort()) === JSON.stringify(["plan", "role", "source"]) && R.props.every((p) => p.type === "string"));
+  ok("Other, Started Premium and General are never created",
+    !R.calls.some((c) => c.method === "POST" && c.path === "/segments" && c.body && ["Other", "Started Premium", "General"].includes(c.body.name)));
   ok("…and the address is marked as in the list", db.sets.get(C.SYNCED).has("mom@example.com"));
   const n = R.calls.length;
   await C.upsertContact({ email: "sam@clinic.org", role: "slp", source: "for-slps", firstName: " Sam " }, io);
   ok("the second one uses the kept segment ids: one call, no lookups", R.calls.length === n + 1 && R.calls[n].path === "/contacts", R.calls.slice(n).map((c) => c.path));
   ok("a clinician goes with their own first name, in Speech therapists", R.contacts.get("sam@clinic.org").first_name === "Sam" && R.inSeg("sam@clinic.org", "Speech therapists"));
+  ok("the role word stays other (the Monday email still skips it); a missing or unknown role is a parent",
+    C.roleOf("other") === "other" && C.roleOf("slp") === "slp" && C.roleOf(undefined) === "parent" && C.roleOf("cousin") === "parent");
+  ok("…and the segment for other, a missing role and an unknown role is Parents",
+    C.segmentKey("other") === "parent" && C.segmentKey("") === "parent" && C.segmentKey(undefined) === "parent" && C.segmentKey("cousin") === "parent" && C.segmentKey("slp") === "slp");
   await C.upsertContact({ email: "pat@example.com", role: "other" }, io);
   await C.upsertContact({ email: "check@example.com" }, io);
-  ok("'Other' is Other; a lead with no role (the Speech Check) is a parent",
-    R.inSeg("pat@example.com", "Other") && R.inSeg("check@example.com", "Parents") && !R.inSeg("pat@example.com", "Parents"));
+  await C.upsertContact({ email: "who@example.com", role: "cousin" }, io);
+  ok("someone who chose Other, a lead with no role, and an unknown role all go in Parents",
+    R.inSeg("pat@example.com", "Parents") && R.contacts.get("pat@example.com").properties.role === "other" &&
+    R.inSeg("check@example.com", "Parents") && R.contacts.get("check@example.com").properties.role === "parent" &&
+    R.inSeg("who@example.com", "Parents") && R.contacts.get("who@example.com").properties.role === "parent" &&
+    !R.segments.some((s) => s.name === "Other"));
   await C.upsertContact({ email: "buyer@example.com", role: "parent", source: "app-trial", plan: "trial" }, io);
-  ok("a parent who started the free days: Parents AND Started Premium, plan trial",
-    R.inSeg("buyer@example.com", "Parents") && R.inSeg("buyer@example.com", "Started Premium") && R.contacts.get("buyer@example.com").properties.plan === "trial");
+  ok("a parent who started the free days: Parents, and the plan property trial — not another segment",
+    R.inSeg("buyer@example.com", "Parents") && R.contacts.get("buyer@example.com").segs.size === 1 &&
+    R.contacts.get("buyer@example.com").properties.plan === "trial" && !R.segments.some((s) => s.name === "Started Premium"));
   await C.upsertContact({ email: "odd@example.com", role: "parent", plan: "yearly" }, io);
-  ok("…and only the words trial and paid are a plan", !R.inSeg("odd@example.com", "Started Premium") && !("plan" in R.contacts.get("odd@example.com").properties));
+  ok("…and only the words trial and paid are a plan", !("plan" in R.contacts.get("odd@example.com").properties) && R.inSeg("odd@example.com", "Parents"));
 
   // already a contact: the plan and the segment are added, nothing is lost
   const m = R.calls.length;
   const r2 = await C.upsertContact({ email: "mom@example.com", role: "parent", source: "app-paid", plan: "paid" }, io);
   const c2 = R.contacts.get("mom@example.com");
-  ok("someone Resend already has: updated with the plan and Started Premium", r2.ok && /^updated/.test(r2.detail) && c2.properties.plan === "paid" && R.inSeg("mom@example.com", "Started Premium") && R.inSeg("mom@example.com", "Parents"), [r2, c2.properties]);
+  ok("someone Resend already has: updated with the plan, still only in Parents", r2.ok && /^updated/.test(r2.detail) && c2.properties.plan === "paid" && c2.segs.size === 1 && R.inSeg("mom@example.com", "Parents") && !R.segments.some((s) => s.name === "Started Premium"), [r2, c2.properties]);
   ok("…without overwriting where they first came from", c2.properties.source === "parents");
   const patch = R.calls.slice(m).find((c) => c.method === "PATCH");
   ok("…and the update carries the plan alone: never a name, never 'subscribed'", !!patch && JSON.stringify(patch.body) === JSON.stringify({ properties: { plan: "paid" } }), patch && patch.body);
@@ -217,7 +229,7 @@ delete process.env.KIT_API_KEY;
     await C.upsertContact({ email: "back@example.com", role: "parent", source: "parents" }, io3);
     const r = await C.upsertContact({ email: "back@example.com", role: "parent", source: "app-trial", plan: "trial" }, io3);
     ok("…and if it says yes to a known address without changing it, a purchase still reaches the contact",
-      r.ok && R3.contacts.get("back@example.com").properties.plan === "trial" && R3.inSeg("back@example.com", "Started Premium"), [r, R3.contacts.get("back@example.com").properties]);
+      r.ok && R3.contacts.get("back@example.com").properties.plan === "trial" && R3.inSeg("back@example.com", "Parents") && !R3.segments.some((s) => s.name === "Started Premium"), [r, R3.contacts.get("back@example.com").properties]);
     await d3.cmd(["SADD", "email:unsub", "back@example.com"]);
     await C.upsertContact({ email: "back@example.com", role: "parent" }, io3);
     ok("…and so does having left", R3.contacts.get("back@example.com").unsubscribed === true);
@@ -388,8 +400,11 @@ delete process.env.KIT_API_KEY;
     people.length === 7 && people.filter((p) => p.email === "mom@example.com").length === 1 && people.find((p) => p.email === "sam@clinic.org").firstName === "Sam" && people.find((p) => p.email === "lee@school.org").role === "slp", people);
   const s = await C.backfill({}, io);
   ok("the daily run adds everyone Resend does not have yet", s.ok && s.added === 6 && s.left === 0 && R.contacts.size === 6 && !R.contacts.has("already@example.com"), s);
-  ok("…in their segments, the buyer in Started Premium, the clinicians as speech therapists",
-    R.inSeg("mom@example.com", "Parents") && R.inSeg("pat@example.com", "Other") && R.inSeg("buyer@example.com", "Started Premium") && R.inSeg("lee@school.org", "Speech therapists") && R.contacts.get("sam@clinic.org").first_name === "Sam");
+  ok("…in Parents or Speech therapists: Other is Parents, the buyer keeps plan trial, the clinicians are speech therapists",
+    R.inSeg("mom@example.com", "Parents") && R.inSeg("pat@example.com", "Parents") && R.contacts.get("pat@example.com").properties.role === "other" &&
+    R.inSeg("buyer@example.com", "Parents") && R.contacts.get("buyer@example.com").properties.plan === "trial" &&
+    R.inSeg("lee@school.org", "Speech therapists") && R.contacts.get("sam@clinic.org").first_name === "Sam" &&
+    !R.segments.some((s) => s.name === "Other" || s.name === "Started Premium" || s.name === "General"));
   ok("…someone who left, added unsubscribed", R.contacts.get("left@example.com").unsubscribed === true);
   ok("…paced, and each one marked so tomorrow skips it", sleeps.includes(600) && ["mom@example.com", "lee@school.org"].every((e) => db.sets.get(C.SYNCED).has(e)));
   ok("…without touching a clinician's account", db.kv.get("slpacct:sam@clinic.org") === JSON.stringify({ email: "sam@clinic.org", code: "SAM1" }) && !db.log.some((c) => c[0] === "SET" && String(c[1]).startsWith("slpacct:")));
@@ -419,13 +434,13 @@ delete process.env.KIT_API_KEY;
   const listKeyBefore = [...db.hashes.keys()].find((k) => k.startsWith("resend:list:"));
   R.fail.set("PATCH /contacts/setup", 503);
   const r = await C.upsertContact({ email: "setup@example.com", role: "parent", source: "app-trial", plan: "trial" }, io);
-  ok("the purchase post (sent once by the phone) meets a Resend that is down: not in Started Premium yet, and owed",
-    !R.inSeg("setup@example.com", "Started Premium") && JSON.parse(db.hashes.get(C.RETRY)["setup@example.com"]).plan === "trial", [r, db.hashes.get(C.RETRY)]);
+  ok("the purchase post (sent once by the phone) meets a Resend that is down: the plan is not on the contact yet, and owed",
+    !R.contacts.get("setup@example.com").properties.plan && JSON.parse(db.hashes.get(C.RETRY)["setup@example.com"]).plan === "trial", [r, db.hashes.get(C.RETRY)]);
   ok("…the founder reads what failed, not \"already exists\"", /update|503/.test(r.detail) && !/already exists/.test(r.detail), r);
   ok("…and a busy Resend does not throw away the kept segments", !!db.hashes.get(listKeyBefore));
   const b = await C.backfill({}, io);
-  ok("…the next daily run tries it again, even before Kit's leavers are in (it is a new post), and it lands",
-    b.retried === 1 && R.inSeg("setup@example.com", "Started Premium") && R.contacts.get("setup@example.com").properties.plan === "trial" && !(db.hashes.get(C.RETRY) || {})["setup@example.com"], [b, db.hashes.get(C.RETRY)]);
+  ok("…the next daily run tries it again, even before Kit's leavers are in (it is a new post), and the plan lands",
+    b.retried === 1 && R.inSeg("setup@example.com", "Parents") && R.contacts.get("setup@example.com").properties.plan === "trial" && !(db.hashes.get(C.RETRY) || {})["setup@example.com"], [b, db.hashes.get(C.RETRY)]);
   R.fail.set("POST /contacts", 503);
   await C.upsertContact({ email: "two@example.com", role: "parent", plan: "paid" }, io);
   R.fail.set("POST /contacts", 503);
@@ -435,10 +450,10 @@ delete process.env.KIT_API_KEY;
   await C.upsertContact({ email: "again@example.com", role: "parent", source: "app-setup" }, io);
   R.fail.set("PATCH /contacts/again", 503);
   await C.upsertContact({ email: "again@example.com", role: "parent", source: "app-paid", plan: "paid" }, io);
-  ok("(a purchase post meets a busy Resend and is owed)", JSON.parse(db.hashes.get(C.RETRY)["again@example.com"]).plan === "paid" && !R.inSeg("again@example.com", "Started Premium"));
+  ok("(a purchase post meets a busy Resend and is owed)", JSON.parse(db.hashes.get(C.RETRY)["again@example.com"]).plan === "paid" && !R.contacts.get("again@example.com").properties.plan);
   const later = await C.upsertContact({ email: "again@example.com", role: "parent", source: "join" }, io);
   ok("…a later post with no purchase, that lands, takes the owed purchase with it, then pays the debt",
-    later.ok && R.inSeg("again@example.com", "Started Premium") && R.contacts.get("again@example.com").properties.plan === "paid" && !(db.hashes.get(C.RETRY) || {})["again@example.com"], later);
+    later.ok && R.inSeg("again@example.com", "Parents") && R.contacts.get("again@example.com").properties.plan === "paid" && R.contacts.get("again@example.com").segs.size === 1 && !(db.hashes.get(C.RETRY) || {})["again@example.com"], later);
   // an address Resend will never take is not owed at all
   R.refuse.add("nope@example.com");
   await C.upsertContact({ email: "nope@example.com", role: "parent", plan: "trial" }, io);
@@ -464,14 +479,19 @@ delete process.env.KIT_API_KEY;
   Rk2.key = "re_send_only";
   for (let i = 0; i < 2; i++) await C.backfill({}, ik);
   ok("…a key that can only send costs an owed purchase no try", JSON.parse(dk.hashes.get(C.RETRY)["keyed@example.com"]).tries === 0 && JSON.parse(dk.hashes.get(C.RETRY)["keyed@example.com"]).plan === "trial");
-  // a refusal that is not about the address (a segment deleted) is owed
+  // Started Premium is not a segment. A purchase lands in Parents with the
+  // plan property, and a later run does not make Other, Started Premium or General.
   const { db: ds, R: Rs, io: is } = fresh();
   await C.upsertContact({ email: "seed@example.com", role: "parent" }, is);
-  Rs.segments = Rs.segments.filter((x) => x.name !== "Started Premium");
-  await C.upsertContact({ email: "newbuyer@example.com", role: "parent", plan: "paid" }, is);
-  ok("…a refusal about a deleted segment is owed, not dropped", JSON.parse((ds.hashes.get(C.RETRY) || {})["newbuyer@example.com"] || "{}").plan === "paid");
+  const segNames = () => JSON.stringify(Rs.segments.map((s) => s.name).sort());
+  const beforeSegs = segNames();
+  const rNew = await C.upsertContact({ email: "newbuyer@example.com", role: "parent", plan: "paid" }, is);
+  ok("a purchase does not need Started Premium: it lands in Parents with plan paid, and nothing is owed",
+    rNew.ok && Rs.inSeg("newbuyer@example.com", "Parents") && Rs.contacts.get("newbuyer@example.com").properties.plan === "paid" &&
+    !(ds.hashes.get(C.RETRY) || {})["newbuyer@example.com"] && segNames() === beforeSegs);
   await C.backfill({}, is);
-  ok("…and the next run makes the segment again and lands it", Rs.inSeg("newbuyer@example.com", "Started Premium") && !(ds.hashes.get(C.RETRY) || {})["newbuyer@example.com"]);
+  ok("…and the daily run does not create Other, Started Premium or General",
+    segNames() === beforeSegs && !Rs.calls.some((c) => c.method === "POST" && c.path === "/segments" && c.body && ["Other", "Started Premium", "General"].includes(c.body.name)));
   // a post owed while another for the same address was on its way stays owed
   const { db: dr, R: Rr, io: ir } = fresh();
   await C.upsertContact({ email: "race@example.com", role: "parent", source: "app-setup" }, ir);
@@ -497,7 +517,7 @@ delete process.env.KIT_API_KEY;
   await dq.cmd(["SET", C.KIT_DONE, "{}"]);
   const bq = await C.backfill({ people: async () => [{ email: "old1@example.com", role: "parent" }] }, iq);
   ok("…and the owed are tried purchases first, at most 50 a day, never crowding out the older addresses",
-    Rq.inSeg("buyer2@example.com", "Started Premium") && bq.added === 1 && Rq.calls.filter((c) => c.method === "POST" && c.path === "/contacts" && /^s\d+@/.test(c.body.email)).length <= 60 + 49, bq);
+    Rq.inSeg("buyer2@example.com", "Parents") && Rq.contacts.get("buyer2@example.com").properties.plan === "paid" && !Rq.segments.some((s) => s.name === "Started Premium") && bq.added === 1 && Rq.calls.filter((c) => c.method === "POST" && c.path === "/contacts" && /^s\d+@/.test(c.body.email)).length <= 60 + 49, bq);
 
   founderLeads = [
     { email: "p@example.com", role: "parent", source: "parents" },
@@ -524,6 +544,44 @@ delete process.env.KIT_API_KEY;
   R2.props.push({ id: "p0", key: "role", type: "string" });
   const r = await C.upsertContact({ email: "p@example.com", role: "parent" }, i2);
   ok("a property Travis already made is used, not made twice", r.ok && R2.props.filter((p) => p.key === "role").length === 1, r);
+}
+
+// ── the old segments, and a cache that still names them ──
+{
+  const { R, io } = fresh();
+  R.segments.push(
+    { id: "seg_other", name: "Other" },
+    { id: "seg_plan", name: "Started Premium" },
+    { id: "seg_gen", name: "General" },
+  );
+  const r = await C.upsertContact({ email: "buyer@example.com", role: "other", plan: "paid" }, io);
+  const c = R.contacts.get("buyer@example.com");
+  ok("while Other, Started Premium and General still exist, a contact is not filed in them",
+    r.ok && R.inSeg("buyer@example.com", "Parents") && c.properties.plan === "paid" && c.properties.role === "other" &&
+    !c.segs.has("seg_other") && !c.segs.has("seg_plan") && !c.segs.has("seg_gen") &&
+    R.segments.filter((s) => s.name === "Parents").length === 1 && R.segments.filter((s) => s.name === "Other").length === 1 &&
+    !R.calls.some((c) => c.method === "POST" && c.path === "/segments" && ["Other", "Started Premium", "General"].includes(c.body && c.body.name)), c && [...c.segs]);
+
+  const { db, R: R2, io: io2 } = fresh();
+  R2.segments.push({ id: "seg_parents", name: "Parents" }, { id: "seg_slp", name: "Speech therapists" });
+  const hash = createHash("sha256").update("re_full").digest("hex").slice(0, 12);
+  const oldKey = "resend:list:" + hash, newKey = "resend:list:v2:" + hash;
+  const stale = ["seg:parent", "seg_gone_parents", "seg:slp", "seg_gone_slp", "seg:other", "seg_gone_other", "seg:plan", "seg_gone_plan", "seg:general", "seg_gone_general", "props", "1"];
+  await db.cmd(["HSET", oldKey, ...stale]);
+  await db.cmd(["HSET", newKey, ...stale]);
+  const r2 = await C.upsertContact({ email: "pat@example.com", role: "other", source: "for-slps", plan: "trial" }, io2);
+  const post = R2.calls.find((c) => c.method === "POST" && c.path === "/contacts");
+  ok("a stale cache of deleted segments is not used: the contact lands in the live Parents, with the plan",
+    r2.ok && r2.detail === "added" && R2.inSeg("pat@example.com", "Parents") &&
+    R2.contacts.get("pat@example.com").properties.plan === "trial" && R2.contacts.get("pat@example.com").properties.role === "other" &&
+    post && post.body.segments.length === 1 && post.body.segments[0].id === "seg_parents" &&
+    !post.body.segments.some((s) => String(s.id).includes("gone")) &&
+    !R2.calls.some((c) => c.method === "POST" && c.path === "/segments"), post && post.body);
+  const kept = db.hashes.get(newKey) || {};
+  ok("…the cache that is kept names only Parents and Speech therapists, and the old key is left unread",
+    kept["seg:parent"] === "seg_parents" && kept["seg:slp"] === "seg_slp" && kept.props === "1" &&
+    !("seg:other" in kept) && !("seg:plan" in kept) && !("seg:general" in kept) &&
+    db.hashes.get(oldKey)["seg:plan"] === "seg_gone_plan", kept);
 }
 
 // ── Resend's limits and refusals ──
@@ -657,6 +715,13 @@ delete process.env.KIT_API_KEY;
   ok("Kit's code is gone", !existsSync(path.join(REPO, "lib/kit.ts")) && !existsSync(path.join(REPO, "app/api/founders/kit-sync/route.ts")));
   const src = read("lib/contacts.ts");
   ok("the list never re-subscribes anyone: 'unsubscribed' is only ever written as true", !/unsubscribed: false/.test(src) && (src.match(/unsubscribed: true/g) || []).length >= 2);
+  ok("the list files contacts into Parents and Speech therapists only, under the v2 cache key",
+    /parent: "Parents"/.test(src) && /slp: "Speech therapists"/.test(src) &&
+    !/other: "Other"/.test(src) && !/plan: "Started Premium"/.test(src) &&
+    /resend:list:v2:/.test(src) && /RETIRED_SEGMENTS/.test(src));
+  ok("the leads page says Parents or Speech therapists, and trial or paid — not the retired segments",
+    /in Parents or Speech therapists/.test(read("public/leads.html")) && /marked trial or paid/.test(read("public/leads.html")) &&
+    !/Started Premium/.test(read("public/leads.html")));
 }
 
 console.log(`\n${passes} passed, ${fails} failed`);

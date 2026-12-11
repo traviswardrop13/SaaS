@@ -28,7 +28,9 @@ import { KIT_DONE, everyone, type Contact } from "@/lib/contacts";
  * Who: the addresses Sona holds (lib/contacts everyone(): the leads ledger
  * and the clinician accounts), a parent or a lead with no role (the Speech
  * Check, the reminder pledge), never a speech therapist, a clinician account
- * or someone who chose "Other". Not while their welcome series is still on
+ * or someone who chose "Other". Resend files "other" in Parents (there is
+ * no Other segment), and this email still skips them: the role on the
+ * contact is what decides, not the segment. Not while their welcome series is still on
  * (`nurture:due`), nor in their first three days, so the series' three emails
  * come first. Never anyone in `email:unsub` (that address or its plain
  * mailbox). An address that joined before Resend took the list from Kit (16
@@ -122,7 +124,8 @@ export function renderExample(wk: string, unsubUrl: string, postal: string): { s
   return { subject, html, text };
 }
 
-/** A parent, or a lead that never said (every one of those is a parent's: lib/contacts roleOf). */
+/** A parent, or a lead that never said (every one of those is a parent's: lib/contacts roleOf).
+ *  "other" stays out: they are in the Parents segment in Resend, and they do not get this email. */
 export const isParent = (c: Contact) => c.role === "parent" || c.role === "";
 
 export type WeeklyResult = { week: string | null; people: number; sent: number; failed: number; skipped: number; waiting: number; stopped?: string; full?: boolean };
