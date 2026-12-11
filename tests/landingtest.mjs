@@ -429,7 +429,7 @@ charterReply = null;
       document.querySelector("main h1")?.textContent.trim() === "Speech practice kids actually want to do." &&
       document.querySelector("main .lede")?.textContent.trim() ===
         "Send games that help kids practice their target sounds at home." &&
-      document.querySelector("#oMail")?.textContent.trim() === "Unsubscribe anytime." &&
+      !document.getElementById("oMail") && !/Unsubscribe anytime/i.test(document.body.innerText) &&
       document.querySelector("#heroQuote figcaption")?.textContent.includes("Lindi") &&
       document.querySelectorAll("main section").length === 1 &&
       !document.querySelector("header .signin, main .trust, main .point");
