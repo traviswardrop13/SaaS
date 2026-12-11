@@ -22,8 +22,8 @@
 })();
   </script>
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <title>Sona for speech therapists — redemption weekend, 50% off</title>
-  <meta name="description" content="Redemption weekend: Sona Pro is $9.99 a month for your first 3 months, then $19.99 a month. Ends Sunday, December 13 at 11:59 PM Mountain." />
+  <title>Sona for speech therapists — 50% off Sona Pro</title>
+  <meta name="description" content="50% off Sona Pro: $9.99 a month for your first 3 months, then $19.99 a month. Ends Sunday, December 13 at 11:59 PM Mountain." />
   <meta name="robots" content="noindex" />
   <!-- THE CLINICIANS' PLANS PAGE (17 Nov 2026, the free packet left out on
        20 Nov 2026). Served at /plans and /checkout (next.config.js); since
@@ -102,7 +102,7 @@
      (the script at the foot says when). The price, said once at the top; the
      time left is the hero's countdown under it (25 Nov 2026). -->
 <div class="bf-bar" id="redeemBar">
-  <div class="wrap in"><span id="redeemText"><b>Redemption weekend:</b> 50% off</span></div>
+  <div class="wrap in"><span id="redeemText">50% off Sona Pro ends in 0d 00h 00m 00s</span></div>
 </div>
 <section class="hero-band plans-hero">
   <div class="wrap hero hero-q">
@@ -152,7 +152,13 @@
            PRO_PRICE, PRO_PER and PRO_TRIAL_DAYS (tests/shiptest pins them):
            the email proves the inbox, then the dashboard opens on Sona Pro's
            page with the trial's button, card up front at Stripe. -->
-      <button class="btn" id="fGo" type="submit" aria-describedby="fTerms fNext">Get Sona Pro</button>
+      <div class="countdown" id="heroCd" role="timer" aria-label="Time left at 50% off">
+        <div><b id="hD">0</b><span>days</span></div>
+        <div><b id="hH">00</b><span>hours</span></div>
+        <div><b id="hM">00</b><span>min</span></div>
+        <div><b id="hS">00</b><span>sec</span></div>
+      </div>
+      <button class="btn" id="fGo" type="submit" aria-describedby="fTerms fNext">Get 50% off Sona Pro</button>
       <p class="next-step trial-terms" id="fTerms" hidden></p>
       <p class="next-step" id="fNext">Secure checkout with Stripe.</p>
       <div class="serr" id="fErr" role="alert"></div>
@@ -348,7 +354,7 @@
       <h3>Sona Pro</h3>
       <p class="for">For you and your whole caseload</p>
       <p class="price" id="planDeal"><s class="was" id="proWas">$19.99</s> <b id="proPrice">$9.99</b> a month</p>
-      <div class="countdown" id="cd" role="timer" aria-label="Time left in the redemption weekend">
+      <div class="countdown" id="cd" role="timer" aria-label="Time left at 50% off">
         <div><b id="cdD">0</b><span>days</span></div>
         <div><b id="cdH">00</b><span>hours</span></div>
         <div><b id="cdM">00</b><span>min</span></div>
@@ -362,7 +368,7 @@
         <li>SLP dashboard to track at-home practice</li>
         <li class="gift"><a href="#earn">Refer 3 SLPs, get Sona Pro free</a></li>
       </ul>
-      <button class="btn" type="button" data-plan="pro" id="proGo">Get Sona Pro</button>
+      <button class="btn" type="button" data-plan="pro" id="proGo">Get 50% off</button>
     </article>
   </div>
   <!-- Sona Clinic's card, inert in a <template> while CLINIC_ON is false: not
@@ -482,7 +488,7 @@
         <h2>Bring more play to home practice.</h2>
       </div>
     </div>
-    <button class="btn yel" id="finalGo" type="button">Get Sona Pro</button>
+    <button class="btn yel" id="finalGo" type="button">Get 50% off Sona Pro</button>
   </div>
 </section>
 </main>
@@ -559,7 +565,7 @@
      * words come back.
      */
     var BF_ENDS_AT = Date.UTC(2026, 10, 30, 6, 59, 0);
-    // This page is not Black Friday mode. The redemption price is the card's.
+    // This page is not Black Friday mode. The sale price is the card's.
     var BF = false, bfTimer = 0, bfWas = null;
     var BF_LABEL = "Get Sona Pro at 50% off";
     // (Travis, 25 Nov 2026) The deal's words are the card's own line and the
@@ -622,6 +628,7 @@
       dead = true;
       if (dealTimer) { clearInterval(dealTimer); dealTimer = 0; }
       $("redeemText").innerHTML = "<b>This offer has ended.</b> <a href=\"/plans\">See plans</a>";
+      $("heroCd").hidden = true;
       $("cd").hidden = true;
       $("dEnds").hidden = true;
       $("proWas").hidden = true;
@@ -632,14 +639,20 @@
       $("proGo").textContent = LABEL;
       $("finalGo").textContent = LABEL;
     }
+    function paintClock(idD, idH, idM, idS, d, h, m, s) {
+      $(idD).textContent = String(d);
+      $(idH).textContent = two(h);
+      $(idM).textContent = two(m);
+      $(idS).textContent = two(s);
+    }
     function dealTick() {
       var left = DISCOUNT_ENDS_AT - Date.now();
       if (left <= 0) { over(); return; }
       var s = Math.floor(left / 1000);
-      $("cdD").textContent = String(Math.floor(s / 86400));
-      $("cdH").textContent = two(Math.floor((s % 86400) / 3600));
-      $("cdM").textContent = two(Math.floor((s % 3600) / 60));
-      $("cdS").textContent = two(s % 60);
+      var d = Math.floor(s / 86400), h = Math.floor((s % 86400) / 3600), m = Math.floor((s % 3600) / 60), sec = s % 60;
+      paintClock("cdD", "cdH", "cdM", "cdS", d, h, m, sec);
+      paintClock("hD", "hH", "hM", "hS", d, h, m, sec);
+      $("redeemText").textContent = "50% off Sona Pro ends in " + d + "d " + two(h) + "h " + two(m) + "m " + two(sec) + "s";
     }
     dealTick();
     if (!dead) dealTimer = setInterval(dealTick, 1000);

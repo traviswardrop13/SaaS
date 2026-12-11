@@ -1037,17 +1037,19 @@ for (const [when, count, first] of [["2026-10-01T09:00:00", 36, null]]   /* ever
     h: document.querySelector("h1").textContent,
     banner: document.getElementById("redeemText").textContent,
     price: document.getElementById("planDeal").innerText,
-    days: document.getElementById("cdD").textContent,
-    hours: document.getElementById("cdH").textContent,
-    cd: !document.getElementById("cd").hidden,
+    days: document.getElementById("hD").textContent,
+    hours: document.getElementById("hH").textContent,
+    cd: !document.getElementById("heroCd").hidden,
     btn: document.getElementById("fGo").textContent,
+    proBtn: document.getElementById("proGo").textContent,
     navy: document.querySelector(".hero-band").classList.contains("bf-band"),
     plansHero: document.querySelector(".hero-band").classList.contains("plans-hero"),
     earn: /Refer 3 SLPs, get Sona Pro free/.test(document.body.innerText) && /Once 3 SLPs you referred are paying, your Sona Pro is free for as long as they keep paying/.test(document.body.innerText) && !/\$8\b/.test(document.body.innerText),
+    noName: !/Redemption weekend/i.test(document.body.innerText),
   }));
-  ok("before the end: the plans page, a small 50% off banner, $19.99 crossed out, $9.99, and the countdown",
-    /Give families/.test(shown.h) && shown.banner === "Redemption weekend: 50% off" && /\$19\.99/.test(shown.price) && /\$9\.99/.test(shown.price) &&
-    shown.cd && shown.days === "1" && shown.hours === "12" && shown.btn === "Get Sona Pro" && !shown.navy && shown.plansHero && shown.earn, shown);
+  ok("before the end: the plans page, a countdown banner, $19.99 crossed out, $9.99, and the countdown above the button",
+    /Give families/.test(shown.h) && /^50% off Sona Pro ends in 1d 12h /.test(shown.banner) && /\$19\.99/.test(shown.price) && /\$9\.99/.test(shown.price) &&
+    shown.cd && shown.days === "1" && shown.hours === "12" && shown.btn === "Get 50% off Sona Pro" && shown.proBtn === "Get 50% off" && !shown.navy && shown.plansHero && shown.earn && shown.noName, shown);
   const before = posts.length;
   const went = live.page.waitForURL((u) => u.pathname === "/stripe-fake", { timeout: 5000 }).then(() => true, () => false);
   await live.page.click("#proGo");
