@@ -61,6 +61,31 @@ async function go(pg,hash){await pg.evaluate(hash=>location.hash=hash,hash);awai
 const text=async(pg,selector)=>await exists(pg,selector)?await pg.locator(selector).textContent():'';
 const date=n=>{const d=new Date();d.setDate(d.getDate()+n);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');};
 try {
+  await section('A clinician can return to an edited note during a caseload review',async()=>{
+    const {ctx,pg}=await open('#child/c1');
+    const edited='Family asked to review the current home plan at our next visit.';
+    try {
+      const generated=await pg.locator('#chNote').inputValue();
+      await pg.locator('#chNote').fill(edited);
+      await go(pg,'#child/c2');
+      ok('another family has its own note',!(await pg.locator('#chNote').inputValue()).includes(edited));
+      await go(pg,'#caseload');
+      await pg.locator('#clTable [data-note="c1"]').click();
+      ok('caseload copies the clinician’s edits',await pg.evaluate(()=>window.__copied.at(-1))===edited);
+      await go(pg,'#child/c1');
+      ok('the edit is still there after returning to the child',await pg.locator('#chNote').inputValue()===edited);
+      if(await exists(pg,'#chNoteReset')){
+        await pg.locator('#chNoteReset').click();
+        ok('reset restores the generated snapshot',await pg.locator('#chNote').inputValue()===generated);
+        ok('reset is hidden when there is no draft',!await visible(pg,'#chNoteReset'));
+      } else ok('clinician can explicitly restore the generated snapshot',false);
+      await pg.locator('#chNote').fill(edited);
+      await pg.reload();
+      await pg.locator('#page-child.active #chName').getByText('Mia',{exact:false}).waitFor();
+      ok('edits expire on reload',await pg.locator('#chNote').inputValue()===generated);
+      ok('the private note is never posted',!posts.some(p=>JSON.stringify(p.body).includes(edited)));
+    } finally {await ctx.close();}
+  });
   // SLPCLEAN1 (17 Nov 2026): the homework draft and Plan sessions are gone;
   // SLPPRO1 (the same evening): so is Plan activities, which replaced them.
   // tests/sessiongamestest.mjs plays Session games, which replaced it.

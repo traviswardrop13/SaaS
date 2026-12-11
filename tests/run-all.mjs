@@ -190,6 +190,9 @@ const SUITES = [
   "sessiongamestest.mjs", // SLPPRO1: Session games: the AI picks Sona's own games (the catalog held to sona.js), read strictly, never a caseload name; Play now's server yes; game ideas
   "sessplaytest.mjs",      // SESSPLAY1: a game played in a clinician's session: set to the child's sound, every game open in the tab, the family's storage untouched, nothing sent, back to Session games
   "slpworkflowtest.mjs", // quick homework, child navigation, feedback/call UI and failure recovery
+  "slpreviewlisttest.mjs",
+  "slpfamilyhandouttest.mjs",
+  "slparchiveworkflowtest.mjs",
   // slpcommunityapi.mjs and slpcommunitytest.mjs went with the clinician
   // community (Travis, 17 Nov 2026: removed from the dashboard); the delete
   // of an account still scrubs its old posts, pinned in slpapptest.
