@@ -12,13 +12,19 @@ import { readClinicians, readLeads } from "@/lib/founder";
  * too, and Travis sees and emails it from Resend's own dashboard.
  *
  * Every grown-up's email that reaches /api/lead becomes a Resend contact,
- * in one of three segments by who they said they are (Parents, Speech
- * therapists, Other) and, once the phone says they started Sona Premium, in
- * "Started Premium" too. Each contact carries three properties: `role`,
- * `source` (where the address was given) and `plan` ("trial" or "paid").
- * What reaches Resend: the email address, a CLINICIAN's own first name
- * (never a parent's, never a child's: the lead route passes one only for
- * role "slp"), and those three words. Nothing about a child, ever.
+ * in one of two segments: Speech therapists, or Parents. Parents is also
+ * everyone who said "other", and every lead with no role or a role Sona
+ * does not know (the Speech Check, the reminder pledge). "Other", "Started
+ * Premium" and "General" are not segments anymore (Travis, 10 Dec 2026:
+ * contacts live in only those two) and this file must never create them
+ * again. Anyone already sitting only in Other is added to Parents by the
+ * daily run, once, without changing whether they unsubscribed. Each
+ * contact carries three properties: `role`, `source` (where
+ * the address was given) and `plan` ("trial" or "paid"). A purchase is the
+ * plan property only — it does not add a segment. What reaches Resend: the
+ * email address, a CLINICIAN's own first name (never a parent's, never a
+ * child's: the lead route passes one only for role "slp"), and those three
+ * words. Nothing about a child, ever.
  *
  * Unsubscribes, both ways:
  *  - an address in Sona's `email:unsub` (lib/report.ts suppressed: the exact
@@ -50,13 +56,20 @@ const RETRY_MS = 1100;
 export type Role = "parent" | "slp" | "other";
 export type Plan = "trial" | "paid" | "";
 
-/** The segments Travis sees in Resend, by the key Sona files them under. */
-export const SEGMENTS: Record<Role | "plan", string> = {
+/** The only segments Sona files a contact into, or creates when one is missing. */
+export const SEGMENTS = {
   parent: "Parents",
   slp: "Speech therapists",
-  other: "Other",
-  plan: "Started Premium",
-};
+} as const;
+export type SegmentKey = keyof typeof SEGMENTS;
+
+/**
+ * Segments Travis is deleting in Resend. A contact is never filed in one,
+ * and ensureList never creates one — not when it is missing, and not when
+ * a cached id for it is stale.
+ */
+const RETIRED_SEGMENTS = new Set(["other", "started premium", "general"]);
+
 export const PROPERTIES = ["role", "source", "plan"] as const;
 
 /** Addresses Resend already has (from /api/lead or the backfill). lib/founder
@@ -65,6 +78,11 @@ export const PROPERTIES = ["role", "source", "plan"] as const;
 export const SYNCED = "resend:synced";
 /** Set once Kit's unsubscribes are in `email:unsub` (JSON: when, how many). */
 export const KIT_DONE = "resend:kitunsub";
+/**
+ * The one-time move of anyone still in Other onto Parents. "done", or the
+ * id of the last contact already moved (the next run continues after it).
+ */
+export const OTHER_MOVE = "resend:othermove";
 
 export type ListResult = { ok: boolean; status: number; detail: string };
 
@@ -73,12 +91,21 @@ export function contactsConfigured(): boolean {
 }
 
 /**
- * Who a lead is, for the segment: clinicians (SLPs and SLPAs), "other", and
- * parents, which is also every lead that arrives without a role (the Speech
- * Check, the reminder pledge). The same three Kit's tags were.
+ * Who a lead is, for the contact's `role` property: clinicians (SLPs and
+ * SLPAs), "other", and parents. A missing role, or any word that is not
+ * those three, is a parent (the Speech Check, the reminder pledge). The
+ * segment is chosen separately: see segmentKey.
  */
 export function roleOf(role: unknown): Role {
   return role === "slp" ? "slp" : role === "other" ? "other" : "parent";
+}
+
+/**
+ * Which of the two segments a lead belongs in. Clinicians are Speech
+ * therapists. "other", a missing role and anything unknown are Parents.
+ */
+export function segmentKey(role: unknown): SegmentKey {
+  return roleOf(role) === "slp" ? "slp" : "parent";
 }
 
 /**
@@ -142,9 +169,16 @@ function why(c: Call): string {
  * store under the key's own hash (a new Resend account, a new key, starts
  * fresh). A segment or property Travis already made by the same name is
  * used, never a second copy.
+ *
+ * v2 (10 Dec 2026): the previous key, `resend:list:<hash>`, cached ids for
+ * Other and Started Premium. Those segments are being deleted, and Resend
+ * refuses a contact create that names a deleted segment — so the whole add
+ * fails. This key is never that cache. A hash that still carries a retired
+ * segment field is not trusted either (ensureList looks the two live
+ * segments up by name and writes only those).
  */
 function listKey(): string {
-  return "resend:list:" + createHash("sha256").update(process.env.RESEND_API_KEY || "").digest("hex").slice(0, 12);
+  return "resend:list:v2:" + createHash("sha256").update(process.env.RESEND_API_KEY || "").digest("hex").slice(0, 12);
 }
 
 function hashOf(raw: unknown): Record<string, string> {
@@ -154,8 +188,8 @@ function hashOf(raw: unknown): Record<string, string> {
   return out;
 }
 
-type Segs = Record<Role | "plan", string>;
-const SEG_KEYS = Object.keys(SEGMENTS) as (Role | "plan")[];
+type Segs = Record<SegmentKey, string>;
+const SEG_KEYS = Object.keys(SEGMENTS) as SegmentKey[];
 
 async function listAll(io: Io, path: string): Promise<{ ok: true; rows: Record<string, unknown>[] } | { ok: false; c: Call }> {
   const rows: Record<string, unknown>[] = [];
@@ -178,7 +212,12 @@ export async function ensureList(io: Io = realIo()): Promise<{ ok: true; segs: S
   const key = listKey();
   let have: Record<string, string> = {};
   try { have = hashOf(await io.kv(["HGETALL", key])); } catch { have = {}; }
-  if (SEG_KEYS.every((k) => have["seg:" + k]) && have.props === "1") {
+  // A field for a segment this build does not file into (Other, Started
+  // Premium, General, or anything else) means the cache is from before the
+  // two-segment list. Using it would send a deleted id and Resend would
+  // refuse the contact. Look the live two up by name instead.
+  const retiredCached = Object.keys(have).some((k) => k.startsWith("seg:") && !(k.slice(4) in SEGMENTS));
+  if (!retiredCached && SEG_KEYS.every((k) => have["seg:" + k]) && have.props === "1") {
     return { ok: true, segs: Object.fromEntries(SEG_KEYS.map((k) => [k, have["seg:" + k]])) as Segs };
   }
 
@@ -194,11 +233,15 @@ export async function ensureList(io: Io = realIo()): Promise<{ ok: true; segs: S
     const byName = new Map(segs.rows.map((s) => [String(s.name || "").toLowerCase(), String(s.id || "")]));
     const found: Partial<Segs> = {};
     for (const k of SEG_KEYS) {
-      let id = byName.get(SEGMENTS[k].toLowerCase()) || "";
+      const name = SEGMENTS[k];
+      // The allow-list is the two names above. A retired name here is a
+      // bug, and the answer is to add nobody rather than recreate it.
+      if (RETIRED_SEGMENTS.has(name.toLowerCase())) return { ok: false, detail: "refusing to create " + name, status: 0 };
+      let id = byName.get(name.toLowerCase()) || "";
       if (!id) {
-        const made = await resend(io, "/segments", "POST", { name: SEGMENTS[k] });
+        const made = await resend(io, "/segments", "POST", { name });
         id = made.ok && made.json ? String(made.json.id || "") : "";
-        if (!id) return { ok: false, detail: "segment " + SEGMENTS[k] + " " + why(made), status: made.status };
+        if (!id) return { ok: false, detail: "segment " + name + " " + why(made), status: made.status };
       }
       found[k] = id;
     }
@@ -216,7 +259,9 @@ export async function ensureList(io: Io = realIo()): Promise<{ ok: true; segs: S
     const fields: (string | number)[] = [];
     for (const k of SEG_KEYS) fields.push("seg:" + k, String(found[k]));
     fields.push("props", "1");
-    try { await io.kv(["HSET", key, ...fields]); } catch { /* found again next time */ }
+    // Replace the hash, so a retired field (seg:other, seg:plan) cannot
+    // survive beside the live ids and keep the cache untrusted.
+    try { await io.kv(["DEL", key]); await io.kv(["HSET", key, ...fields]); } catch { /* found again next time */ }
     return { ok: true, segs: found as Segs };
   } finally {
     try { await io.kv(["DEL", LIST_LOCK]); } catch { /* it expires */ }
@@ -343,7 +388,11 @@ async function upsertOnce(c: Contact & { email: string }, io: Io): Promise<ListR
 
   const list = await ensureList(io);
   if (!list.ok) return { ok: false, full: false, local: list.detail === "the list is being set up", status: list.status, detail: list.detail };
-  const segIds = [list.segs[role], ...(plan ? [list.segs.plan] : [])];
+  // One segment: Speech therapists, or Parents. "other" and any unknown
+  // role are Parents. The plan property is saved below; it is not a segment.
+  const segId = list.segs[segmentKey(role)];
+  if (!segId) return { ok: false, full: false, local: true, status: 0, detail: "no segment" };
+  const segIds = [segId];
 
   const made = await resend(io, "/contacts", "POST", {
     email,
@@ -606,8 +655,14 @@ export async function syncUnsubscribes(opts: { deadline?: number } = {}, io: Io 
 /**
  * THE DAILY RUN, PART TWO (after the emails, with the time left). First the
  * posts that did not fully land (RETRY: new sign-ups and purchases, which
- * /api/lead would have added anyway), then a batch of the addresses Sona
- * already held and Resend does not have yet. That second part waits until
+ * /api/lead would have added anyway). Then anyone Resend still has in the
+ * old Other segment is added to Parents (moveOtherIntoParents): the backfill
+ * of new addresses skips anyone already in `resend:synced`, and that is
+ * exactly the people who would be left in no segment once Other is deleted.
+ * It does not recreate Other, it does not take them out of it (Travis
+ * deletes the segment), and it never changes whether they unsubscribed.
+ * Then a batch of the addresses Sona already held and Resend does not have
+ * yet. That part waits until
  * Kit's leavers are in: without KIT_API_KEY it waits for good, because
  * putting someone who left Kit back on a list is the one mistake here that
  * cannot be taken back. A clinician's account is never rewritten here (a
@@ -640,6 +695,13 @@ export async function backfill(opts: { deadline?: number; batch?: number; people
     else if (stop(r)) { out.detail = r.detail; out.ok = true; return out; }
     await io.sleep(600);
   }
+
+  // Other's members, before the older-address batch. A send-only key stops
+  // here, the same as a purchase: nothing below would land either.
+  const moved = await moveOtherIntoParents(io, { deadline });
+  if (!moved.ok && (moved.status === 401 || moved.status === 403 || moved.status === 429)) {
+    out.detail = moved.detail; out.ok = true; return out;
+  }
   let tried = 0;
 
   let kitDone = false;
@@ -664,5 +726,74 @@ export async function backfill(opts: { deadline?: number; batch?: number; people
   out.left = todo.length - out.added;
   out.ok = true;
   if (!out.detail) out.detail = "done";
+  return out;
+}
+
+/**
+ * Anyone Resend still has in Other, onto Parents. One pass, paced, a little
+ * of the daily run at a time: the place it stopped is OTHER_MOVE, and
+ * "done" once Other is gone or its last contact has been added. Adding
+ * them to Parents is the whole change. Nothing is read off the contact
+ * except the address, and nothing is written but the segment, so a person
+ * who unsubscribed stays unsubscribed.
+ *
+ * Started Premium is not moved. The old filing put every one of those
+ * contacts in Parents or Speech therapists as well, so deleting that
+ * segment does not leave them out. General was never a segment this code
+ * filed anyone into.
+ */
+export async function moveOtherIntoParents(io: Io = realIo(), opts: { deadline?: number; cap?: number } = {}):
+  Promise<{ ok: boolean; status: number; moved: number; detail: string }> {
+  const out = { ok: false, status: 0, moved: 0, detail: "" };
+  if (!contactsConfigured()) { out.detail = "not configured"; return out; }
+  const deadline = opts.deadline ?? Date.now() + 20000;
+  const cap = opts.cap ?? 40;
+  let mark = "";
+  try { const v = await io.kv(["GET", OTHER_MOVE]); mark = typeof v === "string" ? v : ""; } catch { mark = ""; }
+  if (mark === "done") { out.ok = true; out.detail = "done"; return out; }
+  const keep = async (at: string) => { try { await io.kv(["SET", OTHER_MOVE, at]); } catch { /* continues from the same place */ } };
+  if (Date.now() > deadline) { out.ok = true; out.detail = "stopped for time"; return out; }
+
+  const list = await ensureList(io);
+  if (!list.ok) { out.status = list.status; out.detail = list.detail; return out; }
+  const parents = list.segs.parent;
+  if (!parents) { out.detail = "no segment"; return out; }
+
+  // Read the names. Never create Other: if Travis has already deleted it,
+  // there is nothing to move.
+  const segs = await listAll(io, "/segments");
+  if (!segs.ok) { out.status = segs.c.status; out.detail = "segments " + why(segs.c); return out; }
+  const other = segs.rows.find((s) => String(s.name || "").toLowerCase() === "other");
+  const otherId = other && String(other.id || "");
+  if (!otherId) { await keep("done"); out.ok = true; out.detail = "Other is already gone"; return out; }
+
+  let after = mark;
+  for (let page = 0; page < 20; page++) {
+    if (out.moved >= cap || Date.now() > deadline) { await keep(after); out.ok = true; out.detail = "continues tomorrow"; return out; }
+    const path = "/segments/" + encodeURIComponent(otherId) + "/contacts?limit=100" + (after ? "&after=" + encodeURIComponent(after) : "");
+    const c = await resend(io, path, "GET");
+    if (!c.ok || !c.json) { await keep(after); out.status = c.status; out.detail = "contacts " + why(c); return out; }
+    const data = Array.isArray(c.json.data) ? (c.json.data as Record<string, unknown>[]) : [];
+    if (!data.length) { await keep("done"); out.ok = true; out.detail = "done"; return out; }
+    for (const row of data) {
+      if (out.moved >= cap || Date.now() > deadline) { await keep(after); out.ok = true; out.detail = "continues tomorrow"; return out; }
+      const email = cleanEmail(row.email);
+      const id = String(row.id || "");
+      if (!email) { if (id) after = id; continue; }
+      await io.sleep(550);
+      const s = await resend(io, "/contacts/" + encodeURIComponent(email) + "/segments/" + encodeURIComponent(parents), "POST");
+      // 409/422: already in Parents. 404: Resend no longer has this contact.
+      // Either way the move is finished for them. Any other refusal stops
+      // here, and tomorrow starts at this same contact.
+      if (!s.ok && s.status !== 409 && s.status !== 422 && s.status !== 404) {
+        await keep(after); out.status = s.status; out.detail = "segment " + why(s); return out;
+      }
+      if (id) after = id;
+      out.moved++;
+    }
+    if (!c.json.has_more) { await keep("done"); out.ok = true; out.detail = "done"; return out; }
+  }
+  await keep(after);
+  out.ok = true; out.detail = "continues tomorrow";
   return out;
 }
