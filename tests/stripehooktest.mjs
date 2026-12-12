@@ -52,6 +52,8 @@ globalThis.fetch = async (url, init = {}) => {
     if (op === "SET") { if (a.includes("NX") && K.has(a[0])) result = null; else { K.set(a[0], String(a[1])); result = "OK"; } }
     else if (op === "DEL") result = K.delete(a[0]) ? 1 : 0;
     else if (op === "GET") result = K.get(a[0]) ?? null;
+    else if (op === "SISMEMBER" || op === "SMEMBERS") result = op === "SMEMBERS" ? [] : 0;
+    else if (op === "SADD") result = 0;
     else if (op === "GETDEL") { result = K.has(a[0]) ? K.get(a[0]) : null; K.delete(a[0]); }
     else if (op === "EXPIRE") result = 1;
     else if (op === "EVAL" && (String(a[0]).startsWith("-- slpbuymail:release\n") || String(a[0]).startsWith("-- parentmail:release\n"))) result = K.get(a[2]) === a[3] ? (K.delete(a[2]) ? 1 : 0) : 0;

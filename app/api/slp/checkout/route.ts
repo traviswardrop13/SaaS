@@ -4,7 +4,7 @@ import { kvConfigured, kvCmd } from "@/lib/slpAuth";
 import { tellCrm, safeAttrib } from "@/lib/slpLead";
 import { rateLimit } from "@/lib/rateLimit";
 import { foreignOrigin } from "@/lib/origin";
-import { cleanRef } from "@/lib/referral";
+import { cleanRef, referralCheckoutCoupon, referralFreeTerms } from "@/lib/referral";
 import { ANNUAL_OFFER, annualOfferOpen, annualOfferCheckout } from "@/lib/slpAnnualOffer";
 import { DISCOUNT_OFFER, discountOn, discountTerms, ensureDiscountCoupon } from "@/lib/slpDiscount";
 import {
@@ -139,6 +139,13 @@ export async function POST(req: NextRequest) {
     catch (e) { console.error("[slp checkout] the Black Friday coupon is unavailable:", e instanceof Error ? e.message : String(e)); }
   }
   if (annual || bfCoupon) trial = false;
+  // Refer 3 SLPs: a clinician who already has 3 paying referrals checks out
+  // at $0, so the first invoice is free too (the webhook would only catch
+  // the invoices after this one). No email means we cannot know yet.
+  // The free trial stays: neither it nor the coupon charges today, and the
+  // coupon keeps Sona Pro free after the trial while 3 are still paying.
+  let referCoupon = "";
+  if (email && !annual) referCoupon = await referralCheckoutCoupon(email, stripe);
 
   const origin = new URL(req.url).origin;
   const priceId = process.env.STRIPE_PRICE_ID_SLP_PRO;
@@ -164,11 +171,13 @@ export async function POST(req: NextRequest) {
   const campaign = annual ? ANNUAL_OFFER : discounting ? DISCOUNT_OFFER : bfCoupon ? BF_OFFER : "";
   const metadata: Record<string, string> = { plan: PRO_PLAN, ...(email ? { slp: email } : {}), from: "plans", ...(campaign ? { offer: campaign } : {}), ...(ref ? { ref } : {}) };
   const keeps = "your families keep every game to the end of the month you paid for.";
-  const terms = trial
-    ? "No charge today. Your free trial lasts " + PRO_TRIAL_DAYS + " days; after that, " + PRO_PRICE + " " + PRO_PER + " until you cancel. Cancel before the trial ends and you pay nothing."
-    : discounting
-      ? discountTerms()
-      : bfCoupon
+  const terms = referCoupon
+    ? referralFreeTerms(PRO_PRICE, PRO_PER, PRO_TRIAL_DAYS, trial)
+    : trial
+      ? "No charge today. Your free trial lasts " + PRO_TRIAL_DAYS + " days; after that, " + PRO_PRICE + " " + PRO_PER + " until you cancel. Cancel before the trial ends and you pay nothing."
+      : discounting
+        ? discountTerms()
+        : bfCoupon
         ? BF_PRICE + " a month for your first " + BF_MONTHS + " months (Black Friday), then " + PRO_PRICE + " " + PRO_PER + ". Charged today and every month until you cancel. Cancel anytime: " + keeps
         : PRO_PRICE + " " + PRO_PER + ", charged today and every month until you cancel. Cancel anytime: " + keeps;
 
@@ -177,7 +186,8 @@ export async function POST(req: NextRequest) {
     const billing = annual ? await annualOfferCheckout(stripe) : {
       line_items,
       custom_text: { submit: { message: terms } },
-      ...(bfCoupon ? { discounts: [{ coupon: bfCoupon }] } : {}),
+      // The referral coupon wins over Black Friday: 100% off is the price.
+      ...((referCoupon || bfCoupon) ? { discounts: [{ coupon: referCoupon || bfCoupon }] } : {}),
     };
     const session = await stripe.checkout.sessions.create({
       mode: "subscription",

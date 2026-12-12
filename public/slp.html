@@ -769,7 +769,7 @@
       <a class="nav-item" data-page="caseload" href="#caseload"><span class="icon"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2m20 0v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/><circle cx="9" cy="7" r="4"/></svg></span> Caseload <span class="badge" id="familyCount" style="display:none;">0</span></a>
       <!-- Sona Clinic's owner only (the plan's answer shows it). -->
       <a class="nav-item" data-page="team" href="#team" hidden><span class="icon"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 21h18"/><path d="M5 21V7l7-4 7 4v14"/><path d="M9 21v-5h6v5"/></svg></span> Your clinic</a>
-      <a class="nav-item" data-page="refer" href="#refer" data-sells><span class="icon"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="8" width="18" height="13" rx="2"/><path d="M12 8v13M3 12h18M12 8c-1.5-3-5-4-5-1.5S10 8 12 8zm0 0c1.5-3 5-4 5-1.5S14 8 12 8z"/></svg></span> Share &amp; earn</a>
+      <a class="nav-item" data-page="refer" href="#refer" data-sells><span class="icon"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="8" width="18" height="13" rx="2"/><path d="M12 8v13M3 12h18M12 8c-1.5-3-5-4-5-1.5S10 8 12 8zm0 0c1.5-3 5-4 5-1.5S14 8 12 8z"/></svg></span> Refer SLPs</a>
       <a class="nav-item nav-bottom" data-page="settings" href="#settings"><span class="icon"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 17h16"/><circle cx="9" cy="7" r="3" fill="white"/><circle cx="15" cy="17" r="3" fill="white"/></svg></span> Settings</a>
     </nav>
     <div class="sidebar-bottom">
@@ -1302,26 +1302,25 @@
         </div>
       </div>
 
-      <!-- SHARE & EARN (REFER1, 20 Nov 2026, Travis: every account gets a link
-           to share with other SLPs and earns $8 a month per paying one, so
-           three pay for their own Sona Pro; real cash, paid by hand from
-           /leads.html). Therapist to therapist only: never a family.
-           /api/slp/referral makes the code and counts. Web only. -->
+      <!-- REFER 3 SLPs (10 Dec 2026). Therapist to therapist only: never a
+           family. /api/slp/referral makes the code and counts. The free
+           Sona Pro is a Stripe coupon, applied when 3 are paying. Web only. -->
       <div class="page" id="page-refer" data-sells>
-        <div class="page-header"><div><h1>Share &amp; earn</h1><p>Send Sona to other speech therapists. Get paid while they use it.</p></div></div>
+        <div class="page-header"><div><h1>Refer 3 SLPs, get Sona Pro free</h1><p>Send Sona to other speech therapists. When 3 of them pay, your Sona Pro is free.</p></div></div>
         <div class="card refer-card">
-          <h2>Earn $8 a month for each therapist who pays</h2>
-          <p class="sub">When a speech therapist starts Sona Pro with your link and keeps paying, we pay you $8 every month. Three paying therapists cover your own Sona Pro.</p>
+          <h2>Refer 3 SLPs, get Sona Pro free</h2>
+          <p class="sub">When a speech therapist starts Sona Pro with your link and keeps paying, they count toward your 3. Your own Sona Pro is free for as long as at least 3 keep paying.</p>
           <label class="fl" for="refLink">Your link</label>
           <div class="linkbox" style="margin-top:0;"><input id="refLink" type="text" readonly value="Loading…" /><button class="btn sm" id="refCopy" type="button" disabled>Copy</button></div>
           <div class="refer-stats" id="refStats" hidden>
             <div><b id="refSigned">0</b><span>signed up</span></div>
             <div><b id="refTrial">0</b><span>on free trial</span></div>
-            <div><b id="refPaying">0</b><span>paying</span></div>
-            <div><b id="refEarn">$0</b><span>you earn a month</span></div>
+            <div><b id="refPaying">0 of 3</b><span>paying</span></div>
+            <div><b id="refReward">Not yet</b><span>your Sona Pro</span></div>
           </div>
+          <p class="sub" id="refProgress" hidden></p>
           <p class="sub" id="refMsg" role="status"></p>
-          <p class="workflow-note">Only speech therapists count, not the families on your caseload. A therapist counts once their free trial ends and they pay. We'll email you to set up payment once you're earning.</p>
+          <p class="workflow-note">Only speech therapists count, not the families on your caseload. A therapist counts once their free trial ends and they pay.</p>
         </div>
       </div>
 
@@ -1613,7 +1612,7 @@
       document.querySelectorAll(".page").forEach(function(p){p.classList.remove("active");});
       var el=$("page-"+name); if(el)el.classList.add("active");
       document.querySelectorAll(".nav-item").forEach(function(n){var active=n.dataset.page===name||(name==="child"&&n.dataset.page==="caseload")||(name==="feedback"&&n.dataset.page==="settings");n.classList.toggle("active",active);if(active)n.setAttribute("aria-current","page");else n.removeAttribute("aria-current");});
-      $("pageCrumb").textContent={play:"Session games",today:"Today",caseload:"Caseload",child:"Child overview",team:"Your clinic",settings:"Settings",feedback:"Talk to Rachel",refer:"Share & earn",onboarding:"Welcome",locked:"Sona Pro",applock:"Sona Pro"}[name]||"Session games";
+      $("pageCrumb").textContent={play:"Session games",today:"Today",caseload:"Caseload",child:"Child overview",team:"Your clinic",settings:"Settings",feedback:"Talk to Rachel",refer:"Refer SLPs",onboarding:"Welcome",locked:"Sona Pro",applock:"Sona Pro"}[name]||"Session games";
       document.title="Sona · "+$("pageCrumb").textContent;
       setMenu(false);
       window.scrollTo(0,0);
@@ -3115,7 +3114,11 @@
       fetch("/api/slp/referral",{cache:"no-store"}).then(function(r){return r.json();}).then(function(j){
         if(!j||!j.ok){$("refLink").value="";$("refMsg").textContent=(j&&j.error)||"Couldn't load your link. Try again.";return;}
         REFER_DATA=j;$("refLink").value=j.link;$("refCopy").disabled=false;
-        $("refSigned").textContent=j.signedUp;$("refTrial").textContent=j.trialing;$("refPaying").textContent=j.paying;$("refEarn").textContent=j.monthly;
+        $("refSigned").textContent=j.signedUp;$("refTrial").textContent=j.trialing;
+        $("refPaying").textContent=j.paying+" of "+(j.need||3);
+        $("refReward").textContent=j.free?"Free":"Not yet";
+        $("refProgress").hidden=false;
+        $("refProgress").textContent=j.free?"Your Sona Pro is free for as long as at least 3 keep paying.":(j.progress||"");
         $("refStats").hidden=false;
       }).catch(function(){$("refMsg").textContent="Couldn't load your link. Check your connection.";});
     }
