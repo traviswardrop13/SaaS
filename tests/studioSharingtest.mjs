@@ -223,11 +223,28 @@ const updated = await login(user, reset.password);
 assert.deepEqual((await sync(updated)).activities, [preview.activity]);
 console.log("PASS invite claim, second device, ticket renewal, removal and password rotation");
 
+// Exercise the upgrade with an existing book on the same family shelf.
+// The signature protects the vehicle, difficulty and destination, too.
+const originalBrief = create.brief;
 for (let i = 1; i < 8; ++i) {
+  if (i <= 2) {
+    create.brief = {...originalBrief, kind:"game", play:i===1?"world":"color", length:6,
+      interests:["puppies","soccer"], design:{vehicle:"train", palette:"mint", mission:"rescue", hero:"panda", difficulty:"regular"}};
+    await post(path, { ...joined, action: "create", brief: {...create.brief, paints: {window:2}} }, 400);
+  } else create.brief = originalBrief;
   const { draft } = await post(path, { ...joined, action: "create", brief: create.brief }, 200);
   await post(path, { ...joined, action: "publish", draft }, 200);
 }
-assert.equal((await sync(updated)).activities.length, 8);
+const delivered = (await sync(updated)).activities;
+assert.equal(delivered.length, 8);
+for(const mode of ["world","color"]) {
+  const a = delivered.find(x=>x.play===mode);
+  assert.equal(a.design.vehicle,"train");
+  assert.equal(a.buddy,"panda");
+  assert.equal(a.steps.length,6);
+  assert.ok(!("paints" in a));
+}
+console.log("PASS book, adventure and coloring album on the same family login");
 await post(path, { ...joined, action: "create", brief: create.brief }, 409);
 assert.equal(generations, 9);
 paid = dashboard = false;

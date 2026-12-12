@@ -1,19 +1,25 @@
-# Sona Studio
+# Sona Studio · Adventure worlds
 
 Review candidate for the clinician dashboard, family API and iPhone creator. All server routes are off by default. No existing tiers change. Family access to a shared activity does not require a Studio purchase. Creating a new activity uses a separate permission.
 
+## What a child gets
+
+A world is a connected game. The short route is assembly → painting → map → race. The longer route adds matching pairs and a pattern challenge. A child builds and customizes one vehicle, then follows a trail and steers to finish the mission. Each playable turn uses the app’s normal spoken-word gate. Looking at the map, drawing, completing a puzzle or watching an animation cannot award a speech rep.
+
+Families can also make an independent coloring album, vehicle workshop, race, trail game, picture book or one of the three original puzzle formats. A saved creation can seed a new edition without overwriting the original. Parent artwork and stickers persist in the device’s child-scoped library. Art for a therapist’s shared world stays in memory and clears when access changes. No drawing data is included in a sharing or generation request.
+
 ## Review the flow
 
-- A parent opens Grown-ups → Practice → Sona Studio in the matching iPhone Debug project. They type or dictate an idea, check the activity, revise and save it. Try “Make a four-turn matching game about rockets and lightning for the R sound” followed by “Make it a silly book.” Try changing children and returning to the original child.
+- A parent opens Grown-ups → Practice → Sona Studio in the matching iPhone Debug project. They type or dictate an idea, check the activity, revise and save it. Try “Make a four-stop rocket adventure with space and dinosaurs for the R sound” followed by “Make it a train delivery with a fox pilot.” Paint a few parts, add a sticker and check the same ride at the final stop. Try “Make it a coloring book” and check the gallery. Try changing children and returning to the original child.
 - A clinician opens Sona Studio next to a new family login or from the linked child's dashboard. Check the recipient and target, review every page or turn, then send. Try a second login, revocation, and a password reset using synthetic accounts. The first family must never see another login’s work. Existing installs may need to sign in again for a bound ticket.
 - The family's Games and Books tabs show compatible items under Made for you. An active practice focus and specific assignments take priority. Linked items refresh on app activation and tab changes. Family progress sharing remains a separate choice. A fresh sync needs network access.
 - Ask Rachel to check sound selection, word positions and homework handling, the generated text and the silent, skipped and voiced flows on iPhone before release. Check older phones, VoiceOver, text size, offline recovery, local dictation and denied permissions.
 
 ## What the model receives
 
-The same parser and catalog run in the dashboard and iOS. They turn a message into one to five interests, a target, length, tone, format, game mode and revision number. A named character can map to a broad interest such as lightning. Unrecognized details cannot reach the writer. The model receives these preferences, permissible words, settings and an original animal hero. The server never sends family identifiers, speech audio, login details, homework records or raw chat to the model.
+The same parser and catalog run in the dashboard and iOS. They turn a message into one to five interests, a target, length, tone, format, game mode and revision number. The five new game modes also accept a validated design with one of six vehicles, four palettes, three challenge levels, three missions and an optional hero override. A named character can map to a broad interest such as lightning. Unrecognized details cannot reach the writer. The model receives these preferences, permissible words, settings and an original animal hero. The server never sends family identifiers, speech audio, login details, homework records or raw chat to the model.
 
-The writer returns plain structured story text for four or six turns. The server checks vocabulary, text and assets, then requests a second safety review. The adult sees the draft before saving or sharing. Failed reviews, missing AI configuration or exhausted AI budgets use the labeled guided version. It uses one original manuscript for each of 18 initial sounds and artwork from Sona’s catalog. The 84 themes, three puzzle modes and book reader are constrained choices. The model cannot supply scripts or arbitrary media.
+The writer returns plain structured story text for four or six turns. The server checks vocabulary, text and assets, then requests a second safety review. The adult sees the draft before saving or sharing. Failed reviews, missing AI configuration or exhausted AI budgets use the labeled guided version. It uses one original manuscript for each of 18 initial sounds and artwork from Sona’s catalog. The 84 themes, 18 original vector pictures with 312 paintable parts, activities, and narration are constrained choices. When enabled, the writer gets the sequence of actions and pictures for the adventure. The approved mechanics come from the installed player. Children can choose a sticker for an interest even when a dedicated illustration for that theme is unavailable. The model cannot supply scripts or arbitrary media.
 
 Parent creations stay on the device, up to 16 per child. Shared activities are held separately from progress, up to eight per family login. Draft proofs last 30 minutes. Unclaimed shares follow invite expiry. Claimed shelves have a 150-day lifetime on claim or write, subject to the underlying login and account. Revocation and deletion remain available when creation access lapses.
 
@@ -28,10 +34,11 @@ Parent creations stay on the device, up to 16 per child. Shared activities are h
 
 ## Verification
 
-Run the focused checks below. They use synthetic inputs and mock billing and AI providers. A new activity must be valid for both platforms. Keep public/studio-brief.js and public/studio-catalog.json byte-identical to StudioBrief.txt and StudioCatalog.json in the iPhone project's Content directory.
+Run the focused checks below. They use synthetic inputs and mock billing and AI providers. A new activity must be valid for both platforms. Keep public/studio-brief.js, public/studio-catalog.json and public/studio-art.json byte-identical to StudioBrief.txt, StudioCatalog.json and StudioArt.json in the iPhone project's Content directory.
 
 ```sh
 node tests/studiotest.mjs
+node tests/studioWorldGuidedtest.mjs
 node tests/studioSharingtest.mjs
 node tests/studioAccesstest.mjs
 node tests/studioDashboardtest.mjs

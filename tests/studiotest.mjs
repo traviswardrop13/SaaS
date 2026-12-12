@@ -56,6 +56,14 @@ const {readBrief,readActivity,generateStudio}=mod.exports;
 assert.deepEqual(readBrief(first),first);
 for (const bad of [{sound:'THV'},{length:100},{revision:NaN},{interests:['Pikachu']},{interests:['__proto__']},{play:'code'},{kind:'link'},{sound:'constructor'},{interests:[]},{interests:['space','space']},{name:'Eli'},{interests:['space','my full name']}]) assert.equal(readBrief({...first,...bad}), null, JSON.stringify(bad));
 delete process.env.ANTHROPIC_API_KEY;
+const world = {...first, play:"world", length:4, design:{vehicle:"rover", hero:"unicorn", difficulty:"easy", palette:"mint", mission:"rescue"}};
+assert.deepEqual(readBrief(world),world);
+for (const invalid of [{hero:"a child"}, {palette:"file://"}, {url:"https://example.com"}, {mission:"drive"}, {vehicle:"__proto__"}, {difficulty:"all"}]) {
+  assert.equal(readBrief({...world, design:{...world.design,...invalid}}),null);
+}
+for (const fields of [{kind:"book"},{play:"match"},{design:null},{design:undefined}]) {
+  assert.equal(readBrief({...world,...fields}),null);
+}
 const actor='clinician@example.invalid';
 for(const sound of Object.keys(words)) for(const kind of ['book','game']) for(const tone of ['silly','calm','adventure']){
   const brief={...next,sound,kind,tone};
@@ -102,6 +110,27 @@ assert.ok(JSON.stringify(submitted).includes('lightning'));
 review='REJECT'; assert.equal((await generateStudio(first,actor)).source,'guided'); review='SAFE';
 for(const broken of [{...reply,stop_reason:'refusal'},response({...manuscript,title:'Book by Pikachu'}),response({...manuscript,steps:manuscript.steps.slice(1)}),response({title:'Robots',steps:manuscript.steps.map(s=>({...s,text:'School address please'}))}),response({title:'Oops',steps:manuscript.steps.map(s=>({...s,word:'knife'}))})]) {
   reply=broken;assert.equal((await generateStudio(first,actor)).source,'guided');
+}
+reply=response({...manuscript,steps:manuscript.steps.slice(0,world.length)});
+const journey=await generateStudio(world,actor);
+assert.equal(journey.source,'ai');
+assert.equal(journey.activity.buddy,'unicorn');
+assert.deepEqual(journey.activity.design,world.design);
+assert.equal(readActivity({...journey.activity,buddy:"panda"}),null);
+assert.equal(readActivity({...journey.activity,design:{...world.design, color:"private text"}}),null);
+assert.equal(readActivity({...journey.activity,design:null}),null);
+const instructions=JSON.parse(submitted.messages[0].content);
+assert.deepEqual(instructions.route.map(t=>t.action),["build","color","trail","race"]);
+assert.equal(instructions.hero,'unicorn');
+assert.equal(instructions.route[1].picture,'rover');
+assert.ok(!JSON.stringify(instructions).includes("Pikachu"));
+for(const play of ["build","race","color","world","trail"]){
+  for (const length of [4,6]) {
+    const b = {...world, play, length};
+    const tx = window.SonaBrief.guided(b,catalog,randomUUID());
+    assert.deepEqual(readActivity(tx),JSON.parse(JSON.stringify(tx)),play);
+    assert.equal(tx.buddy,'unicorn');
+  }
 }
 allow=false;
 const before=calls;

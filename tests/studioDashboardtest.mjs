@@ -80,6 +80,7 @@ try {
   await click("#invList [data-studio]");
   await wait("#studioMessage");
   assert.deepEqual(calls[0],{action:"list",inv:family.token});
+  assert.equal(await loc("#studioMode").inputValue({timeout:500}),"world","the multi-activity world opens first");
   await fits();
   await screenshot("compose");
   await page.getByRole("button", {name:"Book",exact:true}).click();
@@ -103,9 +104,11 @@ try {
   assert.equal(calls.length,2);
   await fill("Make it a shorter game");
   await click("#studioCreate");
-  await wait("#studioNext");
+  await wait(".ss-review [data-mode=world]");
   assert.equal(calls[2].brief.kind,"game");
   assert.equal(calls[2].brief.length,4);
+  assert.equal(calls[2].brief.play,"world");
+  assert.equal(await loc(".ss-review .ss-route li").count(),4);
   assert.deepEqual(calls[2].brief.interests,calls[1].brief.interests);
   assert.equal(calls.length,3,"draft requests never send an activity to a family");
   for (let i=1;i<4;i++) {
@@ -116,10 +119,26 @@ try {
   await click("#studioPublish");
   assert.equal(calls.length,3,"changes must be reviewed before sharing");
   await fill("");
+  await click("#studioCustomize summary");
+  await loc("#studioVehicle").selectOption("rover");
+  await click("#studioPublish");
+  assert.equal(calls.length,3,"updated customization cannot publish stale content");
+  await click("#studioResetDesign");
   await click("#studioPublish");
   await wait("[data-studio-remove]");
   assert.deepEqual(calls[3],{action:"publish",inv:family.token,draft:"server-proof"});
   await screenshot("shelf");
+  await click(".ss-openItem");
+  await click("#studioRemix");
+  assert.equal(await loc("#studioMode").inputValue(),"world");
+  assert.equal(calls.length,4,"opening remix makes no private draft or shelf writes");
+  await fill("Turn it into a coloring album.");
+  await click("#studioCreate");
+  await wait(".ss-review [data-mode=color]");
+  assert.equal(calls.at(-1).brief.play,"color");
+  assert.deepEqual(calls.at(-1).brief.interests,calls[2].brief.interests);
+  assert.equal(calls.at(-1).brief.design.vehicle,calls[2].brief.design.vehicle);
+  assert.equal(shelves[family.token][0].play,"world","remixing leaves the original untouched");
   await click("#studioClose");
   await at("child/kid2");
   await wait("#chName:text('No login')");
@@ -177,8 +196,9 @@ try {
   await page.setViewportSize({width:1024,height:768});
   await page.evaluate(async () => {
     const catalog = await fetch("/studio-catalog.json").then(r=>r.json());
+    const art = await fetch("/studio-art.json").then(r=>r.json());
     window.SonaStudio.open({inv:"DEMO",label:"Sample",username:"fox1289",sounds:["R"]},{
-      catalog,
+      catalog,art,
       request: async body => {
         if (body.action==="list") return {ok:true,canCreate:true,activities:[]};
         if (body.action!=="create") throw Error("Unexpected preview write");
@@ -199,6 +219,38 @@ try {
     await fits();
   }
   await screenshot("guided");
+  await fill("An adventure world with four stops for dinosaurs and space.");
+  await loc("#studioMode").selectOption("world");
+  await click("#studioCustomize summary");
+  for(const [id,value] of [["Vehicle","plane"],["Mission","rescue"],["Difficulty","easy"],["Palette","mint"],["Hero","panda"]]) {
+    await loc("#studio"+id).selectOption(value);
+  }
+  await fits();
+  await click("#studioCreate");
+  await wait(".ss-route li[aria-current=step]");
+  const labels = () => loc(".ss-review .ss-route li").allTextContents();
+  assert.deepEqual(await labels(),["Build","Color","Trail","Race"]);
+  assert.equal(await loc(".ss-review svg").getAttribute("data-picture"),"plane");
+  assert.ok((await loc(".ss-review .ss-guide").getAttribute("src")).includes("panda"));
+  assert.ok((await loc(".ss-review .ss-eyebrow").innerText()).toLowerCase().includes("rescue"));
+  await screenshot("world");
+  await click("#studioNext");
+  assert.equal(await loc(".ss-route li[aria-current=step]").textContent(),"Color");
+  assert.equal(await loc(".ss-review svg").getAttribute("data-picture"),"plane");
+  for (const width of [320,375,390,760,761,768,900,1024,1440]) {
+    await page.setViewportSize({width,height:800});
+    await fits();
+    if(width===390) await screenshot("world-phone");
+  }
+  for(const mode of ["color","build","trail","race","world","sequence","match","find"]) {
+    await loc("#studioMode").selectOption(mode);
+    assert.equal(await loc("#studioMode").inputValue(),mode);
+  }
+  await loc("#studioMode").selectOption("color");
+  await click("#studioCreate");
+  await wait(".ss-review [data-mode=color]");
+  await screenshot("coloring");
+  await fits();
   await page.keyboard.press("Escape");
   assert.equal(calls.length,beforePreview,"standalone previews only use the local adapter");
   assert.deepEqual(errors,[]);

@@ -8,6 +8,7 @@ import path from "path";
 const dir = path.dirname(fileURLToPath(import.meta.url));
 const SUITES = [
   "studiotest.mjs", // Topic matching, authoring, moderation and guided content
+  "studioWorldGuidedtest.mjs", // Personalized game routes and creation controls
   "studioAccesstest.mjs", // Separate parent & SLP creation rights
   "studioSharingtest.mjs", // Signed drafts, family login binding and removal
   "studioDashboardtest.mjs", // Scoped creation, review and publication
