@@ -14,6 +14,11 @@ const SUITES = [
   "studioAccesstest.mjs", // Separate parent & SLP creation rights
   "studioSharingtest.mjs", // Signed drafts, family login binding and removal
   "studioDashboardtest.mjs", // Scoped creation, review and publication
+  "studioScripttest.mjs", // Bounded game language, solver, art and coloring
+  "studioOriginalApitest.mjs", // Model, review, usage limits and signed delivery
+  "studioOriginalDashboardtest.mjs", // Per-family authorship and revisions
+  "studioAuthortest.mjs", // Private staging writer and export
+  "studioCoststest.mjs", // Aggregate ledger and interactive cost estimates
   "syntaxtest.mjs",// SYNTAX1: every inline script parses — a broken block kills its whole page
   "domaintest.mjs", // APPHOST1: the app moves to app.speaksona.com and each phone's Sona moves with it, once, from www (never overwriting, never from another site)
   "freetest.mjs",  // FREE1: Sona is free — the two switches agree and no door takes money

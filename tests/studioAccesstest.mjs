@@ -81,7 +81,7 @@ const deps = {
   "@apple/app-store-server-library": { ...apple, AppStoreServerAPIClient:AppleAPI, SignedDataVerifier:Verifier }
 };
 const access = load("lib/studioAccess.ts", deps);
-let calls = [], limited = false;
+let calls = [], limited = false, authorReady = false;
 const brief = { kind:"book", sound:"R", interests:["space"], tone:"silly", length:4, play:"find", revision:0 };
 const route = load("app/api/studio/route.ts", {
   ...deps,
@@ -89,6 +89,7 @@ const route = load("app/api/studio/route.ts", {
   "@/lib/origin":load("lib/origin.ts", {}),
   "@/lib/rateLimit": { rateLimit:async () => limited ? new Response(null, {status:429}) : null },
   "@/lib/studio": {
+    originals: () => ({ originalsReady: () => authorReady }),
     readBrief: v => JSON.stringify(v) === JSON.stringify(brief) ? brief : null,
     generateStudio: async (b, actor) => { calls.push([b,actor]); return { activity:{kind:b.kind}, source:"ai" }; },
   },
@@ -139,6 +140,8 @@ for (const key of ["SONA_STUDIO_HOURLY","SONA_STUDIO_DAILY"]) {
   }
   delete env[key];
 }
+assert.equal((await route.GET()).status,503); // no sale of an unconfigured creator
+authorReady = true;
 const ready = await route.GET();
 assert.deepEqual(await ready.json(), {ok:true,product});
 assert.match(ready.headers.get("cache-control"),/no-store/);

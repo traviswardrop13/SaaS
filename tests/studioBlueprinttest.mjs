@@ -14,8 +14,42 @@ assert.equal(parse("A coloring book with the ocean and fishing").kind,"game");
 const chain=parse('Make a world with dinosaurs and trucks near volcanoes. First dig for fossils, cook and then play mini golf for the R sound.');
 assert.deepEqual(chain.engines,['dig','cook','putt']);
 assert.deepEqual(parse('Add bowling',chain).engines,['dig','cook','putt','bowling']);
-assert.deepEqual(parse('Replace cooking with pet care',chain).engines,['dig','pet','putt']);
-assert.deepEqual(parse('Drop the fossil dig',chain).engines,['cook','putt']);
+assert.deepEqual(parse('Replace cooking with pet care',chain).engines,['dig','pet','putt','crane','color','trail']);
+// Check what a family can actually open, including the automatic stops.
+const asBook=parse("Make a storybook adventure with dinosaurs for R",chain);
+assert.equal(asBook.kind,"book");
+assert.equal(asBook.engines,undefined);
+assert.ok(make(asBook).fork);
+assert.equal(parse("A coloring book adventure with robots and cooking").play,"color");
+assert.equal(parse("A book about a magical world with a fox").kind,"book");
+assert.equal(parse("A world with a storybook stop and a paint stop").play,"world");
+assert.equal(parse("Build an adventure with coloring and bowling").play,"world");
+assert.equal(parse("Add a cooking scene",asBook).kind,"book");
+assert.equal(parse("Make a matching game with dinosaurs and basketball").play,"match");
+assert.equal(parse("Make a matching game, then play basketball").play,"world");
+const lightning=parse("Can I make a piikachu game for the R sound?");
+assert.deepEqual(lightning.interests,["lightning"]);
+assert.equal(make(lightning).buddy,"fox");
+assert.equal(make(lightning).sound,"R");
+assert.ok(!/pi+kachu|pokemon/i.test(JSON.stringify(make(lightning))));
+const courseOf=b=>a.route(make(b));
+for (const n of [4,6]) {
+  const automatic=parse("A world with dinosaurs, "+n+" stops");
+  const without=parse("A world with dinosaurs, no fossil dig, "+n+" stops");
+  assert.equal(courseOf(without).length,n);
+  assert.ok(!courseOf(without).includes("dig"));
+  const swap=parse("Replace the fossil dig with bowling",automatic);
+  assert.deepEqual(courseOf(swap),["bowling",...courseOf(automatic).slice(1)]);
+  const dropped=parse("Drop the fossil dig",chain);
+  assert.deepEqual(courseOf(dropped).slice(0,2),["cook","putt"]);
+  assert.ok(!courseOf(dropped).includes("dig"));
+  assert.ok(!courseOf(parse("Make it windy",dropped)).includes("dig"));
+  assert.equal(courseOf(parse("Add bowling",dropped)).at(-1),"bowling");
+  assert.equal(parse("Skip the cooking",chain).interests[0],"dinosaurs");
+  assert.ok(!courseOf(parse("Skip the painting",automatic)).includes("color"));
+  assert.equal(courseOf(parse("Reset the route",without))[0],"dig");
+}
+
 assert.equal(parse('A book about cooking',chain).engines,undefined);
 assert.deepEqual(parse('Just bowling',chain).engines,['bowling']);
 assert.deepEqual(parse('Make it shorter',chain).engines,chain.engines);

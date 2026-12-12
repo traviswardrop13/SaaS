@@ -1,5 +1,5 @@
-// A request is a recipe made up of catalog choices. No chat text, child
-// identity, speech, account, link, login or homework goes to the model.
+// Guided creation uses catalog choices only. The separate, explicit adult
+// authorship action lives in studioOriginal.ts. Child playback never generates.
 import Anthropic from "@anthropic-ai/sdk";
 import { createHmac, randomUUID, randomInt } from "node:crypto";
 import { kvCmd, kvConfigured } from "@/lib/slpAuth";
@@ -28,8 +28,9 @@ export type StudioBrief = {
 };
 type Scene = {motif:string; weather:string; pose:string; layout:number; key:number};
 type Level = {engine:string; goal:number; variant:number; seed:number; obstacle:string; reward:string; scene:Scene};
-type Step = {scene?: Scene; word: string; emoji: string; item: string; world: string; text: string };
-export type StudioActivity = Pick<StudioBrief, "kind" | "sound" | "play" | "interests" | "design"> & {
+type Step = {script?: string; scene?: Scene; word: string; emoji: string; item: string; world: string; text: string };
+export type StudioActivity = Pick<StudioBrief, "kind" | "sound" | "interests" | "design"> & {
+  play: StudioBrief["play"] | "script";
   id: string; title: string; buddy: string; world: string; steps: Step[];
   levels?: Level[];
   fork?: {left:string; right:string; alternate:Step[]};
@@ -158,7 +159,18 @@ function readLevel(v: unknown, step: Step): Level | null {
   return {engine,goal,variant,seed,obstacle,reward,scene};
 }
 
+// Resolve the authoring module lazily. No paid or model configuration is
+// required to open a previously issued activity, including after revocation
+// of the creator entitlement.
+export function originals(): typeof import("@/lib/studioOriginal") {
+  return require("@/lib/studioOriginal");
+}
+
 export function readActivity(v: unknown): StudioActivity | null {
+  if (object(v) && (v.play === "script" || (Array.isArray(v.steps) &&
+      v.steps.some(step => object(step) && "script" in step)))) {
+    return originals().readOriginal(v);
+  }
   if (!object(v) || !fields(v, ["id","kind","sound","play","interests","buddy","world","title","steps",
     ...("levels" in v ? ["levels"] : []),...("fork" in v ? ["fork"] : [])])) return null;
   const base = preferences(v);
@@ -267,7 +279,7 @@ function manuscript(raw: string, brief: StudioBrief, id: string): StudioActivity
 
 // Require shared, atomic counters even on cold starts. A store outage or a
 // limit only disables provider calls. Budgets cover both writing and review.
-async function reserve(actor: string): Promise<boolean> {
+export async function reserveStudioGeneration(actor: string): Promise<boolean> {
   const secret = process.env.SLP_AUTH_SECRET;
   if (!secret || !actor || !kvConfigured()) return false;
   const key = createHmac("sha256",secret).update("studio-v1:" + actor).digest("hex").slice(0,32);
@@ -286,7 +298,7 @@ export async function generateStudio(input: StudioBrief, actor: string): Promise
   const id = randomUUID();
   const apiKey = process.env.ANTHROPIC_API_KEY, model = process.env.SONA_STUDIO_MODEL;
   try {
-    if (apiKey && model && await reserve(actor)) {
+    if (apiKey && model && await reserveStudioGeneration(actor)) {
       const client = new Anthropic({apiKey, maxRetries:0});
       const ask = async (system:string, data:object, max_tokens:number, timeout:number) => {
         const response = await client.messages.create({model, system, max_tokens,

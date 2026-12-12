@@ -37,7 +37,7 @@ export async function studioBody(req: Request, channel: "slp" | "family"): Promi
   }
   const limited = await rateLimit(req, { key: "studio-" + channel, limit: 240, windowSec: 3600, v6prefix: true });
   if (limited) return limited;
-  const limit = channel === "slp" ? 32768 : 2048;
+  const limit = channel === "slp" ? 65536 : 2048;
   const tooLarge = () => studioError("That request is too large.", 413);
   if (Number(req.headers.get("content-length")) > limit) return tooLarge();
   try {
@@ -56,7 +56,13 @@ export async function studioBody(req: Request, channel: "slp" | "family"): Promi
       chunks.push(part.value);
     }
     const body = JSON.parse(Buffer.concat(chunks).toString("utf8"));
-    if (body && typeof body === "object" && !Array.isArray(body)) return body;
+    if (body && typeof body === "object" && !Array.isArray(body)) {
+      // Only manuscript revisions and base64url signed drafts can exceed
+      // the guided request limit. A family never posts either payload.
+      if (bytes > 32768 && !(body.action === "create" && "original" in body) &&
+          !(body.action === "publish" && typeof body.draft === "string")) return tooLarge();
+      return body;
+    }
   } catch { /* malformed JSON */ }
   return studioError("Invalid request.");
 }

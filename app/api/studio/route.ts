@@ -1,14 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
 import { foreignOrigin } from "@/lib/origin";
 import { rateLimit } from "@/lib/rateLimit";
-import { readBrief, generateStudio } from "@/lib/studio";
+import { readBrief, generateStudio, originals } from "@/lib/studio";
 import { parentStudioActor, parentStudioProduct } from "@/lib/studioAccess";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
-export const maxDuration = 45;
+export const maxDuration = 120;
 
-const MAX_BODY = 28 * 1024;
+const MAX_BODY = 64 * 1024; // signed transaction plus one optional prior manuscript
 const headers = { "Cache-Control": "private, no-store" };
 const fail = (status: number, error: string) => NextResponse.json({ ok: false, error }, { status, headers });
 
@@ -17,7 +17,9 @@ const fail = (status: number, error: string) => NextResponse.json({ ok: false, e
 export async function GET() {
   if (process.env.SONA_STUDIO_ENABLED !== "1") return fail(404, "Studio is unavailable.");
   const product = parentStudioProduct();
-  if (!product) return fail(503, "Studio is unavailable.");
+  // A guided fallback is still available for existing subscribers. Do not
+  // offer new subscriptions while metered creation is unconfigured.
+  if (!product || !originals().originalsReady()) return fail(503, "Studio is unavailable.");
   return NextResponse.json({ ok: true, product }, { headers });
 }
 
@@ -45,15 +47,23 @@ export async function POST(req: NextRequest) {
       chunks.push(part.value);
     }
     body = JSON.parse(Buffer.concat(chunks).toString("utf8"));
-    if (!body || typeof body !== "object" || Array.isArray(body) ||
-        Object.keys(body).some(k => k !== "transaction" && k !== "brief")) return fail(400, "Invalid activity.");
+    if (!body || typeof body !== "object" || Array.isArray(body)) return fail(400, "Invalid activity.");
+    if (!("original" in body) && bytes > 28 * 1024) return tooLarge();
+    if (Object.keys(body).some(k => k !== "transaction" && k !== ("original" in body ? "original" : "brief"))) {
+      return fail(400, "Invalid activity.");
+    }
   } catch { return fail(400, "Invalid activity."); }
 
-  const brief = readBrief(body.brief);
-  if (!brief) return fail(400, "Choose a sound and a favorite theme.");
+  const brief = "original" in body ? null : readBrief(body.brief);
+  if (!brief && !("original" in body)) return fail(400, "Choose a sound and a favorite theme.");
   try {
     const actor = await parentStudioActor(body.transaction);
     if (!actor) return fail(401, "Please restore your Studio subscription and try again.");
+    if (!brief) {
+      const result = await originals().generateOriginal(body.original, actor);
+      if (!result.ok) return fail(result.status, result.error);
+      return NextResponse.json(result, { headers });
+    }
     const { activity, source } = await generateStudio(brief, actor);
     return NextResponse.json({ ok: true, activity, source }, { headers });
   } catch {

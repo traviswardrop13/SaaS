@@ -1,6 +1,6 @@
 {
   "interests": [
-    {"tag":"lightning","buddy":"fox","world":"sky","item":"⚡","aliases":["electric","electricity","sparks","spark","thunder","thunderstorm","storms","pikachu","pokemon","pokémon","lightning bolts","thunderbolts","thunderbolt"]},
+    {"tag":"lightning","buddy":"fox","world":"sky","item":"⚡","aliases":["electric","electricity","sparks","spark","thunder","thunderstorm","storms","pikachu","piikachu","pikatchu","pichaku","pokemon","pokémon","lightning bolts","thunderbolts","thunderbolt"]},
     {"tag":"space","buddy":"penguin","world":"space","item":"🚀","aliases":["astronaut","astronauts","rocket","rockets","spaceship","spaceships","outer space","planets","planet","saturn","mars","galaxy","moon","jupiter","venus","mercury","uranus","neptune","solar system","space shuttle","space ship","ufo","astronomy","cosmos","black holes","meteor","meteors"]},
     {"tag":"dinosaurs","buddy":"dino","world":"jungle","item":"🦕","aliases":["dinos","dinosaur","dino","t rex","trex","t-rex","triceratops","jurassic","stegosaurus","raptors","brontosaurus","velociraptor","brontosaur","raptor","velociraptors","pterodactyl","jurassic park","tyrannosaurus","sauropods"]},
     {"tag":"ocean","buddy":"octopus","world":"sea","item":"🐚","aliases":["oceans","sea","underwater","submarine","deep sea","coral","scuba","snorkeling","sub","submarines","submersible","coral reef","marine life"]},

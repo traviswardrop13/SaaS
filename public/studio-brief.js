@@ -103,11 +103,15 @@
   };
   var engineTopics={cook:'pizza',farm:'farm',pet:'puppies',fish:'ocean',bake:'baking',volley:'sports',bowling:'sports',
     putt:'sports',skate:'skating',hoops:'basketball',crane:'construction',dig:'dinosaurs',circuits:'science',band:'music',sail:'boats'};
-  function editRoute(line,prior,format) {
+  function editRoute(line,prior,format,remove) {
     if (format==='book' || /\b(automatic route|reset (?:the )?route|surprise me|pick the games)\b/.test(line)) return [];
     if (format && format!=='world' && (/\b(?:coloring|colouring) (?:book|page)\b/.test(line) ||
         /\b(?:game about|game featuring|page about|book about)\b/.test(line))) return [];
-    var hits=[], chosen=[], remove=[], slot=-1, hasNew=false;
+    // The activity in "a matching game with basketball" is matching.
+    // "Matching, then basketball" still asks for two separate stops.
+    if (format && format!=='world' && /\b(?:matching|memory|racing|drawing|coloring|colouring|sequence|pattern|maze) game (?:with|featuring|about)\b/.test(line) &&
+        !/\b(?:then|next|after that|stops?|levels?)\b/.test(line)) return [];
+    var hits=[], chosen=[], slot=-1, hasNew=false;
     Object.keys(intents).forEach(function(engine){
       var match, re=new RegExp('\\b(?:'+intents[engine]+')\\b','g');
       while ((match=re.exec(line))!==null) hits.push({index:match.index,id:engine});
@@ -116,6 +120,8 @@
     hits.sort(function(a,b){return a.index-b.index;}).forEach(function(hit){
       var prefix=line.slice(0,hit.index);
       if (/\b(no|not|without|remove|drop|lose|skip|instead of|replace) (?:the |a )?$/.test(prefix)) {
+        if (prior.play==='world' && prior.interests.length && past.indexOf(hit.id)<0 &&
+            !/\b(start over|reset|forget everything)\b/.test(line)) past=course(prior);
         if (/\breplace (?:the |a )?$/.test(prefix)) slot=past.indexOf(hit.id);
         remove.push(hit.id);
       } else {
@@ -133,6 +139,13 @@
       if (/\b(first|at the start|before the rest)\b/.test(line) && chosen.length===1) return chosen.concat(past);
       return chosen;
     }
+    // A remixed or edited world can already have every stop pinned.
+    // Keep the opening stops and make room at the end for explicit additions.
+    if (chosen.length && past.length+chosen.length>prior.length &&
+        /\b(add|append|also|next up|at the end)\b/.test(line) &&
+        !/\b(six|6|longer|more turns)\b/.test(line)) {
+      past=past.slice(0,Math.max(0,prior.length-chosen.length));
+    }
     return past.concat(chosen);
   }
   var recommendations = {
@@ -148,15 +161,22 @@
     basketball:['hoops','volley','putt','bowling'],tennis:['volley','bowling','putt','hoops'],skating:['skate','race','putt','hoops'],
     science:['circuits','dig','build','band'],lightning:[],space:[]
   };
-  function course(brief) {
-    var result=(brief.engines||[]).slice(), count=brief.length;
-    function add(engine){if(result.indexOf(engine)<0 && result.length<count) result.push(engine);}
-    if (!result.length && !(recommendations[brief.interests[0]]||[]).length) return route(brief);
+  function course(brief,excluded) {
+    var count=brief.length;
+    function allowed(id){ return !excluded || excluded.indexOf(id)<0; }
+    var result=(brief.engines||[]).filter(allowed);
+    function add(engine){if(allowed(engine) && result.indexOf(engine)<0 && result.length<count) result.push(engine);}
+    if (!excluded && !result.length && !(recommendations[brief.interests[0]]||[]).length) return route(brief);
     for (var i=0;i<6;i++) brief.interests.forEach(function(tag) {
       var options=recommendations[tag];
       if (options && options[i]) add(options[i]);
     });
     route(brief).concat(['color','find','match','sequence','trail','race']).forEach(add);
+    if (excluded && result.length<count) {
+      Object.keys(engineNames).forEach(add);
+      var available=result.slice();
+      while (available.length && result.length<count) result.push(available[result.length%available.length]);
+    }
     return result.slice(0,count);
   }
   function hash(s) {
@@ -303,7 +323,16 @@
   }
 
   function choosePlay(line,prior) {
-    if (/\b(?:whole world|full world|world with|adventure with)\b/.test(line)) return 'world';
+    // Use the format the adult requested first. A story can be set in
+    // a world, and a world can contain a coloring stop.
+    var named=/\b(colou?ring (?:books?|pages?)|storybooks?|books?|story|stories|whole world|full world|world with|adventure with)\b/.exec(line);
+    if (named) {
+      if (/^colou?ring /.test(named[0])) return 'color';
+      if (/world|adventure/.test(named[0])) return 'world';
+      return 'book';
+    }
+    if (prior.kind==='book' && /\b(?:pages?|scenes?|endings?|plot|illustrations?|chapter)\b/.test(line) &&
+        !/\b(game|games|world|play|puzzle|activity|coloring|colouring)\b/.test(line)) return 'book';
     if (/\b(coloring|colouring|color in|colour in|paint by|painting|paint a|paint the|color a|colour a|color the|colour the|color page|art studio|draw a|draw the|drawing game)\b/.test(line) ||
         /\b(?:let s|to|just|can|please|want to|make it) (?:color|colour|draw|paint)\b/.test(line) ||
         /^ (?:color|colour|draw|paint) $/.test(line)) return 'color';
@@ -424,7 +453,7 @@
     hits.sort(function(a,b){return a.at-b.at || b.end-a.end;}).forEach(function (hit) {
       if (hit.at < end) return;
       end = hit.end;
-      var negative = /\b(no|no more|not|without|remove|drop|lose|forget|minus|instead of|replace|do not include|don t like|doesn t like)$/.test(line.slice(0, hit.at));
+      var negative = /\b(no|no more|not|without|remove|drop|lose|skip|forget|minus|instead of|replace|do not include|don t like|doesn t like)(?: the| a| an)?$/.test(line.slice(0, hit.at));
       var list = negative ? removed : added;
       if (list.indexOf(hit.name) === -1) list.push(hit.name);
     });
@@ -442,8 +471,9 @@
     var match = slash || target || label || lone || upper;
     if (match) result.sound = match[1].toUpperCase();
 
-    var engines=editRoute(line,prior,format);
-    if (engines.length && format!=='book') format='world';
+    var excluded=[];
+    var engines=editRoute(line,prior,format,excluded);
+    if ((engines.length || excluded.length) && format!=='book') format='world';
     if (format==='book') {
       result.kind='book';
       if (modes.indexOf(result.play)>=0) result.play='find';
@@ -469,6 +499,9 @@
         result.engines=engines.slice(0,result.length);
         if(!result.interests.length) result.interests=[engineTopics[engines[0]]||'puzzles'];
       }
+      // Pin the visible itinerary after a removal. Otherwise a recommendation
+      // could immediately restore the very stop the adult just ruled out.
+      if (result.play==='world' && excluded.length) result.engines=course(result,excluded);
       var rules=result.play==='world'?editRules(line,prior):null;
       if (rules) result.rules=rules;
       result.design=reviseDesign(line,prior,result,catalog);

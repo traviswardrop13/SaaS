@@ -228,3 +228,121 @@
 .ss-dialog .ss-flipped .ss-picture { right:auto; left:2%; }
 .ss-dialog .ss-flipped.ss-illustrated .ss-guide { left:76%; }
 .ss-dialog .ss-flipped.ss-illustrated .ss-treasure { left:52%; }
+/* A compact writing table and a real rehearsal stage for original programs. */
+.ss-dialog .ss-status.ss-writing { display:flex; align-items:center; gap:12px; }
+.ss-dialog .ss-writing::before {
+  content:""; flex:none; width:15px; height:15px; border-radius:50%;
+  border:2px solid #c6e6dc; border-top-color:currentColor; animation:ssSpin .85s linear infinite;
+}
+.ss-dialog .ss-authoring { align-items:start; gap:26px; grid-template-columns:minmax(0,1fr) minmax(0,1.09fr); }
+.ss-dialog .ss-authoring .ss-editor { gap:14px; }
+.ss-dialog .ss-authoring .ss-message { min-height:118px; line-height:1.5; }
+.ss-dialog .ss-authoring .ss-primary { flex:0 0 auto; min-height:46px; }
+.ss-dialog .ss-originalTop,.ss-dialog .ss-originalLength,.ss-dialog .ss-ribbon {
+  display:flex; align-items:center; justify-content:space-between; gap:10px;
+}
+.ss-dialog .ss-originalTop .ss-reset { flex:none; min-height:32px; }
+.ss-dialog .ss-originalLength select { width:auto; min-height:35px; border:0; background:#eef6f6; color:var(--ss-accent); }
+.ss-dialog .ss-approval {
+  display:flex; align-items:flex-start; gap:10px; cursor:pointer; font:500 14px/1.44 var(--ss-font);
+}
+.ss-dialog .ss-approval input {
+  display:block; padding:0; margin:1px 0; appearance:auto; accent-color:var(--ss-accent); flex:none; width:19px; height:19px;
+}
+.ss-dialog .ss-approval input:focus-visible { outline:3px solid #15979f; outline-offset:2px; }
+.ss-dialog .ss-versions { display:flex; gap:6px; flex-wrap:wrap; }
+.ss-dialog .ss-versions button[aria-pressed="true"] { background:#e0f5f0; color:#056163; border-color:#91c8c6; }
+.ss-dialog .ss-sketch,.ss-dialog .ss-prototype { background:#fff; border-radius:20px; border:1px solid var(--ss-line); overflow:hidden; min-width:0; scroll-margin-block:12px; }
+.ss-dialog .ss-drawing {
+  height:146px; display:flex; justify-content:center; align-items:center; gap:8%;
+  background:radial-gradient(#a6c8c880 1px,transparent 1.2px) 0 0/18px 18px,linear-gradient(140deg,#f2fdfb,#e1f2ec);
+}
+.ss-dialog .ss-drawing span { display:grid; place-content:center; line-height:1; }
+.ss-dialog .ss-spark {
+  font-size:54px; width:94px; height:94px; transform:rotate(-6deg); background:white; border-radius:24px;
+  box-shadow:5px 7px 0 #0a767526,0 12px 25px #23534524; order:2;
+}
+.ss-dialog .ss-accentOne { font-size:39px; transform:translateY(-17px) rotate(8deg); order:1; }
+.ss-dialog .ss-accentTwo { font-size:33px; transform:translateY(15px) rotate(9deg); order:3; }
+.ss-dialog .ss-sketch .ss-copy { gap:12px; }
+.ss-dialog .ss-sketch .ss-intro { color:var(--ss-muted); }
+.ss-dialog .ss-ideaExample { border-left:3px solid #f2be58; padding:9px 15px; background:#fffaf1; border-radius:0 8px 8px 0; }
+.ss-dialog .ss-originalThumb { min-width:46px; font-size:32px; }
+.ss-dialog .ss-prototype .ss-copy { padding:15px 18px 18px; gap:10px; }
+.ss-dialog .ss-originalHeading { display:flex; align-items:center; justify-content:space-between; padding:16px 18px; gap:12px; flex-wrap:wrap; }
+.ss-dialog .ss-originalHeading h3 { font-size:24px; }
+.ss-dialog .ss-workbench { position:relative; overflow:hidden; }
+.ss-dialog .ss-board {
+  position:relative; width:100%; aspect-ratio:4 / 3; isolation:isolate; overflow:hidden;
+  background:#d7eef2; container-type:inline-size; user-select:none; -webkit-user-select:none;
+}
+.ss-dialog .ss-board .ss-light,.ss-dialog .ss-board .ss-horizon { position:absolute; pointer-events:none; transition:background-color .35s; }
+.ss-dialog .ss-board .ss-light {
+  inset:0; background-image:radial-gradient(ellipse at 21% 11%,#fff8,transparent 45%),linear-gradient(transparent 15%,#fff6);
+}
+.ss-dialog .ss-board .ss-horizon {
+  left:-26%; bottom:-56%; width:152%; height:86%; border-radius:55% 52% 0 0;
+  transform:rotate(4deg); background-image:linear-gradient(transparent,#0003); box-shadow:inset 0 6px 0 #fff3;
+}
+.ss-dialog .ss-horizon::after {
+  content:""; position:absolute; border-radius:50%; width:70%; height:60%; left:28%; top:4%;
+  background:inherit; transform:rotate(-12deg); box-shadow:inset 0 5px 0 #fff2; filter:brightness(1.08);
+}
+.ss-dialog .ss-board .ss-piece,.ss-dialog .ss-board .ss-piece:disabled {
+  position:absolute; display:flex; justify-content:center; align-items:center;
+  border-radius:50%; line-height:1; background:transparent; border:0; box-shadow:none; opacity:1;
+  min-height:0; min-width:0; padding:0; transform:translate(-50%,-50%); touch-action:none;
+  transition:left .26s ease,top .26s ease,width .25s,height .25s;
+}
+.ss-dialog .ss-board button.ss-piece:enabled { z-index:1; cursor:grab; }
+.ss-dialog .ss-board button.ss-piece:enabled:hover { background:#fff3; box-shadow:0 0 0 2px #fff8; }
+.ss-dialog .ss-board button.ss-piece.ss-picking { cursor:grabbing; z-index:2; transition:none; }
+.ss-dialog .ss-board .ss-sprite {
+  display:grid; place-items:center; width:100%; height:100%; font-family:"Apple Color Emoji","Segoe UI Emoji",sans-serif; line-height:1; font-size:38px;
+  pointer-events:none; filter:drop-shadow(0 4px 4px #122b492e);
+}
+.ss-dialog .ss-board .ss-sprite svg { display:block; width:100%; height:100%; }
+.ss-dialog .ss-sprite[data-motion="bob"] { animation:ssFloat 2.5s ease-in-out infinite alternate; }
+.ss-dialog .ss-sprite[data-motion="drift"] { animation:ssDrift 3.6s ease-in-out infinite alternate; }
+.ss-dialog .ss-sprite[data-motion="pulse"] { animation:ssPulse 1.3s ease-in-out infinite alternate; }
+.ss-dialog .ss-sprite[data-motion="spin"] { animation:ssSpin 6s linear infinite; }
+.ss-dialog .ss-cleared .ss-sprite,.ss-dialog .ss-picking .ss-sprite { animation:none; }
+.ss-dialog .ss-cleared::after { content:""; position:absolute; inset:0; box-shadow:inset 0 0 0 5px #ffe5a4cc; pointer-events:none; }
+@keyframes ssFloat { from{transform:translateY(-6%)} to{transform:translateY(6%)} }
+@keyframes ssDrift { from{transform:translateX(-9%)} to{transform:translateX(9%)} }
+@keyframes ssPulse { from{transform:scale(.96)} to{transform:scale(1.06)} }
+@keyframes ssSpin { to{transform:rotate(360deg)} }
+.ss-dialog .ss-ribbon { padding:11px 18px 4px; font-size:15px; font-weight:600; }
+.ss-dialog .ss-points { flex:none; border-radius:20px; background:#fff2c9; padding:3px 10px; color:#614511; font-variant-numeric:tabular-nums; }
+.ss-dialog .ss-toolbar { display:flex; flex-wrap:wrap; padding:0 12px 5px; gap:3px; border-bottom:1px solid var(--ss-line); align-items:center; }
+.ss-dialog button.ss-move,.ss-dialog summary.ss-move {
+  min-height:38px; color:var(--ss-accent); font:620 14px/1.4 var(--ss-font); padding:9px; cursor:pointer; border-radius:9px;
+}
+.ss-dialog summary.ss-move { list-style:disclosure-closed inside; }
+.ss-dialog summary.ss-move:focus-visible { outline:3px solid #15979f; }
+.ss-dialog details[open] summary.ss-move { list-style-type:disclosure-open; }
+.ss-dialog .ss-source summary.ss-move { padding-left:1px; min-height:34px; }
+.ss-dialog .ss-moves[open] { flex-basis:100%; }
+.ss-dialog .ss-moves .ss-secondary { margin:3px 4px 3px 0; padding:7px; max-width:100%; }
+.ss-dialog .ss-listing {
+  display:block; white-space:pre-wrap; font:13px/1.5 ui-monospace,monospace; color:#e7f4ff; background:#132a38;
+  padding:14px; margin:0; border-radius:12px; overflow-wrap:anywhere; max-height:235px; overflow:auto;
+}
+.ss-dialog .ss-prototype .ss-actions { flex-wrap:wrap; }
+.ss-dialog .ss-prototype .ss-actions button.ss-primary { flex:1 1 auto; }
+.ss-dialog .ss-prototype button { overflow-wrap:anywhere; }
+@media(max-width:760px) {
+  .ss-dialog .ss-authoring { grid-template-columns:minmax(0,1fr); }
+  .ss-dialog .ss-tabs .ss-tab { padding-inline:4px; font-size:13px; }
+  .ss-dialog .ss-originalLength select { font-size:16px; }
+  .ss-dialog .ss-originalHeading { padding:12px 14px; gap:6px; }
+  .ss-dialog .ss-prototype .ss-copy { padding:12px 14px; }
+  .ss-dialog .ss-toolbar { padding-inline:7px; gap:0; }
+  .ss-dialog button.ss-move,.ss-dialog summary.ss-move { padding-inline:7px; }
+  .ss-dialog .ss-sketch .ss-drawing { height:100px; }
+  .ss-dialog .ss-spark { font-size:34px; width:65px; height:65px; border-radius:16px; }
+}
+@media(prefers-reduced-motion:reduce) {
+  .ss-dialog .ss-writing::before { animation:none; }
+  .ss-dialog .ss-workbench * { animation:none!important; transition:none!important; }
+}

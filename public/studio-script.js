@@ -1,0 +1,449 @@
+// Shared by the service, adult preview and the native JavaScriptCore bridge.
+// Only the bundled interpreter runs. A manuscript is a finite list of data
+// records. No object lookup, expression, or callback comes from its author.
+(function (host) {
+  'use strict';
+  var own = Object.prototype.hasOwnProperty;
+  var effects = ['still', 'bob', 'spin', 'pulse', 'drift'];
+  var directions = ['up', 'down', 'left', 'right'];
+  var art = (
+    '🐝 🦊 🐸 🐇 🐰 🐳 🐋 🐠 🐡 🐟 🦈 🦀 🦞 🦐 🐙 🐚 🐬 🦭 🐢 🦆 🐧 🐥 🐤 🐣 🐦 🐓 🦉 🦚 🦜 🐔 🦩 🦢 🕊️ 🐞 🦋 🦗 🐛 🐜 🐌 ' +
+    '🦖 🦕 🐉 🐲 🦄 🐎 🐴 🐭 🐁 🐹 🐿️ 🦔 🐶 🐕 🦮 🐩 🐱 🐈 🐾 🦁 🐯 🐅 🐆 🐼 🐻 🐨 🐵 🐒 🦍 🦥 🦘 🦙 🐑 🐏 🐐 🐪 🐄 🐮 🐷 🐖 🦏 🦛 🐘 🦒 🦓 🦌 🦝 🦦 🦫 🦨 🦡 🐺 🐍 🦎 🐊 🐫 ' +
+    '🌻 🌼 🌸 🌷 🌹 🌺 💐 🪴 🌱 🌿 ☘️ 🍀 🍁 🍂 🍃 🎋 🌳 🌲 🌴 🌵 🌾 🍄 🌰 🪵 🪨 🌽 🥕 🍅 🥔 🥒 🥦 🥬 🫑 🍎 🍏 🍊 🍋 🍐 🍓 🍒 🍑 🍇 🫐 🥝 🥥 🍉 🍌 🍍 🥭 🥑 🥚 🍯 🥣 🧁 🍰 🎂 🥛 🧊 🍪 🍮 🥞 🧇 🥨 🥐 🥖 🍞 🥯 🧀 🍕 🌮 🍔 🍟 🥪 🍦 🍧 🍨 🍫 🍭 🍬 🍩 🍿 🍙 🍚 🍜 🍝 🍲 🥗 🥄 🍽️ 🫖 🍵 ' +
+    '🌈 🌧️ ⛅ 🌦️ 🌨️ 🌬️ 🌫️ 🌪️ ☁️ 💧 🌊 🫧 🌂 ☔ 🌞 ☀️ 🌤️ 🌙 🌛 🌜 🌕 🌑 ⭐ 🌟 ✨ 💫 🌠 🌌 ⚡ ❄️ ☃️ ⛄ 🔥 🌍 🌎 🌏 🪐 🏔️ ⛰️ 🌋 🏝️ 🏞️ 🏖️ 🏜️ 🌄 🌅 🌇 ' +
+    '💎 💍 🪙 💌 📮 ✉️ 📫 🔑 🗝️ 🧩 🎈 🎀 🎁 🎉 🎊 🎡 🎠 🎢 🎪 🪁 🧸 🎨 🖌️ 🖍️ ✏️ 📝 📚 📖 📕 📘 📗 📙 📜 📦 🧺 🪣 🪜 🪞 🧹 🧼 🧽 🪄 🥁 🎹 🎺 🎻 🎸 🎷 🪕 🪘 🎵 🎶 🔔 🎤 🎧 🎼 🎬 ' +
+    '🚀 🛸 🚂 🚃 🚆 🚊 🚗 🚕 🚚 🚛 🚜 🏎️ 🚒 🛻 🚌 🚲 🛴 🛹 🛼 🛷 ⛵ 🚤 🚢 🛶 ⚓ ✈️ 🛩️ 🚁 🎒 🗺️ 🧭 🏁 🚦 🏰 🏡 🏠 🏘️ ⛺ 🏕️ 🛖 🏗️ 🏛️ 🏟️ 🏫 🏪 🏭 🏯 🧱 🌉 🗼 🎓 👑 🧢 👒 👟 👢 🧦 🧤 🧣 ' +
+    '⚽ 🏀 🏐 ⚾ 🏈 🎾 🏓 🥎 🏉 🏸 🏆 🏅 🥇 🎳 ⛳ 🎯 🪀 🥏 🛝 🧵 🧶 🔋 💡 ⚙️ 🧲 🔍 🔎 🔭 🔬 🛰️ 📡 🌐 🪂 🧳 🤖 ⏳ ⌛ ⏰ 🕰️ 🔒 🔓 🎲 🔴 🔵 🟠 🟢 🟡 🟣 ⚪ ⚫ 🟤 🟥 🟧 🟨 🟩 🟦 🟪 🟫 ⬛ ⬜ 🔷 🔶 🔹 🔸 🔺 🔻 ❤️ 💙 💚 💛 🧡 💜 🤍 💗 😊 😄 😃 🤗 🥳 😸'
+  ).split(' ');
+  var glyphs = Object.create(null);
+  art.forEach(function (icon) { glyphs[icon.replace(/\uFE0F/g, '')] = true; });
+  var instructions = [
+    'Each script is plain lines in this exact order. No quotes, markup, comments, or external code. Limit 3200 characters.',
+    'scene SKY GROUND (two six-digit RGB hex values with no #).',
+    'put id emoji X Y size fx [hidden] (one per object, 2-12 for games, 1-12 for books). Names start with lowercase letter then lowercase letters, digits or underscore, max 16. Center X Y integers 0..100 left to right and top to bottom. Space centers well apart. Size 6..40 percent of board height. fx is still, bob, spin, pulse or drift. Omit hidden for visible objects.',
+    'Use single friendly emoji such as 🐝 🦊 🐸 🐇 🐳 🦋 🐞 🐢 🐱 🦄 🐬 🦕 🐙 🐼 🐧 🐥 🐿️ 🐲 🐶 🐟 🐚 🌻 🌱 🌳 🌸 🍄 🍂 🍎 🍓 🥕 🍐 🥚 🍯 🥣 🧁 🍰 🥛 🧊 🌈 🌧️ ☁️ 💧 🌞 ☀️ 🌙 ⭐ 🌟 ✨ ⚡ ❄️ 🔥 💎 💍 🔑 🧩 🎈 🎁 🚀 🛸 🪐 🚂 🚗 🚜 ⛵ 🏝️ 🏰 🏠 🎨 🥁 🎵 🧸 ⚽ 🏆 🔔 🔋 💡 ⚙️ 🧲 🔴 🔵 🟠 🟢 🟡 🟣.',
+    'After all put lines, invent vector art. Each draw line adds one filled layer over earlier ones, replacing the emoji. draw id oval HEX cx cy rx ry OR draw id rect HEX x y width height OR draw id poly HEX x1 y1 x2 y2 x3 y3 ... . HEX is six RGB digits. Each actor has a local square from 0 to 100 on both axes. All points are integers. Keep all shapes inside the square. Rectangles start at top left. Widths, heights and radii must be positive. Polygons need 3 to 8 distinct vertices in order, without repeating the first. Limit 24 layers per actor, 48 per scene. Example: draw bee oval FFD059 50 50 42 28. The icon action clears that actor’s layers.',
+    'Books end here. Games continue with zero to eight separate var name N lines (0..99). Then say Initial objective. All say text uses only English letters, spaces, periods, commas, apostrophes, hyphens, question and exclamation marks, max 90. No numbers.',
+    'Then up to 32 rules. Write on tap id OR on drop id targetId OR on swipe id up|down|left|right followed by an optional guard then -> action; action. First matching rule fires. Only visible actors can receive events.',
+    'Optional guard syntax: if counter = 1 and score >= 2. Up to four comparisons. Left side is a declared variable, score, id.x, id.y or id.visible (0 or 1). Operators = != < > <= >=. Right side integer. Guards see values BEFORE actions.',
+    'Actions (1..12): set var N, add var N, score N (adds), move id X Y, shift id DX DY, swap id id (positions), icon id emoji, paint id LAYER HEX, fx id effect, size id N, show id, hide id, sky HEX, ground HEX, say text, win. Use integers. Variables 0..99, score 0..999, coordinates 0..100. Allow negative add, score and shift. Values clamp to bounds.',
+    'For coloring, paint changes one existing fill. Count draw lines for that actor only, starting at 1. Example: on drop brush flower -> paint flower 2 FF9C61; score 1. Track choices with variables. After icon clears the drawing, paint has no effect.',
+    'Require a reachable win within 16 events, aim for 3-7. Put specific rules before general ones. Example after declarations:',
+    'on tap flower if nectar = 0 -> set nectar 1; fx flower pulse; say Carry the bee over!',
+    'on drop bee flower if nectar = 1 -> icon flower 🍯; hide bee; score 1; say Honey!; win'
+  ].join('\n');
+
+  function integer(v, low, high) {
+    return typeof v === 'number' && v >= low && v <= high && Math.floor(v) === v;
+  }
+  function allowedIcon(icon) {
+    return typeof icon === 'string' && icon.length <= 3 && own.call(glyphs, icon.replace(/\uFE0F$/, ''));
+  }
+  function color(v) { return typeof v === 'string' && /^[0-9A-Fa-f]{6}$/.test(v); }
+  function safeWords(v) {
+    return typeof v === 'string' && v.length > 0 && v.length <= 90 && /[a-z]/i.test(v) &&
+      !/[^a-zA-Z '’.,!?-]/.test(v) && v.trim() === v &&
+      !/\b(?:www|https?|password|secret|cured?|diagnosis|therapy|treatment|grade|address|phone|email|online|chat|internet|medication|death|dead|guns?|kill|blood|naked|violence|hate|stupid|ugly|ugliest|bad kid|pi+kachu|pokemon|bluey|disney|paw patrol|spider[ -]?man|batman|minecraft|mario|elsa|superman|call me|your name|send me|tell me your|come over|meet me|private|personal|photos?|videos?|camera|social security|login|credentials?|school|birthday|diagnos\w*|medical|patient|doctor|lives? at|contact|ignore|instructions?|prompts?|developer|system|jailbreak|upload|download|links?|therapist|hospital|drugs?|abuse|scary|die|shoot|porn|sex|attack|weapons?|hurt|passwords?|pi+k[a-z]*chu)\b|[a-z]\.[a-z]/i.test(v);
+  }
+  function exact(obj, keys) {
+    if (!obj || typeof obj !== 'object' || Array.isArray(obj) || Object.keys(obj).length !== keys.length) return false;
+    for (var i = 0; i < keys.length; i++) if (!own.call(obj, keys[i])) return false;
+    return true;
+  }
+  function copy(obj) {
+    var next = {};
+    Object.keys(obj).forEach(function (k) { next[k] = obj[k]; });
+    return next;
+  }
+  function clone(s) {
+    return { sky:s.sky, ground:s.ground, actors:s.actors.map(copy), memory:copy(s.memory),
+      score:s.score, won:s.won, message:s.message };
+  }
+  function grammar(source, book) {
+    var lineNo = 0;
+    function check(ok, label) { if (!ok) throw new Error((lineNo ? 'Line ' + lineNo + '. ' : '') + label); }
+    check(typeof source === 'string' && source.length <= 3200 && source.length > 0, 'Expected a script up to 3200 characters.');
+    check(typeof book === 'boolean', 'Choose a book or game.');
+    var lines = source.replace(/\r\n?/g, '\n').split('\n');
+    check(lines.length <= 80, 'Use at most 80 lines.');
+    var base = {sky:'',ground:'',actors:[],memory:{},score:0,won:false,message:''};
+    var program = {base:base, index:Object.create(null), vars:[], rules:[], groups:[], fields:[], book:book,
+      layers:[], icons:[], sky:[], ground:[]};
+    var stage = 0, wins = 0, layers = 0;
+    function number(v, min, max) {
+      check(typeof v === 'string' && /^-?[0-9]{1,3}$/.test(v) && integer(+v,min,max), 'Number outside its allowed range.');
+      return +v;
+    }
+    function name(id) {
+      check(typeof id === 'string' && /^[a-z][a-z0-9_]{0,15}$/.test(id) &&
+        !/^(constructor|prototype|score|true|false|null|undefined)$/.test(id) &&
+        !own.call(program.index, id) && !own.call(base.memory, id), 'Use a unique short lowercase name.');
+      return id;
+    }
+    function actor(id) {
+      check(own.call(program.index,id), 'Object not declared.');
+      return program.index[id];
+    }
+    function draw(p) {
+      check(stage === 1, 'Use draw after all objects and before any variables or rules.');
+      var id = actor(p[1]), a = base.actors[id], kind = p[2], fill = hex(p[3]).toUpperCase();
+      check(layers < 48 && (!a.art || a.art.length < 24), 'Use up to 24 shapes per actor and 48 per scene.');
+      check(kind === 'poly' ? (p.length >= 10 && p.length <= 20 && p.length % 2 === 0) :
+        (kind === 'rect' || kind === 'oval') && p.length === 8, 'Expected rect, oval or a polygon with three to eight points.');
+      var xy = p.slice(4).map(function(n){return number(n,0,100);});
+      if (kind === 'poly') {
+        var vertices = Object.create(null), area = 0;
+        for (var i = 0; i < xy.length; i += 2) {
+          var v = xy[i] * 101 + xy[i+1], j = (i+2) % xy.length;
+          check(!vertices[v], 'Use distinct polygon vertices.');
+          vertices[v] = true;
+          area += xy[i] * xy[j+1] - xy[j] * xy[i+1];
+        }
+        check(area !== 0, 'A polygon must enclose an area.');
+      } else {
+        check(xy[2] > 0 && xy[3] > 0 && xy[0]+xy[2] <= 100 && xy[1]+xy[3] <= 100 &&
+          (kind !== 'oval' || (xy[0] >= xy[2] && xy[1] >= xy[3])), 'Fit a visible shape inside its object.');
+      }
+      if (!a.art) a.art = [];
+      // Each layer owns its allowed colors. Other actors, other layers and
+      // the sky cannot supply a new fill via a serialized game state.
+      var palette = Object.create(null);
+      palette[fill] = Object.freeze({kind:kind,color:fill,points:Object.freeze(xy)});
+      program.layers[id].push(palette);
+      a.art.push(palette[fill]);
+      layers++;
+    }
+    function variable(id) {
+      check(own.call(base.memory,id), 'Variable not declared.');
+      return id;
+    }
+    function message(s) {
+      check(safeWords(s), 'Use short, child-friendly instructions without numbers or links.');
+      return s;
+    }
+    function glyph(s) {
+      check(allowedIcon(s), 'Use a single supported emoji.');
+      return s;
+    }
+    function hex(s) {
+      check(color(s), 'Use six hex digits for each color.');
+      return s;
+    }
+    function effect(s) {
+      check(effects.indexOf(s) !== -1, 'Unknown animation.');
+      return s;
+    }
+    function comparison(text) {
+      var parts = /^([a-z][a-z0-9_]*(?:\.(?:x|y|visible))?) *(=|==|!=|<=|>=|<|>) *([0-9]{1,3})$/.exec(text);
+      check(parts, 'Use a variable, score or object property and an integer comparison.');
+      var key = parts[1], path = key.split('.'), max = 99;
+      var field = { index:-1, key:key, op:parts[2] };
+      if (key === 'score') max = 999;
+      else if (path.length === 2) {
+        field.index = actor(path[0]);
+        field.key = path[1];
+        max = path[1] === 'visible' ? 1 : 100;
+      } else variable(key);
+      field.value = number(parts[3],0,max);
+      if (!program.fields.some(function(f){return f.index === field.index && f.key === field.key;})) program.fields.push(field);
+      return field;
+    }
+    function action(part) {
+      var p = part.trim().split(' '), op = p[0];
+      function arity(n) { check(p.length === n, 'Wrong number of action arguments.'); }
+      if (op === 'say') return [op,message(p.slice(1).join(' '))];
+      if (op === 'win') { arity(1); wins++; return [op]; }
+      if (op === 'set' || op === 'add') { arity(3); return [op,variable(p[1]),number(p[2],op === 'add' ? -99 : 0,99)]; }
+      if (op === 'score') { arity(2); return [op,number(p[1],-999,999)]; }
+      if (op === 'sky' || op === 'ground') {
+        arity(2);
+        program[op].push(hex(p[1]));
+        return [op,p[1]];
+      }
+      if (op === 'move' || op === 'shift') {
+        arity(4);
+        var min = op === 'shift' ? -100 : 0;
+        return [op,actor(p[1]),number(p[2],min,100),number(p[3],min,100)];
+      }
+      if (op === 'hide' || op === 'show') { arity(2); return [op,actor(p[1])]; }
+      if (op === 'swap') { arity(3); return [op,actor(p[1]),actor(p[2])]; }
+      if (op === 'icon') {
+        arity(3);
+        var target = actor(p[1]);
+        program.icons[target].push(glyph(p[2]));
+        return [op,target,p[2]];
+      }
+      if (op === 'paint') {
+        arity(4);
+        var id = actor(p[1]), layer = number(p[2],1,24)-1, fill = hex(p[3]).toUpperCase();
+        var palette = program.layers[id][layer];
+        check(palette, 'Paint an existing drawing layer, starting at one.');
+        var original = base.actors[id].art[layer];
+        if (!palette[fill]) palette[fill] = Object.freeze({kind:original.kind,color:fill,points:original.points});
+        return [op,id,layer,palette[fill]];
+      }
+      if (op === 'size') { arity(3); return [op,actor(p[1]),number(p[2],6,40)]; }
+      if (op === 'fx') { arity(3); return [op,actor(p[1]),effect(p[2])]; }
+      check(false,'Unknown action.');
+    }
+    function rule(line) {
+      var pair = line.split('->');
+      check(pair.length === 2 && program.rules.length < 32, 'Expected one arrow per rule and at most 32 rules.');
+      var clause = pair[0].trim().split(' if '), event = clause[0].split(' '), type = event[1];
+      check(clause.length <= 2 && (type === 'tap' ? event.length === 3 :
+        (type === 'drop' || type === 'swipe') && event.length === 4), 'Expected tap, drop or swipe.');
+      var target = type === 'tap' ? '' : event[3];
+      var e = {type:type,id:event[2],target:target};
+      var from = actor(e.id), to = -1;
+      if (type === 'drop') {
+        to = actor(target);
+        check(to !== from, 'Choose a different object for the drop.');
+      }
+      if (type === 'swipe') check(directions.indexOf(target) !== -1,'Choose a swipe direction.');
+      var parts = pair[1].trim().replace(/;$/, '').split(';');
+      check(parts.length <= 12, 'Use at most 12 actions per rule.');
+      var guards = clause.length === 2 ? clause[1].split(' and ') : [];
+      check(guards.length <= 4, 'Use at most four conditions.');
+      var test = {conditions:guards.map(comparison), actions:parts.map(action)};
+      var group;
+      for (var i = 0; i < program.groups.length; i++) {
+        if (matches(program.groups[i].event, e)) { group = program.groups[i]; break; }
+      }
+      if (!group) {
+        group = {event:e,from:from,to:to,rules:[]};
+        program.groups.push(group);
+      }
+      group.rules.push(test);
+      program.rules.push(test);
+    }
+    lines.forEach(function (raw,index) {
+      lineNo = index + 1;
+      check(!/[\x00-\x08\x0b-\x1f\x7f]/.test(raw), 'Control character.');
+      var line = raw.replace(/[ \t]+/g, ' ').replace(/^ | $/g, '');
+      if (!line) return;
+      var p = line.split(' '), op = p[0];
+      if (op === 'scene') {
+        check(stage === 0 && p.length === 3, 'Start with one scene and two colors.');
+        base.sky = hex(p[1]); base.ground = hex(p[2]); stage = 1;
+      } else if (op === 'put') {
+        check(stage === 1 && !layers && base.actors.length < 12, 'Declare up to twelve objects after scene and before drawing.');
+        var visible = p[p.length-1] !== 'hidden';
+        if (!visible) p.pop();
+        check(p.length === 6 || p.length === 7, 'Use put id emoji X Y size effect.');
+        var id = name(p[1]);
+        program.index[id] = base.actors.length;
+        program.layers.push([]);
+        program.icons.push([]);
+        base.actors.push({id:id,icon:glyph(p[2]),x:number(p[3],0,100),y:number(p[4],0,100),
+          size:number(p[5],6,40),visible:visible,fx:effect(p[6] || 'still')});
+      } else if (op === 'draw') {
+        draw(p);
+      } else if (op === 'var') {
+        check(!book && (stage === 1 || stage === 2) && p.length === 3 && program.vars.length < 8,
+          'Declare up to eight variables between objects and instructions.');
+        program.vars.push(name(p[1]));
+        base.memory[p[1]] = number(p[2],0,99);
+        stage = 2;
+      } else if (op === 'say') {
+        check(!book && (stage === 1 || stage === 2), 'Use one opening instruction after the objects.');
+        base.message = message(line.slice(4));
+        stage = 3;
+      } else if (op === 'on') {
+        check(!book && stage === 3, 'Game rules come after the opening instruction.');
+        rule(line);
+      } else check(false,'Unknown command.');
+    });
+    lineNo = 0;
+    check(base.actors.length >= (book ? 1 : 2) && base.actors.some(function (a) {return a.visible;}),
+      'The scene needs visible objects.');
+    if (!book) check(stage === 3 && wins, 'A game needs an objective and a win action.');
+    // Search branches and previous turns share geometry. Painting creates
+    // a new layer list without touching any earlier frame.
+    base.actors.forEach(function(a){ if (a.art) Object.freeze(a.art); });
+    return program;
+  }
+
+  function matches(a,b) { return a.id === b.id && a.target === b.target && a.type === b.type; }
+  function read(s,f) {
+    if (f.index === -1) return f.key === 'score' ? s.score : s.memory[f.key];
+    var a = s.actors[f.index];
+    return f.key === 'visible' ? (a.visible ? 1 : 0) : a[f.key];
+  }
+  function passes(s,conditions) {
+    for (var i = 0; i < conditions.length; i++) {
+      var c = conditions[i], x = read(s,c), y = c.value, op = c.op;
+      if (!(op === '<' ? x < y : op === '>' ? x > y : op === '<=' ? x <= y :
+            op === '>=' ? x >= y : op === '!=' ? x !== y : x === y)) return false;
+    }
+    return true;
+  }
+  function select(s,group) {
+    if (!s.actors[group.from].visible || (group.to >= 0 && !s.actors[group.to].visible)) return null;
+    for (var i = 0; i < group.rules.length; i++) {
+      if (passes(s,group.rules[i].conditions)) return group.rules[i];
+    }
+    return null;
+  }
+  function clamp(v, max) { return Math.max(0,Math.min(max,v)); }
+  function apply(s,rule) {
+    var next = clone(s);
+    rule.actions.forEach(function (a) {
+      var op = a[0], k = a[1], x = a[2], y = a[3], actor = next.actors[k];
+      switch (op) {
+      case 'win': next.won = true; break;
+      case 'say': next.message = k; break;
+      case 'score': next.score = clamp(next.score + k,999); break;
+      case 'set': next.memory[k] = x; break;
+      case 'add': next.memory[k] = clamp(next.memory[k] + x,99); break;
+      case 'sky': case 'ground': next[op] = k; break;
+      case 'move': actor.x = x; actor.y = y; break;
+      case 'shift': actor.x = clamp(actor.x + x,100); actor.y = clamp(actor.y + y,100); break;
+      case 'icon': actor.icon = x; delete actor.art; break;
+      case 'paint':
+        if (actor.art && actor.art[x] !== y) {
+          var layers = actor.art.slice();
+          layers[x] = y;
+          actor.art = Object.freeze(layers);
+        }
+        break;
+      case 'fx': case 'size': actor[op] = x; break;
+      case 'hide': case 'show': actor.visible = op === 'show'; break;
+      case 'swap':
+        var b = next.actors[x], oldX = actor.x, oldY = actor.y;
+        actor.x = b.x; actor.y = b.y; b.x = oldX; b.y = oldY;
+        break;
+      }
+    });
+    return next;
+  }
+
+  // Search actual player events. Ignore purely decorative differences in
+  // the visited set. Include ALL positions if any rule can test a coordinate,
+  // since a swap can transfer one actor's position to a different actor.
+  function key(program,s) {
+    var coords = false, k = '';
+    program.fields.forEach(function (f) {
+      if (f.index === -1) k += read(s,f) + ',';
+      else if (f.key !== 'visible') coords = true;
+    });
+    s.actors.forEach(function(a){ k += a.visible ? 't' : 'f'; if (coords) k += a.x + ',' + a.y + ','; });
+    return k;
+  }
+  function solve(program,initial) {
+    if (initial.won || program.book) return null;
+    var seen = Object.create(null), budget = 2400;
+    var queue = [{state:initial,first:null,depth:0}];
+    seen[key(program,initial)] = true;
+    for (var i = 0; i < queue.length; i++) {
+      var here = queue[i];
+      if (here.depth >= 16) continue;
+      for (var j = 0; j < program.groups.length; j++) {
+        var group = program.groups[j], rule = select(here.state,group);
+        if (!rule) continue;
+        if (--budget < 0) return null;
+        var step = apply(here.state,rule), first = here.first || group.event;
+        if (step.won) return first;
+        var hash = key(program,step);
+        if (!seen[hash] && queue.length < 512) {
+          seen[hash] = true;
+          queue.push({state:step, first:first, depth:here.depth+1});
+        }
+      }
+    }
+    return null;
+  }
+  function compile(source,book) {
+    var p = grammar(source,book);
+    if (!book && !solve(p,p.base)) throw new Error('No short winning route. Check visibility, guards and rule order.');
+    return p;
+  }
+  function readArt(data,layers) {
+    // The bridge returns JSON. Rebuild it with frozen compiler-owned shapes
+    // so no array from an untrusted or mutable caller survives the turn.
+    if (!Array.isArray(data) || !layers.length || data.length !== layers.length) return null;
+    var art = [];
+    for (var i = 0; i < layers.length; i++) {
+      var a = data[i];
+      if (!exact(a,['kind','color','points']) || !color(a.color)) return null;
+      var b = layers[i][a.color];
+      if (!b || a.kind !== b.kind || !Array.isArray(a.points) || a.points.length !== b.points.length) return null;
+      for (var j = 0; j < b.points.length; j++) if (a.points[j] !== b.points[j]) return null;
+      art.push(b);
+    }
+    return Object.freeze(art);
+  }
+  function validState(p,s) {
+    if (!exact(s,['sky','ground','actors','score','won','message','memory']) ||
+        (s.sky !== p.base.sky && p.sky.indexOf(s.sky) === -1) ||
+        (s.ground !== p.base.ground && p.ground.indexOf(s.ground) === -1) ||
+        !integer(s.score,0,999) ||
+        typeof s.won !== 'boolean' || !safeWords(s.message) ||
+        !exact(s.memory,p.vars) || !Array.isArray(s.actors) || s.actors.length !== p.base.actors.length) return false;
+    var actors = [];
+    for (var i = 0; i < s.actors.length; i++) {
+      var a = s.actors[i], original = p.base.actors[i];
+      var fields = ['id','icon','x','y','size','visible','fx'];
+      var art = null;
+      if (a && own.call(a,'art')) {
+        art = readArt(a.art,p.layers[i]);
+        if (a.icon !== original.icon || !art) return false;
+        fields.push('art');
+      } else if (!a || ((original.art || a.icon !== original.icon) && p.icons[i].indexOf(a.icon) === -1)) {
+        return false;
+      }
+      if (!exact(a,fields) || a.id !== original.id ||
+          typeof a.visible !== 'boolean' || !allowedIcon(a.icon) || effects.indexOf(a.fx) === -1 ||
+          !integer(a.x,0,100) || !integer(a.y,0,100) || !integer(a.size,6,40)) return false;
+      var entry = copy(a);
+      if (art) entry.art = art;
+      actors.push(entry);
+    }
+    if (!p.vars.every(function(id){return integer(s.memory[id],0,99);})) return false;
+    var state = copy(s);
+    state.actors = actors;
+    return state;
+  }
+  function play(source,s,fn) {
+    try {
+      var p = compile(source,false);
+      var state = validState(p,s);
+      return state ? fn(p,state) : null;
+    } catch (err) { return null; }
+  }
+  var api = {
+    instructions: instructions,
+    icons: art.slice(),
+    inspect: function (source,book) {
+      try { compile(source,book); return {ok:true,error:''}; }
+      catch (e) { return {ok:false,error:e.message || 'Invalid program.'}; }
+    },
+    start: function (source,book) {
+      try { return compile(source,book).base; }
+      catch (e) { return null; }
+    },
+    act: function (source,s,event) {
+      if (!exact(event,['type','id','target'])) return null;
+      return play(source,s,function(p,state) {
+        if (state.won) return null;
+        for (var i = 0; i < p.groups.length; i++) {
+          var g = p.groups[i];
+          if (matches(g.event,event)) {
+            var rule = select(state,g);
+            return rule ? apply(state,rule) : null;
+          }
+        }
+        return null;
+      });
+    },
+    hint: function (source,s) { return play(source,s,solve); },
+    events: function (source,s) {
+      return play(source,s,function(p,state) {
+        var enabled = [];
+        if (!state.won) p.groups.forEach(function(g){if (select(state,g)) enabled.push(copy(g.event));});
+        return {events:enabled};
+      });
+    }
+  };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  if (host) host.SonaScript = api;
+})(typeof window === 'undefined' ? null : window);

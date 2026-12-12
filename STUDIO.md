@@ -2,7 +2,13 @@
 
 Review candidate for the clinician dashboard, family API and iPhone creator. All server routes are off by default. No existing tiers change. Family access to a shared activity does not require a Studio purchase. Creating a new activity uses a separate permission.
 
-## What a child gets
+## Create from scratch
+
+[Original activities](ORIGINALS-API.md) are the primary authoring workflow for entitled adults when configured. The model writes event rules, layered drawings and story scenes. Revisions carry the approved manuscript forward. Only the bundled interpreter runs. The selected practice sound and approved word list are shared with the app. A rejected project stays rejected. Switching to Guided is an explicit choice.
+
+The iOS Debug build includes direct editing of three authored projects. Live parent generation needs the subscription build, Apple verification, an enabled server and valid price and budget settings. The server withholds the new purchase offer when metered creation is unconfigured. Playing a saved clinician assignment never uses a creator entitlement or a generation call.
+
+## Guided activities
 
 Adults combine four or six stops into one adventure. They can pick the order, hero, ride, colors, mood and mission. The director fills open slots. The 22 boards cover cooking, gardening, pet care, fishing, baking, volleyball, bowling, mini golf, skateboarding, hoops, cranes, fossils, circuits, music, sailing, building, coloring, tracing, racing, matching, patterns and finding pictures. A repeated coloring stop gets its own canvas. Later driving games use the first painted vehicle.
 
@@ -14,7 +20,7 @@ Families can also make an independent coloring album, vehicle workshop, race, tr
 
 ## Review the flow
 
-- A parent opens Grown-ups → Practice → Sona Studio in the matching iPhone Debug project. They type or dictate an idea, check the activity, revise and save it. Try “Make a four-stop rocket adventure with space and dinosaurs for the R sound” followed by “Make it a train delivery with a fox pilot.” Paint a few parts, add a sticker and check the same ride at the final stop. Try “Make it a coloring book” and check the gallery. Try changing children and returning to the original child.
+- A parent opens Grown-ups → Practice → Sona Studio → From scratch in the iPhone Debug project. Try a local example, edit a game rule, play through the program and review each scene before saving. Typing or dictating a new idea previews the outgoing request. Switch to Guided for local planning. Try “Make a four-stop rocket adventure with space and dinosaurs for the R sound” followed by “Make it a train delivery with a fox pilot.” Paint a few parts, add a sticker and check the same ride at the final stop. Try “Make it a coloring book” and check the gallery. Try changing children and returning to the original child.
 - A clinician opens Sona Studio next to a new family login or from the linked child's dashboard. Check the recipient and target, review every page or turn, then send. Try a second login, revocation, and a password reset using synthetic accounts. The first family must never see another login’s work. Existing installs may need to sign in again for a bound ticket.
 - The family's Games and Books tabs show compatible items under Made for you. An active practice focus and specific assignments take priority. Linked items refresh on app activation and tab changes. Family progress sharing remains a separate choice. A fresh sync needs network access.
 - Ask Rachel to check sound selection, word positions and homework handling, the generated text and the silent, skipped and voiced flows on iPhone before release. Check older phones, VoiceOver, text size, offline recovery, local dictation and denied permissions.
@@ -22,6 +28,10 @@ Families can also make an independent coloring album, vehicle workshop, race, tr
 For a one-to-five-day caseload plan, use Weekly Copilot. See [the walkthrough](STUDIO-COPILOT.md) for the offline review, adult sign-off and shelf capacity behavior. An opaque login binding blocks access to a replacement family from a stale tab. Publishing puts each approved activity on the shelf immediately. Dates are a printable schedule.
 
 ## What the model receives
+
+In From scratch, the writer sees a reviewed adult idea, format, approved words, length, and, for revisions, a previously reviewed manuscript. The writer supplies the complete program and artwork for each game scene or book page. The server validates the program, checks for a winning route in each game, and requests an independent model review before the adult preview. This path never calls the guided planner or switches to a guided draft. See [the service guide](ORIGINALS-API.md) for costs, private staging and privacy boundaries.
+
+### Guided mode
 
 The same parser and catalog run in the dashboard and iOS. They turn a message into one to five interests, a target, length, tone, format, game mode and revision number. Worlds, coloring, trails, races and workshops also accept a validated design with one of six vehicles, four palettes, three challenge levels, three missions and an optional hero override. A named character can map to a broad interest such as lightning. Unrecognized details cannot reach the writer. The model receives these preferences, permissible words, settings and an original animal hero. The server never sends family identifiers, speech audio, login details, homework records or raw chat to the model.
 
@@ -43,6 +53,11 @@ Parent creations stay on the device, up to 16 per child. Shared activities are h
 Run the focused checks below. They use synthetic inputs and mock billing and AI providers. A new activity must be valid for both platforms. Keep public/studio-brief.js, public/studio-catalog.json and public/studio-art.json byte-identical to StudioBrief.txt, StudioCatalog.json and StudioArt.json in the iPhone project's Content directory.
 
 ```sh
+node tests/studioScripttest.mjs
+node tests/studioOriginalApitest.mjs
+node tests/studioOriginalDashboardtest.mjs
+node tests/studioCoststest.mjs
+node tests/studioAuthortest.mjs
 node tests/studiotest.mjs
 node tests/studioBlueprinttest.mjs
 node tests/studioCopilottest.mjs
