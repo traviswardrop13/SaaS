@@ -87,6 +87,7 @@
   -->
   <link href="/fonts.css" rel="stylesheet">
   <link href="/studio-dashboard.css" rel="stylesheet">
+  <link href="/studio-copilot.css" rel="stylesheet">
   <style>
     /* SLPCLEAN1 (17 Nov 2026, Travis: "a clean white, simple look"). White
        surfaces, light hairlines, one accent (teal) for the primary button,
@@ -812,6 +813,7 @@
         <div class="page-header">
           <div><h1>Caseload</h1><p>Home practice, progress notes, and what comes next.</p></div>
           <div class="spacer"></div>
+          <button class="btn green sm noprint" id="clCopilot" type="button" aria-haspopup="dialog" hidden>Plan the week</button>
           <button class="btn ghost sm noprint" id="clAdd"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg> Create a web invite</button>
         </div>
         <div class="card" id="invComposer" style="display:none;">
@@ -1368,6 +1370,7 @@
   <script src="/sona.js"></script>
   <script src="/studio-brief.js"></script>
   <script src="/studio-dashboard.js"></script>
+  <script src="/studio-copilot.js"></script>
   <script>
     // Only the local fixture server opts in. Deployed pages default closed.
     // The clinicians' own iPhone app (SLPAPP1): set in the page's first
@@ -1456,19 +1459,48 @@
     // The clinician's roster read advertises Studio, not a local entitlement.
     // Each editor opens against one login, and only the server may share to it.
     var studioEnabled=false;
-    function inviteStudio(button,inv,user){
+    function inviteStudio(button,inv,user,recipient){
       button.hidden=!studioEnabled||!inv||!inv.token||!user;
       button.onclick=button.hidden?null:function(){
-        if(studioEnabled)window.SonaStudio.open({inv:inv.token,label:inv.label,username:user,
+        if(studioEnabled)window.SonaStudio.open({inv:inv.token,label:inv.label,username:user,recipient:recipient,
           sounds:inv.sounds,interests:knownInterests(inv.interests),position:inv.pos,locked:!!(inv.sounds&&inv.sounds.length),assigned:!!(inv.sounds&&inv.sounds.length)});
       };
     }
-    function invitationButton(parent,inv,user){
-      if(!studioEnabled||!inv||!user||parent.querySelector("[data-studio]"))return;
-      var b=document.createElement("button");
+    function childStudio(k){
+      var hw=k.hw&&k.hw.status==="active"&&k.hw.hw;
+      return {cid:k.childId,label:k.d.name,username:k.login.user,recipient:k.login.studioRecipient,sounds:k.d.targets,
+        interests:knownInterests(hw&&hw.interests),locked:!!(hw&&hw.sounds&&hw.sounds.length),position:hw&&hw.pos,
+        assigned:!!hw,customWords:!!(hw&&hw.words&&hw.words.length),due:hw&&hw.due};
+    }
+    function weeklyLogins(){
+      var rows=[];
+      KIDS.forEach(function(k){
+        if(k.d.archived||!k.login||!k.login.user)return;
+        var row=childStudio(k);
+        row.selected=!!SELECTED[k.childId];
+        rows.push(row);
+      });
+      INVITES.forEach(function(inv){
+        if(inv.claimedBy||!inv.login||!inv.login.user||!inv.token)return;
+        var fixed=!!(inv.sounds&&inv.sounds.length);
+        rows.push({inv:inv.token,label:inv.label,username:inv.login.user,recipient:inv.login.studioRecipient,
+          sounds:inv.sounds,interests:knownInterests(inv.interests),position:inv.pos,locked:fixed,assigned:fixed});
+      });
+      return rows;
+    }
+    function updateCopilot(){
+      var b=$("clCopilot");
+      b.hidden=!studioEnabled||!window.SonaCopilot||!weeklyLogins().length;
+      b.onclick=b.hidden?null:function(){
+        if(studioEnabled&&!dashLocked())window.SonaCopilot.open(weeklyLogins());
+      };
+    }
+    function invitationButton(parent,inv){
+      if(!studioEnabled||!inv||!inv.login||!inv.login.user)return;
+      var b=parent.querySelector("[data-studio]")||document.createElement("button");
       b.className="btn sm";b.type="button";b.textContent="Sona Studio";
       b.setAttribute("data-studio","");b.setAttribute("aria-haspopup","dialog");
-      inviteStudio(b,inv,user);
+      inviteStudio(b,inv,inv.login.user,inv.login.studioRecipient);
       parent.insertBefore(b,parent.firstChild);
     }
     var code="", account=null, KIDS=[], INVITES=[], CONFIGURED=true, CURRENT=null, BULK=null, LOADED=false, LOADING=false, LOAD_QUEUE=[];
@@ -1563,6 +1595,7 @@
         // empty Today ("nobody practiced").
         studioEnabled=!!(j&&j.ok&&j.studioEnabled===true&&window.SonaStudio&&window.SonaBrief);
         if(!studioEnabled&&window.SonaStudio)window.SonaStudio.close();
+        if(!studioEnabled&&window.SonaCopilot)window.SonaCopilot.close();
         if(j&&j.needPlan){LOCKED_SERVER=true;if(PLAN&&PLAN.dashboard)PLAN.dashboard.open=false;KIDS=[];INVITES=[];LOADED=true;settled(true);return;}
         if(!j||!j.ok){settled(false);return;}
         CONFIGURED=j.configured!==false;
@@ -1649,7 +1682,7 @@
       switchPage(name,arg);
       if(name==="child")setChildView(h[2]||"overview");
     }
-    window.addEventListener("hashchange",function(){if(window.SonaStudio)window.SonaStudio.close();route();});
+    window.addEventListener("hashchange",function(){if(window.SonaStudio)window.SonaStudio.close();if(window.SonaCopilot)window.SonaCopilot.close();route();});
     document.querySelectorAll(".nav-item[data-page]").forEach(function(n){ n.onclick=function(e){e.preventDefault();go(n.dataset.page);}; });
 
     function setMenu(open){
@@ -1920,15 +1953,18 @@
       $("chStudio").hidden=!studioEnabled||!lg;
       $("chStudio").onclick=$("chStudio").hidden?null:function(){
         if(!studioEnabled||!CURRENT||CURRENT.childId!==k.childId)return;
-        var hw=k.hw&&k.hw.status==="active"&&k.hw.hw;
-        window.SonaStudio.open({cid:k.childId,label:k.d.name,username:lg.user,sounds:k.d.targets,
-          interests:knownInterests(hw&&hw.interests),locked:!!(hw&&hw.sounds&&hw.sounds.length),position:hw&&hw.pos,
-          assigned:!!hw,customWords:!!(hw&&hw.words&&hw.words.length)});
+        window.SonaStudio.open(childStudio(k));
       };
       card.hidden=!lg; if(!lg)return;
-      $("chLoginLine").innerHTML='Username: <b>'+esc(lg.user)+'</b>. '+(lg.own?"The family chose their own password, so you don't know it. ":"")+"They can log in to Sona with it on another phone or tablet, which shows up here as its own row.";
+      function describeLogin(login){
+        $("chLoginLine").innerHTML='Username: <b>'+esc(login.user)+'</b>. '+(login.own?"The family chose their own password, so you don't know it. ":"")+"They can log in to Sona with it on another phone or tablet, which shows up here as its own row.";
+      }
+      describeLogin(lg);
       $("chLoginNew").disabled=false; $("chLoginDel").disabled=false;
-      $("chLoginNew").onclick=function(){ makeLogin({childId:k.childId},$("chLoginOut"),$("chLoginNew"),function(){ k.login={user:lg.user,own:false}; }); };
+      $("chLoginNew").onclick=function(){ makeLogin({childId:k.childId},$("chLoginOut"),$("chLoginNew"),function(j){
+        k.login={user:j.user,own:false,studioRecipient:j.studioRecipient};
+        describeLogin(k.login);
+      }); };
       $("chLoginDel").onclick=function(){ dropLogin({childId:k.childId},$("chLoginDel"),function(){ loadAll(function(){if(CURRENT&&CURRENT.childId===k.childId)renderChild(k.childId);}); }); };
     }
     // CHILDGAMES1: the games this child sees on Home, and a way to change them
@@ -2190,8 +2226,8 @@
         $("invMakeLogin").textContent="New password";
         var inv=INVITES.find(function(i){return i.token===LAST_INV;});
         if(inv){
-          inv.login={user:j.user,own:false};
-          invitationButton($("invLoginOut"),inv,j.user);
+          inv.login={user:j.user,own:false,studioRecipient:j.studioRecipient};
+          invitationButton($("invLoginOut"),inv);
           if(studioEnabled)renderInvite();
         }
       });
@@ -2218,6 +2254,7 @@
       $("snip").value=link?"Hi! Here's the Sona link I mentioned — a fun app where your child can practice their speech sounds at home. "+familyOffer()+" Open it on the phone your child will use, set them up in about 30 seconds, and say yes to sharing practice with me so I can see it add up.\n\nYour family invite (start here):\n"+link+"\n\nDownload for iPhone or iPad:\n"+APP_STORE_URL:"";
     }
     function renderInvite(){
+      updateCopilot();
       invInit();
       var pending=INVITES.filter(function(i){return !i.claimedBy;}), host=$("invList");
       $("invCount").textContent=pending.length?pending.length+" waiting":"";
@@ -2227,12 +2264,15 @@
       host.querySelectorAll("[data-msg]").forEach(function(b){b.onclick=function(){copyInvite(b.dataset.msg,b,true);};});
       host.querySelectorAll("[data-login]").forEach(function(b,index){
         var invite=pending[index], t=b.dataset.login;
-        if(invite.login)invitationButton(b.parentNode,invite,invite.login.user);
+        if(invite.login)invitationButton(b.parentNode,invite);
         b.onclick=function(){
           makeLogin({inv:t},host.querySelector('[data-loginout="'+t+'"]'),b,function(j){
-            invite.login={user:j.user,own:false};
+            invite.login={user:j.user,own:false,studioRecipient:j.studioRecipient};
+            var line=b.closest(".kid").querySelector(".login-line");
+            if(line)line.textContent="Login: "+j.user;
+            updateCopilot();
             b.textContent="New password";
-            invitationButton(b.parentNode,invite,j.user);
+            invitationButton(b.parentNode,invite);
           });
         };
       });
@@ -3126,7 +3166,7 @@
         $("famSent").textContent=!email?"Login ready. Copy the message to share with the family.":sent?"Sent to "+email+".":(j.emailError||"The email didn't go out.")+" Copy the message below or text it instead.";
         $("famSent").classList.toggle("bad",!!email&&!sent);
         $("famUser").textContent=j.user;$("famPass").textContent=j.password;
-        inviteStudio($("famStudio"),j.invite,j.user);
+        inviteStudio($("famStudio"),j.invite,j.user,j.studioRecipient);
         var msg=famMessage(j.user,j.password,link);
         $("famMsg").value=msg;
         var phone=window.matchMedia&&(matchMedia("(pointer:coarse)").matches||matchMedia("(max-width:768px)").matches);
@@ -3168,7 +3208,7 @@
     };
     if(SLP_APP)$("exportCsv").textContent="Share CSV";
     $("appLockOut").onclick=function(){$("logout").click();};
-    $("logout").onclick=function(e){e.preventDefault();fetch("/api/slp/auth/logout",{method:"POST"}).then(function(){location.replace("/slp-login.html");}).catch(function(){location.replace("/slp-login.html");});};
+    $("logout").onclick=function(e){e.preventDefault();if(window.SonaStudio)window.SonaStudio.close();if(window.SonaCopilot)window.SonaCopilot.close();fetch("/api/slp/auth/logout",{method:"POST"}).then(function(){location.replace("/slp-login.html");}).catch(function(){location.replace("/slp-login.html");});};
     function boot(){
       if(window.__sonaFamilyRedirect)return;
       fetch("/api/slp/auth/me").then(function(r){return r.json();}).then(function(j){

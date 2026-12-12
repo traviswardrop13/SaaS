@@ -112,7 +112,8 @@ export async function POST(req: NextRequest) {
   // `covered` from this answer) promises less, not more.
   let isCovered = false;
   try { isCovered = await covered(s.email); } catch { isCovered = false; }
-  const result = { ok: true, invite, link, user: made.user, password: made.password, covered: isCovered };
+  const result = { ok: true, invite, link, user: made.user, password: made.password, covered: isCovered,
+    studioRecipient: made.studioRecipient };
   if (!parentEmail) return NextResponse.json({ ...result, emailed: false }, { headers: { "Cache-Control": "no-store" } });
   let emailed = false;
   let emailError = "";

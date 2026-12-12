@@ -6,13 +6,14 @@ import { chromium, ROOT, launchOpts } from "./_env.mjs";
 
 const browser = await chromium.launch(launchOpts());
 const calls = [], errors = [], shelves = {};
-const validLogin = { user:"otter1234" };
+const validLogin = { user:"otter1234",studioRecipient:"A".repeat(43) };
+const childLogin = { user:"otter1111",studioRecipient:"B".repeat(43) };
 const family = {token:"FAMILYTOKEN2", label:"MK", sounds:["R"], login:validLogin, pos:"i"};
 const fixture = {
   ok:true, configured:true,
   invites:[family,{token:"NOTALOGIN123", label:"AB"}],
   kids:[
-    {childId:"kid1",child:"Test sibling",login:{user:"otter1111"},focus:"K",hw:{status:"active",hw:{sounds:["S"],pos:"i",interests:["space"],repsPerDay:20,start:"2026-12-09",due:"2026-12-19"},days:{}}},
+    {childId:"kid1",child:"Test sibling",login:childLogin,focus:"K",hw:{status:"active",hw:{sounds:["S"],pos:"i",interests:["space"],repsPerDay:20,start:"2026-12-09",due:"2026-12-19"},days:{}}},
     {childId:"kid2",child:"No login",focus:"S",hw:{status:"none"}}
   ]
 };
@@ -31,7 +32,8 @@ try {
     if (path === "/api/slp/auth/me") return reply({ok:true,name:"SLP",email:"slp@example.org",code:"lab",familyKey:"ABCD2345",onboarded:true});
     if (path === "/api/slp/plan") return reply({ok:true,active:true,source:"pro",pro:{active:true},dashboard:{open:true}});
     if (path === "/api/slp") return reply({...fixture,studioEnabled:active});
-    if (path === "/api/slp/family") return reply({ok:true,invite:family,user:validLogin.user,password:"test-only"});
+    if (path === "/api/slp/family") return reply({ok:true,invite:{...family,login:undefined},...validLogin,password:"test-only"});
+    if (path === "/api/slp/login") return reply({ok:true,user:"comet5500",studioRecipient:"C".repeat(43),password:"test-only"});
     if (path === "/api/slp/studio") {
       const b = req.postDataJSON();
       calls.push(b);
@@ -79,10 +81,15 @@ try {
   assert.equal(calls.length,0,"opening the caseload never fetches private shelves");
   await click("#invList [data-studio]");
   await wait("#studioMessage");
-  assert.deepEqual(calls[0],{action:"list",inv:family.token});
+  assert.deepEqual(calls[0],{action:"list",inv:family.token,recipient:validLogin.studioRecipient});
   assert.equal(await loc("#studioMode").inputValue({timeout:500}),"world","the multi-activity world opens first");
   await fits();
   await screenshot("compose");
+  await click("#studioCustomize summary");
+  assert.equal(await loc("#studioEngine1 option").count(),23,"Choose among 22 game engines or let Studio plan the route");
+  await loc("#studioEngine1").selectOption("cook");
+  await loc("#studioEngine2").selectOption("sail");
+  await click("#studioCustomize summary");
   await page.getByRole("button", {name:"Book",exact:true}).click();
   await fill("My child SecretFirstname loves dinosaurs and space. Use the R sound.");
   assert.equal(await loc("#studioCreate").textContent(),"Create book");
@@ -92,9 +99,11 @@ try {
   await wait("#studioNext");
   assert.equal(calls[1].action,"create");
   assert.equal(calls[1].brief.kind,"book");
+  assert.ok(!("engines" in calls[1].brief),"books omit game choices");
   assert.equal(calls[1].brief.sound,"R");
   assert.deepEqual(calls[1].brief.interests,["dinosaurs","space"]);
-  assert.deepEqual(Object.keys(calls[1]).sort(),["action","brief","inv"]);
+  assert.deepEqual(Object.keys(calls[1]).sort(),["action","brief","inv","recipient"]);
+  assert.equal(calls[1].recipient,validLogin.studioRecipient);
   assert.ok(!JSON.stringify(calls).includes("SecretFirstname"));
   assert.ok(!await page.evaluate(()=>JSON.stringify([localStorage,sessionStorage]).includes("SecretFirstname")));
   await fits();
@@ -108,7 +117,9 @@ try {
   assert.equal(calls[2].brief.kind,"game");
   assert.equal(calls[2].brief.length,4);
   assert.equal(calls[2].brief.play,"world");
-  assert.equal(await loc(".ss-review .ss-route li").count(),4);
+  assert.equal(await loc(".ss-targets .ss-word").textContent(),"🌈 rain","initial-only assigned games still show the candidate word");
+  assert.match(await loc(".ss-review .ss-assigned").innerText(),/current plan/i);
+  assert.deepEqual(await loc(".ss-review .ss-route li").allTextContents(),["Build","Color","Trail","Race"],"legacy worlds preserve their original route");
   assert.deepEqual(calls[2].brief.interests,calls[1].brief.interests);
   assert.equal(calls.length,3,"draft requests never send an activity to a family");
   for (let i=1;i<4;i++) {
@@ -126,7 +137,7 @@ try {
   await click("#studioResetDesign");
   await click("#studioPublish");
   await wait("[data-studio-remove]");
-  assert.deepEqual(calls[3],{action:"publish",inv:family.token,draft:"server-proof"});
+  assert.deepEqual(calls[3],{action:"publish",inv:family.token,draft:"server-proof",recipient:validLogin.studioRecipient});
   await screenshot("shelf");
   await click(".ss-openItem");
   await click("#studioRemix");
@@ -146,7 +157,7 @@ try {
   await at("child/kid1");
   await click("#chStudio");
   await wait("#studioMessage");
-  assert.deepEqual(calls.at(-1),{action:"list",cid:"kid1"});
+  assert.deepEqual(calls.at(-1),{action:"list",cid:"kid1",recipient:childLogin.studioRecipient});
   assert.ok(!(await loc("#studioDialog").innerText()).includes("SecretFirstname"));
   assert.equal(await loc("[data-studio-remove]").count(),0);
   await page.setViewportSize({width:320,height:568});
@@ -177,18 +188,25 @@ try {
   assert.equal(calls.at(-1).action,"list","removal needs confirmation");
   await click("#studioConfirmRemove");
   await wait("#studioShelfEmpty");
-  assert.deepEqual(calls.at(-1),{action:"remove",id:"draft-1",inv:family.token});
+  assert.deepEqual(calls.at(-1),{action:"remove",id:"draft-1",inv:family.token,recipient:validLogin.studioRecipient});
   await page.keyboard.press("Escape");
   assert.equal(await loc("#studioDialog").count(),0);
   await click("#addFamilyTop");
   await click("#famGo");
   await click("#famStudio");
   await wait("#studioShelfEmpty");
-  assert.deepEqual(calls.at(-1),{action:"list",inv:family.token});
+  assert.deepEqual(calls.at(-1),{action:"list",inv:family.token,recipient:validLogin.studioRecipient});
   assert.ok(!JSON.stringify(calls).includes("test-only"));
   await click("#studioClose");
   assert.ok(await loc("#famPass").isVisible(),"the one-time login stays available when returning from Studio");
   await page.keyboard.press("Escape");
+  await at("caseload");
+  await click("#invList [data-login=NOTALOGIN123]");
+  await click("#invList .kid:has([data-login=NOTALOGIN123]) [data-studio]");
+  await wait("#studioShelfEmpty");
+  assert.deepEqual(calls.at(-1),{action:"list",inv:"NOTALOGIN123",recipient:"C".repeat(43)});
+  assert.ok(!JSON.stringify(calls).match(/otter1234|otter1111|comet5500|test-only/));
+  await click("#studioClose");
 
   // A full guided draft uses the same production parser and illustrated
   // activity as native. This also checks the keyboard-only demo adapter.
@@ -202,6 +220,7 @@ try {
       request: async body => {
         if (body.action==="list") return {ok:true,canCreate:true,activities:[]};
         if (body.action!=="create") throw Error("Unexpected preview write");
+        window.lastStudioBrief=JSON.parse(JSON.stringify(body.brief));
         const activity = window.SonaBrief.guided(body.brief,catalog,"d64d659b-afa7-4de4-910a-f90e04c42977");
         return {ok:true,source:"guided",activity,draft:"local-only"};
       }
@@ -219,29 +238,63 @@ try {
     await fits();
   }
   await screenshot("guided");
+  for (let i=1;i<10;i++) {
+    assert.equal(await loc("#studioPublish").count(),0);
+    await click("#studioNext");
+  }
+  assert.match(await loc(".ss-review .ss-instruction").innerText(),/Second path/);
+  assert.equal(await loc("#studioPublish").count(),1,"sharing waits for both endings");
+
   await fill("An adventure world with four stops for dinosaurs and space.");
   await loc("#studioMode").selectOption("world");
   await click("#studioCustomize summary");
   for(const [id,value] of [["Vehicle","plane"],["Mission","rescue"],["Difficulty","easy"],["Palette","mint"],["Hero","panda"]]) {
     await loc("#studio"+id).selectOption(value);
   }
+  for (const [i,engine] of ["cook","sail","band","skate"].entries()) {
+    await loc("#studioEngine"+(i+1)).selectOption(engine);
+  }
+  assert.equal(await loc("#studioRuleReward").count(),1,"world rules are editable");
+  await loc("#studioRuleGoal").selectOption("3");
+  await loc("#studioRuleReward").selectOption("shell");
+  assert.ok(await loc("#studioRuleObstacle").isDisabled());
+  assert.equal(await loc("#studioRuleGoal option[value='5']").count(),0);
   await fits();
   await click("#studioCreate");
   await wait(".ss-route li[aria-current=step]");
+  assert.equal(await page.evaluate(()=>window.lastStudioBrief.rules.goal),3);
+  assert.equal(await page.evaluate(()=>window.lastStudioBrief.rules.reward),"shell");
+  assert.match(await loc(".ss-review .ss-level").innerText(),/shell/i);
   const labels = () => loc(".ss-review .ss-route li").allTextContents();
-  assert.deepEqual(await labels(),["Build","Color","Trail","Race"]);
-  assert.equal(await loc(".ss-review svg").getAttribute("data-picture"),"plane");
+  assert.deepEqual(await labels(),["Chef’s kitchen","Sailing","Band practice","Skate park"]);
+  assert.equal(await loc(".ss-review svg").getAttribute("data-picture"),"pizza");
   assert.ok((await loc(".ss-review .ss-guide").getAttribute("src")).includes("panda"));
   assert.ok((await loc(".ss-review .ss-eyebrow").innerText()).toLowerCase().includes("rescue"));
   await screenshot("world");
   await click("#studioNext");
-  assert.equal(await loc(".ss-route li[aria-current=step]").textContent(),"Color");
-  assert.equal(await loc(".ss-review svg").getAttribute("data-picture"),"plane");
+  assert.equal(await loc(".ss-route li[aria-current=step]").textContent(),"Sailing");
+  assert.equal(await loc(".ss-review svg").getAttribute("data-picture"),"boat");
   for (const width of [320,375,390,760,761,768,900,1024,1440]) {
     await page.setViewportSize({width,height:800});
     await fits();
     if(width===390) await screenshot("world-phone");
   }
+  await fill("Make it a little sillier");
+  await click("#studioCreate");
+  await wait(".ss-review .ss-level");
+  assert.equal(await page.evaluate(()=>window.lastStudioBrief.rules.reward),"shell","settings survive revisions");
+  const beforeReset=await page.evaluate(()=>window.lastStudioBrief);
+  await fill("Reset rules");
+  await click("#studioCreate");
+  await wait(".ss-review .ss-level");
+  const afterReset=await page.evaluate(()=>window.lastStudioBrief);
+  assert.equal(afterReset.rules,undefined);
+  assert.deepEqual(afterReset.engines,beforeReset.engines,"resetting rules preserves the chosen game order");
+  assert.deepEqual(afterReset.design,beforeReset.design,"resetting rules preserves the guide, difficulty and world design");
+  await fill("Collect shells. Three rounds with no obstacles.");
+  await click("#studioCreate");
+  await wait(".ss-review .ss-level");
+  assert.equal(await page.evaluate(()=>window.lastStudioBrief.rules.reward),"shell");
   for(const mode of ["color","build","trail","race","world","sequence","match","find"]) {
     await loc("#studioMode").selectOption(mode);
     assert.equal(await loc("#studioMode").inputValue(),mode);
@@ -249,6 +302,7 @@ try {
   await loc("#studioMode").selectOption("color");
   await click("#studioCreate");
   await wait(".ss-review [data-mode=color]");
+  assert.equal(await page.evaluate(()=>window.lastStudioBrief.rules),undefined,"album omits world rules");
   await screenshot("coloring");
   await fits();
   await page.keyboard.press("Escape");

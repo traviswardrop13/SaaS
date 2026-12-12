@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { liveSession, readSession } from "@/lib/slpAuth";
+import { liveSession, readSession, safeEqualStr } from "@/lib/slpAuth";
+import { studioRecipient } from "@/lib/familyLogin";
 import { dashboardGate } from "@/lib/proGate";
 import { clinicianStudioAccess } from "@/lib/studioAccess";
 import { generateStudio, readActivity, readBrief } from "@/lib/studio";
@@ -30,6 +31,12 @@ export async function POST(req: NextRequest) {
     const shelf = await clinicianShelf(session.email, ref);
     if (!shelf) return studioError("This family login is no longer available.", 404);
     const { activities, rec } = shelf;
+    // A cid or invite identifies a roster row. Its current login might no
+    // longer be the one this tab showed when the clinician selected it.
+    const recipient = studioRecipient(rec);
+    if (!recipient || typeof body.recipient !== "string" || !safeEqualStr(recipient, body.recipient)) {
+      return studioError("This family login changed. Reload your caseload and check the login again.", 409);
+    }
     // An expired plan or billing outage must never block revocation.
     if (action === "remove") {
       const kept = activities.filter(a => a.id !== body.id);

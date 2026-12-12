@@ -628,5 +628,349 @@
         ]
       ]
     }
+  },
+  "moreStories": {
+    "R": {
+      "title": "A Smile for the Rose",
+      "lines": [
+        ["rose", "Picture day in {place}! One shy rose kept all its petals shut."],
+        ["ring", "{hero} showed the bud a shiny ring decorated with {theme}. One petal peeked out."],
+        ["rock", "{hero} put a sock on a rock. One more petal peeked out."],
+        ["rabbit", "A rabbit wore a sock on each ear. Two more petals peeked out!"],
+        ["rain", "Then {hero} made the sound of silly rain. Plip, plop, PLOOP!"],
+        ["robot", "The rose burst out laughing. A little robot snapped a picture of that big pink grin!"]
+      ],
+      "branch": [
+        "Get silly",
+        "Wait a little",
+        "{hero} sat on a warm rock. One more petal peeked out.",
+        "A rabbit settled down beside the bud. Two more petals peeked out.",
+        "A soft rain fell. The rose opened wide to catch every drop.",
+        "Click! A little robot took a picture of a flower full of tiny rainbows."
+      ]
+    },
+    "S": {
+      "title": "One Last Bubble",
+      "lines": [
+        ["soap", "In {place}, {hero} blew one last bubble with the last drop of soap."],
+        ["sun", "In the sun, a picture of {theme} shimmered inside it. How could they keep the picture?"],
+        ["sock", "{hero} rolled a sock into a soft ball and dipped it in paint."],
+        ["sandwich", "The lid of a sandwich box made a fine stamp pad."],
+        ["seal", "A seal held up a sheet of paper. {hero} stamped the picture onto it, dot by dot."],
+        ["sand", "Pop! The bubble was gone, but a little art show opened right there on the sand."]
+      ],
+      "branch": [
+        "Stamp a picture",
+        "Tell a story",
+        "“Once there was a bubble in a sock,” began {hero}.",
+        "“It packed a sandwich and set off to see the world.”",
+        "“The bubble met a seal,” said {hero}. “And the seal met a bubble!” said the seal.",
+        "Pop! The two friends sat on the sand and told the story all over again."
+      ]
+    },
+    "L": {
+      "title": "The Library Under a Leaf",
+      "lines": [
+        ["leaf", "Under a giant leaf in {place}, {hero} found a library."],
+        ["lock", "A book about {theme} had a tiny lock. “I open for a sound,” it whispered."],
+        ["lemon", "{hero} squeezed a lemon. Squirt!"],
+        ["lollipop", "A lollipop rattled in a jar. Clatter, clatter!"],
+        ["lion", "A lion took a big breath and let out a mighty ROAR. The book sprang open!"],
+        ["lamp", "Out popped a stage, a lamp and a velvet curtain. The lion bowed to a room full of cheers."]
+      ],
+      "branch": [
+        "Try a big sound",
+        "Try a tiny sound",
+        "A lemon seed fell on the floor. Tick.",
+        "A lollipop wrapper rustled. Shhh.",
+        "A lion curled up by the book and purred. The cover opened just a crack.",
+        "A little lamp glowed between the pages. By its light, the book read the lion a bedtime story."
+      ]
+    },
+    "K": {
+      "title": "Too Big for the Bakery",
+      "lines": [
+        ["cow", "A cow opened the smallest bakery in {place}. {hero} was the first customer."],
+        ["cookie", "Her first cookie showed {theme}. It was bigger than the bakery!"],
+        ["cake", "The cow tried her cake cutter. It made one little dent."],
+        ["king", "The king sent a windup cutter in a little wooden box."],
+        ["key", "{hero} turned the key on a cookie cutter. Click, click, out popped a hundred little stars!"],
+        ["cat", "Every customer got a star. A sleepy cat curled up on the last warm crumb."]
+      ],
+      "branch": [
+        "Make little cookies",
+        "Build a bigger bakery",
+        "A bowl of cake icing held four gingerbread walls together.",
+        "The king sent a crew of builders to put in the windows.",
+        "The cookie made a splendid roof. {hero} turned the key in a brand new door.",
+        "In walked a cat with a very tall order. “One cupcake as big as a house, please!”"
+      ]
+    },
+    "G": {
+      "title": "Who Is on the Other End?",
+      "lines": [
+        ["gift", "A gift arrived for {hero} in {place}. The wrapping paper was covered in {theme}."],
+        ["game", "A ribbon slipped out of the box and hid. “A game of hide and seek!”"],
+        ["goat", "The ribbon curled around a goat. {hero} went around too."],
+        ["girl", "It slipped under a bench. A girl pointed to a trail of green loops."],
+        ["gate", "{hero} followed the ribbon to a gate. Someone on the other side tugged twice."],
+        ["goose", "There stood a goose in a big green bow. “You found me!”"]
+      ],
+      "branch": [
+        "Follow the ribbon",
+        "Hide too",
+        "A goat offered a hiding place in a haystack. Too tickly!",
+        "A girl held up a narrow scarf. Two elbows stuck out.",
+        "{hero} hid behind a gate. The ribbon found a friend and tied a floppy bow.",
+        "A goose peeked around the corner. “A gift for me!”"
+      ]
+    },
+    "F": {
+      "title": "A Fair for One Fish",
+      "lines": [
+        ["fish", "A fish in {place} longed to see the big show about {theme}."],
+        ["farm", "The fair was across the farm. How could {hero} bring the show to the pond?"],
+        ["fan", "At the fair, {hero} opened a fan covered in tiny mirrors."],
+        ["fork", "A shiny fork caught the picture and bounced it around a bend in the path."],
+        ["foot", "At the foot of the hill, {hero} tilted a mirror until the show appeared in it."],
+        ["fox", "A fox held the last mirror just above the water. The fish had a front row seat!"]
+      ],
+      "branch": [
+        "Make a mirror path",
+        "Move the fair",
+        "A fan made the little paper flags flutter all the way down the hill.",
+        "A cook waving a fork led the wagons down the path.",
+        "A little stage rolled right up to the pond. {hero} put one foot on the brake.",
+        "A fox pulled back the curtain. This time the fish was in the show!"
+      ]
+    },
+    "SH": {
+      "title": "The Shadow Show",
+      "lines": [
+        ["shark", "A shark in {place} asked {hero} to help put on a shadow show about {theme}."],
+        ["shell", "The screen was huge. All they had was one tiny shell."],
+        ["shoe", "{hero} held up a shoe. Its shadow looked like a whale."],
+        ["ship", "A paper ship floated past the whale on the screen."],
+        ["shirt", "The folds of a shirt made a whole sea of waves around the little shell."],
+        ["shower", "A shower of wiggly shadows splashed into the waves. “Look at all those fish!”"]
+      ],
+      "branch": [
+        "Make more shadows",
+        "Grow one big shadow",
+        "The shark stood the shell in a shoe. Still tiny.",
+        "{hero} moved it closer to the light. Now it was as big as a ship!",
+        "Behind a white shirt, {hero} held the shell close to the lamp. Its shadow filled the whole screen.",
+        "A shower of cheers went up. The star of the show took a very tiny bow."
+      ]
+    },
+    "CH": {
+      "title": "The Chair That Grew",
+      "lines": [
+        ["chair", "In {place}, {hero} shaped a lump of bread dough into a chair."],
+        ["chicken", "A chicken drew {theme} on the back. The dough began to grow and grow!"],
+        ["chocolate", "The seat puffed up like a pillow. A chocolate button went in the middle."],
+        ["cherry", "A cherry perched on top like a little red crown."],
+        ["cheese", "{hero} added two cheese curls for arms. Out of the oven came a golden throne."],
+        ["chips", "The chicken sat down with a bag of chips. “Crunch, was that my snack or my seat?”"]
+      ],
+      "branch": [
+        "Bake a throne",
+        "Make room for friends",
+        "The chicken stretched the dough as long as the chocolate counter.",
+        "{hero} marked each seat with a cherry.",
+        "A row of cheese cushions went on top. Out of the oven came a long, warm bench.",
+        "The whole bakery sat down together. Everyone shared a bag of chips and a little bit of bench."
+      ]
+    },
+    "TH": {
+      "title": "A Dab of Blue",
+      "lines": [
+        ["thumb", "At the {place} art show, {hero} had one dab of blue paint on one thumb."],
+        ["three", "The big poster about {theme} had three empty corners. What could go there?"],
+        ["thorn", "One blue print landed beside a little painted thorn. A rosebud!"],
+        ["thread", "A piece of green thread made a curly stem."],
+        ["thirty", "Press, lift, press! {hero} made thirty little blue flowers around the poster."],
+        ["think", "A bee came to think it over. “Pretty, but a little short on honey!”"]
+      ],
+      "branch": [
+        "Grow a garden",
+        "Make a night sky",
+        "A painted thorn became the tip of a tiny blue star.",
+        "A silver thread curled across the paper like the tail of a comet.",
+        "Press, lift, press! {hero} filled the empty corners with thirty blue stars.",
+        "“I think I know that sky,” said a little owl. “There’s my way home!”"
+      ]
+    },
+    "P": {
+      "title": "A House on the Roll",
+      "lines": [
+        ["pumpkin", "In {place}, {hero} saw a pumpkin with curtains covered in {theme}."],
+        ["pig", "A pig waved from the window. “I love my house, but it keeps rolling away!”"],
+        ["pie", "{hero} tried a pie dish for a stand. Too small!"],
+        ["pizza", "A pizza box squashed flat. Too soft!"],
+        ["pan", "At last, a big round pan fit under the house. No more wobble."],
+        ["paint", "With a dab of paint, the pig made a welcome sign. Now friends knew just where to find the house."]
+      ],
+      "branch": [
+        "Make it stay put",
+        "Make it a wagon",
+        "{hero} found two pie tins for the front wheels.",
+        "Two round pizza trays made the back wheels.",
+        "{hero} set the house on a pan with wheels. The long handle was just right for pulling.",
+        "With a dab of paint, the pig made a sign that said, “Home on wheels!” Off went the pig, house and all."
+      ]
+    },
+    "B": {
+      "title": "Boing at Bedtime",
+      "lines": [
+        ["bear", "In {place}, a bear finished a story about {theme} and gave a great big yawn."],
+        ["bed", "Boing went the bed. “Someone else is wide awake,” said {hero}."],
+        ["bee", "A bee bounced right out of a slipper."],
+        ["banana", "A banana bounced right out of its yellow pajamas."],
+        ["ball", "Boing! {hero} bounced like a ball and landed in a pile of pillows."],
+        ["book", "One last bounce, one last yawn. The whole bed fell asleep with a book on its tummy."]
+      ],
+      "branch": [
+        "Bounce along",
+        "Look underneath",
+        "A bee peeked under the blanket. Boing!",
+        "A banana rolled out from under the bed. Boing, boing!",
+        "{hero} looked underneath. A little ball was practicing its highest bounce.",
+        "The bear opened a book and read to the ball until it settled into a fuzzy slipper."
+      ]
+    },
+    "M": {
+      "title": "{hero} and the Smallest Mountain",
+      "lines": [
+        ["mouse", "A mouse asked {hero} to help make a tiny model of {place} for Mom."],
+        ["mountain", "They had little flags with {theme} on them. Now they needed a mountain."],
+        ["monkey", "A monkey piled up soft white pillows. Too big for the little town!"],
+        ["milk", "The mouse stirred a splash of milk into a bowl of mashed potatoes."],
+        ["mug", "{hero} packed a mug with mashed potatoes and tipped it over. A perfect peak!"],
+        ["mom", "Mom planted a flag at the top. Then she made a river of gravy right through town."]
+      ],
+      "branch": [
+        "Scoop a mountain",
+        "Build it upside down",
+        "A monkey balanced a little cup on its rim.",
+        "The mouse added a winding path of silver milk bottle tops.",
+        "{hero} turned a mug upside down. The handle made a tunnel through the mountain!",
+        "Mom planted a flag on top and sent a little train through the tunnel. Choo, choo!"
+      ]
+    },
+    "N": {
+      "title": "Behind the Next Door",
+      "lines": [
+        ["nine", "At the inn in {place}, nine doors had pictures of {theme} on them."],
+        ["nose", "Which door led to supper? {hero} pressed a nose to the first door."],
+        ["nest", "Behind it was a nest of baby birds. It smelled like fresh hay."],
+        ["net", "A fishing net hung behind the next door. It smelled of the sea."],
+        ["nut", "Then came the warm smell of a roasted nut. {hero} followed it to the kitchen."],
+        ["noodle", "A chef in a tall hat served noodle soup with crunchy bits on top. Supper at last!"]
+      ],
+      "branch": [
+        "Follow a smell",
+        "Listen for a slurp",
+        "Chirp, chirp. A baby bird peeped from a nest.",
+        "Swish, swish. A butterfly net swept through the air.",
+        "Someone cracked a nut. Then came a mighty slurp behind the last door.",
+        "A family of rabbits was sharing one very long noodle. They saved the curly end for {hero}."
+      ]
+    },
+    "T": {
+      "title": "The Toy Repair Shop",
+      "lines": [
+        ["toy", "At the toy shop in {place}, {hero} put up a sign painted with {theme}."],
+        ["turtle", "A turtle rolled in a little car. “It needs wheels, but I only have three!”"],
+        ["table", "{hero} looked under the table. Just a spool of string."],
+        ["top", "A spinning top wobbled by. Round, but much too pointy!"],
+        ["tiger", "A tiger found a round button. {hero} fitted it in place of the missing wheel."],
+        ["ten", "The car rolled ten laps around the shop. On every lap, the button winked."]
+      ],
+      "branch": [
+        "Find a new wheel",
+        "Build a three-wheeler",
+        "On the table, {hero} drew a triangle.",
+        "The turtle put one wheel at the top of the triangle and two at the bottom.",
+        "A tiger helped {hero} fit one wheel in front and two in back.",
+        "The turtle took ten laps around the shop in a brand new three-wheeled car!"
+      ]
+    },
+    "D": {
+      "title": "A Letter for Dad",
+      "lines": [
+        ["deer", "A deer in {place} asked {hero} to help mail Dad a drawing of {theme}."],
+        ["door", "The picture was as big as a door. The mail slot was as small as a smile."],
+        ["desk", "They spread the picture out on a desk."],
+        ["dog", "A dog showed them how to fold a corner. Then another and another."],
+        ["duck", "A duck helped {hero} fold the whole picture into a tiny square. In it went!"],
+        ["dad", "When Dad opened his letter, out sprang a picture big enough to cover the wall."]
+      ],
+      "branch": [
+        "Fold it small",
+        "Deliver it in person",
+        "At the desk, {hero} drew a map of the way to Dad’s house.",
+        "A dog found a wagon with room for the whole picture.",
+        "A duck pulled a wagon and {hero} held the picture high. It was a one-wagon parade!",
+        "Dad saw the drawing coming down the road and ran out to join the parade."
+      ]
+    },
+    "V": {
+      "title": "A Pocketful of Peas",
+      "lines": [
+        ["vegetable", "At the {place} vegetable fair, {hero} found a pea pod as long as a canoe."],
+        ["vest", "Pop! The peas bounced into every pocket of a vest stitched with {theme}."],
+        ["vase", "{hero} poured the peas into a vase to measure them. Three whole vases full!"],
+        ["violin", "A cook with a carrot and a violin played a little lunch tune."],
+        ["van", "In a bright yellow soup van, {hero} stirred the peas into a bubbling pot."],
+        ["volcano", "A little volcano of steam puffed from the lid. There was enough pea soup for everyone at the fair!"]
+      ],
+      "branch": [
+        "Make a pot of soup",
+        "Plant the peas",
+        "A little vase held just enough water for the first seeds.",
+        "A violin player at the fair played a little growing song.",
+        "{hero} took the peas in a van to a patch of soft earth and planted them in rows.",
+        "By summer the vines climbed all the way up a hill. A little green volcano of peas!"
+      ]
+    },
+    "Z": {
+      "title": "The Very Last Race",
+      "lines": [
+        ["zebra", "A zebra asked {hero} to help with the last race of the day in {place}."],
+        ["zero", "The finish flag showed {theme}. At the starting line there were exactly zero runners."],
+        ["zoo", "The whole zoo had come to watch. Nobody wanted to run."],
+        ["zipper", "A snail in a jacket with a shiny zipper slowly lifted one eye."],
+        ["zigzag", "“A slow race!” said {hero}. A line of snails set off down the zigzag track."],
+        ["zip", "The sun had time to zip across the sky before the first snail finished. What a cheer!"]
+      ],
+      "branch": [
+        "Hold a slow race",
+        "Race the wind",
+        "A breeze lifted every little flag at the zoo.",
+        "It made the zipper on a tent jingle like a bell.",
+        "{hero} set a paper sail at the start of the zigzag track. The wind filled it.",
+        "Off it went! The zebra watched the sail zip past the flag without a single foot on the ground."
+      ]
+    },
+    "J": {
+      "title": "{hero} and a Pocket Full of Sky",
+      "lines": [
+        ["giraffe", "A giraffe in {place} wanted to bring a bit of sky to a friend who lived underground."],
+        ["jacket", "{hero} had a jacket stitched with {theme}. One pocket was just the right size."],
+        ["jeep", "They drove a little jeep to the top of a hill."],
+        ["jet", "A jet left a fluffy stripe across the blue."],
+        ["jar", "{hero} tucked a jar of fluffy white cloud into the pocket and carried it down the tunnel."],
+        ["juice", "A little mole opened the lid. Plip, plop, the cloud rained right into the apple juice!"]
+      ],
+      "branch": [
+        "Bring a cloud",
+        "Bring a sunset",
+        "They waited in a jeep until the sky turned pink.",
+        "A little jet drew a purple line across the clouds.",
+        "{hero} caught the last pink light in a jar and tucked it into the pocket.",
+        "A little mole poured two cups of juice. They watched the first sunset ever seen in a tunnel."
+      ]
+    }
   }
 }

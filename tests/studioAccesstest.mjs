@@ -132,6 +132,13 @@ env.SLP_AUTH_SECRET = "studio-test-fixture-for-readiness";
 env.SONA_STUDIO_MODEL = "studio-test";
 assert.equal((await route.GET()).status,503);
 env.SONA_STUDIO_APPLE_PRIVATE_KEY = generateKeyPairSync("ec", { namedCurve:"prime256v1" }).privateKey.export({type:"pkcs8",format:"pem"});
+for (const key of ["SONA_STUDIO_HOURLY","SONA_STUDIO_DAILY"]) {
+  for (const invalid of ["0","-1","1.5","not-a-number",""]) {
+    env[key]=invalid;
+    assert.equal((await route.GET()).status,503);
+  }
+  delete env[key];
+}
 const ready = await route.GET();
 assert.deepEqual(await ready.json(), {ok:true,product});
 assert.match(ready.headers.get("cache-control"),/no-store/);

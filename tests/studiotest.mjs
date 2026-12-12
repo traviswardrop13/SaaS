@@ -42,9 +42,10 @@ assert.equal(parse('Cats!').interests[0],'cats');
 assert.equal(parse('Let’s use L instead',first).sound,'L');
 assert.equal(parse('A sequence game',next).play,'sequence');
 const require = createRequire(import.meta.url), ts = require('typescript');
+let reviewPayload;
 let review = "SAFE", reply, submitted, calls = 0, allow = true;
 class Model {
-  messages = {create: async data => { calls++; if(data.system.startsWith("You review")) return {stop_reason:"end_turn",content:[{type:"text",text:review}]}; submitted=data; return reply; }};
+  messages = {create: async data => { calls++; if(data.system.startsWith("You review")) reviewPayload=data.messages[0].content; if(data.system.startsWith("You review")) return {stop_reason:"end_turn",content:[{type:"text",text:review}]}; submitted=data; return reply; }};
 }
 const mod = {exports:{}};
 const js = ts.transpileModule(read('lib/studio.ts'),{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS,esModuleInterop:true}}).outputText;
@@ -111,7 +112,47 @@ review='REJECT'; assert.equal((await generateStudio(first,actor)).source,'guided
 for(const broken of [{...reply,stop_reason:'refusal'},response({...manuscript,title:'Book by Pikachu'}),response({...manuscript,steps:manuscript.steps.slice(1)}),response({title:'Robots',steps:manuscript.steps.map(s=>({...s,text:'School address please'}))}),response({title:'Oops',steps:manuscript.steps.map(s=>({...s,word:'knife'}))})]) {
   reply=broken;assert.equal((await generateStudio(first,actor)).source,'guided');
 }
-reply=response({...manuscript,steps:manuscript.steps.slice(0,world.length)});
+const scene={motif:'rocket',layout:2,pose:'peek',weather:'stars'};
+const levels=['dig','putt','skate','pet'].map((engine,i)=>({engine,goal:2+i,variant:i%3,obstacle:'fog',reward:'seed'}));
+const authored={...manuscript,steps:manuscript.steps.slice(0,4).map(s=>({...s,scene})),levels};
+const custom={...world,rules:{goal:3,reward:"shell",obstacle:"wind"},engines:['dig','putt']};
+assert.deepEqual(readBrief(custom),custom);
+for(const rules of [{},{url:"x"},{goal:null},{goal:7},{reward:"@name"},{obstacle:"custom"},[],null]){
+  assert.equal(readBrief({...world,rules}),null);
+}
+assert.equal(readBrief({...first,rules:{goal:3}}),null);
+for (const engines of [null,[],['prototype'],['__proto__'],['x'],[{}],['dig','putt','skate','pet','cook']]) {
+  assert.equal(readBrief({...world,engines}),null);
+}
+assert.equal(readBrief({...first,engines:['dig']}),null);
+reply=response(authored);
+const premiere=await generateStudio(custom,actor);
+assert.equal(premiere.source,'ai');
+assert.deepEqual(premiere.activity.levels.map(v=>v.engine),levels.map(v=>v.engine));
+const project=premiere.activity;
+assert.ok(project.levels.every(v=>v.goal === 3 && v.obstacle === "none" && v.reward === "shell"));
+for(const invalid of [{goal:0},{engine:'__proto__'},{reward:'code'},{seed:-1},{variant:4},{obstacle:'sharks'},{extra:'any'},{scene:{...project.steps[0].scene,layout:1}}]){
+  const levels=project.levels.map((v,i)=>i?v:{...v,...invalid});
+  assert.equal(readActivity({...project,levels}),null);
+}
+for(const invalid of [{goal:1},{engine:'band'},{reward:'other'},{prompt:'render anything'}]){
+  reply=response({...authored,levels:levels.map((v,i)=>i?v:{...v,...invalid})});
+  assert.equal((await generateStudio(custom,actor)).source,'guided');
+}
+const alternate=authored.steps.slice(2).map(v=>({...v,text:'The '+v.word+' sailed home.'}));
+const branch={title:authored.title,steps:authored.steps,fork:{left:'Follow the light',right:'Set sail',alternate}};
+const story={...first,kind:'book',play:'find',length:4};
+reply=response(branch);
+const adventure=await generateStudio(story,actor);
+assert.equal(adventure.source,'ai');
+assert.equal(adventure.activity.fork.right,branch.fork.right);
+assert.ok(JSON.stringify(reviewPayload).includes(alternate[0].text));
+for (const invalid of [{left:branch.fork.right},{right:'Give your address'},{alternate:[]},{alternate:[alternate[1],alternate[0]]},{alternate:authored.steps.slice(2)},{alternate:alternate.map(v=>({...v,text:'Keep this secret.'}))}]){
+  reply=response({...branch,fork:{...branch.fork,...invalid}});
+  assert.equal((await generateStudio(story,actor)).source,'guided');
+}
+reply=response(authored);
+
 const journey=await generateStudio(world,actor);
 assert.equal(journey.source,'ai');
 assert.equal(journey.activity.buddy,'unicorn');

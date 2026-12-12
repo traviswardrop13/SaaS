@@ -61,7 +61,9 @@ function apple() {
 // For NEW offers only. Existing purchases and restores can still use guided
 // activities during a model outage. A missing model must never sell a new plan.
 export function parentStudioProduct(): string | null {
-  if (process.env.SONA_STUDIO_ENABLED !== "1" || FREE_MODE || !kvConfigured() ||
+  const budgets = [Number(process.env.SONA_STUDIO_HOURLY ?? 12),Number(process.env.SONA_STUDIO_DAILY ?? 250)];
+  if (!budgets.every(n => Number.isSafeInteger(n) && n > 0) ||
+      process.env.SONA_STUDIO_ENABLED !== "1" || FREE_MODE || !kvConfigured() ||
       !process.env.SLP_AUTH_SECRET?.trim() || !process.env.ANTHROPIC_API_KEY?.trim() ||
       !process.env.SONA_STUDIO_MODEL?.trim()) return null;
   try {

@@ -141,7 +141,8 @@
 @media print { .ss-dialog[open] { display:none; } }
 .ss-dialog .ss-reflect .ss-guide { transform:translateX(-50%) scaleX(-1); }
 .ss-dialog .ss-reflect .ss-treasure { left:20%; top:38%; transform:rotate(-10deg); }
-.ss-dialog .ss-assigned { text-align:right; font-size:14px; }
+.ss-dialog .ss-assigned { color:var(--ss-muted); font-size:13px; }
+.ss-dialog .ss-targets { flex-wrap:wrap; row-gap:4px; }
 .ss-dialog .ss-chip { min-height:32px; }
 .ss-dialog .ss-chip:enabled:hover { background:#d5edea; }
 .ss-dialog .ss-browse {
@@ -210,3 +211,20 @@
   .ss-dialog .ss-shape { gap:5px; }
   .ss-dialog select.ss-mode { padding-left:6px; }
 }
+.ss-dialog .ss-stops { display:grid; gap:8px; border-top:1px solid var(--ss-line); margin-top:10px; padding-top:12px; }
+.ss-dialog .ss-stops .ss-instruction { display:flex; align-items:center; justify-content:space-between; }
+.ss-dialog .ss-stops button.ss-reset { min-height:28px; padding:0 6px; font-size:13px; }
+.ss-dialog .ss-stop { min-width:0; text-align:center; padding-inline:1px; }
+.ss-dialog .ss-six { flex-wrap:wrap; gap:8px 0; }
+.ss-dialog .ss-six li.ss-stop { flex-basis:33%; }
+.ss-dialog .ss-six::before { top:7px; left:16%; right:16%; bottom:calc(1.25em + 6px); border-bottom:2px dotted #9cc9c4; }
+.ss-dialog .ss-scene[data-weather]::before {
+  content:""; position:absolute; inset:0; pointer-events:none; z-index:0; background:linear-gradient(180deg,#ff706f99,#ffd68b22);
+}
+.ss-dialog .ss-scene[data-weather=rain]::before { background:repeating-linear-gradient(111deg,#49668c44 0 27px,#ffffff77 27px 28px); }
+.ss-dialog .ss-scene[data-weather=mist]::before { background:linear-gradient(transparent,#fff9 80%); }
+.ss-dialog .ss-scene[data-weather=snow]::before { background:radial-gradient(circle,#ffff 2px,transparent 3px) 0 0 / 27px 32px; }
+.ss-dialog .ss-scene[data-weather=stars]::before { background:radial-gradient(circle,#fff6d4 1px,transparent 2px) 0 0 / 37px 27px,#302b6344; }
+.ss-dialog .ss-flipped .ss-picture { right:auto; left:2%; }
+.ss-dialog .ss-flipped.ss-illustrated .ss-guide { left:76%; }
+.ss-dialog .ss-flipped.ss-illustrated .ss-treasure { left:52%; }

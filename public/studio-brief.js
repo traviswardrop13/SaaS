@@ -31,15 +31,23 @@
     return (Object.prototype.hasOwnProperty.call(swatches,key) ? swatches[key] : swatches.sunset).slice();
   }
   function route(activity) {
+    if (activity.play === "world" && activity.levels) return activity.levels.map(function(l){return l.engine;});
     var length = activity.steps ? activity.steps.length : activity.length;
     var stops = length === 6 ? ['build','color','match','trail','sequence','race'] : ['build','color','trail','race'];
     return activity.play === 'world' ? stops : stops.map(function(){return activity.play;});
   }
-  function picture(activity,index) {
+  function picture(activity,index,planned) {
     var vehicle = activity.design && activity.design.vehicle;
     if (vehicles.indexOf(vehicle)<0) vehicle='rocket';
-    if (activity.play !== 'color') return vehicle;
-    var album = [];
+    // In a mixed journey, paint the ride first. Later paint stops use
+    // different canvases. A race or puzzle still sees the original ride.
+    var world = activity.play === 'world';
+    if (world) {
+      var itinerary=planned||route(activity);
+      if (itinerary[index]!=='color') return vehicle;
+      index=itinerary.slice(0,index).filter(function(id){return id==='color';}).length;
+    } else if (activity.play !== 'color') return vehicle;
+    var album = world ? [vehicle] : [];
     function add(id) { if (typeof id==='string' && album.indexOf(id)<0) album.push(id); }
     (activity.interests||[]).forEach(function(tag){ add(motifsByTag[tag]); });
     add(vehicle);
@@ -75,6 +83,225 @@
     };
   }
 
+  var engineNames = {
+    cook:'Chef’s kitchen',farm:'Garden grower',pet:'Pet care',fish:'Fishing pond',bake:'Bakery',
+    volley:'Volley',bowling:'Bowling',putt:'Mini golf',skate:'Skate park',hoops:'Hoops',
+    crane:'Crane yard',dig:'Fossil dig',circuits:'Circuit lab',band:'Band practice',sail:'Sailing',
+    build:'Workshop',color:'Paint',trail:'Trail',race:'Race',match:'Pairs',sequence:'Pattern',find:'Find'
+  };
+  var intents = {
+    cook:'cook|cooking|chef|kitchen',farm:'gardening|garden grower|farming|grow crops|plant seeds|farm game',
+    pet:'pet care|pet spa|pet salon|grooming|wash a puppy|feed the pets',
+    fish:'go fishing|fishing|catch fish',bake:'bake|baking|bakery|cupcake shop',
+    volley:'volley ?ball|volley|bounce the ball',bowling:'bowl|bowling',putt:'mini ?golf|putt|golf',
+    skate:'skateboarding|skateboard|skate park|skating|skate',hoops:'hoops|basketball|shoot baskets',
+    crane:'crane(?: yard)?|cranes|lift blocks',dig:'fossil dig|fossils?|dig(?:ging)?(?: for fossils?)?|excavate',
+    circuits:'circuits?|circuit lab|connect wires|wire up',band:'band practice|band|play music|play drums|music game',
+    sail:'sailing|sail|steer a boat',build:'workshop|build game|assembly',
+    color:'color|colour|paint|painting|coloring|colouring',trail:'trails?|mazes?|trace',
+    race:'races?|racing',match:'matching|pairs|match',sequence:'sequence|patterns?',find:'treasure hunt|hide and seek|find game'
+  };
+  var engineTopics={cook:'pizza',farm:'farm',pet:'puppies',fish:'ocean',bake:'baking',volley:'sports',bowling:'sports',
+    putt:'sports',skate:'skating',hoops:'basketball',crane:'construction',dig:'dinosaurs',circuits:'science',band:'music',sail:'boats'};
+  function editRoute(line,prior,format) {
+    if (format==='book' || /\b(automatic route|reset (?:the )?route|surprise me|pick the games)\b/.test(line)) return [];
+    if (format && format!=='world' && (/\b(?:coloring|colouring) (?:book|page)\b/.test(line) ||
+        /\b(?:game about|game featuring|page about|book about)\b/.test(line))) return [];
+    var hits=[], chosen=[], remove=[], slot=-1, hasNew=false;
+    Object.keys(intents).forEach(function(engine){
+      var match, re=new RegExp('\\b(?:'+intents[engine]+')\\b','g');
+      while ((match=re.exec(line))!==null) hits.push({index:match.index,id:engine});
+    });
+    var past=/\b(?:start over|reset(?! (?:the )?(?:rules|route))|forget everything)\b/.test(line)?[]:(prior.engines||[]).slice();
+    hits.sort(function(a,b){return a.index-b.index;}).forEach(function(hit){
+      var prefix=line.slice(0,hit.index);
+      if (/\b(no|not|without|remove|drop|lose|skip|instead of|replace) (?:the |a )?$/.test(prefix)) {
+        if (/\breplace (?:the |a )?$/.test(prefix)) slot=past.indexOf(hit.id);
+        remove.push(hit.id);
+      } else {
+        chosen.push(hit.id);
+        if (engineTopics[hit.id]) hasNew=true;
+      }
+    });
+    if (slot>=0 && chosen.length) {
+      past.splice(slot,1,chosen.shift());
+      return past.concat(chosen);
+    }
+    if (remove.length) past=past.filter(function(v){return remove.indexOf(v)<0;});
+    if (!hasNew && chosen.length && format!=='world' && chosen.length<2 && !/\b(add|append|then|next)\b/.test(line)) return [];
+    if (chosen.length && !/\b(also|add|append|after that|next up|at the end)\b/.test(line)) {
+      if (/\b(first|at the start|before the rest)\b/.test(line) && chosen.length===1) return chosen.concat(past);
+      return chosen;
+    }
+    return past.concat(chosen);
+  }
+  var recommendations = {
+    dinosaurs:['dig','crane','color','trail','match','race'],volcanoes:['dig','trail','crane','race'],
+    robots:['circuits','build','band','sequence','crane','race'],construction:['crane','build','dig','race'],
+    trucks:['crane','color','dig','race'],blocks:['crane','build','match','color'],
+    farm:['farm','pet','cook','bake'],gardens:['farm','match','pet','cook'],pizza:['cook','farm','bake','race'],
+    baking:['bake','cook','farm','color'],fruit:['farm','cook','bake','race'],puppies:['pet','color','farm','find'],
+    cats:['pet','fish','color','find'],zoo:['pet','farm','trail','find'],music:['band','sequence','color','match'],
+    guitars:['band','sequence','build','color'],piano:['band','sequence','match','race'],drums:['band','sequence','color','race'],
+    ocean:['sail','fish','color','trail'],fish:['fish','sail','color','match'],beach:['volley','sail','fish','putt'],
+    boats:['sail','fish','trail','color'],pirates:['sail','find','dig','trail'],sports:['volley','bowling','putt','skate','hoops','race'],
+    basketball:['hoops','volley','putt','bowling'],tennis:['volley','bowling','putt','hoops'],skating:['skate','race','putt','hoops'],
+    science:['circuits','dig','build','band'],lightning:[],space:[]
+  };
+  function course(brief) {
+    var result=(brief.engines||[]).slice(), count=brief.length;
+    function add(engine){if(result.indexOf(engine)<0 && result.length<count) result.push(engine);}
+    if (!result.length && !(recommendations[brief.interests[0]]||[]).length) return route(brief);
+    for (var i=0;i<6;i++) brief.interests.forEach(function(tag) {
+      var options=recommendations[tag];
+      if (options && options[i]) add(options[i]);
+    });
+    route(brief).concat(['color','find','match','sequence','trail','race']).forEach(add);
+    return result.slice(0,count);
+  }
+  function hash(s) {
+    var h=137;
+    for(var j=0;j<s.length;j++) h=(h*131+s.charCodeAt(j))%999983;
+    return h+1;
+  }
+  var engineArt={farm:'flower',cook:'pizza',pet:'puppy',fish:'fish',bake:'pizza',sail:'boat',volley:'soccer',skate:'rover',
+    hoops:'soccer',putt:'soccer',bowling:'soccer',crane:'rover',dig:'dino',band:'guitar',circuits:'robot'};
+  var sceneOptions={
+    motifs:['rocket','rover','sub','train','plane','boat','dino','cat','castle','flower','fish','robot','puppy','soccer','unicorn','butterfly','pizza','guitar'],
+    weathers:['clear','rain','snow','stars','sunset','mist'],poses:['rest','cheer','sit','peek','run'],
+    obstacles:['none','wind','fog','rocks','current'],rewards:['gem','egg','badge','seed','star','shell']
+  };
+  // Both paths reuse the same sound bank in the same order. The last two
+  // pages of each continuation also stand on their own for a four-page book.
+  var forks={
+    R:['Try a little help','Hiccup along',
+      'A rabbit hiccuped back. The rocket blinked its lamps in time.',
+      '{hero} tapped a rock. Hic, hic, tap! The robot danced.',
+      'The rain joined the hiccup band. Hic, hic, drip! The engine purred.',
+      'They played an encore inside a ring of clouds. The moon clapped twice!'],
+    S:['Look for clues','Follow a squeak',
+      'The soup pot squeaked. Inside was a tiny boat made of toast.',
+      'The boat slipped past a sandwich and headed for the shore.',
+      'A squeak came from the sand. Two little mice were fast asleep.',
+      'The sock was their sleeping bag! The seal brought a mitten to trade.'],
+    L:['Lift the moon','Roll it home',
+      'The lion gave it a gentle nudge. It rolled in a silver circle.',
+      'It rolled around a lollipop and down a hill.',
+      'It rolled under a ladder. A moth waved from a little red cart.',
+      'Click! The moon fit the cart like a lamp. Off rolled the moth family!'],
+    K:['Offer a snack','Fly the kite',
+      'Up it flew, trailing a ribbon as pink as birthday cake.',
+      'A cow looked up. The kite drew two long whiskers in the sky.',
+      'Over the cookie shop, a tiny paw waved from the kite.',
+      'A brave little cat sailed home with a cloud for a birthday pillow.'],
+    G:['Play the strings','Honk back',
+      'A goat honked high. The guitar answered low.',
+      'A girl rolled out a red rug for the honking band.',
+      'Honk, honk! A parade marched through the gate.',
+      'A goose handed {hero} a golden feather. The band had a new leader!'],
+    F:['Try a beat','Wind it backwards',
+      'A little fish on the lid swam backwards.',
+      'The clock hands turned into a fork and spun in a circle.',
+      'A tiny foot popped out. The box began to walk backwards!',
+      'It bowed to its biggest fan, the fox. The fox bowed backwards too.'],
+    SH:['Set sail','Take to the sky',
+      'The sheep put on a shell for a helmet.',
+      'A striped shirt puffed into a great big balloon.',
+      'A shower of bubbles lifted the shoe over the trees.',
+      'The first flying ship with laces! The sheep tied them in a bow.'],
+    CH:['Play a concert','Invite the ants',
+      'A cherry rolled up with six singing ants on top.',
+      'They built a little stage out of chips.',
+      'The ants sang so high that the cheese bounced into the air.',
+      'The chicken handed each ant a chocolate hat. Six tiny bows!'],
+    TH:['Lead the march','Host a race',
+      'One ant set up a thorn to mark the start.',
+      'Two ants stretched a piece of thread across the finish.',
+      'Who would win? Before {hero} could think, the ants linked arms.',
+      'They crossed the line together in thirty tiny steps. Three winners!'],
+    P:['Draw a feast','Draw a boat',
+      'A pumpkin boat floated out of the pen.',
+      'A wedge of pie made a fine sail.',
+      'They drew a pizza sea and floated past islands of cheese.',
+      'The pig lowered a pan for an anchor. Lunch was all around them!'],
+    B:['Try some folds','Make wings',
+      'A bus rolled by. The page fluttered in the breeze.',
+      'The bee folded the corners around a ball of fluff.',
+      'Two paper wings! The bee flew right over a toy boat.',
+      'A bear asked for a flying lesson. They made two giant wings.'],
+    M:['Scoop it out','Stir the moon',
+      'A monkey brought a spoon with a star on it.',
+      'One stir made a tiny mountain of foam.',
+      'Round went the spoon. The moon in the mug broke into little stars.',
+      'The mouse sipped the milk. A moonlit mustache shone on each cheek.'],
+    N:['Catch the hats','Send them back',
+      'One hat spun around like a nut on a string.',
+      'Another danced around a curly noodle.',
+      'A breeze lifted the hats like a net and carried them up a tree.',
+      'A bird hung them around the nest. Nine little hammocks for nine eggs!'],
+    T:['Catch the cake','Join the dance',
+      'A tiger waved a napkin like a flag.',
+      'The cake did a little spin on one toe.',
+      'A turtle played a tiny drum. The cake jumped to the beat.',
+      'With one last bounce it landed on ten plates in ten perfect pieces!'],
+    D:['Bring chairs','Make a picnic',
+      'A dog rolled out a tiny blanket.',
+      'A duck brought a basket full of peas.',
+      '{hero} set out doll cups on a soft green rug.',
+      'A dinosaur poured tea from a thimble. A whole picnic fit on one leaf!'],
+    V:['Find a string','Try a solo',
+      'A beetle in a silver vest leaned in to listen.',
+      'The vegetable cart stopped rolling. One low note filled the square.',
+      'The note floated into a vase and came out as a tiny tune.',
+      'A volcano hummed itself to sleep. The whole town whispered, “Bravo!”'],
+    Z:['Catch the pocket','Tickle it',
+      'It giggled all the way down a zigzag slide.',
+      'It rolled into a round zero and bounced right back.',
+      'One last tickle and zip! A tiny striped tent popped open.',
+      'Inside, a zebra was telling jokes. There was a seat for {hero}!'],
+    J:['Peek inside','Sing along',
+      'The jar hummed as high as a jet in the sky.',
+      'A little jeep rolled by and honked in time.',
+      'The jar sang a song about jam. The toast jumped up to dance.',
+      'A little juice glass rang like a bell. Breakfast had a brand new band!']
+  };
+  function enrich(a,b,catalog) {
+    if(!a) return null;
+    var root=hash([b.sound,b.interests.join(','),b.tone,b.revision,b.play,JSON.stringify(a.design||{}),(b.engines||[]).join(',')].join('|'));
+    var engines=a.play==='world'?course(b):null;
+    var mood={calm:['mist','stars','clear','sunset'],silly:['sunset','rain','clear','snow'],adventure:['clear','mist','rain','stars','sunset']}[b.tone];
+    function scene(s,i,alt) {
+      var id=hash(root+'/'+i+'/'+alt), engine=engines && engines[i], art=motifsByTag[b.interests[i%b.interests.length]];
+      var motif=(engine && engineArt[engine]) || art || {space:'rocket',mountain:'rover',jungle:'butterfly',snow:'train',forest:'flower',
+        beach:'boat',sea:'fish',sky:'plane',candy:'castle'}[s.world] || 'flower';
+      if (a.play==='color'||engine==='color') motif=picture(a,i,engines);
+      if (a.kind==='book' && sceneOptions.motifs.indexOf(s.word)>=0) motif=s.word;
+      return {key:id,motif:motif,weather:s.world==='snow'?'snow':mood[(root+i+alt)%mood.length],
+        pose:i===a.steps.length-1?(b.tone==='calm'?'sit':'cheer'):sceneOptions.poses[(root+i+alt)%5],layout:(root+i+alt)%4};
+    }
+    a.steps.forEach(function(step,i){ step.scene=scene(step,i,0); });
+    if (engines) {
+      var difficulty=a.design.difficulty, rules=b.rules||{};
+      a.levels=engines.map(function(engine,i) {
+        var seed=hash(root+'-'+engine+'-'+i), obstacles=sceneOptions.obstacles;
+        return {engine:engine,variant:(root+i)%3,seed:seed,
+          goal:Math.min(difficulty==='easy'?3:5,rules.goal||({easy:2,regular:3,tricky:4}[difficulty])+(i>=3?1:0)),
+          obstacle:difficulty==='easy'?'none':rules.obstacle||obstacles[1+seed%4],
+          reward:rules.reward||sceneOptions.rewards[(root+i)%6],scene:a.steps[i].scene};
+      });
+    }
+    if (a.kind==='book') {
+      var branch=storyFor(b,catalog).branch || forks[b.sound];
+      var hero={bee:'Bim',bunny:'Pip',cat:'Miso',dino:'Dot',dragon:'Cinder',fox:'Flick',frog:'Puddle',lion:'Sunny',
+        octopus:'Inky',panda:'Bao',penguin:'Pebble',unicorn:'Wisp'}[a.buddy];
+      if (branch) a.fork={left:branch[0],right:branch[1],alternate:a.steps.slice(2).map(function(step,index){
+        var line=branch[branch.length-(b.length-2)+index].replace(/\{hero\}/g,hero);
+        return {word:step.word,emoji:step.emoji,item:step.item,world:step.world,text:line,scene:scene(step,index+2,1)};
+      })};
+    }
+    return a;
+  }
+
   function choosePlay(line,prior) {
     if (/\b(?:whole world|full world|world with|adventure with)\b/.test(line)) return 'world';
     if (/\b(coloring|colouring|color in|colour in|paint by|painting|paint a|paint the|color a|colour a|color the|colour the|color page|art studio|draw a|draw the|drawing game)\b/.test(line) ||
@@ -97,7 +324,7 @@
   function reviseDesign(line,prior,brief,catalog) {
     var old = design({interests:prior.interests},catalog);
     var next = design(brief,catalog);
-    var startOver = /\b(start over|reset|forget everything|replace everything)\b/.test(line);
+    var startOver = /\b(start over|reset(?! (?:the )?(?:rules|route))|forget everything|replace everything)\b/.test(line);
     // Keep deliberate choices when adding a theme, while a newly inferred
     // setting can take over if the previous option was just its default.
     if (prior.design && !startOver) {
@@ -150,12 +377,37 @@
     return next;
   }
 
+  function editRules(line,prior) {
+    var rules={}, saved=prior.play==='world' && prior.rules;
+    if (saved && !/\b(reset rules|clear rules|reset(?! (?:the )?route)|start over|pick the rules)\b/.test(line)) {
+      if (saved.goal>=2 && saved.goal<=5 && Math.floor(saved.goal)===saved.goal) rules.goal=saved.goal;
+      if (sceneOptions.rewards.indexOf(saved.reward)>=0) rules.reward=saved.reward;
+      if (sceneOptions.obstacles.indexOf(saved.obstacle)>=0) rules.obstacle=saved.obstacle;
+    }
+    var amount=/\b(two|three|four|five|[2-5]) (?:rounds?|targets?|baskets?|holes?|goals?|shots?|per game|of each)\b/.exec(line);
+    if (amount) rules.goal=({two:2,three:3,four:4,five:5})[amount[1]]||Number(amount[1]);
+    var gift=/\b(?:earn|collect|gather|reward|win|unlock|prize|give (?:me|them|her|him)|use) (?:us |with |some |a |an |the |golden |magic |little |shiny |[2-5] |two |three |four |five )*(gems?|eggs?|badges?|seeds?|stars?|shells?|seashells?|diamonds?|medals?)\b/.exec(line);
+    if(gift) {
+      var tag=gift[1].replace(/s$/,'');
+      rules.reward=({seashell:'shell',diamond:'gem',medal:'badge'})[tag]||tag;
+    }
+    var challenge=/\b(no obstacles?|without obstacles?|no wind|windy|wind|foggy|fog|rocks|rocky|ocean current|strong current|currents)\b/.exec(line);
+    if (challenge) {
+      var token=challenge[1];
+      rules.obstacle=/^no |^without /.test(token)?'none':/^wind/.test(token)?'wind':/^fog/.test(token)?'fog':/^rock/.test(token)?'rocks':'current';
+    }
+    if (/\b(varied rewards|surprise rewards|choose the prizes)\b/.test(line)) delete rules.reward;
+    if (/\b(varied goals|auto goals)\b/.test(line)) delete rules.goal;
+    if (/\b(varied obstacles|auto obstacles)\b/.test(line)) delete rules.obstacle;
+    return Object.keys(rules).length?rules:null;
+  }
+
   function parse(message, previous, catalog, defaults) {
     var prior = previous || defaults;
     var result = {kind:prior.kind, sound:prior.sound, play:prior.play, length:prior.length,
       tone:prior.tone, revision:previous ? (prior.revision + 1) % 100 : 0, interests:[]};
     var line = ' ' + clean(message) + ' ';
-    var format = choosePlay(line,prior);
+    var format = /\b(?:reset (?:the )?route|automatic route)\b/.test(line) ? 'world' : choosePlay(line,prior);
     var hits = [], removed = [], added = [];
     catalog.interests.forEach(function (interest) {
       [interest.tag].concat(interest.aliases).forEach(function (name) {
@@ -190,6 +442,8 @@
     var match = slash || target || label || lone || upper;
     if (match) result.sound = match[1].toUpperCase();
 
+    var engines=editRoute(line,prior,format);
+    if (engines.length && format!=='book') format='world';
     if (format==='book') {
       result.kind='book';
       if (modes.indexOf(result.play)>=0) result.play='find';
@@ -200,11 +454,23 @@
     else if (/\b(quiet|calm|calmer|bedtime|gentle|soothing|cozy|sleepy|peaceful|soft|relaxing)\b/.test(line)) result.tone='calm';
     else if (/\b(silly|sillier|funny|funnier|goofy|giggles|make me laugh|wacky)\b/.test(line)) result.tone='silly';
     else if (/\b(exciting|adventure|adventurous|brave|quest|epic|mystery|action|not silly)\b/.test(line)) result.tone='adventure';
+    // Keep the same plot while changing settings. Asking for another
+    // adventure deliberately switches to the second manuscript.
+    if (result.kind==='book' && previous && prior.kind==='book') {
+      var another=/\b(another|new story|different story|fresh plot|new plot|new book|surprise me|try again)\b/.test(line);
+      result.revision=(prior.revision+(another?2:4))%100;
+    }
     if (result.kind==='book' && modes.indexOf(result.play)>=0) result.play='find';
     if (result.kind==='game' && modes.indexOf(result.play)>=0) {
       if (!result.interests.length && format==='color') result.interests=['art'];
       if (!result.interests.length && format==='race') result.interests=['cars'];
       if (!result.interests.length && format==='trail') result.interests=['puzzles'];
+      if(result.play==='world' && engines.length) {
+        result.engines=engines.slice(0,result.length);
+        if(!result.interests.length) result.interests=[engineTopics[engines[0]]||'puzzles'];
+      }
+      var rules=result.play==='world'?editRules(line,prior):null;
+      if (rules) result.rules=rules;
       result.design=reviseDesign(line,prior,result,catalog);
     }
     return result;
@@ -284,13 +550,40 @@
     if (motifsByTag[second.tag]===ride && ['trains','boats','airplanes'].indexOf(second.tag)>=0) {
       shapes={train:'tiny tracks',boat:'curly waves',plane:'fluffy clouds'}[ride];
     }
+    var path=brief.play==='world'?course(brief):[];
+    // The director can repeat a board or put it anywhere. Each beat
+    // describes that board, independent of its position along the journey.
+    var actions={
+      dig:['brushed sand off a fossil','spotted a tiny fossil','dug up a shiny fossil'],
+      crane:['lifted a block with the crane','swung the crane into place','stacked blocks with the crane'],
+      cook:['hurried into the kitchen','picked up a wooden spoon','put on a chef’s hat'],
+      pet:['washed a little pet','made a pet squeaky clean','gave a pet a treat'],
+      bake:['mixed cookie dough','made a cookie at the bakery','decorated a cookie'],
+      fish:['went fishing','spotted a fish','caught a wiggly fish'],
+      farm:['planted a garden','watered the seeds','watched the garden grow'],
+      putt:['lined up a putt','tapped the golf ball','made a tricky putt'],
+      hoops:['aimed for the hoop','bounced a basketball','sent a ball through the hoop'],
+      skate:['rolled down a ramp','tried a skateboard trick','zoomed through the skate park'],
+      volley:['sent the ball over the net','started a volley','saved a ball by the net'],
+      bowling:['rolled a bowling ball','aimed at the pins','sent the pins tumbling'],
+      circuits:['lit up a circuit','joined two wires','traced a glowing circuit'],
+      band:['played a tune','led the band','made up a melody'],
+      sail:['set sail','raised the sail','sailed over a wave'],
+      color:['painted the '+ride,'picked a bright color','added a splash of paint'],
+      find:['found a clue','started a treasure hunt','searched for a hidden picture'],
+      build:['built a '+ride,'assembled the '+ride,'opened the workshop'],
+      match:['found a pair','matched two pictures','turned over a matching pair'],
+      sequence:['copied a pattern','tapped out a pattern','worked out the pattern'],
+      race:['raced around the bend','joined the race','zoomed past the finish line'],
+      trail:['traced a path','took a winding trail','followed a dotted path']
+    };
     var stages=brief.length===6?[0,1,2,3,4,5]:[0,1,3,5];
     var title=label+({world:{rescue:' Rescue',deliver:' Express',explore:' Expedition'}[mission],
       build:' Workshop',color:' Paint Party',race:' Rally',trail:' Trail'})[brief.play];
     var activity={id:id,kind:'game',sound:brief.sound,buddy:buddy,world:main.world,play:brief.play,
       title:title,interests:brief.interests.slice(),design:plan};
     var present=/^[aeiou]/.test(thing)?'An ':'A ';
-    var first={world:'built a '+ride,build:'opened a '+ride+' shop',
+    var first={build:'opened a '+ride+' shop',
       race:'hopped into a '+ride,trail:'set off in a '+ride}[brief.play];
     var goal={rescue:'to help a lost '+visitor,deliver:'to bring a parcel to '+stop,explore:'to find the hidden '+thing}[mission];
     var finish={rescue:'Home at last! The '+visitor+' did a happy dance.',
@@ -300,16 +593,30 @@
     var reveal=['A trail of tiny stars appeared.','A bright dotted path curled away.','An arrow twinkled in the distance.'][variant];
     function chapter(stage,index) {
       var text;
+      if (brief.play==='world') {
+        var act=actions[path[index]][(index+variant)%3];
+        if (path[index]==='color') {
+          var painting=picture(activity,index,path);
+          var topicName={sub:'submarine',dino:'dinosaur',soccer:'soccer ball'}[painting]||painting;
+          act=['painted the ','added color to the ','mixed paints for the '][(index+variant)%3]+topicName;
+        }
+        var pictures=topics[index%topics.length], detail=motifs[pictures.tag]||pictures.tag;
+        var beat=hero+' '+act;
+        if (stage===0) return beat+' '+goal+'.';
+        if (stage===5) return beat+'. '+finish;
+        if (stage===1) return beat+'. '+(brief.tone==='calm'?'A soft glow appeared.':reveal);
+        if (stage===2) return beat+'. A map of '+detail+' lit up!'+(brief.tone==='silly'?' A cloud sneezed!':'');
+        if (stage===3) return beat+'. '+turn+(brief.tone==='calm'?' The wind whispered.':
+            brief.length===4 && brief.tone==='silly'?' A cloud sneezed!':'');
+        return beat+'. A flag with '+detail+' waved up ahead.';
+      }
       if (stage===0) text=hero+' '+first+' '+goal+'.';
       if (stage===1) text=hero+' spotted a picture of '+shapes+'. '+reveal;
       if (stage===2) text='Matching pictures of '+(topics[2] ? motifs[topics[2].tag]||topics[2].tag : 'stars')+' lit up the map.';
       if (stage===3) text=turn;
       if (stage===4) text='A tune about '+(topics[4] ? motifs[topics[4].tag]||topics[4].tag : shapes)+' played over and over.';
       if (stage===5) text=finish;
-      if (brief.play==='world') {
-        if (stage===1) text=hero+' painted '+shapes+' on the '+ride+'. '+reveal;
-        if (stage===3) text=hero+' followed the dotted path. '+turn;
-      } else if (brief.play==='color') {
+      if (brief.play==='color') {
         var drawing=picture(activity,index);
         var pic={sub:'submarine',dino:'dinosaur',soccer:'soccer ball'}[drawing]||drawing;
         if (stage===0) text=hero+' painted a '+pic+' '+goal+'.';
@@ -331,7 +638,6 @@
         if (stage===3) text='The dots made a path through the mist. '+turn;
         if (stage===4) text='The path curled into a spiral.';
       }
-      if (stage===1 && brief.play==='world' && brief.tone==='calm') text=hero+' painted '+shapes+' on the '+ride+'. A soft glow appeared.';
       if (stage===2 && brief.tone==='silly') text+=' A cloud sneezed!';
       if (stage===3 && brief.tone==='calm') text+=' The wind whispered.';
       if (stage===3 && brief.length===4 && brief.tone==='silly') text+=' A cloud sneezed!';
@@ -348,10 +654,14 @@
 
   // Short readings omit the two middle beats. Each remaining page still
   // contains one of the sound bank's exact words in a complete sentence.
-  function guided(brief, catalog, id) {
+  function storyFor(brief,catalog) {
+    var more=catalog.moreStories;
+    return brief.kind==='book' && Math.floor((brief.revision||0)/2)%2===1 && more && more[brief.sound] || catalog.stories[brief.sound];
+  }
+  function base(brief, catalog, id) {
     function theme(tag) { return catalog.interests.filter(function(t){return t.tag===tag;})[0]; }
     var topics = brief.interests.map(theme), main=topics[0], bank=catalog.words[brief.sound];
-    var script = catalog.stories[brief.sound];
+    var script = storyFor(brief,catalog);
     if (!main || !bank || !script || topics.some(function(t){return !t;})) return null;
     var names = {bee:'Bim',bunny:'Pip',cat:'Miso',dino:'Dot',dragon:'Cinder',fox:'Flick',
       frog:'Puddle',lion:'Sunny',octopus:'Inky',panda:'Bao',penguin:'Pebble',unicorn:'Wisp'};
@@ -392,7 +702,8 @@
     return {id:id,kind:brief.kind,sound:brief.sound,buddy:main.buddy,world:main.world,play:brief.play,
       title:title,interests:brief.interests.slice(),steps:steps};
   }
-  var api={parse:parse,guided:guided,design:design,colors:colors,picture:picture,route:route};
+  function guided(brief,catalog,id){return enrich(base(brief,catalog,id),brief,catalog);}
+  var api={engineNames:engineNames,sceneOptions:sceneOptions,parse:parse,guided:guided,design:design,colors:colors,picture:picture,route:route};
   if (typeof module==='object' && module.exports) module.exports=api;
   else host.SonaBrief=api;
 })(typeof window==='undefined'?{}:window);

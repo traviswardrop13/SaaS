@@ -92,6 +92,22 @@ export function studioLoginProof(rec: LoginRecord): string {
   return rec.user + "." + proof;
 }
 
+// The clinician's dashboard must keep targeting the login it displayed,
+// even if a second tab replaces that login before a draft is made. This
+// opaque comparison value grants no access and never enters a model brief.
+// A claim or password change keeps the same recipient. A new login does not.
+export function studioRecipient(rec: LoginRecord): string | undefined {
+  if (!studioSharingEnabled()) return undefined;
+  return crypto.createHmac("sha256", process.env.SLP_AUTH_SECRET!)
+    .update(JSON.stringify(["studio-recipient-v1", rec.owner, rec.code, rec.user, rec.createdAt]))
+    .digest("base64url");
+}
+
+function studioSummary(rec: LoginRecord): { studioRecipient?: string } {
+  const recipient = studioRecipient(rec);
+  return recipient ? { studioRecipient: recipient } : {};
+}
+
 /** What a login belongs to: an invite the clinician made, or the child it became. */
 export type LoginRef = { inv?: string; cid?: string };
 export function refField(ref: LoginRef): string {
@@ -215,7 +231,7 @@ export async function readLoginIndex(code: string, kv: Kv = kvCmd): Promise<Reco
 }
 
 /** What the dashboard may show about each login: never the password, never the hash. */
-export type LoginSummary = { user: string; own: boolean; createdAt: string; usedAt: string };
+export type LoginSummary = { user: string; own: boolean; createdAt: string; usedAt: string; studioRecipient?: string };
 
 /**
  * Every live login for a clinician, keyed by field ("inv:<token>" or
@@ -236,7 +252,10 @@ export async function loginsFor(code: string, kv: Kv = kvCmd): Promise<Record<st
     // interrupted. Only discard it once the same username is on the child.
     const oldAlias = rec?.cid && fields[i].startsWith("inv:") && index["cid:" + rec.cid] === rec.user;
     if (rec && rec.code === lc(code) && !oldAlias) {
-      out[fields[i]] = { user: rec.user, own: !!rec.own, createdAt: rec.createdAt, usedAt: rec.usedAt || "" };
+      // A recycled username or an interrupted invite claim may leave an
+      // obsolete index entry. Keep possible recovery aliases private.
+      if (rec.user !== index[fields[i]] || refField(rec) !== fields[i]) continue;
+      out[fields[i]] = { user: rec.user, own: !!rec.own, createdAt: rec.createdAt, usedAt: rec.usedAt || "", ...studioSummary(rec) };
     } else {
       await kv(["HDEL", loginIndexKey(code), fields[i]]);
       dropped++;
@@ -255,7 +274,7 @@ export async function loginsFor(code: string, kv: Kv = kvCmd): Promise<Record<st
  */
 export async function makeLogin(
   code: string, owner: string, ref: LoginRef, opts: { ttl?: number } = {}, kv: Kv = kvCmd,
-): Promise<{ user: string; password: string; reset: boolean } | null> {
+): Promise<{ user: string; password: string; reset: boolean; studioRecipient?: string } | null> {
   const field = refField(ref);
   if (!field) return null;
   const now = new Date().toISOString();
@@ -267,11 +286,11 @@ export async function makeLogin(
   if (had === undefined) return null;
   if (had) {
     const rec = await readLogin(String(had), kv);
-    if (rec && rec.code === lc(code)) {
+    if (rec && rec.code === lc(code) && rec.owner === lc(owner.trim()) && rec.user === had && refField(rec) === field) {
       const next: LoginRecord = { ...rec, salt, hash, own: false, changedAt: now };
       if (!await writeLogin(rec, next, rec.usedAt ? LOGIN_TTL : ttl, kv)) return null;
       await kv(["DEL", failKey(rec.user)]);
-      return { user: rec.user, password, reset: true };
+      return { user: rec.user, password, reset: true, ...studioSummary(rec) };
     }
     return null;
   }
@@ -293,7 +312,7 @@ export async function makeLogin(
       if (indexed === 1) await kv(["HDEL", index, field]);
       return null;
     }
-    return { user, password, reset: false };
+    return { user, password, reset: false, ...studioSummary(rec) };
   }
   return null;
 }
@@ -305,7 +324,9 @@ export async function deleteLogin(code: string, ref: LoginRef, kv: Kv = kvCmd): 
   const user = await kv(["HGET", loginIndexKey(code), field]);
   if (!user) return false;
   const rec = await readLogin(String(user), kv);
-  if (rec && rec.code === lc(code)) await kv(["DEL", loginKey(rec.user), studioShelfKey(code, rec.user)]);
+  if (rec && rec.code === lc(code) && rec.user === user && refField(rec) === field) {
+    await kv(["DEL", loginKey(rec.user), studioShelfKey(code, rec.user)]);
+  }
   await kv(["HDEL", loginIndexKey(code), field]);
   await touchIndex(code, kv);
   return true;

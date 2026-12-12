@@ -95,7 +95,8 @@ export async function POST(req: NextRequest) {
   }
   const made = await makeLogin(g.code, g.email, ref, { ttl });
   if (!made) return NextResponse.json({ ok: false, error: "Couldn't make a login just now — try again." }, { status: 503 });
-  return NextResponse.json({ ok: true, user: made.user, password: made.password, reset: made.reset }, { headers: { "Cache-Control": "no-store" } });
+  return NextResponse.json({ ok: true, user: made.user, password: made.password, reset: made.reset,
+    studioRecipient: made.studioRecipient }, { headers: { "Cache-Control": "no-store" } });
 }
 
 // DELETE { inv } | { childId } → { ok, removed }

@@ -10,6 +10,21 @@
   };
   var stageNames = {build:"Build",color:"Color",trail:"Trail",race:"Race",match:"Pairs",sequence:"Repeat",find:"Find"};
   var visits = {
+    cook:"Prepare the ingredients for your recipe.",
+    farm:"Tend the garden and gather the harvest.",
+    pet:"Choose what your pet needs and care for it.",
+    fish:"Cast your line and bring in the catch.",
+    bake:"Create a treat in the bakery.",
+    volley:"Return the ball over the net.",
+    bowling:"Aim down the lane to knock over the pins.",
+    putt:"Line up the ball and putt toward the hole.",
+    skate:"Guide your skater through the course.",
+    hoops:"Aim for the basket and shoot.",
+    crane:"Guide the crane and place the pieces.",
+    dig:"Explore the dig site and uncover a find.",
+    circuits:"Connect the pieces to light up the circuit.",
+    band:"Play along with the band.",
+    sail:"Steer your boat on a voyage.",
     build:"Fit the pieces together to reveal the vehicle.",
     color:"Choose a paint color and tap the shapes to fill them.",
     trail:"Connect neighboring islands to collect the prizes in order.",
@@ -56,16 +71,31 @@
     var place = /^(space|jungle|beach|candy|forest|mountain|sea|sky|snow)$/.test(art.world) ? art.world : "sky";
     var buddy = /^(bee|bunny|cat|dino|dragon|fox|frog|lion|octopus|panda|penguin|unicorn)$/.test(art.buddy) ? art.buddy : "fox";
     image(wrap, "background", "customize-" + place + "-v2");
-    image(wrap, "guide", "buddy-" + buddy + "-rest");
+    var pose = art.scene && /^(cheer|peek)$/.test(art.scene.pose) ? art.scene.pose : "rest";
+    image(wrap, "guide", "buddy-" + buddy + "-" + pose);
+    if (art.scene) {
+      if (/^(rain|snow|stars|sunset|mist)$/.test(art.scene.weather)) wrap.setAttribute("data-weather",art.scene.weather);
+      if (art.scene.layout%2) wrap.className+=" ss-flipped";
+    }
     if (item) el(wrap, "span", "treasure", item);
     return wrap;
+  }
+  function sampleActivity(b,catalog) {
+    // Show the same theme-aware stops as the offline generator. A signed
+    // activity replaces this sample when the adult makes a draft.
+    if (b.sound && b.interests.length) {
+      var preview=window.SonaBrief.guided(b,catalog,"preview");
+      if (preview) return preview;
+    }
+    return Object.assign({},b,{steps:new Array(b.length)});
   }
   function journey(parent, activity, active) {
     if (activity.play!=="world") return;
     var rail = el(parent,"ol","route");
+    if (activity.steps.length===6) rail.className+=" ss-six";
     rail.setAttribute("aria-label","Activities in order");
     window.SonaBrief.route(activity).forEach(function (action,i) {
-      var stop = el(rail,"li","stop",stageNames[action]);
+      var stop = el(rail,"li","stop",activity.levels?engineNames()[action]:stageNames[action]);
       if (active===i) stop.setAttribute("aria-current","step");
       else if (active>i) stop.className+=" ss-seen";
     });
@@ -73,12 +103,18 @@
   // Render only path data from the bundled drawing pack. No markup or
   // server-supplied asset URLs enter the document.
   function draw(wrap, drawings, activity, index) {
-    if (!drawings || !activity.design) return;
-    var picture = window.SonaBrief.picture(activity,index);
+    if (!drawings) return;
+    var level = activity.levels && activity.levels[index];
+    var setting = level && level.scene || activity.steps[index] && activity.steps[index].scene;
+    if (!setting && !activity.design) return;
+    // Workshop and paint stops in a world reuse the chosen vehicle,
+    // exactly like StudioActivity.picture(at:) on the family device.
+    var vehicleStage = activity.design && has(stageNames,level ? level.engine : activity.play);
+    var picture = setting && !vehicleStage ? setting.motif : window.SonaBrief.picture(activity,index);
     var layers = drawings[picture];
     if (!/^(rocket|rover|sub|train|plane|boat|dino|cat|castle|flower|fish|robot|puppy|soccer|unicorn|butterfly|pizza|guitar)$/.test(picture) ||
         !Array.isArray(layers) || !layers.length || layers.length>128) return;
-    var colors = window.SonaBrief.colors(activity.design.palette);
+    var colors = window.SonaBrief.colors(activity.design && activity.design.palette || "sunset");
     var ns = "http://www.w3.org/2000/svg", art = document.createElementNS(ns,"svg");
     art.setAttribute("viewBox","0 0 320 240");
     art.setAttribute("data-picture",picture);
@@ -100,13 +136,172 @@
     wrap.className+=" ss-illustrated";
     wrap.appendChild(art);
   }
+  // All previews go through this path, including the guided review and
+  // caseload planner. A branch adds every page in its second ending.
+  function pageCount(activity) {
+    return activity.steps.length + (activity.fork ? activity.fork.alternate.length : 0);
+  }
+  function engineNames() { return window.SonaBrief.engineNames || stageNames; }
+  function choices(engines,length) {
+    return Array.isArray(engines) ? engines.slice(0,length).filter(function (engine) {
+      return typeof engine==="string" && has(engineNames(),engine);
+    }) : [];
+  }
+  function routeFields(parent, length, engines, changed, prefix) {
+    engines = choices(engines,length);
+    var key = length + "/" + engines.join("/");
+    if (parent.getAttribute("data-stops")===key) return;
+    parent.setAttribute("data-stops",key);
+    parent.textContent = "";
+    var title = el(parent,"p","instruction","Plan the stops");
+    el(parent,"p","fine","Choose a game for each stop or let Studio fill in the rest.");
+    var fields = el(parent,"div","fields");
+    function add(index) {
+      var row = el(fields,"label","field","Stop "+(index+1));
+      var select = el(row,"select","option");
+      select.id = prefix+(index+1);
+      el(select,"option","","Automatic").value="";
+      var names=engineNames();
+      Object.keys(names).forEach(function (id) { el(select,"option","",names[id]).value=id; });
+      select.value=engines[index] || "";
+      select.onchange=function () {
+        var next=engines.slice();
+        if (has(names,select.value)) next[index]=select.value;
+        else next=next.slice(0,index);
+        changed(next);
+        var target=document.getElementById(select.id);
+        if (target) target.focus({preventScroll:true});
+      };
+    }
+    if (engines.length) button(title,"Clear stops","reset",function () { changed([]); });
+    for (var i=0;i<length && i<=engines.length;i++) add(i);
+  }
+  // Explicit preferences are optional and travel only with a multi-stop world.
+  // Automatic is represented by absence. Never pass parser objects through.
+  function applyRules(recipe, picked) {
+    if (!picked || recipe.kind!=="game" || recipe.play!=="world") return;
+    var rules={}, easy=recipe.design && recipe.design.difficulty==="easy";
+    var allowed=window.SonaBrief.sceneOptions;
+    if ([2,3,4,5].indexOf(picked.goal)>=0) rules.goal=easy?Math.min(picked.goal,3):picked.goal;
+    if (allowed.rewards.indexOf(picked.reward)>=0) rules.reward=picked.reward;
+    if (allowed.obstacles.indexOf(picked.obstacle)>=0) rules.obstacle=easy?"none":picked.obstacle;
+    if (Object.keys(rules).length) recipe.rules=rules;
+  }
+  function ruleFields(parent,recipe,changed,prefix) {
+    var selected=recipe.rules || {}, easy=recipe.design.difficulty==="easy";
+    var state=JSON.stringify([easy,selected]);
+    if (state===parent.getAttribute("data-rules")) return;
+    parent.setAttribute("data-rules",state);
+    parent.textContent="";
+    el(parent,"p","instruction","Game preferences");
+    var fields=el(parent,"div","fields"), catalog=window.SonaBrief.sceneOptions;
+    function field(key,label,values) {
+      var control=el(el(fields,"label","field",label),"select","option");
+      control.id=prefix+key.charAt(0).toUpperCase()+key.slice(1);
+      el(control,"option","","Automatic").value="";
+      values.forEach(function (id) {
+        var value=String(id);
+        el(control,"option","",value.charAt(0).toUpperCase()+value.slice(1)).value=value;
+      });
+      if (easy && key==="obstacle") { control.value="none"; control.disabled=true; }
+      else control.value=selected[key] || "";
+      control.onchange=function () {
+        var value=key==="goal"?Number(control.value):control.value;
+        changed(key,values.indexOf(value)>=0?value:null);
+        var replacement=document.getElementById(control.id);
+        if (replacement) replacement.focus({preventScroll:true});
+      };
+    }
+    field("goal","Game goal",easy?[2,3]:[2,3,4,5]);
+    field("reward","Reward",catalog.rewards);
+    field("obstacle","Obstacle",catalog.obstacles);
+    el(parent,"p","fine","Each game adapts the goal to its own rules. Classic games keep their usual settings."+
+      (easy?" Easy mode keeps goals small and turns obstacles off.":""));
+  }
+  function validDraft(b,r) {
+    var a = r && r.activity;
+    if (!a || typeof r.draft!=="string" || !r.draft || !a.id || !a.title ||
+        a.sound!==b.sound || a.kind!==b.kind || a.play!==b.play ||
+        !Array.isArray(a.interests) || JSON.stringify(a.interests)!==JSON.stringify(b.interests) ||
+        (b.design && (!a.design || Object.keys(options).some(function (k) { return b.design[k]!==a.design[k]; }))) ||
+        !Array.isArray(a.steps) || a.steps.length!==b.length) return false;
+    function validStep(step) {
+      return step && typeof step.text==="string" && !!step.text.trim() && step.word && step.emoji;
+    }
+    if (!a.steps.every(validStep)) return false;
+    if (a.fork && (b.kind!=="book" || !a.fork.left || !a.fork.right || !Array.isArray(a.fork.alternate) ||
+        a.fork.alternate.length!==b.length-2 || !a.fork.alternate.every(function (step,i) {
+          return validStep(step) && step.word===a.steps[i+2].word && step.emoji===a.steps[i+2].emoji;
+        }))) return false;
+    if (a.levels && (b.play!=="world" || !Array.isArray(a.levels) || a.levels.length!==b.length ||
+        !a.levels.every(function (level) {
+          return level && has(engineNames(),level.engine) && level.goal>=2 && level.goal<=5 && level.scene;
+        }))) return false;
+    if (b.engines && (!a.levels || b.engines.some(function (id,i) { return a.levels[i].engine!==id; }))) return false;
+    if (b.rules && (!a.levels || a.levels.some(function (level) {
+      return Object.keys(b.rules).some(function (key) { return b.rules[key]!==level[key]; });
+    }))) return false;
+    return true;
+  }
+  // Every draft has a story word. During a game the device can choose a
+  // different spoken target to honor the current position or word list.
+  function planNote(family) {
+    if (family.customWords) return "The current plan’s custom word list supplies the spoken prompts.";
+    if (!family.assigned) return "";
+    var position={m:"middle",f:"end",mix:"mixed positions"}[family.position];
+    if (position) return "The current plan uses "+(family.position==="mix"?position:"the "+position+" of words")+". Spoken prompts can differ from the story.";
+    return "Spoken prompts follow the current plan if its words or positions change.";
+  }
+  function preview(box, activity, n, drawings, family, label) {
+    var isBook=activity.kind==="book", fork=activity.fork, total=activity.steps.length;
+    var alternate=n>=total, i=alternate ? n-total+2 : n;
+    if (alternate) activity=Object.assign({},activity,{steps:activity.steps.slice(0,2).concat(fork.alternate)});
+    var step=activity.steps[i], level=activity.levels && activity.levels[i], setting=level && level.scene || step.scene;
+    var custom=designed(activity) && activity.design;
+    var action=custom ? window.SonaBrief.route(activity)[i] : activity.play;
+    var art=scene(box,{buddy:activity.buddy,world:step.world,scene:setting},action==="color" || action==="build" ? "" : step.item);
+    art.setAttribute("data-mode",isBook?"book":activity.play);
+    draw(art,drawings,activity,i);
+    if (i%2 && !custom && !setting) art.className+=" ss-reflect";
+    var index=(isBook?"Page ":custom?engineNames()[action]+" · ":"Turn ")+(i+1)+" of "+total;
+    el(art,"span","badge",index);
+    var copy=el(box,"div","copy"), text=el(copy,"div","caption");
+    text.setAttribute("aria-live","polite");
+    el(text,"p","eyebrow",label+" · "+(isBook?"Picture book":games[activity.play])+(custom?" · "+options.mission[custom.mission]:""));
+    el(text,"h3","",activity.title);
+    if (custom) {
+      journey(text,activity,i);
+      el(text,"p","instruction",visits[action]);
+    }
+    if (level && !has(stageNames,action)) {
+      var specs=el(text,"p","level","Game goal "+level.goal+" · "+level.reward+" reward"+
+        (level.obstacle==="none"?"":" · "+level.obstacle)+" · "+level.scene.weather);
+      specs.className+=" ss-fine";
+    }
+    if (fork && i>1) el(text,"p","instruction",(alternate?"Second path · ":"First path · ")+(alternate ? fork.right : fork.left));
+    el(text,"p","line",step.text);
+    if (fork && i===1) el(text,"p","instruction","Choose “"+fork.left+"” or “"+fork.right+"”");
+    var targets=el(copy,"div","targets");
+    el(targets,"span","fine",activity.sound+" sound");
+    var note = !isBook && planNote(family);
+    if (note) el(targets,"span","fine","Story word");
+    el(targets,"strong","word",step.emoji+" "+step.word);
+    if (note) el(copy,"p","assigned",note);
+    return {copy:copy,art:art,index:i,label:index,last:n===pageCount(activity)-1,
+      next:fork && n===total-1 ? "Review second path →" : isBook?"Next page →":"Next turn →"};
+  }
   function post(body) {
     var controller = new AbortController();
     var timer = setTimeout(function () { controller.abort(); }, body.action==="create" ? 48000 : 18000);
     return fetch("/api/slp/studio", {
       method:"POST", credentials:"same-origin", mode:"same-origin", redirect:"error", cache:"no-store",
       signal:controller.signal, headers:{"Content-Type":"application/json"}, body:JSON.stringify(body)
-    }).then(function (r) { return r.json(); }).finally(function () { clearTimeout(timer); });
+    }).then(function (r) {
+      return r.json().catch(function () { return {}; }).then(function (data) {
+        if (r.ok && data && data.ok===true) return data;
+        return {ok:false,status:r.status,error:data && typeof data.error==="string" ? data.error : ""};
+      });
+    }).finally(function () { clearTimeout(timer); });
   }
   function close() {
     if (!current) return;
@@ -120,8 +315,10 @@
   function open(family, adapter) {
     if (!family || !!family.inv === !!family.cid || !family.username) return;
     close();
+    if (window.SonaCopilot) window.SonaCopilot.close();
     adapter = adapter || {};
     var ref = family.inv ? {inv:family.inv} : {cid:family.cid};
+    var recipient = family.recipient;
     var login = String(family.username);
     // Only games can swap in the child's existing homework words. Printed
     // pages need their exact words. Do not ask the server for a word list.
@@ -168,7 +365,7 @@
     function clearNotices() { status.textContent = err.textContent = ""; }
     function fail(msg) { status.textContent = ""; err.textContent = msg; }
     function request(action, fields) {
-      var payload = {action:action};
+      var payload = {action:action,recipient:recipient};
       if (ref.inv) payload.inv = ref.inv;
       else payload.cid = ref.cid;
       if (action === "create") payload.brief = fields;
@@ -263,6 +460,10 @@
         length:tuning.length || (parsed.length===4 ? 4 : 6), revision:parsed.revision
       };
       if (next.kind==="book") next.play="find";
+      if (next.play==="world") {
+        var engines=choices(tuning.engines || parsed.engines,next.length);
+        if (engines.length) next.engines=engines;
+      }
       if (designed(next)) {
         var inferred = window.SonaBrief.design(Object.assign({},next,{design:parsed.design}),catalog);
         next.design = {};
@@ -271,6 +472,7 @@
           if (has(options[key],value)) next.design[key]=value;
         });
       }
+      applyRules(next,Object.assign({},parsed.rules,tuning.rules));
       return next;
     }
     function describe(b) {
@@ -284,11 +486,7 @@
       if (!next.interests.length) { fail("Tell me a favorite interest, or choose an idea below."); return; }
       if (shelf.length >= 8) { fail("This shelf is full. Remove an activity before adding another."); return; }
       mutate("create",next,function (r) {
-        if (!r.draft || !r.activity || r.activity.sound!==next.sound || r.activity.kind!==next.kind ||
-            r.activity.play!==next.play || (next.design && (!r.activity.design || Object.keys(options).some(function (key) {
-              return next.design[key]!==r.activity.design[key];
-            }))) ||
-            !Array.isArray(r.activity.steps) || r.activity.steps.length!==next.length) {
+        if (!validDraft(next,r)) {
           fail("This draft didn’t match your request. Try again.");
           return;
         }
@@ -307,7 +505,7 @@
         (draft && (settings.kind!==draft.kind || settings.sound!==draft.sound));
     }
     function publish() {
-      if (!draft || !allowed || turn !== draft.steps.length-1 || !proof) return;
+      if (!draft || !allowed || turn !== pageCount(draft)-1 || !proof) return;
       if (edited()) { fail("Update your draft to review the changes before sending."); return; }
       mutate("publish",null,function (result) {
         var title = draft.title;
@@ -359,12 +557,12 @@
       var b = brief(), main = tags[b.interests[0]] || {buddy:"dino",world:"jungle"};
       var buddy = b.design && b.design.hero!=="auto" ? b.design.hero : main.buddy;
       var vehicle = b.design && b.play!=="color" ? options.vehicle[b.design.vehicle] : "";
-      var key = JSON.stringify([b.kind,b.play,b.interests,b.design,b.length,!!drawings]);
+      var key = JSON.stringify([b.kind,b.play,b.sound,b.interests,b.design,b.length,b.engines,b.rules,!!drawings]);
       if (box.getAttribute("data-scene")===key) return;
       box.setAttribute("data-scene",key);
       box.textContent="";
       var art = scene(box,{buddy:buddy,world:main.world},!b.design && main.item);
-      var sample = Object.assign({},b,{steps:new Array(b.length)});
+      var sample = sampleActivity(b,catalog);
       if (b.design) draw(art,drawings,sample,0);
       refreshScene = function () { livePreview(box); };
       var writing = el(box,"div","copy");
@@ -447,6 +645,8 @@
         tuning={};
         update();
       },"studioResetDesign");
+      var stops = el(panel,"div","stops");
+      var rules = el(panel,"div","stops");
       var wrap = el(left,"div","compose");
       var input = el(wrap,"textarea","message");
       input.id = "studioMessage";
@@ -497,6 +697,15 @@
         select.value = pick.sound;
         mode.hidden = pick.kind==="book";
         mode.value = pick.play;
+        stops.hidden=rules.hidden=pick.play!=="world";
+        if (!stops.hidden) routeFields(stops,pick.length,pick.engines,function (next) {
+          tuning.engines=next; update();
+        },"studioEngine");
+        if (!rules.hidden) ruleFields(rules,pick,function (key,value) {
+          if (!tuning.rules) tuning.rules={};
+          tuning.rules[key]=value;
+          update();
+        },"studioRule");
         Object.keys(inputs).forEach(function (key) {
           var value = has(options,key) ? pick.design && pick.design[key] : pick[key];
           inputs[key].parentNode.hidden=!value;
@@ -536,6 +745,7 @@
       if (sounds.indexOf(activity.sound)>=0) settings.sound=activity.sound;
       if (activity.design) settings.design=Object.assign({},activity.design);
       tuning={}; dismissed=[]; chosenKind=chosenSound=message="";
+      if (activity.levels) settings.engines=window.SonaBrief.route(activity).slice();
       remix=true;
       show("edit");
       dialog.querySelector("#studioMessage").focus();
@@ -548,43 +758,19 @@
       function paint() {
         var section = screen==="edit";
         var i = section ? turn : readingTurn;
-        var step = activity.steps[i], total = activity.steps.length, last = i===total-1;
-        box.textContent = "";
-        var custom = designed(activity) && activity.design;
-        var action = custom ? window.SonaBrief.route(activity)[i] : activity.play;
-        var art = scene(box,{buddy:activity.buddy,world:step.world},action==="color" || action==="build" ? "" : step.item);
-        art.setAttribute("data-mode",isBook?"book":activity.play);
-        if (custom) {
-          draw(art,drawings,activity,i);
-          refreshScene = function () { draw(art,drawings,activity,i); };
-        } else {
-          refreshScene = null;
-          if (i%2) art.className+=" ss-reflect";
-        }
-        el(art,"span","badge",(isBook?"Page ":custom?stageNames[action]+" · ":"Turn ")+(i+1)+" of "+total);
-        var copy = el(box,"div","copy");
-        var text = el(copy,"div","caption");
-        text.setAttribute("aria-live","polite");
-        el(text,"p","eyebrow",(section ? (source==="ai" ? "AI draft" : "Guided draft") : "On the shelf")+
-          " · "+(isBook?"Picture book":games[activity.play])+(custom?" · "+options.mission[custom.mission]:""));
-        el(text,"h3","",activity.title);
-        if (custom) {
-          journey(text,activity,i);
-          el(text,"p","instruction",visits[action]);
-        }
-        el(text,"p","line",step.text);
-        var targets = el(copy,"div","targets");
-        el(targets,"span","fine",activity.sound+" sound");
-        if (family.assigned && !isBook) el(targets,"strong","assigned","Uses your assigned words during play");
-        else el(targets,"strong","word",step.emoji+" "+step.word);
+        box.textContent="";
+        var view = preview(box,activity,i,drawings,family,section ?
+          (source==="ai" ? "AI draft" : "Guided draft") : "On the shelf");
+        var copy = view.copy, last = view.last;
+        refreshScene = function () { paint(); };
         var footer = el(copy,"div","actions");
         var back = button(footer,"Back","secondary",function () { move(-1); },"studioBack");
         back.disabled = i===0;
-        if (!last) button(footer,isBook?"Next page →":"Next turn →","primary",function () { move(1); },"studioNext");
+        if (!last) button(footer,view.next,"primary",function () { move(1); },"studioNext");
         else if (section) button(footer,"Send to "+login,"primary",publish,"studioPublish");
         else button(footer,"Done","secondary",function () { show("shelf"); });
         if (section) {
-          el(copy,"p","fine",last ? "This family can play it for free." : "Review every "+(isBook?"page":"turn")+" before sending.");
+          el(copy,"p","fine",last ? "Free to play when the sound and words match the family’s current practice settings." : "Review every "+(isBook?"page":"turn")+" before sending.");
           button(copy,"Edit the idea","editLink",function () { dialog.querySelector("#studioMessage").focus(); });
         } else if (allowed && !draft && !edited() && shelf.length<8) {
           button(copy,"Remix for this family","secondary",function () { remixed(activity); },"studioRemix");
@@ -636,5 +822,8 @@
     }
     load();
   }
-  window.SonaStudio = {open:open,close:close};
+  window.SonaStudio = {open:open,close:close,view:{
+    post:post,games:games,options:options,designed:designed,image:image,scene:scene,draw:draw,
+    planNote:planNote,sample:sampleActivity,routeFields:routeFields,applyRules:applyRules,ruleFields:ruleFields,choices:choices,preview:preview,validDraft:validDraft,pageCount:pageCount
+  }};
 })();
