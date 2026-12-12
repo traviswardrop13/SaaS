@@ -65,12 +65,12 @@ add `SONA_API_BASE` = the preview's address (debug builds only).
 - **No Sona Pro**: one plain card, "Your account doesn't have Sona Pro yet.",
   with Check again, Sign out and Delete my account. **The app sells nothing**
   (App Store rule 3.1.1): no price, no trial words, no link to buy, and no
-  Share & earn (it pays money; web only).
+  Refer 3 SLPs (your Sona Pro is free when 3 pay; web only).
 
 ## Not in version one
 
 Session games, assigning homework, archiving, notes, the clinic page and
-Share & earn: all still on the web dashboard.
+Refer 3 SLPs: all still on the web dashboard.
 
 ## App Store
 
