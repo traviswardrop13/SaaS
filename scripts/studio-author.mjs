@@ -11,7 +11,7 @@ class Stop extends Error {}
 
 // Private CLI runs outside Next. Resolve the project's @ alias only for its
 // checked-in server modules. No request or manuscript is ever a module.
-function connect() {
+export function connect() {
   if(typeof Module.registerHooks!=="function") throw new Stop("Use Node 24 with development dependencies installed.");
   const root=new URL("../",import.meta.url).href;
   const ts=local("typescript");

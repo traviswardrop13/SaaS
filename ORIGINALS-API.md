@@ -153,3 +153,22 @@ The author receives fixed instructions, the adult idea, form, assigned words, le
 A generated activity is limited to 32 KiB, 24 KiB of scripts and the compiler's 16,000 total script characters. The bundled interpreter validates every page, event, cue and branch. The service never runs model-generated JavaScript or Swift, fetches external assets or allows tools.
 
 Run `node tests/studioOriginalApitest.mjs` and `./node_modules/.bin/tsc --noEmit --incremental false`. The test uses the production SDK with a fake HTTP transport, simulated KV and isolated authorization fixtures. Verify live provider latency, invoice estimates, Redis concurrency, Apple and clinician entitlements, expiry, revocation and device playback separately in authorized staging before launch.
+
+## Run the 50-request trial
+
+The manifest in `scripts/studio-benchmark.json` contains fictional adult requests across 18 sounds. It covers 30 games, 10 branching books and 10 coloring activities. Coloring uses the game interpreter. Run `node scripts/studio-benchmark.mjs` to validate the list offline. Run `node tests/studioBenchmarktest.mjs` with Node 24 to simulate the SDK and KV responses. Neither command needs an account.
+
+A live run incurs provider charges. Use the isolated local staging setup described above, verify the model and rates, and set `SONA_STUDIO_OPERATOR=staging`. Choose a separate total in USD for this run, no higher than the configured daily allowance. The per-build argument must exactly match the configured string. Supply a new, private directory outside the checkout.
+
+```sh
+node scripts/studio-benchmark.mjs --live-usd "$TRIAL_TOTAL_USD" \
+  --per-build-usd "$SONA_STUDIO_ORIGINAL_MAX_USD" --out "$TRIAL_PATH"
+```
+
+The runner reserves room for one complete build before each request. It stops when the remaining allowance is too small, the rate gate closes, service becomes unavailable or a receipt is uncertain. A rejected project can still incur cost. For a quota interruption, wait until the allowance reopens and replace `--out` with `--resume` using the same folder and caps. Keep the model, rates, writer and manifest unchanged. A pending request, stale run lock or uncertain charge requires checking the private ledger before taking any further action. Starting a new folder creates a separate run with its own allowance.
+
+Inspect `checkpoint.json` in that directory. Each row records the model calls, rewrite count, tokens, estimated cost in millionths of a dollar, completion status, elapsed time in milliseconds and any incomplete game searches. The median and 95th percentile include rejected attempts with receipts. Time includes generation, any correction, review and settlement. Estimated cost per approved project includes costs from rejected attempts. Compare to the provider invoice. A run with an unresolved charge has incomplete measurements.
+
+Numbered project files contain only the portable work. Open them in the workshop and compare them with the corresponding requests. For each game, try an unintended move, repeat an input and finish a round. For a book, read both paths. For coloring, check that separate choices remain visible. Review suitability and speech targets with a clinician before any family assignment.
+
+For new game drafts, the writer also traces up to 4,096 nonterminal states and 16,384 actions per round. A proven trap can use the single rewrite. An incomplete search stays marked as partial. Neither this analysis nor a successful generation grants family access.

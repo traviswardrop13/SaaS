@@ -473,3 +473,23 @@ assert.equal(api.start(edgePaint.replace('paint seed 24','paint seed 25'),false)
 assert.equal(api.start(bookArt+'\npaint sun 1 ABCDEF',true),null);
 assert.ok(api.instructions.includes('paint id'));
 console.log('PASS per-layer coloring, frozen geometry, bridge replay, icon replacement and palette validation');
+
+// A winning route from the start does not prevent traps after a detour.
+// Legacy shelf playback stays valid. Preflight only judges new drafts.
+{
+  const stuck = example+'\non tap bee -> set pollen 2; hide bloom';
+  assert.ok(api.start(stuck,false));
+  const r=api.playability(stuck);
+  assert.equal(r.status,'trapped');
+  assert.ok(r.trapped>0);
+  assert.deepEqual(r.path,[tap('bee')]);
+  assert.equal(api.playability(example).status,'clear');
+  assert.equal(api.playability(stuck+'\non tap bloom -> set pollen 0').status,'trapped');
+  const reset=stuck+'\non swipe bee left if pollen = 2 -> set pollen 0; show bloom';
+  assert.equal(api.playability(reset).status,'clear');
+  const branching=example.replace('var pollen 0','var pollen 0\nvar many 0\nvar other 0')+
+    '\non tap bee if many <= 99 -> add many 1\non swipe bee left if other <= 99 -> add other 1';
+  assert.equal(api.playability(branching).status,'partial');
+  assert.equal(api.playability('invalid').status,'invalid');
+  console.log('PASS recovery checks, nonwinning loops, reversible mistakes and bounded partial results');
+}

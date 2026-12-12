@@ -186,7 +186,15 @@ function repairReminder(brief: Brief, candidate: unknown, unchanged: boolean) {
   return "Check title, dialogue and story choices. Use short child-friendly English sentences, no personal details, brands, numerals or special characters.";
 }
 
-export async function generateOriginal(raw: unknown, actor: string): Promise<Result> {
+export type StudioTrialReceipt = Usage & {
+  calls:number; completed:boolean; uncertain:boolean; settled:boolean;
+  checks:"clear" | "partial" | "trapped" | "pending"; repairs:number;
+};
+
+// Numeric, request-local receipt for the private staging runner. No prompt,
+// manuscript, user ID or unfinished draft is returned to the observer.
+export async function generateOriginal(raw: unknown, actor: string,
+    observe?: (r:StudioTrialReceipt)=>void): Promise<Result> {
   const config = settings();
   if (!config || !actor) return unavailable();
   let request: Instruction | null;
@@ -200,7 +208,8 @@ export async function generateOriginal(raw: unknown, actor: string): Promise<Res
   const key = "studio:original:" + new Date().toISOString().slice(0,10);
   const usage: Usage = {inputTokens:0, outputTokens:0, estimatedMicros:0};
   const deadline = Date.now() + 99000;
-  let calls = 0, uncertain = false, completed = false, reserved = false;
+  let calls = 0, uncertain = false, completed = false, reserved = false, repairs=0;
+  let checks:StudioTrialReceipt["checks"]="pending";
   const cost = (input:number, output:number) =>
     Math.ceil((input * config.input + output * config.output) / 1_000_000);
   // Reserve at one token per UTF-8 byte plus schema and envelope headroom.
@@ -260,6 +269,7 @@ export async function generateOriginal(raw: unknown, actor: string): Promise<Res
       const text = await ask(task,false);
       if (!text || bytes(text) > ACTIVITY_BYTES) return rejected();
       let manuscript: unknown, activity: StudioActivity | null = null, unchanged = false;
+      let trap = 0;
       try {
         manuscript = JSON.parse(text);
         if (focused) {
@@ -277,6 +287,23 @@ export async function generateOriginal(raw: unknown, actor: string): Promise<Res
           activity = null;
         }
       } catch { activity = null; }
+      if (activity && activity.kind==="game") {
+        const vm:{playability(source:string):{status:"invalid"|"clear"|"partial"|"trapped"}}=require("@/public/studio-script.js");
+        checks="clear";
+        for (const [index,step] of activity.steps.entries()) {
+          const status=vm.playability(step.script!).status;
+          if (status==="invalid") return rejected();
+          if (status==="partial") checks="partial";
+          if (status==="trapped") {
+            // A one-page edit cannot repair unrelated locked content.
+            if (focused && raw.pageIndex!==index) return rejected();
+            checks="trapped";
+            trap=index+1;
+            activity=null;
+            break;
+          }
+        }
+      } else if (activity) checks="clear";
       if (activity && activity.id === id && activity.sound === raw.sound &&
           activity.kind === raw.kind && activity.steps.length === raw.length) {
         // A scoped write still requires a fresh review of the ENTIRE work.
@@ -289,8 +316,11 @@ export async function generateOriginal(raw: unknown, actor: string): Promise<Res
       if (attempt || deadline - Date.now() < 25000) return rejected();
       // One fresh constrained attempt. Never echo an invalid program, send
       // a refusal back for a rewrite, or retry a failed safety decision.
+      repairs++;
+      const cause = trap ? "Page "+trap+". A player can get stuck after a wrong or repeated move. Guard repeated actions and make every mistake recoverable." :
+        repairReminder(raw,manuscript,unchanged);
       task = {...request, system:request.system +
-        "\nThe last version failed validation. " + repairReminder(raw,manuscript,unchanged) +
+        "\nThe last version failed validation. " + cause +
         (focused ? " Return only a changed text and script for the one requested scene." :
           " Rewrite the whole project. Preserve the requested mechanics, then check each page and every win path.")};
     }
@@ -301,8 +331,12 @@ export async function generateOriginal(raw: unknown, actor: string): Promise<Res
     if (reserved) {
       // A timeout with unknown usage keeps the entire reservation. A failed
       // reconciliation also leaves that amount unavailable for another call.
-      await kvCmd(["EVAL", SETTLE, 1, key, ticket, usage.estimatedMicros, usage.inputTokens,
+      const settlement=await kvCmd(["EVAL", SETTLE, 1, key, ticket, usage.estimatedMicros, usage.inputTokens,
         usage.outputTokens, Number(completed), Number(uncertain), calls]).catch(() => {});
+      if (observe) {
+        try { observe({...usage,calls,completed,uncertain,settled:settlement===1,checks,repairs}); }
+        catch { /* An observer cannot affect the ledger or generation result. */ }
+      }
     }
   }
 }

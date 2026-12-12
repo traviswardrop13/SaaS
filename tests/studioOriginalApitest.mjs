@@ -279,6 +279,16 @@ assert.equal(repaired.usage.estimatedMicros,1044);
 assert.equal(settlements.at(-1).calls,3);
 // Diagnostic text for the retry comes only from a bounded set of labels.
 // An invalid string from a draft cannot become a new system instruction.
+const trap=structuredClone(manuscript);
+trap.pages[1].script+="\non tap bee -> set pollen 2; hide bloom; say Oops!";
+responses.push({text:trap});success(manuscript);
+await call(parent,payload,200);
+assert.match(requests.at(-2).system,/Page 2.*stuck/);
+assert.doesNotMatch(requests.at(-2).system,/Oops/);
+assert.equal(settlements.at(-1).calls,3);
+responses.push({text:trap},{text:trap});
+await call(parent,payload,422);
+assert.equal(settlements.at(-1).calls,2);
 const tooManyLines=structuredClone(manuscript);
 tooManyLines.pages[1].script+="\n".repeat(81);
 responses.push({text:tooManyLines});success(manuscript);

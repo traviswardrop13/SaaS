@@ -19,6 +19,7 @@ const SUITES = [
   "studioOriginalDashboardtest.mjs", // Per-family authorship and revisions
   "studioPlaytesttest.mjs", // Author-side diagnostics, reachability and visual reuse
   "studioAuthortest.mjs", // Private staging writer and export
+  "studioBenchmarktest.mjs", // Capped, resumable staging trials
   "studioCoststest.mjs", // Aggregate ledger and interactive cost estimates
   "syntaxtest.mjs",// SYNTAX1: every inline script parses — a broken block kills its whole page
   "domaintest.mjs", // APPHOST1: the app moves to app.speaksona.com and each phone's Sona moves with it, once, from www (never overwriting, never from another site)

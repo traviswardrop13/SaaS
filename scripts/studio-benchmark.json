@@ -1,0 +1,502 @@
+[
+  {
+    "id": "01",
+    "category": "game",
+    "brief": {
+      "kind": "game",
+      "sound": "R",
+      "length": 4,
+      "idea": "A baby dragon has a taco truck that floats in space. Let my kid catch orbiting ingredients, cook them with a puff, and serve the right aliens."
+    }
+  },
+  {
+    "id": "02",
+    "category": "game",
+    "brief": {
+      "kind": "game",
+      "sound": "SH",
+      "length": 4,
+      "idea": "My kid is obsessed with shoelaces. Make a tiny crab who fixes sneakers underwater. Cross laces, undo a knot, and tie a bow to finish."
+    }
+  },
+  {
+    "id": "03",
+    "category": "game",
+    "brief": {
+      "kind": "game",
+      "sound": "B",
+      "length": 4,
+      "idea": "My kid loves bowling and silly bears. Let the bear choose a lane, set the spin and roll. A missed pin should be a funny chance to try again."
+    }
+  },
+  {
+    "id": "04",
+    "category": "game",
+    "brief": {
+      "kind": "game",
+      "sound": "T",
+      "length": 6,
+      "idea": "Build a tiger skate park where he picks a ramp and does swipe tricks. Start with a little hop, then let him chain moves to get the crowd cheering."
+    }
+  },
+  {
+    "id": "05",
+    "category": "game",
+    "brief": {
+      "kind": "game",
+      "sound": "V",
+      "length": 4,
+      "idea": "She makes pretend volcanoes all day. Mix colored drops, adjust the bubbles, and make a little volcano burst into butterflies. No timer please."
+    }
+  },
+  {
+    "id": "06",
+    "category": "game",
+    "brief": {
+      "kind": "game",
+      "sound": "D",
+      "length": 4,
+      "idea": "My kid wants to be a dinosaur dentist. Help a friendly dino rinse, polish, and show off a sparkly smile. Let him decide which spot to clean first."
+    }
+  },
+  {
+    "id": "07",
+    "category": "game",
+    "brief": {
+      "kind": "game",
+      "sound": "S",
+      "length": 4,
+      "idea": "Make an otter bubble lab. Blow bubbles in different sizes and join two of them into a surprise. I want to be able to pop one and start it over."
+    }
+  },
+  {
+    "id": "08",
+    "category": "game",
+    "brief": {
+      "kind": "game",
+      "sound": "L",
+      "length": 4,
+      "idea": "He likes lighthouses and gears. Can he point a beam, rotate a mirror and guide sleepy ships into the right harbor? Make the last harbor trickier."
+    }
+  },
+  {
+    "id": "09",
+    "category": "game",
+    "brief": {
+      "kind": "game",
+      "sound": "G",
+      "length": 4,
+      "idea": "My daughter runs a pretend grocery store. Make a goat cashier with a wobbly scale. Balance fruit, scan the basket and send it home."
+    }
+  },
+  {
+    "id": "10",
+    "category": "game",
+    "brief": {
+      "kind": "game",
+      "sound": "K",
+      "length": 6,
+      "idea": "A kitten is trying to put on a magic show. Help it hide things, switch cups and surprise the audience. Let it be silly if we guess wrong."
+    }
+  },
+  {
+    "id": "11",
+    "category": "game",
+    "brief": {
+      "kind": "game",
+      "sound": "F",
+      "length": 4,
+      "idea": "Give me a fox who plays percussion in a forest. Echo a little beat on mushrooms, then add a stomping part and a big finale. Show the beat visually."
+    }
+  },
+  {
+    "id": "12",
+    "category": "game",
+    "brief": {
+      "kind": "game",
+      "sound": "CH",
+      "length": 4,
+      "idea": "My kid likes gooey cheese and building things. Stretch a cheese bridge, pick its supports and get a little chicken across without falling."
+    }
+  },
+  {
+    "id": "13",
+    "category": "game",
+    "brief": {
+      "kind": "game",
+      "sound": "M",
+      "length": 4,
+      "idea": "We love moon rovers. Let us drive one around craters, take rock samples, recharge it in sunlight and get it back to the lander."
+    }
+  },
+  {
+    "id": "14",
+    "category": "game",
+    "brief": {
+      "kind": "game",
+      "sound": "TH",
+      "length": 4,
+      "idea": "Design a tiny theater run by a moth. Pull the curtain, move spotlights and use shadow puppets to make shapes. Let us put on a different show each round."
+    }
+  },
+  {
+    "id": "15",
+    "category": "game",
+    "brief": {
+      "kind": "game",
+      "sound": "N",
+      "length": 4,
+      "idea": "My son loves spotting birds. Have a squirrel build and decorate nests for fussy birds. We should be able to change a choice if a bird shakes its head."
+    }
+  },
+  {
+    "id": "16",
+    "category": "game",
+    "brief": {
+      "kind": "game",
+      "sound": "P",
+      "length": 6,
+      "idea": "Make a pig pizza truck. Can we knead dough, toss it up, catch it, choose toppings and run our own delivery route? Save a surprise for the last customer."
+    }
+  },
+  {
+    "id": "17",
+    "category": "game",
+    "brief": {
+      "kind": "game",
+      "sound": "Z",
+      "length": 4,
+      "idea": "She wants to run a zebra salon. Brush messy stripes into place, choose funny bangs and snap a fashion photo. Let us change our mind before the photo."
+    }
+  },
+  {
+    "id": "18",
+    "category": "game",
+    "brief": {
+      "kind": "game",
+      "sound": "J",
+      "length": 4,
+      "idea": "We pretend the bath is a jungle river. Help a tiny jeep cross it using floating logs. Shift the logs into place and choose when to cross."
+    }
+  },
+  {
+    "id": "19",
+    "category": "game",
+    "brief": {
+      "kind": "game",
+      "sound": "R",
+      "length": 4,
+      "idea": "My little one likes remote controls and robots. Program a robot to take a few steps and collect a ring. I want a go button and a way to fix a wrong step."
+    }
+  },
+  {
+    "id": "20",
+    "category": "game",
+    "brief": {
+      "kind": "game",
+      "sound": "SH",
+      "length": 6,
+      "idea": "We play aquarium all the time. Train a baby shark to follow moving hand signals, find hidden shells and jump through a hoop. Include a silly splash."
+    }
+  },
+  {
+    "id": "21",
+    "category": "game",
+    "brief": {
+      "kind": "game",
+      "sound": "S",
+      "length": 4,
+      "idea": "My kid wants a mini golf game on a frosty planet. Pick a direction and power, then launch a snowball. Make a later course use a bank shot."
+    }
+  },
+  {
+    "id": "22",
+    "category": "game",
+    "brief": {
+      "kind": "game",
+      "sound": "K",
+      "length": 4,
+      "idea": "We are into camping. Guide a raccoon camper to pitch a tent, connect the lanterns and trace a constellation for a bedtime surprise."
+    }
+  },
+  {
+    "id": "23",
+    "category": "game",
+    "brief": {
+      "kind": "game",
+      "sound": "L",
+      "length": 6,
+      "idea": "Let a lion run a lost and found at a train station. Read clues about the missing things, sort the luggage and give each traveler the right bag."
+    }
+  },
+  {
+    "id": "24",
+    "category": "game",
+    "brief": {
+      "kind": "game",
+      "sound": "B",
+      "length": 4,
+      "idea": "My child loves builders. Operate a big crane on a barge. Slide it, lower a hook and stack the pieces to build a tower that lights up."
+    }
+  },
+  {
+    "id": "25",
+    "category": "game",
+    "brief": {
+      "kind": "game",
+      "sound": "G",
+      "length": 4,
+      "idea": "She wants to be a guitar maker. Tune the strings on a funny little instrument, test the notes using colored shapes and play a riff with a goat."
+    }
+  },
+  {
+    "id": "26",
+    "category": "game",
+    "brief": {
+      "kind": "game",
+      "sound": "F",
+      "length": 4,
+      "idea": "A frog runs a laundry pond. Sort socks by pattern, scrub away the mud, hang them up and call a breeze to dry them. Make each chore feel different."
+    }
+  },
+  {
+    "id": "27",
+    "category": "game",
+    "brief": {
+      "kind": "game",
+      "sound": "CH",
+      "length": 4,
+      "idea": "My kid is all about chameleons. Let us blend into different jungle backgrounds, fool a curious butterfly and find a hidden friend."
+    }
+  },
+  {
+    "id": "28",
+    "category": "game",
+    "brief": {
+      "kind": "game",
+      "sound": "D",
+      "length": 4,
+      "idea": "Make a detective duck at a museum. Check a trail of muddy prints, piece together the clue and return a missing gem. No villains or frightening bits."
+    }
+  },
+  {
+    "id": "29",
+    "category": "game",
+    "brief": {
+      "kind": "game",
+      "sound": "M",
+      "length": 4,
+      "idea": "Our favorite thing is a marble run. Slide bends and gates around, release the marble and let it roll to a bell. Can we undo a bad route?"
+    }
+  },
+  {
+    "id": "30",
+    "category": "game",
+    "brief": {
+      "kind": "game",
+      "sound": "V",
+      "length": 6,
+      "idea": "My kid drives a pretend ice cream van. Choose cones and scoop sizes, match silly flavor requests, and build up to a tall sundae that needs balancing."
+    }
+  },
+  {
+    "id": "31",
+    "category": "book",
+    "brief": {
+      "kind": "book",
+      "sound": "K",
+      "length": 4,
+      "idea": "My kid needs a funny bedtime story about a cat who keeps the keys to a hotel for clouds. Let us decide who gets the last room."
+    }
+  },
+  {
+    "id": "32",
+    "category": "book",
+    "brief": {
+      "kind": "book",
+      "sound": "TH",
+      "length": 6,
+      "idea": "Write about a shy thimble who wants to win the garden parade. Our decision should change what it makes and how it helps a thorny little friend."
+    }
+  },
+  {
+    "id": "33",
+    "category": "book",
+    "brief": {
+      "kind": "book",
+      "sound": "B",
+      "length": 4,
+      "idea": "He loves bears and bananas. Can a bear turn a broken bus into something unexpected? Let us choose between going somewhere and staying for a sleepover."
+    }
+  },
+  {
+    "id": "34",
+    "category": "book",
+    "brief": {
+      "kind": "book",
+      "sound": "J",
+      "length": 4,
+      "idea": "My daughter makes pretend jam. Give a tiny jar pilot two ways to save a picnic after the wind steals the blanket. Lots of funny expressions please."
+    }
+  },
+  {
+    "id": "35",
+    "category": "book",
+    "brief": {
+      "kind": "book",
+      "sound": "SH",
+      "length": 6,
+      "idea": "We want a book about a sheep who thinks a ship is a shoe. Bring back the joke at the end. Let us visit two different places."
+    }
+  },
+  {
+    "id": "36",
+    "category": "book",
+    "brief": {
+      "kind": "book",
+      "sound": "P",
+      "length": 4,
+      "idea": "Tell a story about a pig who paints the wrong thing by mistake. Make one ending a surprise party and the other a quiet moment with a friend."
+    }
+  },
+  {
+    "id": "37",
+    "category": "book",
+    "brief": {
+      "kind": "book",
+      "sound": "Z",
+      "length": 4,
+      "idea": "My son loves zippers. What if a zebra could unzip the sky? Let us decide what comes out and how to put the sky back together."
+    }
+  },
+  {
+    "id": "38",
+    "category": "book",
+    "brief": {
+      "kind": "book",
+      "sound": "R",
+      "length": 6,
+      "idea": "My daughter is into rabbits and astronomy. Tell us how a rabbit looking for a ring on a rainy planet becomes friends with an abandoned robot."
+    }
+  },
+  {
+    "id": "39",
+    "category": "book",
+    "brief": {
+      "kind": "book",
+      "sound": "N",
+      "length": 4,
+      "idea": "My kid wants an upside down forest. A little acorn gets lost, and the reader decides if it rides with a bird or takes the noodle slide."
+    }
+  },
+  {
+    "id": "40",
+    "category": "book",
+    "brief": {
+      "kind": "book",
+      "sound": "L",
+      "length": 6,
+      "idea": "Make a story about a lion who wants to bottle the last patch of daylight. Let us choose to keep the light or give it away. Both endings should feel good."
+    }
+  },
+  {
+    "id": "41",
+    "category": "coloring",
+    "brief": {
+      "kind": "game",
+      "sound": "S",
+      "length": 4,
+      "idea": "My child wants to color a whole neighborhood of little monster houses. Let us choose the roof, front door and windows separately and then turn the lights on."
+    }
+  },
+  {
+    "id": "42",
+    "category": "coloring",
+    "brief": {
+      "kind": "game",
+      "sound": "M",
+      "length": 4,
+      "idea": "Can we design our own little moon buggies? Pick bright wheel colors and a body pattern, add a flag and see the finished buggy bounce."
+    }
+  },
+  {
+    "id": "43",
+    "category": "coloring",
+    "brief": {
+      "kind": "game",
+      "sound": "G",
+      "length": 4,
+      "idea": "We love making pottery. Let us paint animal shaped mugs with stripes and spots. I want to choose different colors for the handles and a shiny glaze."
+    }
+  },
+  {
+    "id": "44",
+    "category": "coloring",
+    "brief": {
+      "kind": "game",
+      "sound": "CH",
+      "length": 4,
+      "idea": "Design a silly chicken costume contest. Let us paint feathers, change the shape of the hat, pick the boots and make the chicken dance."
+    }
+  },
+  {
+    "id": "45",
+    "category": "coloring",
+    "brief": {
+      "kind": "game",
+      "sound": "F",
+      "length": 4,
+      "idea": "My kid wants to design tropical fish. Let us paint different fins, switch the markings and see the fish show off in a reef."
+    }
+  },
+  {
+    "id": "46",
+    "category": "coloring",
+    "brief": {
+      "kind": "game",
+      "sound": "D",
+      "length": 4,
+      "idea": "My kid loves donuts. Let us decorate donut planets, dye the frosting and sprinkles separately and decide what goes around their orbit."
+    }
+  },
+  {
+    "id": "47",
+    "category": "coloring",
+    "brief": {
+      "kind": "game",
+      "sound": "T",
+      "length": 4,
+      "idea": "Can we design four different kites with a little tiger? Color the panels, swap the tail bows and swipe up to fly the one we made."
+    }
+  },
+  {
+    "id": "48",
+    "category": "coloring",
+    "brief": {
+      "kind": "game",
+      "sound": "V",
+      "length": 4,
+      "idea": "She wants a cozy village of tiny flower shops. Paint the awnings, mix bright bouquets, and use a watering can to open the flowers when done."
+    }
+  },
+  {
+    "id": "49",
+    "category": "coloring",
+    "brief": {
+      "kind": "game",
+      "sound": "J",
+      "length": 4,
+      "idea": "Make a coloring game about inventing jelly creatures. Choose eyes, paint squishy tentacles and a see through belly, then make the whole thing wiggle."
+    }
+  },
+  {
+    "id": "50",
+    "category": "coloring",
+    "brief": {
+      "kind": "game",
+      "sound": "P",
+      "length": 6,
+      "idea": "My child draws pretend sneakers. Let us design a pair with a pig shoemaker. Mix and match colors for the soles, laces and sides, then test them with a jump."
+    }
+  }
+]

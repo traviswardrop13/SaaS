@@ -357,6 +357,55 @@
     if (!book && !solve(p,p.base)) throw new Error('No short winning route. Check visibility, guards and rule order.');
     return p;
   }
+  // The initial hint proves that one good route exists. For new drafts we
+  // also want a child who explores other controls to be able to finish.
+  // Traverse the compiled program once. Never infer a trap from an open edge.
+  // This is deliberately separate from readback of existing saved projects.
+  function playability(source) {
+    var program;
+    try { program=compile(source,false); }
+    catch (_) { return {status:'invalid',states:0,transitions:0,trapped:0,path:[]}; }
+    var nodes=[], ids=Object.create(null), transitions=0, good=[], partial=false;
+    function add(s,parent,event) {
+      var k=key(program,s);
+      if (own.call(ids,k)) return ids[k];
+      if (nodes.length>=4096) return -1;
+      var index=nodes.length;
+      nodes.push({s:s,from:[],parent:parent,event:event,possible:false});
+      ids[k]=index;
+      return index;
+    }
+    function possible(n) {
+      if (!nodes[n].possible) { nodes[n].possible=true; good.push(n); }
+    }
+    add(program.base,-1,null);
+    for (var i=0;i<nodes.length;i++) {
+      var node=nodes[i];
+      for (var j=0;j<program.groups.length;j++) {
+        var group=program.groups[j],rule=select(node.s,group);
+        if (!rule) continue;
+        if (transitions>=16384) { partial=true; possible(i); break; }
+        var next=apply(node.s,rule);
+        transitions++;
+        if (next.won) { possible(i); continue; }
+        var dest=add(next,i,group.event);
+        if (dest<0) { partial=true; possible(i); continue; }
+        nodes[dest].from.push(i);
+      }
+    }
+    for (var n=0;n<good.length;n++) nodes[good[n]].from.forEach(possible);
+    var trapped=nodes.length-good.length, path=[];
+    if (trapped) {
+      for (var at=0;at<nodes.length && nodes[at].possible;at++) {}
+      while (at>0) {
+        path.push(copy(nodes[at].event));
+        at=nodes[at].parent;
+      }
+      path.reverse();
+    }
+    return {status:trapped?'trapped':partial?'partial':'clear',states:nodes.length,
+      transitions:transitions,trapped:trapped,path:path};
+  }
   function readArt(data,layers) {
     // The bridge returns JSON. Rebuild it with frozen compiler-owned shapes
     // so no array from an untrusted or mutable caller survives the turn.
@@ -412,6 +461,7 @@
   }
   var api = {
     instructions: instructions,
+    playability: playability,
     icons: art.slice(),
     inspect: function (source,book) {
       try { compile(source,book); return {ok:true,error:''}; }
