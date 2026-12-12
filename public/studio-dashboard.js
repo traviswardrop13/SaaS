@@ -291,23 +291,93 @@
     return {copy:copy,art:art,index:i,label:index,last:n===pageCount(activity)-1,
       next:fork && n===total-1 ? "Review second path →" : isBook?"Next page →":"Next turn →"};
   }
-  function post(body) {
+  function post(body, job) {
     var controller = new AbortController();
-    var timer = setTimeout(function () { controller.abort(); }, body.action==="create" ? (body.original ? 145000 : 48000) : 18000);
-    return fetch("/api/slp/studio", {
+    if (job) job.controller=controller;
+    var timeout = job ? Math.min(35000,job.deadline-Date.now()) :
+      body.action==="create" ? (body.original ? 145000 : 48000) : 18000;
+    var timer = setTimeout(function () { controller.abort(); },timeout);
+    return fetch(job ? "/api/studio/jobs/slp" : "/api/slp/studio", {
       method:"POST", credentials:"same-origin", mode:"same-origin", redirect:"error", cache:"no-store",
       signal:controller.signal, headers:{"Content-Type":"application/json"}, body:JSON.stringify(body)
     }).then(function (r) {
       return r.json().catch(function () { return {}; }).then(function (data) {
-        if (r.ok && data && data.ok===true) return data;
+        if (job && ([500,502,504].indexOf(r.status)>=0 || (r.status===503 &&
+            !(data && data.ok===false && data.state==="failed" && data.jobId===body.jobId)))) {
+          throw new Error("Gateway lost the response");
+        }
+        if (r.ok && data && data.ok===true) {
+          if (job && (data.jobId!==body.jobId || !(r.status===200 && data.state==="ready" ||
+              r.status===202 && (data.state==="queued" || data.state==="running") &&
+              Number.isInteger(data.retryAfter) && data.retryAfter>=1 && data.retryAfter<=30))) {
+            return {ok:false,status:0};
+          }
+          return data;
+        }
         return {ok:false,status:r.status,error:data && typeof data.error==="string" ? data.error : ""};
       });
     }).finally(function () { clearTimeout(timer); });
+  }
+  function jobID() {
+    if (typeof window.crypto.randomUUID==="function") return window.crypto.randomUUID();
+    var bytes=window.crypto.getRandomValues(new Uint8Array(16));
+    bytes[6]=(bytes[6]&15)|64;
+    bytes[8]=(bytes[8]&63)|128;
+    var hex="";
+    for (var i=0;i<16;i++) {
+      if ([4,6,8,10].indexOf(i)>=0) hex+="-";
+      hex+=("0"+bytes[i].toString(16)).slice(-2);
+    }
+    return hex;
+  }
+  // A single consent creates one ID. A lost reply can only cause a
+  // status read, never another paid request or a synchronous fallback.
+  function queuedBuild(dialog, status, body) {
+    return new Promise(function (resolve,reject) {
+      var id=jobID();
+      var poll={action:"status",jobId:id,recipient:body.recipient};
+      if (body.inv) poll.inv=body.inv;
+      else poll.cid=body.cid;
+      var job={deadline:Date.now()+360000}, timer, stopped=false, count=0, lost=0;
+      function stop(result) {
+        if (stopped) return;
+        stopped=true;
+        clearTimeout(timer);
+        if (job.controller) job.controller.abort();
+        dialog.stopStudioJob=null;
+        if (result) resolve(result);
+        else reject(new Error("Build unconfirmed"));
+      }
+      function later(seconds) {
+        timer=setTimeout(function () { send(poll); },Math.max(5,seconds)*1000);
+      }
+      function send(payload) {
+        if (stopped || dialog!==current || count>=73 || Date.now()>=job.deadline) return stop();
+        count++;
+        post(payload,job).then(function (result) {
+          if (stopped || current!==dialog) return stop();
+          if (!result.ok || result.state==="ready") return stop(result);
+          lost=0;
+          status.textContent=result.state==="queued" ?
+            "Waiting for the builder. Keep Studio open to see your draft…" :
+            "Writing and checking your draft. Nothing is shared until you approve it.";
+          later(result.retryAfter);
+        },function () {
+          if (stopped || current!==dialog || ++lost>3) return stop();
+          status.textContent="Checking whether your request went through…";
+          later(5*lost);
+        });
+      }
+      dialog.stopStudioJob=function () { stop(); };
+      body.jobId=id;
+      send(body);
+    });
   }
   function close() {
     if (!current) return;
     var node = current;
     current = null;
+    if (node.stopStudioJob) node.stopStudioJob();
     if (node.open && node.close) node.close();
     node.remove();
   }
@@ -352,7 +422,7 @@
     var chat = [], message = "", shelf = [], allowed = false, busy = false;
     var turn = 0, reading = null, screen = "edit", confirming = "", restriction = "";
     var chosenKind = "", chosenSound = "", dismissed = [];
-    var author = null, canAuthor = false;
+    var author = null, canAuthor = false, queueOriginals = false;
     var runtime = !!(window.SonaScript && window.SonaOriginal && window.SonaOriginalUI);
     function original(item) {
       return !!(item && (item.play==="script" || (Array.isArray(item.steps) && item.steps.some(function (s) { return s && has(s,"script"); }))));
@@ -375,7 +445,10 @@
       if (ref.inv) payload.inv = ref.inv;
       else payload.cid = ref.cid;
       if (action === "create") payload.brief = fields;
-      if (action === "original") { payload.action="create"; payload.original=fields; }
+      if (action === "original") {
+        payload.action="create"; payload.original=fields;
+        if (queueOriginals) return queuedBuild(dialog,status,payload);
+      }
       if (action === "publish") payload.draft = fields || proof;
       if (action === "remove") payload.id = fields;
       return (adapter.request || post)(payload);
@@ -385,6 +458,7 @@
       shelf = result.activities;
       allowed = result.canCreate === true && !restriction;
       canAuthor = !!(allowed && author && result.canCreateOriginal===true);
+      queueOriginals = !!(canAuthor && result.queueOriginals===true && !adapter.request);
       if (!allowed || (!canAuthor && screen==="original")) screen = "shelf";
       if (result.canCreate !== true) restriction = "Creating activities needs a Studio plan. Families can keep playing what you’ve shared for free.";
     }
@@ -451,6 +525,7 @@
       clearNotices();
       status.textContent = {original:"Keep Studio open while Sona writes and checks your draft. This may take up to two minutes…",create:"Putting your draft together…",publish:"Sending to this family…",remove:"Removing from this shelf…"}[action];
       if (action==="original") {
+        if (queueOriginals) status.textContent="Sending your idea. Keep Studio open to see the draft…";
         status.classList.add("ss-writing");
         body.setAttribute("aria-busy","true");
       }
@@ -465,6 +540,9 @@
       request(action,fields).then(function (result) {
         if (dialog !== current) return;
         ready();
+        if (!result.ok && action==="original" && result.status===410) {
+          return fail("This draft expired. Nothing was sent to the family.");
+        }
         if (!result.ok && action==="original") return fail(window.SonaOriginalUI.error(result.status));
         if (!result.ok) return fail(result.error || "Couldn’t finish that. Try again.");
         onSuccess(result);

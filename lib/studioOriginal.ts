@@ -128,7 +128,7 @@ const limited = () => failed(429, "The creation allowance has been reached. Plea
 const invalid = () => failed(400, "Describe an imaginary activity without names or private details.");
 const rejected = () => failed(422, "This draft did not pass review. Try a simpler idea with original characters.");
 
-function inputOK(v: unknown): v is Brief {
+export function inputOK(v: unknown): v is Brief {
   if (!v || typeof v !== "object" || Array.isArray(v) ||
       Object.keys(v).some(k => !["kind","sound","idea","length","previous","pageIndex"].includes(k))) return false;
   const {idea} = v as Brief;

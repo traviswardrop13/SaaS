@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { jobsReady } from "@/lib/studioJobs";
 import { liveSession, readSession, safeEqualStr } from "@/lib/slpAuth";
 import { studioRecipient } from "@/lib/familyLogin";
 import { dashboardGate } from "@/lib/proGate";
@@ -18,7 +19,9 @@ async function canCreate(email: string) {
 }
 
 function capabilities(allowed: boolean) {
-  return { canCreate: allowed, canCreateOriginal: allowed && originals().originalsReady() };
+  const queued = process.env.SONA_STUDIO_JOBS === "1";
+  const canCreateOriginal = allowed && (queued ? jobsReady() : originals().originalsReady());
+  return { canCreate: allowed, canCreateOriginal, ...(queued && canCreateOriginal ? { queueOriginals: true } : {}) };
 }
 
 export async function POST(req: NextRequest) {

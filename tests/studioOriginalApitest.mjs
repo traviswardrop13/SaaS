@@ -164,6 +164,16 @@ await call(slp,{...create,label:"not-a-setting"},400);
 assert.equal(attempts,0);
 const availability=()=>call(slp,{...ref,action:"list"},200);
 assert.equal((await availability()).canCreateOriginal,true);
+assert.equal((await availability()).queueOriginals,undefined);
+env.SONA_STUDIO_JOBS="1";
+assert.equal((await availability()).canCreateOriginal,false);
+env.SONA_STUDIO_JOBS_KEY="29".repeat(32);
+assert.equal((await availability()).queueOriginals,true);
+paid=false;
+assert.equal((await availability()).queueOriginals,undefined);
+paid=true;
+delete env.SONA_STUDIO_JOBS;
+delete env.SONA_STUDIO_JOBS_KEY;
 for(const k of ["SONA_STUDIO_ORIGINALS","ANTHROPIC_API_KEY","SONA_STUDIO_MODEL","SLP_AUTH_SECRET",
   "SONA_STUDIO_INPUT_USD_PER_MTOK","SONA_STUDIO_OUTPUT_USD_PER_MTOK","SONA_STUDIO_ORIGINAL_MAX_USD",
   "SONA_STUDIO_ORIGINAL_DAILY_USD"]){

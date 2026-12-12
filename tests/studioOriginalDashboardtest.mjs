@@ -9,6 +9,7 @@ const child={token:"FAMILYTOKEN2",label:"SampleStudent Learner",sounds:["R"],pos
   login:{user:"otter1234",studioRecipient:"A".repeat(43)}};
 const catalog=JSON.parse(readFileSync(ROOT+"/studio-catalog.json"));
 let enabled=true, plan=true, shelf=[], response, drafts=new Map(), serial=0;
+let queued=false, planSteps=[], jobIdea, jobCalls=[];
 const flower=[
   "draw bloom rect 236C46 47 54 6 42",
   "draw bloom poly 236C46 50 85 30 82 17 66 36 71",
@@ -62,9 +63,28 @@ try {
     if(path==="/api/slp/auth/me") return reply({ok:true,name:"SLP",email:"slp@example.org",code:"lab",familyKey:"ABCD2345",onboarded:true});
     if(path==="/api/slp/plan") return reply({ok:true,active:true,source:"pro",pro:{active:true},dashboard:{open:true}});
     if(path==="/api/slp") return reply({ok:true,configured:true,studioEnabled:true,invites:[child],kids:[]});
+    if(path==="/api/studio/jobs/slp"){
+      const body=req.postDataJSON(); jobCalls.push(body);
+      const step=planSteps.shift();
+      if(body.action==="create")jobIdea=body.original;
+      const jobId=body.jobId;
+      if(step==="drop")return route.abort();
+      if(step==="terminal")return reply({ok:false,jobId,state:"failed",error:"do not show provider details"},503);
+      if(step==="wrong")return reply({ok:true,jobId:randomUUID(),state:"running",retryAfter:5},202);
+      if(step==="slow")return reply({ok:true,jobId,state:"queued",retryAfter:22},202);
+      if(step==="queued"||step==="running")return reply({ok:true,jobId,state:step,retryAfter:5},202);
+      if(step==="ready"){
+        const activity=await page.evaluate(([brief,model,cat,id])=>window.SonaOriginal.compile(brief,model,cat,id),
+            [jobIdea,make(jobIdea),catalog,randomUUID()]);
+        const draft="ready-"+(++serial);drafts.set(draft,activity);
+        return reply({ok:true,jobId,source:"ai",state:"ready",activity,draft,usage:{inputTokens:12,outputTokens:400,estimatedMicros:300}});
+      }
+      if(typeof step!=="number")errors.push("Unexpected poll");
+      return reply({ok:false,error:"do not show provider details"},step||500);
+    }
     if(path==="/api/slp/studio"){
       const body=req.postDataJSON();calls.push(body);
-      const list=()=>reply({ok:true,canCreate:plan,canCreateOriginal:enabled,activities:shelf});
+      const list=()=>reply({ok:true,canCreate:plan,canCreateOriginal:enabled,queueOriginals:queued,activities:shelf});
       if(body.action==="list")return list();
       if(body.action==="create"){
         if(response){const h=response;response=null;return h(reply);}
@@ -321,6 +341,64 @@ try {
   assert.ok(await $("#originalConsent").isDisabled());
   assert.ok(await $("#originalBuild").isDisabled());
   await click("#studioClose");
+  // The server must opt an eligible session into queued builds. The old
+  // editor flow above exercises the default synchronous behavior.
+  queued=true;shelf=[];plan=true;enabled=true;
+  const beforeJobs=calls.filter(row=>row.action==="create").length;
+  const fast=await page.evaluate(()=>{
+    const schedule=window.setTimeout.bind(window);
+    window.setTimeout=function(fn,delay,...args){
+      return schedule(fn,[5000,10000,15000].includes(delay)?0:delay,...args);
+    };
+    return !!window.crypto;
+  });
+  assert(fast);
+  const jobText="Build a honey garden with a dancing bee.";
+  await open();await wait("#originalIdea");
+  planSteps=["drop","running",503,502,"ready"];
+  await sendIdea(jobText);await wait("#originalNext");
+  assert.equal(jobCalls.length,5);
+  const firstJob=jobCalls[0];
+  assert.match(firstJob.jobId,/^[0-9a-f-]{36}$/i);
+  assert.deepEqual(Object.keys(firstJob).sort(),["action","inv","jobId","original","recipient"]);
+  assert.equal(firstJob.action,"create");
+  for(const row of jobCalls.slice(1))assert.deepEqual(row,
+    {jobId:firstJob.jobId,action:"status",inv:child.token,recipient:child.login.studioRecipient});
+  assert.equal(await $("#originalPublish").count(),0);
+  await advance(3);await $("#originalApprove").check();await click("#originalPublish");
+  await wait("[data-studio-remove]");
+  assert.equal(calls.at(-1).action,"publish");assert.match(calls.at(-1).draft,/^ready-/);
+  assert.equal(shelf.length,1);
+  await click("#studioClose");shelf=[];
+  await other();await wait("#originalIdea");
+  const usedIDs=new Set([firstJob.jobId]);
+  await page.evaluate(()=>Object.defineProperty(window.crypto,"randomUUID",{value:undefined}));
+  for(const steps of [["queued",429],["running",409],[401],[410],[422],["terminal"],[502,503,500,504],["wrong"],
+                      ["drop","drop","drop","drop"],Array(73).fill("running")]){
+    planSteps=steps.slice();jobCalls=[];
+    await sendIdea(jobText);await wait("#studioError");
+    assert.doesNotMatch(await $("#studioError").innerText(),/do not show provider details/);
+    assert.equal(await $("#originalConsent").isChecked(),false);
+    assert.equal(planSteps.length,0);
+    assert.equal(jobCalls.filter(x=>x.action==="create").length,1);
+    assert.equal(new Set(jobCalls.map(x=>x.jobId)).size,1);
+    const id=jobCalls[0].jobId;assert(!usedIDs.has(id));usedIDs.add(id);
+    for(const row of jobCalls.slice(1))assert.deepEqual(row,
+      {jobId:id,action:"status",cid:"secondChild",recipient:"B".repeat(43)});
+    assert(!JSON.stringify(jobCalls).includes("familyTest"));
+  }
+  // Closing a dialog abandons pending timers and drafts, including before
+  // opening a different child's account.
+  planSteps=["slow"];jobCalls=[];
+  await sendIdea(jobText);await page.getByText(/waiting for the builder/i).waitFor();
+  await click("#studioClose");await open();await wait("#originalIdea");
+  assert.equal(jobCalls.length,1);
+  assert.equal(await $("#originalIdea").inputValue(),"");
+  const saved=await page.evaluate(()=>JSON.stringify([localStorage,sessionStorage]));
+  assert(!saved.includes(firstJob.jobId) && !saved.includes(jobText));
+  await click("#studioClose");
+  assert.equal(calls.filter(row=>row.action==="create").length,beforeJobs);
+  console.log("PASS queued SLP create, status-only recovery, signed sharing, bounded retries, rejection and account switch.");
   assert.equal(unsafe.filter(x=>x.includes("bee finds honey")).length,0);
   assert.deepEqual(errors,[]);
   console.log("PASS original authoring, consent, revisions, vector artwork, tap, drag, swipe, touch, keyboard, undo, both endings, signature, free replay, feature-off, mobile.");

@@ -6,6 +6,7 @@
   var own = Object.prototype.hasOwnProperty;
   var effects = ['still', 'bob', 'spin', 'pulse', 'drift'];
   var directions = ['up', 'down', 'left', 'right'];
+  var motions = ['arc','spring','shake','spin'];
   var art = (
     '🐝 🦊 🐸 🐇 🐰 🐳 🐋 🐠 🐡 🐟 🦈 🦀 🦞 🦐 🐙 🐚 🐬 🦭 🐢 🦆 🐧 🐥 🐤 🐣 🐦 🐓 🦉 🦚 🦜 🐔 🦩 🦢 🕊️ 🐞 🦋 🦗 🐛 🐜 🐌 ' +
     '🦖 🦕 🐉 🐲 🦄 🐎 🐴 🐭 🐁 🐹 🐿️ 🦔 🐶 🐕 🦮 🐩 🐱 🐈 🐾 🦁 🐯 🐅 🐆 🐼 🐻 🐨 🐵 🐒 🦍 🦥 🦘 🦙 🐑 🐏 🐐 🐪 🐄 🐮 🐷 🐖 🦏 🦛 🐘 🦒 🦓 🦌 🦝 🦦 🦫 🦨 🦡 🐺 🐍 🦎 🐊 🐫 ' +
@@ -17,24 +18,35 @@
   ).split(' ');
   var glyphs = Object.create(null);
   art.forEach(function (icon) { glyphs[icon.replace(/\uFE0F/g, '')] = true; });
-  var instructions = [
+  var pictureLines = [
     'Each script is plain lines in this exact order. No quotes, markup, comments, or external code. Limit 80 lines including blank lines and 3200 characters per script. Count scene, put, draw, var, say and on lines together. Aim below 72 lines.',
     'scene SKY GROUND (two six-digit RGB hex values with no #).',
     'put id emoji X Y size fx [hidden] (one per object, 2-12 for games, 1-12 for books). Names start with lowercase letter then lowercase letters, digits or underscore, max 16. Never use constructor, prototype, score, true, false, null or undefined for an object or variable. Center X Y integers 0..100 left to right and top to bottom. Space centers well apart. Size 6..40 percent of board height. fx is still, bob, spin, pulse or drift. Omit hidden for visible objects.',
     'Use one of these supported emoji per object, even as a placeholder for a drawing 🐝 🦊 🐸 🐇 🐳 🦋 🐞 🐢 🐱 🦄 🐬 🦕 🐙 🐼 🐧 🐥 🐿️ 🐲 🐶 🐟 🐚 🌻 🌱 🌳 🌸 🍄 🍂 🍎 🍓 🥕 🍐 🥚 🍯 🥣 🧁 🍰 🥛 🧊 🌈 🌧️ ☁️ 💧 🌞 ☀️ 🌙 ⭐ 🌟 ✨ ⚡ ❄️ 🔥 💎 💍 🔑 🧩 🎈 🎁 🚀 🛸 🪐 🚂 🚗 🚜 ⛵ 🏝️ 🏰 🏠 🎨 🥁 🎵 🧸 ⚽ 🏆 🔔 🔋 💡 ⚙️ 🧲 🔴 🔵 🟠 🟢 🟡 🟣.',
     'After all put lines, invent vector art. Each draw line adds one filled layer over earlier ones, replacing the emoji. draw id oval HEX cx cy rx ry OR draw id rect HEX x y width height OR draw id poly HEX x1 y1 x2 y2 x3 y3 ... . HEX is six RGB digits. Each actor has a local square from 0 to 100 on both axes. All points are integers. Keep all shapes inside the square. Rectangles start at top left. Widths, heights and radii must be positive. Polygons need 3 to 8 distinct vertices in order, without repeating the first. Limit 24 layers per actor, 48 per scene. Example: draw bee oval FFD059 50 50 42 28. The icon action clears that actor’s layers.',
-    'Books end here. Games continue with zero to eight separate var name N lines (0..99). Then say Initial objective. All say text uses only English letters, spaces, periods, commas, apostrophes, hyphens, question and exclamation marks, max 90. No numbers.',
+    'Give the lead character the id hero across scenes when possible. Keep names stable when revising.'
+  ];
+  var instructions = pictureLines.concat([
+    'Games continue with zero to eight separate var name N lines (0..99). Then say Initial objective. All say text uses only English letters, spaces, periods, commas, apostrophes, hyphens, question and exclamation marks, max 90. No numbers.',
     'Then up to 32 rules. Write on tap id OR on drop id targetId OR on swipe id up|down|left|right followed by an optional guard then -> action; action. First matching rule fires. Only visible actors can receive events.',
     'Optional guard syntax: if counter = 1 and score >= 2. Up to four comparisons. Left side is a declared variable, score, id.x, id.y or id.visible (0 or 1). Operators = != < > <= >=. Right side integer. Guards see values BEFORE actions.',
     'Actions (1..12): set var N, add var N, score N (adds), move id X Y, shift id DX DY, swap id id (positions), icon id emoji, paint id LAYER HEX, fx id effect, size id N, show id, hide id, sky HEX, ground HEX, say text, win. Use integers. Variables 0..99, score 0..999, coordinates 0..100. Allow negative add, score and shift. Values clamp to bounds.',
+    'Motion actions: arc id X Y HEIGHT MS (jump to X Y with 1..45 extra height), spring id X Y MS (bounce to X Y), shake id AMPLITUDE MS (1..8), spin id TURNS MS (-2,-1,1,2). Motion MS is 120..990 milliseconds. Use up to four actors in motion per rule. One motion per actor. Do not also move, shift or swap that actor. Guards see final positions on the next event. Keep landing points and arcs clear of edges.',
+    'Music actions: melody MS NOTE ... (1..8 notes in order, 60..240 ms per note) OR chord MS NOTE ... (1..4 distinct simultaneous notes, 60..600 ms). Once per rule. Notes are MIDI integers 48..84. Example: on tap hero -> arc hero 70 60 24 550; melody 135 60 64 67; say Ring the bell! Always give a visible cue so the game works muted.',
     'For coloring, paint changes one existing fill. Count draw lines for that actor only, starting at 1. Example: on drop brush flower -> paint flower 2 FF9C61; score 1. Track choices with variables. After icon clears the drawing, paint has no effect.',
     'Require a reachable win within 16 events, aim for 3-7. Put specific rules before general ones. Example after declarations:',
     'on tap flower if nectar = 0 -> set nectar 1; fx flower pulse; say Carry the bee over!',
     'on drop bee flower if nectar = 1 -> icon flower 🍯; hide bee; score 1; say Honey!; win'
-  ].join('\n');
+  ]).join('\n');
 
   function integer(v, low, high) {
     return typeof v === 'number' && v >= low && v <= high && Math.floor(v) === v;
+  }
+  function validPower(kind,n) {
+    if (kind === 'arc') return integer(n,1,45);
+    if (kind === 'spring') return n === 0;
+    if (kind === 'shake') return integer(n,1,8);
+    return kind === 'spin' && n !== 0 && integer(n,-2,2);
   }
   function allowedIcon(icon) {
     return typeof icon === 'string' && icon.length <= 3 && own.call(glyphs, icon.replace(/\uFE0F$/, ''));
@@ -165,6 +177,21 @@
         var min = op === 'shift' ? -100 : 0;
         return [op,actor(p[1]),number(p[2],min,100),number(p[3],min,100)];
       }
+      if (motions.indexOf(op) !== -1) {
+        var travel = op === 'arc' || op === 'spring';
+        arity(op === 'arc' ? 6 : travel ? 5 : 4);
+        var power = op === 'spring' ? 0 : number(p[p.length-2],-2,45);
+        check(validPower(op,power),'Check the height, amplitude or turn count for this motion.');
+        return [op,actor(p[1]),travel ? number(p[2],0,100) : null,travel ? number(p[3],0,100) : null,
+          power,number(p[p.length-1],120,990)];
+      }
+      if (op === 'melody' || op === 'chord') {
+        var chord = op === 'chord';
+        check(p.length >= 3 && p.length <= (chord ? 6 : 10),'Use one to four chord notes or one to eight melody notes.');
+        var notes = p.slice(2).map(function(v){return number(v,48,84);});
+        check(!chord || notes.every(function(n,i){return notes.indexOf(n) === i;}),'Use each chord note once.');
+        return [op,number(p[1],60,chord ? 600 : 240),notes];
+      }
       if (op === 'hide' || op === 'show') { arity(2); return [op,actor(p[1])]; }
       if (op === 'swap') { arity(3); return [op,actor(p[1]),actor(p[2])]; }
       if (op === 'icon') {
@@ -205,6 +232,26 @@
       var guards = clause.length === 2 ? clause[1].split(' and ') : [];
       check(guards.length <= 4, 'Use at most four conditions.');
       var test = {conditions:guards.map(comparison), actions:parts.map(action)};
+      // Each target has a single trajectory, even when a rule also paints,
+      // reveals or resizes the piece. A swap writes two destinations.
+      var positions = [];
+      test.motions = [];
+      test.actions.forEach(function(a) {
+        var op = a[0];
+        if (motions.indexOf(op) !== -1) {
+          test.motions.push(a);
+          positions.push(a[1]);
+        } else if (op === 'move' || op === 'shift') positions.push(a[1]);
+        else if (op === 'swap') positions.push(a[1],a[2]);
+        else if (op === 'melody' || op === 'chord') {
+          check(!test.music,'Use only one melody or chord per rule.');
+          test.music = a;
+        }
+      });
+      check(test.motions.length <= 4,'Move up to four animated objects per rule.');
+      test.motions.forEach(function(a) {
+        check(positions.indexOf(a[1]) === positions.lastIndexOf(a[1]),'Use a single position change for each animated object.');
+      });
       var group;
       for (var i = 0; i < program.groups.length; i++) {
         if (matches(program.groups[i].event, e)) { group = program.groups[i]; break; }
@@ -296,7 +343,7 @@
       case 'set': next.memory[k] = x; break;
       case 'add': next.memory[k] = clamp(next.memory[k] + x,99); break;
       case 'sky': case 'ground': next[op] = k; break;
-      case 'move': actor.x = x; actor.y = y; break;
+      case 'move': case 'arc': case 'spring': actor.x = x; actor.y = y; break;
       case 'shift': actor.x = clamp(actor.x + x,100); actor.y = clamp(actor.y + y,100); break;
       case 'icon': actor.icon = x; delete actor.art; break;
       case 'paint':
@@ -315,6 +362,38 @@
       }
     });
     return next;
+  }
+
+  // The renderer sees one short cue sheet per gesture. Gameplay, undo and
+  // path finding depend only on the final positions. No scheduled action,
+  // microphone input or timer can run another rule or grant a win.
+  function present(s,rule) {
+    var next = apply(s,rule);
+    if (rule.motions.length) next.motion = rule.motions.map(function(a) {
+      var before = s.actors[a[1]];
+      return {kind:a[0],id:before.id,fromX:before.x,fromY:before.y,power:a[4],ms:a[5]};
+    });
+    var music = rule.music;
+    if (music) next.music = {kind:music[0],ms:music[1],notes:music[2].slice()};
+    return next;
+  }
+
+  // One pure trajectory for desktop, phone, paused frames and tests.
+  // The host chooses elapsed time. Input can skip to the end at any time.
+  function sampleMotion(m,toX,toY,elapsed) {
+    if (!m || !validPower(m.kind,m.power) || !integer(m.ms,120,990) ||
+        !integer(m.fromX,0,100) || !integer(m.fromY,0,100) ||
+        !integer(toX,0,100) || !integer(toY,0,100) ||
+        typeof elapsed !== 'number' || !isFinite(elapsed)) return null;
+    var t = clamp(elapsed/m.ms,1), angle = 0;
+    if (m.kind === 'spin' && t > 0) angle = 360*m.power*t*t*(3-2*t);
+    if (t === 1) return {x:toX,y:toY,rotation:angle};
+    // Underdamped oscillator, at rest upon release.
+    var fraction = m.kind === 'spring' ? 1-(Math.cos(12*t)+0.5*Math.sin(12*t))*Math.exp(-6*t) : t;
+    var x = m.fromX+(toX-m.fromX)*fraction, y = m.fromY+(toY-m.fromY)*fraction;
+    if (m.kind === 'arc') y -= 4*Math.min(m.power,m.fromY,toY)*t*(1-t);
+    if (m.kind === 'shake') x += m.power*Math.sin(6*Math.PI*t)*(1-t)*(1-t);
+    return {x:clamp(x,100),y:clamp(y,100),rotation:angle};
   }
 
   // Search actual player events. Ignore purely decorative differences in
@@ -422,7 +501,11 @@
     return Object.freeze(art);
   }
   function validState(p,s) {
-    if (!exact(s,['sky','ground','actors','score','won','message','memory']) ||
+    var keys = ['sky','ground','actors','score','won','message','memory'];
+    var moving = s && own.call(s,'motion'), playing = s && own.call(s,'music');
+    if (moving) keys.push('motion');
+    if (playing) keys.push('music');
+    if (!exact(s,keys) ||
         (s.sky !== p.base.sky && p.sky.indexOf(s.sky) === -1) ||
         (s.ground !== p.base.ground && p.ground.indexOf(s.ground) === -1) ||
         !integer(s.score,0,999) ||
@@ -448,6 +531,27 @@
       actors.push(entry);
     }
     if (!p.vars.every(function(id){return integer(s.memory[id],0,99);})) return false;
+    // Bridge input is untrusted. If it includes presentation data, accept
+    // only one rule's exact combination of actors, timing and note values.
+    // The next action discards these values and uses its own compiled cues.
+    if (moving || playing) {
+      if (moving && (!Array.isArray(s.motion) || !s.motion.length || s.motion.length > 4)) return false;
+      if (playing && (!exact(s.music,['kind','ms','notes']) || !Array.isArray(s.music.notes))) return false;
+      if (!p.rules.some(function(rule) {
+        var music = rule.music;
+        if (!!music !== playing || !!rule.motions.length !== moving) return false;
+        if (playing && (s.music.kind !== music[0] || s.music.ms !== music[1] ||
+            s.music.notes.length !== music[2].length ||
+            !music[2].every(function(note,i){return note === s.music.notes[i];}))) return false;
+        if (!moving) return true;
+        return rule.motions.length === s.motion.length && rule.motions.every(function(a,i) {
+          var m = s.motion[i], actor = actors[a[1]];
+          return exact(m,['kind','id','fromX','fromY','power','ms']) && m.kind === a[0] && m.id === actor.id &&
+            m.power === a[4] && m.ms === a[5] && integer(m.fromX,0,100) && integer(m.fromY,0,100) &&
+            actor.x === (a[2] === null ? m.fromX : a[2]) && actor.y === (a[3] === null ? m.fromY : a[3]);
+        });
+      })) return false;
+    }
     var state = copy(s);
     state.actors = actors;
     return state;
@@ -461,6 +565,8 @@
   }
   var api = {
     instructions: instructions,
+    bookInstructions: pictureLines.join('\n'),
+    sampleMotion: sampleMotion,
     playability: playability,
     icons: art.slice(),
     inspect: function (source,book) {
@@ -479,7 +585,7 @@
           var g = p.groups[i];
           if (matches(g.event,event)) {
             var rule = select(state,g);
-            return rule ? apply(state,rule) : null;
+            return rule ? present(state,rule) : null;
           }
         }
         return null;
