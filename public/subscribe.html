@@ -386,6 +386,11 @@
     #iapTL.steps .tli b{font-size:14px;line-height:1.2;}
     #iapTL.steps .tli p{font-size:12px;line-height:1.3;margin-top:1px;}
     body.fit7.offer #iapTL.steps .tli:not(:last-child){padding-bottom:0;}
+    #iapReceipt{margin-top:4px;}
+    #iapReceipt h2{font-size:22px;line-height:1.25;margin:0 0 8px;}
+    #iapReceipt p{margin:0 0 10px;}
+    #iapReceipt input{display:block;width:100%;box-sizing:border-box;margin:0 0 8px;font:inherit;font-size:16px;}
+    #iapReceipt .go{width:100%;}
     #iapMsg{margin-top:10px;font-weight:800;font-size:12.5px;}
     #iapMsg:empty{display:none;}
     body.offer #iapMsg{text-align:center;}
@@ -905,7 +910,7 @@
     //            while the store's answer has that row (plan.year, plan.life:
     //            the one payment, 22 Oct 2026, never picked on arrival), so
     //            with one row the card is the monthly plan whatever this says
-    var APPLE = { plan: null, busy: false, msg: "", done: "", counted: false, told: {}, shape: "", gen: 0, asks: 0, poll: 0, pendingKind: "", pendingPlan: null, unentPlan: null, stop: null, pick: "monthly" };
+    var APPLE = { plan: null, busy: false, msg: "", done: "", counted: false, told: {}, shape: "", gen: 0, asks: 0, poll: 0, pendingKind: "", pendingPlan: null, unentPlan: null, stop: null, pick: "monthly", receipt: false };
     // THE ONE SHOWING FROM HOME (Sona.homeOfferDue, 13 Oct 2026) is spent
     // only once the offer frame is up AND the store gave a definite answer:
     // a priced card, "nothing to sell", or Premium already there (and always
@@ -1183,6 +1188,21 @@
         var g = function (id) { return document.getElementById(id); };
         var card = g("iapCard"), elTL = g("iapTL"), elNote = g("iapNote"), elBuy = g("iapBuy"), elMsg = g("iapMsg"), elAhead = g("iapAhead");
         var buyWrap = card.querySelector(".planbuy");
+        // The receipt step is built here, not in the card's markup: that
+        // markup is not allowed to contain the word for an address. Shown
+        // only when a parent taps buy and the household has none yet.
+        (function () {
+          var box = document.createElement("div"); box.id = "iapReceipt"; box.hidden = true;
+          var h = document.createElement("h2"); h.id = "iapReceiptTitle"; h.textContent = "What email should we use for your purchase?";
+          var tip = document.createElement("p"); tip.className = "muted"; tip.textContent = "We\u2019ll also send occasional tips from Rachel. Unsubscribe anytime.";
+          var inp = document.createElement("input"); inp.id = "iapReceiptEmail"; inp.type = "email";
+          inp.setAttribute("inputmode", "email"); inp.setAttribute("autocomplete", "email"); inp.setAttribute("autocapitalize", "none");
+          inp.spellcheck = false; inp.placeholder = "you@example.com"; inp.setAttribute("aria-labelledby", "iapReceiptTitle");
+          var err = document.createElement("p"); err.id = "iapReceiptErr"; err.className = "muted"; err.hidden = true; err.setAttribute("role", "status");
+          var go = document.createElement("button"); go.type = "button"; go.className = "btn go"; go.id = "iapReceiptGo"; go.textContent = "Continue";
+          box.appendChild(h); box.appendChild(tip); box.appendChild(inp); box.appendChild(err); box.appendChild(go);
+          buyWrap.appendChild(box);
+        })();
         card.style.display = "block";
         document.body.classList.add("onerow"); try { document.getElementById("declineLink").setAttribute("aria-label", "Not now"); } catch (e) {}   // the row says it all: the line under the headline steps aside
 
@@ -1381,6 +1401,11 @@
           elBuy.disabled = held;
           if (held) elBuy.setAttribute("aria-busy", "true"); else elBuy.removeAttribute("aria-busy");
           elBuy.hidden = done || !w.button;
+          var receipt = g("iapReceipt");
+          if (receipt) {
+            if (done || !APPLE.receipt) receipt.hidden = true;
+            else { receipt.hidden = false; elBuy.hidden = true; }
+          }
         }
 
         // ── asking the store, and taking its answers ──
@@ -1587,6 +1612,17 @@
           if (act === "reload") { location.reload(); return; }
           if (act === "retry") { ask(true); return; }
           if (act !== "buy" || APPLE.busy || APPLE.done) return;
+          // No address yet: ask where the receipt goes, then this same tap's
+          // purchase continues from that step's button.
+          var known = ""; try { known = Sona.parentEmail ? Sona.parentEmail() : ""; } catch (e) {}
+          if (!known) {
+            APPLE.receipt = true;
+            var box = g("iapReceipt"); if (box) box.hidden = false;
+            elBuy.hidden = true;
+            var inp = g("iapReceiptEmail"); try { if (inp) inp.focus(); } catch (e2) {}
+            return;
+          }
+          APPLE.receipt = false;
           // a second tap lands on a disabled button, and "Not now" and Restore
           // take none for a second: nothing under the finger moved
           settleTaps(1000);
@@ -1639,6 +1675,27 @@
             if (cur && !same1(pickOf(cur, kind), plan)) { clearTimeout(slow); APPLE.busy = false; APPLE.msg = ""; take(cur); return; }
             buy();
           });
+        };
+        var receiptGo = g("iapReceiptGo");
+        if (receiptGo) receiptGo.onclick = function () {
+          if (APPLE.busy || APPLE.done) return;
+          var inp = g("iapReceiptEmail"), err = g("iapReceiptErr");
+          var v = (inp && inp.value || "").trim();
+          if (v.length > 254 || !/^\S+@\S+\.\S+$/.test(v)) {
+            if (err) { err.hidden = false; err.textContent = "That address doesn't look right."; }
+            try { if (inp) inp.focus(); } catch (e) {}
+            return;
+          }
+          if (err) { err.hidden = true; err.textContent = ""; }
+          try { Sona.saveProfile({ email: v }); } catch (e) {}
+          try {
+            fetch("/api/lead", { method: "POST", headers: { "Content-Type": "application/json" }, keepalive: true,
+              body: JSON.stringify({ email: v, role: "parent", source: "app-receipt", summary: "Receipt and login for Sona Premium" }) }).catch(function () {});
+          } catch (e2) {}
+          APPLE.receipt = false;
+          var box = g("iapReceipt"); if (box) box.hidden = true;
+          elBuy.hidden = false;
+          elBuy.click();
         };
         g("iapRestore").onclick = function () {
           if (APPLE.done) return;

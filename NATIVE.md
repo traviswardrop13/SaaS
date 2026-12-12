@@ -549,15 +549,33 @@ purchase, already listed with the subscriptions.
 RevenueCat tells Sona's server whenever an App Store purchase of Sona Premium
 starts, renews, is cancelled or ends (`app/api/revenuecat/route.ts`,
 `lib/revenuecat.ts`). The app hands RevenueCat the parent's email (setup's
-email step, or the weekly report's switch in Settings), so each message names the parent, and RevenueCat's own
-dashboard shows that email instead of ANONYMOUS. Sona then stops the welcome
-series for a buyer, sends "Your free days end soon" a day or
+email step, the plan screen's email step when they tap buy without one,
+or the weekly report's switch in Settings),
+so each message names the parent, and RevenueCat's own
+dashboard shows that email instead of ANONYMOUS. The same moment, if the
+customer is still anonymous, the app calls logIn with a stable id derived
+from the first email on that phone (`sona:` plus a hash, never the address).
+RevenueCat merges that anonymous customer only when the id is new, so this
+phone's own purchases stay. If the id already exists, the phone logs back
+out and does not take that customer's Premium: typing someone else's email
+is not proof it is theirs. An already identified customer is left alone,
+because logIn would switch accounts and not bring the purchases. Sona then stops the welcome
+series for a buyer, adds the address to Resend's Parents segment, sends "Your free days end soon" a day or
 two before the free days end (only while they are still on them), and "We
-miss you at Sona" a day after a plan ends. A family who gave no email stays
-anonymous, and gets none of this. If the subscription later moves to
+miss you at Sona" a day after a plan ends. Web Restore recognizes that
+buyer by email (`/api/subscription` answers `kind: "apple"` from `rc:plans`).
+A purchase made before any email was ever given stays anonymous: Apple does
+not tell us who bought, and a past message with no email cannot be named
+later unless that phone opens Sona again with an email saved. If the subscription later moves to
 another device's RevenueCat customer (the child's iPad on the same Apple ID,
 set up with no email: RevenueCat sends TRANSFER), Sona marks that address
-"moved" on /leads.html and sends it no free-days note.
+"moved" on /leads.html and sends it no free-days note. A logIn alias onto
+`sona:` is not that move.
+
+This ships with the website deploy. The iPhone app loads the site
+(`capacitor.config.json` → `https://app.speaksona.com`), and setEmail / logIn
+are already in the Purchases plugin the App Store build includes. No new
+App Store submission.
 
 To switch it on (Travis, once; nothing to build in Xcode):
 

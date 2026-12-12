@@ -4,6 +4,24 @@ import { rateLimit } from "@/lib/rateLimit";
 import { isClinicianPlan } from "@/lib/caseload";
 import { kvCmd, kvConfigured } from "@/lib/slpAuth";
 import { isLifetimeGrant, parentLifeKey } from "@/lib/stripePurchase";
+import { PLANS_KEY, appleAccess, parsePlan } from "@/lib/revenuecat";
+import { addressOk } from "@/lib/report";
+
+/** An App Store purchase RevenueCat has told us about, or null. `exp` is when it ends (0: a one payment). Never throws. */
+async function revenuecatPlan(email: string): Promise<{ exp: number } | null> {
+  if (!kvConfigured()) return null;
+  const addr = addressOk(email);
+  if (!addr) return null;
+  try {
+    const plan = parsePlan(await kvCmd(["HGET", PLANS_KEY, addr]));
+    if (!plan || !appleAccess(plan)) return null;
+    return { exp: plan.exp || 0 };
+  } catch {
+    return null;
+  }
+}
+
+const appleJson = (plan: { exp: number }) => NextResponse.json({ ok: true, active: true, kind: "apple", exp: plan.exp || 0 });
 
 /**
  * Returns whether an email has bought Sona. Stripe is the source of truth, so
@@ -27,6 +45,11 @@ import { isLifetimeGrant, parentLifeKey } from "@/lib/stripePurchase";
  * (lib/stripePurchase.ts). A missing key is not access. A live subscription
  * is still the other way in, and it can still expire.
  *
+ * AN APP STORE PURCHASE RevenueCat has told us about (the parent's email on
+ * the message) restores the same way, as kind "apple", with the period end
+ * so the phone can turn it off when that period passes. A one payment has
+ * no end.
+ *
  * SECURITY (interim): knowing a buyer's email is currently enough to unlock a
  * new device (review item F7). Rate-limited here to stop email enumeration /
  * Stripe-call abuse; a proper emailed one-time restore code is the real fix and
@@ -49,16 +72,19 @@ export const runtime = "nodejs";
 export async function GET(req: NextRequest) {
   const limited = await rateLimit(req, { key: "subscription-lookup", limit: 8, windowSec: 60 });
   if (limited) return limited;
+  const email = new URL(req.url).searchParams.get("email")?.trim();
+  if (!email) {
+    return NextResponse.json({ ok: false, error: "email is required" }, { status: 400 });
+  }
+
   const key = process.env.STRIPE_SECRET_KEY;
   if (!key) {
+    const apple = await revenuecatPlan(email);
+    if (apple) return appleJson(apple);
     return NextResponse.json(
       { ok: false, error: "Server is missing STRIPE_SECRET_KEY." },
       { status: 500 },
     );
-  }
-  const email = new URL(req.url).searchParams.get("email")?.trim();
-  if (!email) {
-    return NextResponse.json({ ok: false, error: "email is required" }, { status: 400 });
   }
 
   const stripe = new Stripe(key);
@@ -93,8 +119,12 @@ export async function GET(req: NextRequest) {
     if (storeMiss) {
       return NextResponse.json({ ok: false, error: "Couldn't check right now." }, { status: 503 });
     }
+    const apple = await revenuecatPlan(email);
+    if (apple) return appleJson(apple);
     return NextResponse.json({ ok: true, active: false });
   } catch (e: unknown) {
+    const duringOutage = await revenuecatPlan(email);
+    if (duringOutage) return appleJson(duringOutage);
     return NextResponse.json(
       { ok: false, error: e instanceof Error ? e.message : "Lookup failed." },
       { status: 502 },
