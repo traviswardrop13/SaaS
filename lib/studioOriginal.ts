@@ -10,7 +10,7 @@ type Page = { text: string; script: string };
 type Manuscript = { title: string; pages: Page[]; left: string; right: string };
 type Brief = {
   kind: "book" | "game"; sound: string; length: 4 | 6;
-  idea: string; previous?: Manuscript;
+  idea: string; previous?: Manuscript; pageIndex?: number;
 };
 type Instruction = { system: string; prompt: string };
 type Usage = { inputTokens: number; outputTokens: number; estimatedMicros: number };
@@ -20,6 +20,7 @@ type Result = Failure | { ok: true; source: "ai"; activity: StudioActivity; usag
 // The exact same compiler, word list and bounded game interpreter ship on
 // iOS and on the dashboard. The generated text is passed as data only.
 const authoring: {
+  replacePage(brief: Brief, page: unknown, bank: typeof catalog): Manuscript | null;
   request(brief: Brief, bank: typeof catalog): Instruction | null;
   words(brief: Brief, bank: typeof catalog): string[];
   compile(brief: Brief, raw: unknown, bank: typeof catalog, id: string): StudioActivity | null;
@@ -59,9 +60,11 @@ function settings() {
   if (env.SONA_STUDIO_ENABLED !== "1" || env.SONA_STUDIO_ORIGINALS !== "1" ||
       !model || !apiKey || !env.SLP_AUTH_SECRET?.trim() || !kvConfigured() ||
       !input || !output || !perBuild || perDay < perBuild) return null;
+  const large = env.SONA_STUDIO_ORIGINAL_LONG_OUTPUT;
+  if (large !== undefined && large!=="0" && large!=="1") return null;
   const limits = [Number(env.SONA_STUDIO_HOURLY ?? 12), Number(env.SONA_STUDIO_DAILY ?? 250)];
   if (!limits.every(n => Number.isSafeInteger(n) && n > 0)) return null;
-  return { input, output, perBuild, perDay, apiKey, model };
+  return { input, output, perBuild, perDay, apiKey, model, large:large==="1" };
 }
 
 export function originalsReady() { return !!settings(); }
@@ -127,7 +130,7 @@ const rejected = () => failed(422, "This draft did not pass review. Try a simple
 
 function inputOK(v: unknown): v is Brief {
   if (!v || typeof v !== "object" || Array.isArray(v) ||
-      Object.keys(v).some(k => !["kind","sound","idea","length","previous"].includes(k))) return false;
+      Object.keys(v).some(k => !["kind","sound","idea","length","previous","pageIndex"].includes(k))) return false;
   const {idea} = v as Brief;
   if (typeof idea !== "string" || !idea.trim() || bytes(idea) > 2400 ||
       /@|https?:|www\.|\b(?:password|address|diagnosis|email|phone|birthdate|dob|date of birth|lives at|name is|goes to school|elementary|zip code)\b|\d(?:[- ()]*\d){4}/i.test(idea)) return false;
@@ -167,6 +170,7 @@ function repairReminder(brief: Brief, candidate: unknown, unchanged: boolean) {
     const result = engine.inspect(src,book);
     if (!result.ok) {
       const error = result.error;
+      if (/at most 80 lines/.test(error)) return prefix + "Limit every scene to 80 lines including empty lines. Aim for 72 or fewer. Simplify background layers first, preserving the rules and layer references.";
       if (/winning route|win action/.test(error)) return prefix + "No reachable win. Ensure visible actors, reachable guards and an explicit win within sixteen moves.";
       if (/shape|oval|polygon|drawing|vertices|draw |layer/.test(error)) return prefix + "Check drawing order, layer numbers, size and geometry. For ovals, each center plus or minus radius must stay inside zero to one hundred.";
       if (/emoji/.test(error)) return prefix + "Choose only a supported single emoji for each actor, including replacements.";
@@ -178,6 +182,7 @@ function repairReminder(brief: Brief, candidate: unknown, unchanged: boolean) {
     last=src;
   }
   if (!book && used.size<2) return "Write distinct playable levels with at least two different programs.";
+  if (brief.pageIndex!==undefined) return "Make a real change to the selected scene. Keep its assigned word and ensure the rules, story, art and text are suitable.";
   return "Check title, dialogue and story choices. Use short child-friendly English sentences, no personal details, brands, numerals or special characters.";
 }
 
@@ -203,9 +208,11 @@ export async function generateOriginal(raw: unknown, actor: string): Promise<Res
   // enough allowance to inspect the largest supported manuscript.
   const reviewTokens = 1536;
   const reviewerMax = cost(ACTIVITY_BYTES + bytes(safety) + bytes(raw.idea) + 4096, reviewTokens);
-  const maxOutput = raw.length === 6 ? 6144 : 4608;
+  const focused = raw.pageIndex !== undefined;
+  const format = focused ? {type:"json_schema" as const, schema:manuscriptFormat.schema.properties.pages.items} : manuscriptFormat;
+  const maxOutput = focused ? 3072 : config.large ? (raw.length===6 ? 12288 : 9216) : (raw.length===6 ? 6144 : 4608);
   const upper = (task:Instruction) => cost(bytes(task.system) + bytes(task.prompt) +
-    bytes(JSON.stringify(manuscriptFormat)) + 4096, maxOutput) + reviewerMax;
+    bytes(JSON.stringify(format)) + 4096, maxOutput) + reviewerMax;
   if (upper(request) > config.perBuild) return limited();
 
   try {
@@ -217,7 +224,7 @@ export async function generateOriginal(raw: unknown, actor: string): Promise<Res
       apiKey: config.apiKey, authToken:null, baseURL: "https://api.anthropic.com", maxRetries:0, logLevel:"off",
     });
     const ask = async (task:Instruction, review:boolean) => {
-      const timeout = Math.min(review ? 18000 : 44000, deadline - Date.now() - (review ? 0 : 18000));
+      const timeout = Math.min(review ? 18000 : config.large && !focused ? 78000 : 44000, deadline - Date.now() - (review ? 0 : 18000));
       if (timeout < 1500) throw Error("Time limit");
       const tokens = review ? reviewTokens : maxOutput;
       if (review && cost(bytes(task.system)+bytes(task.prompt)+4096,tokens) + usage.estimatedMicros > config.perBuild) {
@@ -227,7 +234,7 @@ export async function generateOriginal(raw: unknown, actor: string): Promise<Res
       calls++;
       const reply = await client.messages.create({
         model: config.model, service_tier:"standard_only", system:task.system, max_tokens:tokens,
-        ...(!review && {output_config:{format:manuscriptFormat}}),
+        ...(!review && {output_config:{format}}),
         messages:[{role:"user", content:task.prompt}],
       }, {timeout});
       const {input_tokens, output_tokens, cache_creation_input_tokens, cache_read_input_tokens} = reply.usage;
@@ -255,12 +262,16 @@ export async function generateOriginal(raw: unknown, actor: string): Promise<Res
       let manuscript: unknown, activity: StudioActivity | null = null, unchanged = false;
       try {
         manuscript = JSON.parse(text);
-        if (!manuscript || typeof manuscript !== "object" || !("title" in manuscript) || !manuscript.title) {
+        if (focused) {
+          if (!manuscript || typeof manuscript!=="object" || !("text" in manuscript) || !manuscript.text) return rejected();
+          manuscript=authoring.replacePage(raw,manuscript,catalog);
+          if (!manuscript) return rejected();
+        } else if (!manuscript || typeof manuscript !== "object" || !("title" in manuscript) || !manuscript.title) {
           return rejected();
         }
         activity = readOriginal(authoring.compile(raw,manuscript,catalog,id));
         // Compare canonical programs, including expanded repeat shorthands.
-        if (activity && raw.previous &&
+        if (activity && raw.previous && !focused &&
             JSON.stringify(activity) === JSON.stringify(authoring.compile(raw,raw.previous,catalog,id))) {
           unchanged = true;
           activity = null;
@@ -268,7 +279,9 @@ export async function generateOriginal(raw: unknown, actor: string): Promise<Res
       } catch { activity = null; }
       if (activity && activity.id === id && activity.sound === raw.sound &&
           activity.kind === raw.kind && activity.steps.length === raw.length) {
-        const prompt = JSON.stringify({kind:raw.kind, idea:raw.idea, manuscript});
+        // A scoped write still requires a fresh review of the ENTIRE work.
+        const prompt = JSON.stringify({kind:raw.kind, idea:raw.idea, manuscript,
+          ...(raw.pageIndex===undefined?{}:{revisedPage:raw.pageIndex+1})});
         if (await ask({system:safety,prompt},true) !== "SAFE") return rejected();
         completed = true;
         return { ok:true, source:"ai", activity, usage };
@@ -278,7 +291,8 @@ export async function generateOriginal(raw: unknown, actor: string): Promise<Res
       // a refusal back for a rewrite, or retry a failed safety decision.
       task = {...request, system:request.system +
         "\nThe last version failed validation. " + repairReminder(raw,manuscript,unchanged) +
-        " Rewrite the whole project. Preserve the requested mechanics, then check each page and every win path."};
+        (focused ? " Return only a changed text and script for the one requested scene." :
+          " Rewrite the whole project. Preserve the requested mechanics, then check each page and every win path.")};
     }
     return rejected();
   } catch {

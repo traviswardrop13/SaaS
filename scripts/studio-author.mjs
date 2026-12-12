@@ -6,7 +6,7 @@ import Module, {createRequire} from "node:module";
 import {fileURLToPath,pathToFileURL} from "node:url";
 const local=createRequire(import.meta.url);
 const original=local("../public/studio-original.js"), catalog=local("../public/studio-catalog.json");
-const usage="node scripts/studio-author.mjs brief.json [--live-usd MAX --out project.json]";
+const usage="node scripts/studio-author.mjs brief.json [--live-usd MAX --out project.json]\nnode scripts/studio-author.mjs --check-project project.json";
 class Stop extends Error {}
 
 // Private CLI runs outside Next. Resolve the project's @ alias only for its
@@ -37,8 +37,51 @@ function connect() {
   }
 }
 
+function assessment(project) {
+  const {kind,sound,length,manuscript}=project;
+  const brief={kind,sound,length,idea:"Test this project."};
+  if(!original.validate(brief,catalog))throw new Stop("Invalid type, sound or path length.");
+  const result=local("../public/studio-playtest.js").audit(brief,manuscript,catalog);
+  const {summary:s}=result;
+  if(!result.valid){
+    const problem=result.levels.find(l=>!l.wordPresent);
+    if(problem) throw new Stop("Check the assigned word on scene "+problem.page+".");
+    throw new Stop("Invalid manuscript. Check title, words, choices and scene programs.");
+  }
+  const lines=[s.scenes+" scenes · "+s.distinctArt+" distinct illustrations"];
+  if(result.book)lines.push("Story paths  "+(result.book.divergent?"different":"similar")+
+    " · Ending text  "+(result.book.distinctEndings?"different":"similar"));
+  else {
+    lines.push(s.distinctGameplay+" verified gameplay patterns · "+s.totalMoves+" winning inputs");
+    for(const l of result.levels){
+      const warnings=[];
+      if(l.sameGameplayAs)warnings.push("similar to round "+l.sameGameplayAs);
+      if(l.deadEnds || l.softLocks)warnings.push("possible stuck route");
+      if(l.overlapPairs.length)warnings.push("overlapping controls");
+      if(l.unused.length)warnings.push("check inactive controls");
+      if(l.truncated)warnings.push("partial search");
+      lines.push("Round "+l.page+"  "+l.winningMoves.length+" winning inputs"+(warnings.length?" · "+warnings.join(", "):""));
+    }
+  }
+  lines.push("Advisory only. Check the artwork, words and interactions yourself.");
+  return lines.join("\n");
+}
+
+function offlineReview(path) {
+  if(!path.endsWith(".json"))throw new Stop(usage);
+  let doc;
+  try {
+    const bytes=readFileSync(path);
+    if(!bytes.length||bytes.length>=128*1024)throw Error();
+    doc=JSON.parse(bytes);
+    if(!doc || Object.keys(doc).sort().join(",")!=="kind,length,manuscript,sound")throw Error();
+  } catch {throw new Stop("Use a Sona project JSON file smaller than 128 KB.");}
+  return "Offline playtest. No model or storage call.\n"+assessment(doc);
+}
+
 export async function authorProject(args) {
   if(args.length===1 && args[0]==="--help")return usage;
+  if(args.length===2 && args[0]==="--check-project")return offlineReview(args[1]);
   const live=args.length===5 && args[1]==="--live-usd" && args[3]==="--out";
   if((!live && args.length!==1) || !args[0]?.endsWith(".json")) throw new Stop(usage);
   let brief;

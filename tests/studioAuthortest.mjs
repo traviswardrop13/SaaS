@@ -35,6 +35,21 @@ globalThis.fetch=async(url,init)=>{
 try {
   writeFileSync(brief,JSON.stringify(input));
   assert.match(await authorProject([brief]),/Offline format check/);
+  const saved=join(temp,"local.json");
+  const portable={kind:"game",sound:"R",length:4,manuscript:candidate};
+  writeFileSync(saved,JSON.stringify(portable));
+  const audit=await authorProject(["--check-project",saved]);
+  assert.match(audit,/Offline playtest/);
+  assert.match(audit,/Round 1  2 winning inputs/);
+  assert.doesNotMatch(audit,/Sky Orchard|fruit|bowl/);
+  writeFileSync(saved,JSON.stringify({...portable,private:true}));
+  await assert.rejects(authorProject(["--check-project",saved]),/Sona project/);
+  const missing=structuredClone(portable);
+  missing.manuscript.pages[2].text="Missed this one.";
+  writeFileSync(saved,JSON.stringify(missing));
+  await assert.rejects(authorProject(["--check-project",saved]),/word on scene 3/);
+  await assert.rejects(authorProject(["--check-project",saved,...args.slice(1)]));
+  assert.equal(model+kv,0);
   await assert.rejects(authorProject(args),/isolated local staging/);
   Object.assign(env,{NODE_ENV:"test",SONA_STUDIO_OPERATOR:"staging",SONA_STUDIO_ENABLED:"1",SONA_STUDIO_ORIGINALS:"1",
     SONA_STUDIO_ORIGINAL_MAX_USD:"0.50",SONA_STUDIO_ORIGINAL_DAILY_USD:"5", SONA_STUDIO_INPUT_USD_PER_MTOK:"2",

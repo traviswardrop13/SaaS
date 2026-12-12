@@ -346,3 +346,9 @@
   .ss-dialog .ss-writing::before { animation:none; }
   .ss-dialog .ss-workbench * { animation:none!important; transition:none!important; }
 }
+
+.ss-dialog .ss-testResult:not(:empty) {
+  margin:4px 0 10px; padding:14px; border-radius:14px;
+  background:#ecf6f4; color:#1b393d; overflow-wrap:anywhere;
+}
+.ss-dialog .ss-testResult .ss-fine { margin:6px 0 0; line-height:1.5; color:#284851; }

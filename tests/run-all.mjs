@@ -17,6 +17,7 @@ const SUITES = [
   "studioScripttest.mjs", // Bounded game language, solver, art and coloring
   "studioOriginalApitest.mjs", // Model, review, usage limits and signed delivery
   "studioOriginalDashboardtest.mjs", // Per-family authorship and revisions
+  "studioPlaytesttest.mjs", // Author-side diagnostics, reachability and visual reuse
   "studioAuthortest.mjs", // Private staging writer and export
   "studioCoststest.mjs", // Aggregate ledger and interactive cost estimates
   "syntaxtest.mjs",// SYNTAX1: every inline script parses — a broken block kills its whole page

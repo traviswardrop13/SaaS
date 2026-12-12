@@ -214,6 +214,41 @@ const revised=await call(slp,{...create,original:{...book,previous:story,idea:"C
 assert.deepEqual(JSON.parse(requests.at(-2).messages[0].content).prior,story);
 assert.equal(revised.activity.fork.alternate[1].text,changed.pages[5].text);
 assert.equal(shelf,null);
+// Scope is enforced at composition and readback, even when the provider
+// tries to return an entire book or a malformed replacement.
+const scoped={...book,previous:story,idea:"Make the right ending dance.",pageIndex:5};
+const beforeFocus=attempts;
+for(const index of [-1,1.25,6,"1",null]) await call(parent,{...payload,original:{...scoped,pageIndex:index}},400);
+await call(parent,{...payload,original:{...book,pageIndex:0}},400);
+assert.equal(attempts,beforeFocus);
+success(changed.pages[5]);
+const single=await call(slp,{...create,original:scoped},200);
+assert.deepEqual(single.activity.fork,revised.activity.fork);
+assert.deepEqual(single.activity.steps,draft.activity.steps);
+const patchRequest=JSON.parse(requests.at(-2).messages[0].content);
+assert.equal(patchRequest.changePage,6);
+assert.deepEqual(patchRequest.originalPage,story.pages[5]);
+assert.ok(!("prior" in patchRequest));
+assert.deepEqual(requests.at(-2).output_config.format.schema.required,["text","script"]);
+assert.equal(requests.at(-2).max_tokens,3072);
+const reviewBody=JSON.parse(requests.at(-1).messages[0].content);
+assert.equal(reviewBody.revisedPage,6);
+assert.deepEqual(reviewBody.manuscript,changed);
+responses.push({text:changed});
+await call(parent,{...payload,original:scoped},422);
+assert.equal(settlements.at(-1).calls,1);
+responses.push({text:story.pages[5]});success(changed.pages[5]);
+await call(parent,{...payload,original:scoped},200);
+assert.match(requests.at(-2).system,/only a changed text and script/);
+assert.equal(settlements.at(-1).calls,3);
+env.SONA_STUDIO_ORIGINAL_LONG_OUTPUT="yes";
+await call(parent,payload,503);
+env.SONA_STUDIO_ORIGINAL_LONG_OUTPUT="1";
+success(manuscript);await call(parent,payload,200);
+assert.equal(requests.at(-2).max_tokens,9216);
+assert.equal(requests.at(-1).max_tokens,1536);
+delete env.SONA_STUDIO_ORIGINAL_LONG_OUTPUT;
+console.log("PASS single-scene edits, protected pages, full review and optional long outputs");
 const publish={action:"publish",...ref,draft:revised.draft};
 await call(slp,{...publish,draft:publish.draft+"1"},400);
 await call(slp,publish,200);await call(slp,publish,409);
@@ -244,6 +279,12 @@ assert.equal(repaired.usage.estimatedMicros,1044);
 assert.equal(settlements.at(-1).calls,3);
 // Diagnostic text for the retry comes only from a bounded set of labels.
 // An invalid string from a draft cannot become a new system instruction.
+const tooManyLines=structuredClone(manuscript);
+tooManyLines.pages[1].script+="\n".repeat(81);
+responses.push({text:tooManyLines});success(manuscript);
+await call(parent,payload,200);
+assert.match(requests.at(-2).system,/Page 2. Limit every scene to 80 lines/);
+assert.equal(settlements.at(-1).calls,3);
 const invalidArt=structuredClone(manuscript);
 invalidArt.pages[2].script=invalidArt.pages[2].script.replace("var pollen 0",
   "draw bee oval FFA011 98 10 42 11\nvar pollen 0").replace("Honey!", "Do not echo these words!");

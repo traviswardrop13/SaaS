@@ -36,6 +36,12 @@ const game=[
   "on swipe sky up if step = 2 -> shift sky 0 -5; sky FFCD55; say Honey!; win"
 ].join("\n");
 function make(brief) {
+  if (brief.pageIndex!==undefined) {
+    const revision=structuredClone(brief.previous);
+    const page=revision.pages[brief.pageIndex];
+    page.text+=" The bee rested.";
+    return revision;
+  }
   const book=brief.kind==="book";
   const text=["A rabbit watched the bee.","A rocket flew by.","The ring fell into the hive.","The rain stopped at last.",
     "The robot waved.","The bee sat on a rose."].slice(0,brief.length);
@@ -88,6 +94,8 @@ try {
   const open=()=>click("#invList [data-studio]");
   await page.goto(origin+"/slp.html#caseload");
   await open();await wait("#originalIdea");
+  const scope=$("#originalScope");
+  assert.equal(await scope.count(),0);
   assert.equal(await $("#studioFromScratch").getAttribute("aria-pressed"),"true");
   assert.equal(await $("#originalSound").inputValue(),"R");
   assert.ok(await $("#originalSound").isDisabled());
@@ -119,6 +127,7 @@ try {
   assert.ok(!JSON.stringify(calls).includes(child.login.user));
   assert.equal(await $("#originalPublish").count(),0);
   assert.ok(await $("#originalConsent").isDisabled());
+  assert.equal(await scope.count(),0);
   await fits();await shot("game");
   const actor=id=>'[data-original-actor="'+id+'"]';
   const layers=$(actor("bloom")+" svg > *");
@@ -144,8 +153,20 @@ try {
   await click("#originalCode summary");assert.ok((await $("#originalCode pre").innerText()).includes("on drop bee bloom"));
   await page.setViewportSize({width:320,height:568});await fits();
   await $("#originalBoard").evaluate(e=>e.scrollIntoView({block:"center"}));await shot("small-game");
+  const beforeTests=calls.length;
+  await click("#originalPlaytest summary");
+  await page.getByText("4 rounds tested",{exact:true}).waitFor();
+  assert.match(await $("#originalPlaytest").innerText(),/One win takes 3 moves/);
+  assert.match(await $("#originalPlaytest").innerText(),/Similar rules to round 1/);
+  await fits();
+  assert.equal(calls.length,beforeTests);
+  assert.equal(await $("#originalPublish").count(),0);
   const advance=async n=>{for(let i=0;i<n;i++){await click("#originalNext");}};
   await advance(3);
+  assert.equal(await scope.inputValue(),"");
+  assert.equal(await scope.locator("option").count(),5);
+  assert.match(await scope.locator('option[value="0"]').textContent(),/Round 1/);
+  await fits();
   assert.ok(await $("#originalPublish").isDisabled());
   await $("#originalApprove").check();
   await $("#originalIdea").fill("Make it a little easier.");
@@ -153,12 +174,16 @@ try {
   await $("#originalConsent").check();await click("#originalBuild");
   await wait("#originalNext");
   assert.equal(calls.at(-1).original.previous.title,"Make the meadow sing");
+  assert.ok(!("pageIndex" in calls.at(-1).original));
+  assert.equal(await scope.count(),0);
   assert.ok(!JSON.stringify(calls.at(-1)).includes(first.idea));
   await $(".ss-versions button").first().click();await fits();
   assert.equal(await $(".ss-versions button").first().getAttribute("aria-pressed"),"true");
+  await scope.selectOption("0");
   await $(".ss-versions button").last().click();
   assert.ok(await $("#originalConsent").isDisabled());
-  await advance(3);await $("#originalApprove").check();await click("#originalPublish");
+  await advance(3);assert.equal(await scope.inputValue(),"");
+  await $("#originalApprove").check();await click("#originalPublish");
   await wait("[data-studio-remove]");
   assert.deepEqual(calls.at(-1),{action:"publish",inv:child.token,recipient:child.login.studioRecipient,draft:"proof-2"});
   await click(".ss-openItem");await wait(actor("bee"));await fits();
@@ -184,6 +209,10 @@ try {
   await click("#originalBook");
   await sendIdea("Write a book about a lost bee and its friends.");
   await wait("#originalNext");await fits();await shot("book");
+  await click("#originalPlaytest summary");
+  await page.getByText(/pages across both paths/).waitFor();
+  assert.match(await $("#originalPlaytest").innerText(),/final lines differ/);
+  await fits();
   assert.equal(await layers.count(),12);
   await advance(3);assert.equal(await $("#originalPublish").count(),0);
   await click("#originalNext");assert.match(await $(".ss-review").innerText(),/Climb the cloud/);
@@ -197,9 +226,52 @@ try {
   assert.equal(await $("#originalPublish").count(),0);
   assert.ok(!await $("#originalConsent").isDisabled());
   assert.equal(calls.length,beforeReplay);
+  assert.deepEqual(await scope.locator("option").allTextContents(),[
+    "Whole project","Page 1 · Both paths","Page 2 · Both paths",
+    "Page 3 · Follow the bee","Page 4 · Follow the bee",
+    "Page 3 · Climb the cloud","Page 4 · Climb the cloud"
+  ]);
+  await $("#originalConsent").check();
+  await scope.selectOption("5");
+  assert.ok(await $("#originalLocks").isVisible());
+  assert.ok(!await $("#originalConsent").isChecked());
+  await advance(2);await click("#originalBack");
+  await click("#studioEdit");await click("#studioFromScratch");
+  assert.equal(await scope.inputValue(),"5");
+  await page.setViewportSize({width:320,height:568});await fits();
+  await page.setViewportSize({width:990,height:770});
+  // These are valid books in isolation. Neither is an acceptable edit to
+  // just the selected ending. Do not adopt one or unlock a publish action.
+  for(const changeOtherPage of [false,true]){
+    const wrong=structuredClone(shelf[0]);wrong.id=randomUUID();
+    if(changeOtherPage){
+      wrong.steps[0].text+=" The bee rested.";
+      wrong.fork.alternate[1].text+=" The bee rested.";
+    }
+    assert.ok(await page.evaluate(([item,cat])=>window.SonaOriginal.read(item,cat),[wrong,catalog]));
+    response=reply=>reply({ok:true,source:"ai",activity:wrong,draft:"wrong-scene"});
+    await sendIdea("Give the bee a quieter ending.");await wait("#studioError");
+    assert.equal(await scope.inputValue(),"5");
+    assert.equal(await $("#originalPublish").count(),0);
+  }
   await sendIdea("Give the bee a quieter ending.");
+  await scope.waitFor({state:"detached"});
   await wait("#originalNext");
-  assert.equal(calls.at(-1).original.previous.pages.length,6);
+  const edit=calls.at(-1).original;
+  assert.deepEqual(Object.keys(calls.at(-1)).sort(),["action","inv","original","recipient"]);
+  assert.deepEqual(edit,{kind:"book",sound:"R",length:4,pageIndex:5,idea:"Give the bee a quieter ending.",
+    previous:make({kind:"book",length:4})});
+  assert.equal(await scope.count(),0);
+  await advance(5);
+  assert.match(await $(".ss-review .ss-line").innerText(),/The bee rested/);
+  assert.equal(await scope.inputValue(),"");
+  assert.ok(await $("#originalLocks").isHidden());
+  assert.ok(await $("#originalPublish").isDisabled());
+  await scope.selectOption("3");
+  page.once("dialog",dialog=>dialog.accept());
+  await click("#originalClear");
+  assert.equal(await scope.count(),0);
+  assert.equal(await $("#originalIdea").inputValue(),"");
   await click("#studioClose");
 
   // The login and practice plan are locked to this dialog. A previous
@@ -233,6 +305,14 @@ try {
   assert.equal(calls.at(-1).cid,"secondChild");assert.ok(!("inv" in calls.at(-1)));
   assert.equal(calls.at(-1).recipient,"B".repeat(43));
   assert.ok(!("previous" in calls.at(-1).original));
+  assert.equal(await scope.inputValue(),"");
+  assert.equal(await scope.locator("option").count(),7);
+  await scope.selectOption("0");
+  await sendIdea("Let the bee rest in the opening round.");
+  await wait("#originalNext");
+  assert.equal(calls.at(-1).original.pageIndex,0);
+  assert.match(await $(".ss-review .ss-line").innerText(),/The bee rested/);
+  assert.equal(await scope.count(),0);
   await click("#studioClose");
   shelf=Array.from({length:8},()=>({...drafts.get("proof-1"),id:randomUUID()}));
   await open();await wait("#studioFromScratch");
@@ -245,4 +325,5 @@ try {
   assert.deepEqual(errors,[]);
   console.log("PASS original authoring, consent, revisions, vector artwork, tap, drag, swipe, touch, keyboard, undo, both endings, signature, free replay, feature-off, mobile.");
   console.log("PASS malformed drafts, no guided substitution, shelf limits, practice plans, pending and linked accounts, stale build isolation.");
+  console.log("PASS single-round and single-path revisions, consent, locked scenes, fresh review and request privacy.");
 } finally {await browser.close();}

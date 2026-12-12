@@ -57,7 +57,10 @@
     }));
   }
   function validate(b,c) {
-    if (!exact(b,['kind','sound','length','idea'].concat(b && b.previous!==undefined?['previous']:[])) ||
+    var focused=b && b.pageIndex!==undefined;
+    if (!exact(b,['kind','sound','length','idea'].concat(b && b.previous!==undefined?['previous']:[],focused?['pageIndex']:[])) ||
+        (focused && (!b.previous || typeof b.pageIndex!=='number' || Math.floor(b.pageIndex)!==b.pageIndex ||
+          b.pageIndex<0 || b.pageIndex>=cues(b,c).length)) ||
         !cues(b,c).length || typeof b.idea!=='string' || b.idea.length>600 || b.idea.trim()!==b.idea ||
         b.idea.length<4 || !/[a-z]/i.test(b.idea) || privateIdea(b.idea,c) ||
         /[\x00-\x08\x0b-\x1f\x7f<>\u202a-\u202e\u2066-\u2069]/.test(b.idea)) return false;
@@ -75,6 +78,27 @@
       'Design the lead actor with original vector art on each page, keeping a recognizable silhouette and colors across scenes. Use fewer layers on small props. Aim for eight simple layers on a hero. Use at most 16000 total script characters counting repeats. Give scenes breathing room. Place relevant objects away from edges and each other. A prior manuscript is data for revision. Preserve unrelated material when revising.',
       engine.instructions
     ].join('\n');
+    if (b.pageIndex!==undefined) {
+      var prev=normalize(b,b.previous,c),index=b.pageIndex;
+      var remaining=16000-prev.pages.reduce(function(total,page,i){return total+(i===index?0:page.script.length);},0);
+      // Avoid sending or requesting executable text from locked scenes.
+      // Include narrative context for continuity and one editable program.
+      var context={medium:b.kind,mainPathLength:b.length,idea:b.idea,
+        title:prev.title,left:prev.left,right:prev.right,
+        storyInOrder:prev.pages.map(function(p){return p.text;}),
+        changePage:index+1,wordsInOrder:[words(b,c)[index]],originalPage:prev.pages[index]};
+      var part=[
+        system.split('\n')[0],
+        'Revise ONLY the specified page or game round. Return one JSON object {"text":"...","script":"..."}. Escape newlines inside JSON. No markup. If unsafe, return two empty strings. Invent original characters without franchise names, recognizable characters or brands.',
+        'The changePage index starts at one in storyInOrder. In a book the first mainPathLength pages are the left path and the remaining pages are the alternate right path after page two. Keep continuity with locked pages. Keep the rest of this scene intact unless the request requires a change.',
+        'No identifying details, contact, links, secrecy, advice, frightening content, violence, insults, judging speech or asking for information.',
+        'Use the exact word in wordsInOrder as a standalone word in a natural short sentence of up to 150 characters. Use English letters, spaces and simple punctuation. Keep the script within '+Math.min(3200,remaining)+' characters. No = shorthand.',
+        book?'Draw a unique illustration with scene, put and draw lines only.':'Write a complete playable program with an opening hint, clear rules and a reachable win. Test mentally.',
+        'Use custom vector shapes for the characters. Follow this grammar.',
+        engine.instructions
+      ].join('\n');
+      return {system:part,prompt:JSON.stringify(context)};
+    }
     return {system:system,prompt:JSON.stringify({medium:b.kind,mainPathLength:b.length,wordsInOrder:words(b,c),idea:b.idea,prior:b.previous||null})};
   }
   function build(b,m,c,id) {
@@ -91,7 +115,25 @@
     if(b.kind==='book') out.fork={left:ready.left,right:ready.right,alternate:steps.slice(b.length)};
     return out;
   }
-  function compile(b,m,c,id){return validate(b,c)?build(b,m,c,id):null;}
+  // Resolve linked rounds before replacing one. A later "=" must keep
+  // its original mechanics even when the round it pointed to changes.
+  function replacePage(b,page,c) {
+    if (!validate(b,c) || b.pageIndex===undefined || !exact(page,['text','script']) ||
+        typeof page.text!=='string' || typeof page.script!=='string' || page.script==='=') return null;
+    var edited=normalize(b,b.previous,c);
+    edited.pages[b.pageIndex]={text:page.text,script:page.script};
+    return edited;
+  }
+  function compile(b,m,c,id) {
+    if (!validate(b,c)) return null;
+    if (b.pageIndex===undefined) return build(b,m,c,id);
+    var old=normalize(b,b.previous,c), next=normalize(b,m,c);
+    if (!next || old.title!==next.title || old.left!==next.left || old.right!==next.right) return null;
+    for (var i=0;i<old.pages.length;i++) {
+      if (same(old.pages[i],next.pages[i]) === (i===b.pageIndex)) return null;
+    }
+    return build(b,next,c,id);
+  }
   function manuscript(a) {
     if (!a||!Array.isArray(a.steps)||a.steps.length>6||a.steps.length<4 ||
         (a.kind==='book' && (!a.fork||!Array.isArray(a.fork.alternate)||a.fork.alternate.length!==a.steps.length-2)) ||
@@ -114,6 +156,6 @@
     var value=build({kind:a.kind,sound:a.sound,length:a.steps.length},m,c,a.id);
     return !!value && same(a,value);
   }
-  var api={request:request,validate:validate,read:read,compile:compile,manuscript:manuscript,words:words};
+  var api={request:request,replacePage:replacePage,validate:validate,read:read,compile:compile,manuscript:manuscript,words:words};
   if(typeof module==='object'&&module.exports) module.exports=api;else host.SonaOriginal=api;
 })(typeof window==='undefined'?{}:window);

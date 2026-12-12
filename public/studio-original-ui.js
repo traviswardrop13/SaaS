@@ -247,12 +247,12 @@
 
   function session(ctx) {
     var writer=host.SonaOriginal, active=null, versions=[], idea="", turn=0;
-    var kind="game", length=4, sound=ctx.sound, refresh=null, serial=0;
+    var kind="game", length=4, sound=ctx.sound, refresh=null, serial=0, pageIndex=null;
     function reset() {
-      idea=""; active=null; versions=[]; turn=0; kind="game"; length=4; sound=ctx.sound; serial=0;
+      idea=""; active=null; versions=[]; turn=0; kind="game"; length=4; sound=ctx.sound; serial=0; pageIndex=null;
     }
     function adopt(version) {
-      idea=""; active=version; turn=0; kind=version.item.kind;
+      idea=""; active=version; turn=0; kind=version.item.kind; pageIndex=null;
       sound=version.item.sound; length=version.item.steps.length;
     }
     function ask(consent,build) {
@@ -264,6 +264,7 @@
       if (active) {
         if (!active.reviewed) return ctx.fail("Read the full draft before asking for edits.");
         request.previous=writer.manuscript(active.item);
+        if (pageIndex!==null) request.pageIndex=pageIndex;
       }
       // Never append a label, family interest, session note or login to an
       // idea. Also catch a pasted account reference before it hits the wire.
@@ -290,7 +291,8 @@
         var item=result.activity;
         if (result.source!=="ai" || typeof result.draft!=="string" || !result.draft ||
             !item || item.kind!==kind || item.sound!==sound || !writer.read(item,ctx.catalog) ||
-            item.steps.length!==length || (active && item.id===active.item.id)) {
+            item.steps.length!==length || (active && item.id===active.item.id) ||
+            !writer.compile(request,writer.manuscript(item),ctx.catalog,item.id)) {
           ctx.fail("This draft couldn’t be checked. Nothing was shared.");
           return;
         }
@@ -314,6 +316,46 @@
       });
     }
     function pageCount(item) {return item.steps.length+(item.fork?item.fork.alternate.length:0);}
+    // Run on demand inside this adult dialog only. The analysis sees no
+    // login, draft token, profile, recording, or idea. It cannot approve.
+    function playtest(parent,item) {
+      if (!host.SonaPlaytest) return;
+      var book=item.kind==="book", panel=node(parent,"details","source");
+      panel.id="originalPlaytest";
+      node(panel,"summary","move",book?"Check both story paths":"Test all rounds");
+      var output=node(panel,"div","testResult");
+      output.setAttribute("role","status");
+      panel.ontoggle=function () {
+        if (!panel.open || output.childNodes.length) return;
+        var brief={kind:item.kind,sound:item.sound,length:item.steps.length,idea:"Test this project."};
+        var audit;
+        try {audit=host.SonaPlaytest.audit(brief,writer.manuscript(item),ctx.catalog);} catch (_) {}
+        if (!audit || !audit.valid) {
+          node(output,"p","fine","Automatic checks are unavailable. Try each scene yourself.");
+          return;
+        }
+        var report=audit.summary;
+        if (book) {
+          node(output,"strong","",report.scenes+" pages across both paths");
+          node(output,"p","fine",report.distinctArt+" distinct illustrations. "+
+            (audit.book.distinctEndings?"The final lines differ.":"Check the endings for repeated text."));
+          if (!audit.book.divergent) node(output,"p","fine","The two paths have similar text. Check that the choice changes the story.");
+        } else {
+          node(output,"strong","",report.scenes+" rounds tested");
+          audit.levels.forEach(function (level) {
+            var notes=[], m=level.winningMoves.length;
+            if (m) notes.push("One win takes "+m+(m===1?" move.":" moves."));
+            if (level.sameGameplayAs) notes.push("Similar rules to round "+level.sameGameplayAs+".");
+            if (level.deadEnds || level.softLocks) notes.push("A player can get stuck. Try a different route or revise this round.");
+            if (level.overlapPairs.length) notes.push("Check for overlapping controls.");
+            if (level.unused.length) notes.push("Check for controls that never activate.");
+            if (level.truncated) notes.push("Only some routes were tested.");
+            node(output,"p","fine","Round "+level.page+" · "+notes.join(" "));
+          });
+        }
+        node(output,"p","fine","This checks structure only. Review every scene and practice word before sharing.");
+      };
+    }
     function review(grid,item,onDone) {
       var box=node(grid,"section","review");
       box.classList.add("ss-prototype");
@@ -373,6 +415,7 @@
           button(footer,"Describe changes","primary",function () { document.getElementById("originalIdea").focus(); });
         }
         if (!book && ctx.note) node(copy,"p","fine",ctx.note);
+        playtest(copy,item);
         var source=node(copy,"details","source");
         source.id="originalCode";
         node(source,"summary","move",book?"Scene instructions":"View game code");
@@ -454,7 +497,7 @@
       selector.disabled=!!active || ctx.sounds.length===1;
       selector.onchange=function () {sound=selector.value;change();};
       if (ctx.gameOnly) node(left,"p","fine","Games can use this plan’s words. Books need a beginning sound and no custom word list.");
-      var wrap=node(left,"div","compose");
+      var scope, wrap=node(left,"div","compose");
       var input=node(wrap,"textarea","message");
       input.id="originalIdea";input.className+=" ph-no-capture ph-sensitive ph-no-record";
       input.maxLength=600; input.autocomplete="off";input.spellcheck=false;
@@ -474,8 +517,45 @@
       var consent=approval(left,"I’ve checked this idea and agree to send it"+(active?" and the reviewed draft":"")+" to Sona’s AI provider.","originalConsent",update);
       var build=button(left,active?"Build revision":kind==="book"?"Write book":"Build game","primary",function () { ask(consent,build); },"originalBuild");
       var fine=node(left,"p","fine");
+      // The preview can move independently of the scene chosen for revision.
+      // Use manuscript order, including both endings after the shared pages.
+      function chooseScope() {
+        var item=active.item, fork=item.fork, count=item.steps.length, example=input.placeholder;
+        var field=node(left,"div","field");
+        left.insertBefore(field,wrap);
+        node(field,"label","","What can change?").htmlFor="originalScope";
+        scope=node(field,"select","option");
+        scope.id="originalScope";
+        scope.className+=" ph-no-capture ph-sensitive ph-no-record";
+        node(scope,"option","","Whole project").value="";
+        for (var i=0;i<pageCount(item);i++) {
+          var label="Round "+(i+1);
+          if (fork) {
+            var page=i<count?i+1:i-count+3;
+            label="Page "+page+" · "+(i<2?"Both paths":i<count?fork.left:fork.right);
+          }
+          node(scope,"option","",label).value=String(i);
+        }
+        scope.value=pageIndex===null?"":String(pageIndex);
+        var lockNote=node(field,"span","fine",fork?"The title, choices and all other pages stay the same.":
+          "The title and all other rounds stay the same.");
+        lockNote.id="originalLocks";
+        function showScope() {
+          lockNote.hidden=pageIndex===null;
+          if (lockNote.hidden) scope.removeAttribute("aria-describedby");
+          else scope.setAttribute("aria-describedby",lockNote.id);
+          input.placeholder=lockNote.hidden?example:fork?"Add a tiny lantern to this page…":"Make the first move easier in this round…";
+        }
+        showScope();
+        scope.onchange=function () {
+          pageIndex=scope.selectedIndex===0?null:scope.selectedIndex-1;
+          showScope();
+          change();
+        };
+      }
       function update() {
         var needsReview=!!active && !active.reviewed;
+        if (active && active.reviewed && !scope) chooseScope();
         consent.disabled=ctx.full() || needsReview;
         build.disabled=consent.disabled || !consent.checked || !sound || idea.trim().length<4;
         fine.textContent=ctx.full()?"This shelf is full. Remove an activity to make room.":needsReview?
