@@ -42,7 +42,7 @@ A whole-project edit is the default. Choose one round or one story page to lock 
 
 Open Sona-Workshop.html in a browser and select **New project**. Describe an imaginary game or story, pick the practice sound and review the request. The offline preview can prepare a prompt for an external AI service. Copy it only after removing identifying details. That service may charge for use. Import its JSON response to validate, play and edit the result. Review every scene yourself. This local path has no second AI review and cannot publish to a family. Export the project before closing the page to keep it. The Mac workshop opens the same portable project.
 
-Rebuild the self-contained browser preview with `python3 Review/build-originals-preview.py /path/to/web /tmp/Sona-Workshop.html`. The service guide also covers private staging with the production writer, per-request limits and no family account. Sona-Creator-Costs.html is an editable estimate with an illustrative ledger. Actual usage requires the server report.
+Rebuild the self-contained browser preview with `python3 Review/build-originals-preview.py ../.. /tmp/Sona-Workshop.html`. The service guide also covers private staging with the production writer, per-request limits and no family account. Sona-Creator-Costs.html is an editable estimate with an illustrative ledger. Actual usage requires the server report.
 
 ## Guided activities
 
@@ -92,11 +92,11 @@ Open the standalone Weekly Copilot HTML for a synthetic caseload. Check the logi
 \`\`\`sh
 node Review/connect-copilot.mjs /tmp/base-copilot.html /tmp/Sona-Weekly-Copilot.html
 bash tests/check-mac-week.sh Review/sample-week.json Review/Lightning.json
-node tests/test-copilot-export.mjs /path/to/web /tmp/Sona-Weekly-Copilot.html /tmp/week-exports
+node tests/test-copilot-export.mjs ../.. /tmp/Sona-Weekly-Copilot.html /tmp/week-exports
 bash tests/check-mac-week.sh /tmp/week-exports/sample-*.json
 \`\`\`
 
-The companion web patch contains the dashboard, the server author, entitlement and sharing routes and their tests. Its base is dd34c315. It includes the Studio work through b0d4ff0c and the follow-up corrections to book and game requests, stop removal and the macOS browser test for a repeated prompt. Apply it to a separate checkout of that base with `git apply --check Sona-Worlds-18-Web.patch` and then `git apply Sona-Worlds-18-Web.patch`. See STUDIO.md and STUDIO-COPILOT.md in that tree. The app and web service require a coordinated staging environment for signed-in reviews. Their public production hosts are unchanged. Do not use a live roster for a simulation.
+The dashboard, authoring service, access rules and sharing routes live in this repository. Run the commands below from `native/family-ios` and use `../..` for the web project. See [Studio](../../STUDIO.md), [weekly plans](../../STUDIO-COPILOT.md) and [the adult review app](../studio-review/README.md). Use a staging environment with fictional logins for signed-in reviews. The production hosts remain unchanged.
 
 Family playback of clinician activities does not require a creator subscription. The proposed parent price is USD 20 per month. Clinicians have a distinct premium permission with the price undecided. No products, prices or subscriptions have been activated. Default Release excludes Studio. SONA_STUDIO is a build flag for the feature. SONA_STUDIO_SALES requires its own signed product and server configuration. The server feature is off by default. The release bundle is unchanged. Keep real pricing and data out of the review.
 
@@ -128,7 +128,7 @@ bash Review/build.sh
 "Review/Build/Sona Worlds.app/Contents/MacOS/Worlds" --check-boards
 ```
 
-Run `bash tests/check-original-contract.sh /path/to/web` to compare the interpreter and compiler, simulate writing the 50 new projects, seven featured examples, one focused revision and 72 combinations of length, sound and format, and replay the projects in Swift before revalidating them on the server. Run `bash tests/check-studio-contract.sh /path/to/web` with the paired web tree and its dependencies installed. It compares all three shared content files, generates real server manifests with an offline author fixture, checks Swift decoding and both routes, then sends the locally re-encoded objects back through the server validator in memory. It makes no network calls.
+Run `bash tests/check-original-contract.sh ../..` to compare the interpreter and compiler, simulate writing the 50 new projects, seven featured examples, one focused revision and 72 combinations of length, sound and format, and replay the projects in Swift before revalidating them on the server. Run `bash tests/check-studio-contract.sh ../..` with the paired web tree and its dependencies installed. It compares all three shared content files, generates real server manifests with an offline author fixture, checks Swift decoding and both routes, then sends the locally re-encoded objects back through the server validator in memory. It makes no network calls.
 
 ## Verification boundaries
 
