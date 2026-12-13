@@ -193,7 +193,17 @@ const client = {
     },
     list: async ({ customer }) => { S.calls.push(["subscriptions.list", customer]); need(); return { data: [...S.subs.values()].filter((s) => s.customer === customer) }; },
   },
-  customers: { list: async ({ email }) => { S.calls.push(["customers.list", email]); need(); return { data: S.customers.filter((c) => c.email === email) }; } },
+  customers: {
+    list: async ({ email }) => { S.calls.push(["customers.list", email]); need(); return { data: S.customers.filter((c) => c.email === email) }; },
+    // Payment-link restore looks up metadata paid_by when the typed address is not the customer's own.
+    search: async ({ query }) => {
+      S.calls.push(["customers.search", query]); need();
+      const paid = /metadata\['paid_by'\]:'((?:\\'|[^'])*)'/.exec(query);
+      const who = paid ? paid[1].replace(/\\'/g, "'").replace(/\\\\/g, "\\").toLowerCase() : "";
+      const lifetime = /metadata\['access'\]:'lifetime'/.test(query);
+      return { data: S.customers.filter((c) => lifetime && c.metadata && String(c.metadata.access || "").toLowerCase() === "lifetime" && String(c.metadata.paid_by || "").toLowerCase() === who) };
+    },
+  },
   // Black Friday (BF1): Stripe's coupons, as Stripe answers about them.
   coupons: {
     retrieve: async (id) => { S.calls.push(["coupons.retrieve", id]); need(); const c = S.coupons.get(id); if (!c) throw stripeErr("No such coupon: '" + id + "'", "resource_missing"); return c; },
@@ -1360,6 +1370,50 @@ const count = (pred) => S.calls.filter(pred).length;
     r.json.active === false && S.calls.some((c) => c[0] === "customers.list" && c[1] === "stray@example.com"), JSON.stringify(r.json));
   KV.K.delete("parentlife:" + lifeEmail);
   KV.K.delete("parentlife:stray@example.com");
+
+  // A $27 payment link does not create a subscription, and often creates no
+  // customer until the buyer is recorded by hand. Restore has to read
+  // metadata access=lifetime on the customer's own email, and on paid_by
+  // when the customer is the child's account and the parent types the payer.
+  const payer = "payer.link@example.com", child = "child.link@example.com";
+  S.customers = [
+    { id: "cus_payer_link", email: payer, metadata: { access: "lifetime", paid_payment_intent: "pi_linkmeta1" } },
+    { id: "cus_child_link", email: child, metadata: { access: "lifetime", paid_by: payer, paid_payment_intent: "pi_linkmeta1" } },
+  ];
+  let beforeMeta = S.calls.length;
+  r = await call(R.subscription, "GET", "/api/subscription?email=" + encodeURIComponent(payer));
+  ok("a payment-link customer with metadata access=lifetime restores, with no subscription",
+    r.status === 200 && r.json.ok === true && r.json.active === true && r.json.kind === "once" &&
+    !S.calls.slice(beforeMeta).some((c) => c[0] === "subscriptions.list"), JSON.stringify(r.json));
+  beforeMeta = S.calls.length;
+  r = await call(R.subscription, "GET", "/api/subscription?email=" + encodeURIComponent(child));
+  ok("…and so does the child's account email on its own customer",
+    r.status === 200 && r.json.active === true && r.json.kind === "once" &&
+    !S.calls.slice(beforeMeta).some((c) => c[0] === "subscriptions.list"), JSON.stringify(r.json));
+  S.customers = [
+    { id: "cus_child_link", email: child, metadata: { access: "lifetime", paid_by: payer, paid_payment_intent: "pi_linkmeta1" } },
+  ];
+  beforeMeta = S.calls.length;
+  r = await call(R.subscription, "GET", "/api/subscription?email=" + encodeURIComponent("Payer.Link@example.com"));
+  ok("the payer email restores when it is only metadata paid_by on the child's customer",
+    r.status === 200 && r.json.active === true && r.json.kind === "once" &&
+    S.calls.slice(beforeMeta).some((c) => c[0] === "customers.search" && String(c[1]).includes(payer)), JSON.stringify(r.json));
+  KV.K.set("parentlife:refunded:pi_linkmeta1", "1");
+  mkSub("sub_life_comp", { customer: "cus_child_link", plan: "parent-lifetime-comp" });
+  r = await call(R.subscription, "GET", "/api/subscription?email=" + encodeURIComponent(child));
+  ok("a refunded payment-link purchase does not come back from that metadata, or from a complimentary subscription",
+    r.status === 200 && r.json.active === false, JSON.stringify(r.json));
+  S.subs.delete("sub_life_comp");
+  KV.K.delete("parentlife:refunded:pi_linkmeta1");
+  S.customers = [{ id: "cus_not_life", email: "nope.link@example.com", metadata: { access: "trial" } }];
+  r = await call(R.subscription, "GET", "/api/subscription?email=nope.link@example.com");
+  ok("other customer metadata is not lifetime access", r.status === 200 && r.json.active === false, JSON.stringify(r.json));
+  S.down = true;
+  r = await call(R.subscription, "GET", "/api/subscription?email=" + encodeURIComponent(payer));
+  S.down = false;
+  ok("when Stripe doesn't answer, Restore names Stripe and does not blame the internet",
+    r.status === 502 && r.json.ok === false && /couldn't reach Stripe/i.test(r.json.error || "") && !/internet/i.test(r.json.error || ""), JSON.stringify(r.json));
+  S.customers = [];
 
   CH._resetCharterMemo();
   const spots = await CH.charterSpots({ subscriptions: { search: async () => ({ data: [S.subs.get("sub_good"), S.subs.get("sub_lost")], has_more: false }) } });

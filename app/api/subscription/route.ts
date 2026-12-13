@@ -3,7 +3,7 @@ import Stripe from "stripe";
 import { rateLimit } from "@/lib/rateLimit";
 import { isClinicianPlan } from "@/lib/caseload";
 import { kvCmd, kvConfigured } from "@/lib/slpAuth";
-import { isLifetimeGrant, parentLifeKey } from "@/lib/stripePurchase";
+import { isLifetimeGrant, parentLifeKey, parentLifeRefundedKey, paymentLinkLifetime } from "@/lib/stripePurchase";
 import { PLANS_KEY, appleAccess, parsePlan } from "@/lib/revenuecat";
 import { addressOk } from "@/lib/report";
 
@@ -23,6 +23,13 @@ async function revenuecatPlan(email: string): Promise<{ exp: number } | null> {
 
 const appleJson = (plan: { exp: number }) => NextResponse.json({ ok: true, active: true, kind: "apple", exp: plan.exp || 0 });
 
+/** The webhook's refund mark for this payment. A store miss is not a refund. */
+async function lifetimeRefunded(ref: string): Promise<boolean> {
+  if (!ref.startsWith("pi_") || !kvConfigured()) return false;
+  const mark = await kvCmd(["GET", parentLifeRefundedKey(ref)]);
+  return typeof mark === "string" && mark.length > 0;
+}
+
 /**
  * Returns whether an email has bought Sona. Stripe is the source of truth, so
  * we don't need our own database to gate access for the MVP — the app calls
@@ -39,11 +46,17 @@ const appleJson = (plan: { exp: number }) => NextResponse.json({ ok: true, activ
  * of Checkout Sessions. This route used to list sessions and answer a
  * lifetime kind. That scan matched paid subscription sessions too, which is
  * how a cancelled subscriber restored permanent access. It must not come
- * back. A parent who paid through the $27 payment link is unlocked only
- * because /api/stripe/webhook wrote `parentlife:<email>` after the signature
- * checked out and the price, product, payment link, or metadata matched
- * (lib/stripePurchase.ts). A missing key is not access. A live subscription
- * is still the other way in, and it can still expire.
+ * back. A parent who paid through the $27 payment link is unlocked because
+ * /api/stripe/webhook wrote `parentlife:<email>` after the signature checked
+ * out and the price, product, payment link, or metadata matched
+ * (lib/stripePurchase.ts). That link does not create a subscription, and it
+ * often creates no customer. When the grant was never written — the payment
+ * arrived before the recorder shipped, or the event was answered before this
+ * price was known — Restore also reads a Stripe customer whose metadata
+ * `access` is `lifetime`, matched by that customer's email or by `paid_by`
+ * (the payer, on the child's account). A refund mark on that payment is not
+ * access. A missing key, with no such customer, is not access. A live
+ * subscription is still the other way in, and it can still expire.
  *
  * AN APP STORE PURCHASE RevenueCat has told us about (the parent's email on
  * the message) restores the same way, as kind "apple", with the period end
@@ -105,28 +118,39 @@ export async function GET(req: NextRequest) {
     // not from the people still billed on it, and a `month` subscriber who
     // reinstalls must still come back paid.
     const customers = await stripe.customers.list({ email, limit: 10 });
+    // Payment-link lifetime, before subscriptions: a $0 stand-in subscription
+    // must not be the only way a recorded lifetime customer gets in, and a
+    // refunded payment must not ride one.
+    const life = await paymentLinkLifetime(stripe, email, customers.data, lifetimeRefunded);
+    if (life === "yes") return NextResponse.json({ ok: true, active: true, kind: "once" });
     for (const c of customers.data) {
       const subs = await stripe.subscriptions.list({
         customer: c.id,
         status: "all",
         limit: 10,
       });
-      const active = subs.data.some(
-        (s) => !isClinicianPlan(s.metadata) && (s.status === "active" || s.status === "trialing"),
-      );
+      const active = subs.data.some((s) =>
+        !isClinicianPlan(s.metadata) && (s.status === "active" || s.status === "trialing") &&
+        // A complimentary subscription was only there so Restore could see a
+        // payment-link purchase. Once that payment is refunded it must not
+        // keep the access. A real family subscription on the same address still counts.
+        !(life === "refunded" && s.metadata && (s.metadata.access === "lifetime" || s.metadata.plan === "parent-lifetime-comp")));
       if (active) return NextResponse.json({ ok: true, active: true, kind: "subscription" });
     }
     if (storeMiss) {
-      return NextResponse.json({ ok: false, error: "Couldn't check right now." }, { status: 503 });
+      return NextResponse.json(
+        { ok: false, error: "Sona's purchase records didn't answer. Try again in a moment." },
+        { status: 503 },
+      );
     }
     const apple = await revenuecatPlan(email);
     if (apple) return appleJson(apple);
     return NextResponse.json({ ok: true, active: false });
-  } catch (e: unknown) {
+  } catch {
     const duringOutage = await revenuecatPlan(email);
     if (duringOutage) return appleJson(duringOutage);
     return NextResponse.json(
-      { ok: false, error: e instanceof Error ? e.message : "Lookup failed." },
+      { ok: false, error: "Sona couldn't reach Stripe. Try again in a moment." },
       { status: 502 },
     );
   }
