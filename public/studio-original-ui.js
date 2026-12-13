@@ -255,20 +255,10 @@
       idea=""; active=version; turn=0; kind=version.item.kind; pageIndex=null;
       sound=version.item.sound; length=version.item.steps.length;
     }
-    function ask(consent,build) {
-      if (!ctx.canCreate() || ctx.full() || !consent.checked || build.disabled) return;
-      var request={kind:kind,length:length,sound:sound,idea:idea.trim()};
-      consent.checked=false; build.disabled=true;
-      if (ctx.sounds.indexOf(sound)<0) return ctx.fail("Choose a sound first.");
-      if (ctx.gameOnly && kind==="book") return ctx.fail("This practice plan supports games only.");
-      if (active) {
-        if (!active.reviewed) return ctx.fail("Read the full draft before asking for edits.");
-        request.previous=writer.manuscript(active.item);
-        if (pageIndex!==null) request.pageIndex=pageIndex;
-      }
+    function identifiesFamily(text) {
       // Never append a label, family interest, session note or login to an
       // idea. Also catch a pasted account reference before it hits the wire.
-      var lower=request.idea.toLowerCase();
+      var lower=text.toLowerCase();
       var label=String(ctx.family.label || "").toLowerCase().trim();
       var personal=[ctx.login,label,ctx.family.inv,ctx.family.cid,ctx.family.recipient].some(function (value) {
         var ref=String(value||"").toLowerCase().trim();
@@ -284,7 +274,118 @@
           return name.length>=3 && terms.indexOf(name)>=0;
         });
       }
-      if (personal || !writer.validate(request,ctx.catalog)) {
+      return personal;
+    }
+    // Only the small, validated plan travels to Studio. Each change is a new
+    // signed draft. Undo restores the actual draft, never a reconstructed one.
+    function imagineBuild() {
+      if (!ctx.canCreate() || ctx.full() || !idea.trim()) return;
+      if (identifiesFamily(idea)) return ctx.fail("Use fictional characters. Leave out names and family details.");
+      var parsed=ctx.imagine.interpret(idea.trim(),active?active.plan:null,sound);
+      if (!parsed.ok) return ctx.fail(parsed.note);
+      var plan=parsed.plan;
+      if (!ctx.imagine.valid(plan)) return ctx.fail("Try a different idea.");
+      if (ctx.sounds.indexOf(plan.sound)<0) return ctx.fail("Choose a sound assigned to this family.");
+      if (ctx.gameOnly && plan.kind==="book") return ctx.fail("This practice plan supports games only.");
+      ctx.mutate("imagine",plan,function (result) {
+        var item=result.activity, brief={kind:plan.kind,sound:plan.sound,length:4,idea:"A fictional adventure."};
+        if (result.source!=="imagine" || typeof result.draft!=="string" || !result.draft.trim() ||
+            !item || item.kind!==plan.kind || item.sound!==plan.sound || !writer.read(item,ctx.catalog) ||
+            item.steps.length!==4 || versions.some(function (v) {return v.item.id===item.id || v.proof===result.draft;}) ||
+            !writer.compile(brief,writer.manuscript(item),ctx.catalog,item.id)) {
+          return ctx.fail("This draft couldn’t be checked. Nothing was shared.");
+        }
+        var version={item:item,proof:result.draft,plan:plan,number:++serial,reviewed:false};
+        versions.splice(versions.indexOf(active)+1);
+        versions.push(version);
+        if (versions.length>5) versions.shift();
+        adopt(version);
+        ctx.render();ctx.focus();
+      });
+    }
+    function imagineEditor(grid) {
+      grid.classList.add("ss-authoring");
+      var left=node(grid,"div","editor"), top=node(left,"div","originalTop");
+      node(top,"h3","",active?"What should change?":"What do they love?");
+      if (active) {
+        button(top,"Start over","reset",function () {
+          if (host.confirm("Clear the private Imagine drafts? Shared activities stay on the shelf.")) {
+            reset();ctx.render();
+          }
+        },"imagineClear");
+        var history=node(left,"div","versions"), position=versions.indexOf(active);
+        function restore(offset) {
+          if (idea.trim() && !host.confirm("Discard these edits and switch drafts?")) return;
+          adopt(versions[position+offset]);ctx.render();ctx.focus();
+        }
+        button(history,"Undo","hint",function () {restore(-1);},"imagineUndo").disabled=position===0;
+        button(history,"Redo","hint",function () {restore(1);},"imagineRedo").disabled=position===versions.length-1;
+        node(history,"span","fine","Draft "+active.number+" · "+(kind==="book"?"Two endings":active.plan.actions.join(" → ")));
+      } else {
+        node(left,"p","intro","Describe a character, a place and what happens there. Make a game"+(ctx.gameOnly?"":" or a book with two endings")+", then ask for changes.");
+      }
+      var wrap=node(left,"div","compose"), input=node(wrap,"textarea","message");
+      input.id="imagineIdea"; input.className+=" ph-no-capture ph-sensitive ph-no-record";
+      input.maxLength=590;input.autocomplete="off";input.spellcheck=false;input.value=idea;
+      input.placeholder=active?"Make the hero purple…":"A dinosaur drives a race car in space…";
+      input.setAttribute("aria-label",active?"Changes to this draft":"Describe an adventure");
+      input.setAttribute("aria-describedby","imaginePrivacy");
+      var choices=node(wrap,"div","originalLength"), selector=node(choices,"select","option");
+      selector.id="imagineSound";
+      selector.setAttribute("aria-label","Practice sound");
+      if (!sound) node(selector,"option","","Sound…").value="";
+      ctx.sounds.forEach(function (s) {node(selector,"option","",s+" sound").value=s;});
+      selector.value=sound;selector.disabled=!!active || ctx.sounds.length===1;
+      selector.onchange=function () {sound=selector.value;ctx.clear();};
+      var build=button(choices,active?"Build revision":"Build draft","primary",imagineBuild,"imagineBuild");
+      function update() {
+        build.disabled=ctx.full() || !idea.trim();
+      }
+      input.oninput=function () {
+        ctx.clear();idea=input.value;
+        var sendButton=document.getElementById("originalPublish"), check=document.getElementById("originalApprove");
+        if (sendButton) sendButton.disabled=true;
+        if (check) check.checked=false;
+        update();
+      };
+      refresh=update;update();
+      node(left,"p","privacy","Use fictional details only. Your words stay in this tab. Sona receives the selected options to build the draft, with no AI provider.").id="imaginePrivacy";
+      if (ctx.full()) node(left,"p","fine","This shelf is full. Remove an activity to make room.");
+      var hints=node(left,"div","hints");
+      var examples=active?["Make the hero purple","Add a robot","Put them underwater"]:["Dinosaur race in space","A whale rescues a turtle","A unicorn coloring game"];
+      if (active && kind==="game") examples.push("Make round 2 a swipe","Make it easier");
+      if (!ctx.gameOnly) examples.push(!active?"A robot mystery book":kind==="game"?"Turn it into a mystery book":"Turn it into a racing game");
+      examples.forEach(function (example) {
+        button(hints,example,"hint",function () {
+          input.value=example;input.oninput();input.focus();
+        });
+      });
+      if (ctx.gameOnly) node(left,"p","fine","This family’s word settings support games only.");
+      if (active) {
+        node(left,"p","fine","Keep up to five drafts until you close Studio. Review every scene and approve your final draft within 30 minutes. Families play free.");
+        review(grid,active.item);
+      } else {
+        var card=node(grid,"aside","sketch"), art=host.SonaImagineArt;
+        var dino=art.draw("trex","dino",28,55,33), car=art.draw("racecar","car",72,62,34), planet=art.draw("planet","planet",56,23,20);
+        board(card,["scene 434B9C 9175CD",dino.shift(),car.shift(),planet.shift()].concat(dino,car,planet).join("\n"),true);
+        var copy=node(card,"div","copy");
+        node(copy,"h3","","From a space race to a sea rescue");
+        node(copy,"p","intro","Try a suggestion or type your own. Imagine recognizes a set of characters, settings and actions. Change colors, swap characters or ask for a new challenge.");
+        node(copy,"p","fine","Only you see drafts. Check every scene before sharing. Families play free.");
+      }
+    }
+    function ask(consent,build) {
+      if (!ctx.canCreate() || ctx.full() || !consent.checked || build.disabled) return;
+      var request={kind:kind,length:length,sound:sound,idea:idea.trim()};
+      consent.checked=false; build.disabled=true;
+      if (ctx.sounds.indexOf(sound)<0) return ctx.fail("Choose a sound first.");
+      if (ctx.gameOnly && kind==="book") return ctx.fail("This practice plan supports games only.");
+      if (active) {
+        if (!active.reviewed) return ctx.fail("Read the full draft before asking for edits.");
+        request.previous=writer.manuscript(active.item);
+        if (pageIndex!==null) request.pageIndex=pageIndex;
+      }
+      if (identifiesFamily(request.idea) || !writer.validate(request,ctx.catalog)) {
         return ctx.fail("Describe a fictional world in plain words. Remove names, contact details, links and private information.");
       }
       ctx.mutate("original",request,function (result) {
@@ -307,7 +408,7 @@
       if (!active || !active.proof || !active.reviewed || !check.checked || idea.trim() ||
           turn!==pageCount(active.item)-1 || !ctx.canCreate() || ctx.full()) return;
       var item=active.item;
-      ctx.mutate("publish",active.proof,function (result) {
+      ctx.mutate(ctx.imagine?"imaginePublish":"publish",active.proof,function (result) {
         if (!Array.isArray(result.activities) || !result.activities.some(function (entry) { return entry.id===item.id; })) {
           ctx.fail("We couldn’t confirm that it reached this login. Reopen Studio to check this shelf before trying again.");
           return;
@@ -412,7 +513,7 @@
           publish=button(footer,"Send to "+ctx.login,"primary",function () { send(approvalBox); },"originalPublish");
           publish.disabled=true;
         } else {
-          button(footer,"Describe changes","primary",function () { document.getElementById("originalIdea").focus(); });
+          button(footer,"Describe changes","primary",function () { document.getElementById(ctx.imagine?"imagineIdea":"originalIdea").focus(); });
         }
         if (!book && ctx.note) node(copy,"p","fine",ctx.note);
         playtest(copy,item);
@@ -423,13 +524,13 @@
         if (!shelf) {
           node(copy,"p","fine",last ? "Families play for free when their practice settings match." :
               "Review "+(n+1)+" of "+total+" · "+(book?"Read both paths":"Try the game without a microphone")+" before sending.");
-          button(copy,"Edit the idea","editLink",function () { document.getElementById("originalIdea").focus(); });
+          button(copy,"Edit the idea","editLink",function () { document.getElementById(ctx.imagine?"imagineIdea":"originalIdea").focus(); });
         } else if (ctx.canCreate() && !active && !idea.trim() && !ctx.full() &&
                    !(book && ctx.gameOnly) && ctx.sounds.indexOf(item.sound)>=0) {
           button(copy,"Make a new version","secondary",function () {
             adopt({item:item,proof:null,reviewed:last});
             ctx.author();
-            document.getElementById("originalIdea").focus();
+            document.getElementById(ctx.imagine?"imagineIdea":"originalIdea").focus();
           },"originalRemix");
         }
       }
@@ -578,7 +679,7 @@
       if (active) review(grid,active.item);
       else starter(grid,input);
     }
-    return {draw:draw,shelf:review};
+    return {draw:ctx.imagine?imagineEditor:draw,shelf:review,reset:reset};
   }
   host.SonaOriginalUI={session:session,error:error};
 })(window);

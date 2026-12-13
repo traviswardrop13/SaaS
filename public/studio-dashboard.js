@@ -422,6 +422,7 @@
     var chat = [], message = "", shelf = [], allowed = false, busy = false;
     var turn = 0, reading = null, screen = "edit", confirming = "", restriction = "";
     var chosenKind = "", chosenSound = "", dismissed = [];
+    var imaginer = null, canImagine = false;
     var author = null, canAuthor = false, queueOriginals = false;
     var runtime = !!(window.SonaScript && window.SonaOriginal && window.SonaOriginalUI);
     function original(item) {
@@ -444,6 +445,8 @@
       var payload = {action:action,recipient:recipient};
       if (ref.inv) payload.inv = ref.inv;
       else payload.cid = ref.cid;
+      if (action === "imagine") { payload.action="create"; payload.imagine=fields; }
+      if (action === "imaginePublish") { payload.action="publish"; payload.draft=fields; }
       if (action === "create") payload.brief = fields;
       if (action === "original") {
         payload.action="create"; payload.original=fields;
@@ -458,6 +461,11 @@
       shelf = result.activities;
       allowed = result.canCreate === true && !restriction;
       canAuthor = !!(allowed && author && result.canCreateOriginal===true);
+      canImagine = !!(allowed && imaginer && result.canImagine===true);
+      if (!canImagine && imaginer) {
+        imaginer.reset();
+        if (screen==="imagine") screen="shelf";
+      }
       queueOriginals = !!(canAuthor && result.queueOriginals===true && !adapter.request);
       if (!allowed || (!canAuthor && screen==="original")) screen = "shelf";
       if (result.canCreate !== true) restriction = "Creating activities needs a Studio plan. Families can keep playing what you’ve shared for free.";
@@ -490,7 +498,7 @@
             play:"world",tone:"adventure",length:6,revision:0};
           settings = Object.assign({}, defaults);
           if (runtime) {
-            author = window.SonaOriginalUI.session({
+            var controls = {
               catalog:catalog, sounds:sounds, sound:defaults.sound, family:family, gameOnly:gameOnly,
               login:login, canCreate:function () { return canAuthor; }, full:function () { return shelf.length>=8; },
               mutate:mutate, fail:fail, clear:clearNotices, note:planNote(family),
@@ -499,10 +507,19 @@
                 sync(result); show("shelf");
                 status.textContent="“"+activity.title+"” is on the shelf for "+login+".";
               }
-            });
+            };
+            author = window.SonaOriginalUI.session(controls);
+            var engine=window.SonaImagine;
+            if (result.canImagine===true && engine && engine.interpret && engine.configure && engine.valid &&
+                window.SonaImagineArt && window.SonaImagineGame && window.SonaImagineBook) {
+              engine.configure(catalog);
+              imaginer=window.SonaOriginalUI.session(Object.assign({},controls,{
+                imagine:engine, canCreate:function () { return canImagine; }
+              }));
+            }
           }
           sync(result);
-          if (canAuthor) screen=shelf.length<8 ? "original" : "shelf";
+          if (canImagine || canAuthor) screen=shelf.length>=8 ? "shelf" : canImagine ? "imagine" : "original";
           render();
           if (allowed && result.canCreateOriginal===true && !runtime) {
             fail("The from-scratch editor didn’t load. Refresh the dashboard to try again or use the guided editor.");
@@ -524,6 +541,8 @@
       busy = true;
       clearNotices();
       status.textContent = {original:"Keep Studio open while Sona writes and checks your draft. This may take up to two minutes…",create:"Putting your draft together…",publish:"Sending to this family…",remove:"Removing from this shelf…"}[action];
+      if (action==="imagine") status.textContent="Building your private draft…";
+      if (action==="imaginePublish") status.textContent="Sending to this family…";
       if (action==="original") {
         if (queueOriginals) status.textContent="Sending your idea. Keep Studio open to see the draft…";
         status.classList.add("ss-writing");
@@ -540,6 +559,23 @@
       request(action,fields).then(function (result) {
         if (dialog !== current) return;
         ready();
+        if (!result.ok && (action==="imagine" || action==="imaginePublish")) {
+          if (result.status===410) {
+            imaginer.reset(); show("imagine");
+            return fail("This draft expired. Build a fresh draft before sharing.");
+          }
+          // A changed recipient must not leave any draft, editor or stale
+          // shelf controls available until a fresh lookup for this family.
+          if ([401,402,403,404,409].indexOf(result.status)>=0) {
+            allowed=canAuthor=canImagine=false;
+            imaginer.reset(); author.reset();
+            refreshScene=draft=proof=reading=null;
+            shelf=[]; chat=[]; message="";
+            tabs.textContent=body.textContent="";
+            return fail("The family login or your access changed. Reopen Studio to check the shelf.");
+          }
+          return fail(action==="imagine"?"Couldn’t build that draft. Try another idea.":"Couldn’t confirm sharing. Reopen Studio to check the shelf.");
+        }
         if (!result.ok && action==="original" && result.status===410) {
           return fail("This draft expired. Nothing was sent to the family.");
         }
@@ -646,11 +682,13 @@
       tabs.textContent = body.textContent = "";
       body.scrollTop = 0;
       if (allowed) {
+        if (canImagine) button(tabs,"Imagine","tab",function () { show("imagine"); },"studioImagine").setAttribute("aria-pressed",String(screen==="imagine"));
         if (canAuthor) button(tabs, "From scratch", "tab", function () { show("original"); }, "studioFromScratch").setAttribute("aria-pressed",String(screen==="original"));
-        button(tabs, canAuthor ? "Guided" : "Create", "tab", function () { show("edit"); }, "studioEdit").setAttribute("aria-pressed",String(screen==="edit"));
-        button(tabs, (canAuthor ? "Shelf · " : "Family shelf · ")+shelf.length, "tab", function () { show("shelf"); }, "studioShelf").setAttribute("aria-pressed",String(screen==="shelf"));
+        button(tabs, canAuthor || canImagine ? "Guided" : "Create", "tab", function () { show("edit"); }, "studioEdit").setAttribute("aria-pressed",String(screen==="edit"));
+        button(tabs, (canAuthor || canImagine ? "Shelf · " : "Family shelf · ")+shelf.length, "tab", function () { show("shelf"); }, "studioShelf").setAttribute("aria-pressed",String(screen==="shelf"));
       }
       var grid = el(body,"div","grid");
+      if (screen==="imagine" && canImagine) { imaginer.draw(grid); return; }
       if (screen==="original" && canAuthor) { author.draw(grid); return; }
       if (screen==="edit") editor(grid);
       else library(grid);
@@ -907,7 +945,7 @@
       el(left,"p","intro",restriction || "Share up to 8 activities with this login. The family can play them for free.");
       if (!shelf.length) {
         el(left,"p","empty","No activities shared yet.").id = "studioShelfEmpty";
-        if (allowed) button(left,"Create an activity","primary",function () { show(canAuthor ? "original" : "edit"); });
+        if (allowed) button(left,"Create an activity","primary",function () { show(canImagine ? "imagine" : canAuthor ? "original" : "edit"); });
       }
       shelf.forEach(function (item) {
         var row = el(left,"div","row");

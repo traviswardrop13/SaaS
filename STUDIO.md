@@ -2,6 +2,10 @@
 
 Review candidate for the clinician dashboard, family API and iPhone creator. All server routes are off by default. No existing tiers change. Family access to a shared activity does not require a Studio purchase. Creating a new activity uses a separate permission.
 
+## Imagine
+
+[Imagine for clinicians](IMAGINE.md) adds a conversational editor with a local vocabulary and a private signed preview. It works independently of the hosted writer. Enable it only in a test environment with matching family app support.
+
 ## Create from scratch
 
 [Original activities](ORIGINALS-API.md) are the primary authoring workflow for entitled adults when configured. The model writes event rules, layered drawings and story scenes. Revisions carry the approved manuscript forward. Only the bundled interpreter runs. The selected practice sound and approved word list are shared with the app. A rejected project stays rejected. Switching to Guided is an explicit choice.

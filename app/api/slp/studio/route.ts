@@ -5,6 +5,7 @@ import { studioRecipient } from "@/lib/familyLogin";
 import { dashboardGate } from "@/lib/proGate";
 import { clinicianStudioAccess } from "@/lib/studioAccess";
 import { generateStudio, readActivity, readBrief, originals } from "@/lib/studio";
+import { buildImagine, imagineEnabled } from "@/lib/studioImagine";
 import {
   clinicianShelf, MAX_SHARED, openDraft, saveShelf, signDraft, studioBody, studioError, studioJson, studioRef, unavailable,
 } from "@/lib/studioSharing";
@@ -21,7 +22,11 @@ async function canCreate(email: string) {
 function capabilities(allowed: boolean) {
   const queued = process.env.SONA_STUDIO_JOBS === "1";
   const canCreateOriginal = allowed && (queued ? jobsReady() : originals().originalsReady());
-  return { canCreate: allowed, canCreateOriginal, ...(queued && canCreateOriginal ? { queueOriginals: true } : {}) };
+  return {
+    canCreate: allowed, canCreateOriginal,
+    ...(queued && canCreateOriginal ? { queueOriginals: true } : {}),
+    ...(allowed && imagineEnabled() ? { canImagine: true } : {}),
+  };
 }
 
 export async function POST(req: NextRequest) {
@@ -38,6 +43,13 @@ export async function POST(req: NextRequest) {
     if ("original" in body && (action !== "create" ||
         Object.keys(body).some(k => !["action","recipient","cid","inv","original"].includes(k)))) {
       return studioError("Check the original activity request.");
+    }
+    if ("imagine" in body) {
+      if (!imagineEnabled()) return studioError("This editor is unavailable.", 404);
+      if (action !== "create" || Object.keys(body).some(k =>
+        !["action","recipient","cid","inv","imagine"].includes(k))) {
+        return studioError("Check the activity request.");
+      }
     }
     const shelf = await clinicianShelf(session.email, ref);
     if (!shelf) return studioError("This family login is no longer available.", 404);
@@ -62,6 +74,11 @@ export async function POST(req: NextRequest) {
     if (activities.length >= MAX_SHARED) return studioError("Remove an activity before adding another. This family has eight.", 409);
 
     if (action === "create") {
+      if ("imagine" in body) {
+        const activity = buildImagine(body.imagine);
+        if (!activity) return studioError("Choose a supported cast, setting and four moves.");
+        return studioJson({ ok: true, source: "imagine", activity, draft: signDraft(rec, activity) });
+      }
       if ("original" in body) {
         const result = await originals().generateOriginal(body.original, session.email);
         if (!result.ok) return studioError(result.error, result.status);

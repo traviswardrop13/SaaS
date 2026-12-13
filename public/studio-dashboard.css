@@ -352,3 +352,10 @@
   background:#ecf6f4; color:#1b393d; overflow-wrap:anywhere;
 }
 .ss-dialog .ss-testResult .ss-fine { margin:6px 0 0; line-height:1.5; color:#284851; }
+
+.ss-dialog #imagineBuild { flex:0 1 auto; }
+.ss-dialog #imagineSound { min-width:0; }
+.ss-dialog .ss-tabs:has(#studioImagine) { flex-wrap:wrap; }
+@media(max-width:420px) {
+  .ss-dialog .ss-tabs:has(#studioImagine):has(#studioFromScratch) { display:grid; grid-template-columns:1fr 1fr; }
+}

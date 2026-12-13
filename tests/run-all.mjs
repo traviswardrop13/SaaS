@@ -17,6 +17,9 @@ const SUITES = [
   "studioMotiontest.mjs", // Programmed trajectories and tones
   "studioScripttest.mjs", // Bounded game language, solver, art and coloring
   "studioOriginalApitest.mjs", // Model, review, usage limits and signed delivery
+  "studioImagineParitytest.mjs", // Deterministic private scene generation
+  "studioImagineApitest.mjs", // Signed Studio drafts from strict design choices
+  "studioImagineDashboardtest.mjs", // Clinician edits and family handoff
   "studioOriginalDashboardtest.mjs", // Per-family authorship and revisions
   "studioPlaytesttest.mjs", // Author-side diagnostics, reachability and visual reuse
   "studioAuthortest.mjs", // Private staging writer and export
