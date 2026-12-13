@@ -18,8 +18,8 @@ import { BF_COUPON, BF_OFFER, PRO_PLAN } from "@/lib/caseload";
  * price_, or plink_ ids) so a test-mode link can be added without a deploy.
  * An empty value turns the list off. Metadata plan `parent-lifetime` on the
  * Checkout Session matches even when the list doesn't, which is how a
- * test-mode payment link is recognized: payment links cannot set
- * client_reference_id, and the buyer is the session's customer email.
+ * test-mode payment link is recognized: the buyer is always the session's customer email.
+ * A creator reference, if present, is never evidence of ownership.
  *
  * A paid subscription session is never lifetime. Listing Checkout Sessions
  * from /api/subscription is the old hole (a cancelled subscriber restored
@@ -55,7 +55,7 @@ function idOf(v: unknown): string {
   return typeof id === "string" ? id : "";
 }
 
-/** The address the buyer typed at Checkout. Payment links cannot set client_reference_id, so that field is never read. */
+/** The address the buyer typed at Checkout. An optional creator reference never identifies a buyer. */
 export function sessionBuyerEmail(session: unknown): string {
   const s = obj(session);
   return cleanEmail(obj(s.customer_details).email) || cleanEmail(s.customer_email) || cleanEmail(obj(s.customer).email);
