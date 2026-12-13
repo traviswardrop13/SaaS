@@ -14,7 +14,7 @@ const hash=data=>createHash("sha256").update(data).digest("hex");
 const read=p=>fs.readFileSync(p,"utf8");
 const serialize=value=>JSON.stringify(value,null,2)+"\n";
 const save=(p,value)=>fs.writeFileSync(p,serialize(value),{flag:"wx",mode:0o600});
-const help="node scripts/studio-benchmark.mjs [--live-usd TOTAL --per-build-usd MAX (--out NEW_FOLDER | --resume FOLDER)]";
+const help="node scripts/studio-benchmark.mjs [--check | --live-usd TOTAL --per-build-usd MAX (--out NEW_FOLDER | --resume FOLDER)]";
 class Failure extends Error {}
 function check(valid,message=help){ if(!valid)throw new Failure(message); }
 function money(s) {
@@ -66,9 +66,55 @@ function replace(dir,data){
   save(temp,data);
   fs.renameSync(temp,path.join(dir,"checkpoint.json"));
 }
+// Local configuration only. Never disclose credentials, reach a provider,
+// contact a store, reserve a request, or imply a live connection was tested.
+function preflight(writer,facts) {
+  const e=process.env,issues=new Set();
+  if(e.NODE_ENV==="production")issues.add("NODE_ENV");
+  if(e.VERCEL)issues.add("VERCEL");
+  if(e.SONA_STUDIO_OPERATOR!=="staging")issues.add("SONA_STUDIO_OPERATOR");
+  for(const key of ["SONA_STUDIO_ENABLED","SONA_STUDIO_ORIGINALS"])if(e[key]!=="1")issues.add(key);
+  for(const key of ["ANTHROPIC_API_KEY","SLP_AUTH_SECRET","SONA_STUDIO_MODEL"])if(!e[key]?.trim())issues.add(key);
+  const kv=e.KV_REST_API_URL || e.KV_REST_API_TOKEN ? "KV_REST_API" : "UPSTASH_REDIS_REST";
+  const endpoint=e[kv+"_URL"];
+  try {
+    const u=new URL(endpoint);
+    if(u.protocol!=="https:" || u.username || u.password || u.search || u.hash)issues.add(kv+"_URL");
+  }catch{issues.add(kv+"_URL");}
+  if(!e[kv+"_TOKEN"]?.trim())issues.add(kv+"_TOKEN");
+  if(!["0","1"].includes(e.SONA_STUDIO_ORIGINAL_LONG_OUTPUT??"0"))issues.add("SONA_STUDIO_ORIGINAL_LONG_OUTPUT");
+  function amount(key,max) {
+    let value=0;
+    try {value=money(e[key]);} catch {}
+    if(value<=0||value>max*1e6){issues.add(key);return null;}
+    return value;
+  }
+  amount("SONA_STUDIO_INPUT_USD_PER_MTOK",1000);
+  amount("SONA_STUDIO_OUTPUT_USD_PER_MTOK",1000);
+  const per=amount("SONA_STUDIO_ORIGINAL_MAX_USD",100),daily=amount("SONA_STUDIO_ORIGINAL_DAILY_USD",100000);
+  if(per&&daily&&daily<per)issues.add("SONA_STUDIO_ORIGINAL_DAILY_USD");
+  function windows(key,fallback) {
+    const limit=Number(e[key]??fallback);
+    if(!Number.isSafeInteger(limit)||limit<=0){issues.add(key);return null;}
+    return Math.ceil(facts.total/limit);
+  }
+  const minimumHourlyWindows=windows("SONA_STUDIO_HOURLY",12),minimumDailyWindows=windows("SONA_STUDIO_DAILY",250);
+  const bounds=cases.map(row=>writer.originalFirstAttemptMicros(row.brief));
+  const maxRequiredMicros=bounds.includes(null)?null:Math.max(...bounds);
+  const blockedIds=cases.filter((row,i)=>per&&bounds[i]!==null&&bounds[i]>per).map(row=>row.id);
+  if(blockedIds.length)issues.add("SONA_STUDIO_ORIGINAL_MAX_USD");
+  if((!maxRequiredMicros||!writer.originalsReady())&&!issues.size)issues.add("writer");
+  return {mode:"preflight",...facts,providerCalls:0,ready:!issues.size,issues:[...issues],
+    minimumHourlyWindows,minimumDailyWindows,maxRequiredMicros,blockedIds};
+}
+
 export async function benchmark(args) {
   const facts=validate();
   if(!args.length)return {mode:"offline",...facts,providerCalls:0};
+  if(args.length===1&&args[0]==="--check"){
+    const {writer,release}=connect();
+    try{return preflight(writer,facts);}finally{release();}
+  }
   check(args.length===6 && args[0]==="--live-usd" && args[2]==="--per-build-usd" &&
     ["--out","--resume"].includes(args[4]) && args[5].trim());
   const e=process.env,total=money(args[1]),per=money(args[3]),dir=path.resolve(args[5]);
@@ -83,7 +129,8 @@ export async function benchmark(args) {
   const {writer,release}=connect();
   let lock,locked=false;
   try{
-    check(writer.originalsReady(),"The staging writer is unavailable. No model call.");
+    const report=preflight(writer,facts);
+    check(report.ready,"Check staging settings before running: "+report.issues.join(", ")+". No model call.");
     if(args[4]==="--out")fs.mkdirSync(dir,{mode:0o700});
     check(fs.lstatSync(dir).isDirectory(),"Expected a private results folder.");
     lock=path.join(dir,"running.lock");
@@ -133,9 +180,11 @@ export async function benchmark(args) {
       }
       allocated+=row.allocatedMicros;
       rows.push(row);
-      status=unknown?"uncertain":result.ok||result.status===422?"complete":result.status===429?"limited":"unavailable";
+      const finished=result.ok||result.status===422;
+      status=unknown?"uncertain":finished?(rows.length===facts.total?"complete":"running"):
+        result.status===429?"limited":"unavailable";
       checkpoint();
-      if(status!=="complete")break;
+      if(status!=="running")break;
     }
     return checkpoint();
   } finally {
@@ -149,7 +198,8 @@ if(process.argv[1] && pathToFileURL(process.argv[1]).href===import.meta.url){
     else {
       const {rows,...summary}=await benchmark(process.argv.slice(2));
       console.log(serialize(summary));
-      if(summary.mode==="staging" && summary.status!=="complete")process.exitCode=2;
+      if(summary.mode==="staging" && summary.status!=="complete" ||
+         summary.mode==="preflight" && !summary.ready)process.exitCode=2;
     }
   } catch(e) {
     console.error(e instanceof Failure?e.message:"Cannot finish this run. Check the folder and ledger before resuming.");

@@ -141,10 +141,21 @@ export function inputOK(v: unknown): v is Brief {
   return authoring.validate(v,catalog);
 }
 
+// Preflight and generation must count exactly the same writer instructions.
+function writerRequest(brief: Brief): Instruction | null {
+  const task = authoring.request(brief,catalog);
+  if (!task) return null;
+  const copy = "Check the title, page text, choices and every say hint, including feedback after moves. Exclude the reserved words camera, photo, photos, video, videos, school, birthday, name, names, named, secret, phone, address, doctor, hospital, private, chat and online even in fiction. Introduce characters through their actions. A celebration can be a party. For game directions, describe gestures on visible pieces, such as Tap the blue button. Never request device access or personal details.";
+  const format = "Before returning JSON, check quotes and commas. Encode each script line break as \\n inside its JSON string. Use only listed emoji, including in icon actions.";
+  return {system:task.system+"\n"+copy+"\n"+format,prompt:task.prompt};
+}
+
 // Return only fixed diagnostics and integer indices. Neither model text nor
 // failed source code is promoted to a system instruction on the paid retry.
 function repairReminder(brief: Brief, candidate: unknown, unchanged: boolean) {
   if (unchanged) return "The prior work was returned unchanged. Implement the requested revision in the actual rules, scenes or story.";
+  // JSON.parse never returns undefined. A syntax error leaves the variable unset.
+  if (candidate === undefined) return "Invalid JSON. Return one complete JSON object. Check commas, double quotes and string escapes. Encode line breaks as \\n and never put a backslash before a command.";
   const words=authoring.words(brief,catalog);
   const pages=(candidate as {pages?:unknown} | null)?.pages;
   if (!Array.isArray(pages) || pages.length !== words.length) {
@@ -175,7 +186,8 @@ function repairReminder(brief: Brief, candidate: unknown, unchanged: boolean) {
       if (/shape|oval|polygon|drawing|vertices|draw |layer/.test(error)) return prefix + "Check drawing order, layer numbers, size and geometry. For ovals, each center plus or minus radius must stay inside zero to one hundred.";
       if (/emoji/.test(error)) return prefix + "Choose only a supported single emoji for each actor, including replacements.";
       if (/declared|property|variable|object name/.test(error)) return prefix + "Declare every object and variable exactly once before the rules. Check all references.";
-      if (/instruction|number|letters/.test(error)) return prefix + "Check integer limits. Use short English hints with no digits or special symbols.";
+      if (/child-friendly instructions/.test(error)) return prefix + "Review every say hint and response for reserved words. Refer to visible objects by color or shape. Use at most ninety characters of simple English without digits or special symbols.";
+      if (/number|integer/i.test(error)) return prefix + "Check integer limits for positions, sizes, shapes, counters and actions.";
       return prefix + "Check each declaration and rule against the grammar. Keep one command on each line.";
     }
     used.add(src);
@@ -183,7 +195,36 @@ function repairReminder(brief: Brief, candidate: unknown, unchanged: boolean) {
   }
   if (!book && used.size<2) return "Write distinct playable levels with at least two different programs.";
   if (brief.pageIndex!==undefined) return "Make a real change to the selected scene. Keep its assigned word and ensure the rules, story, art and text are suitable.";
-  return "Check title, dialogue and story choices. Use short child-friendly English sentences, no personal details, brands, numerals or special characters.";
+  return "Check the title, page text, choices and hints for reserved words. Use short child-friendly English sentences without personal details, brands, numerals or special characters.";
+}
+
+// The staging preflight and the real reservation use identical byte counts,
+// schemas, maximum responses and reviewer headroom. Never return instructions,
+// model keys or a budget quote for a request that would fail input checks.
+function limitsFor(raw: Brief, config: {input:number; output:number; large:boolean}) {
+  const cost = (input:number, output:number) =>
+    Math.ceil((input * config.input + output * config.output) / 1_000_000);
+  // Reserve at one token per UTF-8 byte plus schema and envelope headroom.
+  // No count-token or other unmetered round trip. The last call always has
+  // enough allowance to inspect the largest supported manuscript.
+  const reviewTokens = 1536;
+  const reviewerMax = cost(ACTIVITY_BYTES + bytes(safety) + bytes(raw.idea) + 4096, reviewTokens);
+  const focused = raw.pageIndex !== undefined;
+  const format = focused ? {type:"json_schema" as const, schema:manuscriptFormat.schema.properties.pages.items} : manuscriptFormat;
+  const maxOutput = focused ? 3072 : config.large ? (raw.length===6 ? 12288 : 9216) : (raw.length===6 ? 6144 : 4608);
+  const upper = (task:Instruction) => cost(bytes(task.system) + bytes(task.prompt) +
+    bytes(JSON.stringify(format)) + 4096, maxOutput) + reviewerMax;
+  return {cost, reviewTokens, focused, format, maxOutput, upper};
+}
+
+export function originalFirstAttemptMicros(raw: unknown) {
+  const env = process.env;
+  const input = micros(env.SONA_STUDIO_INPUT_USD_PER_MTOK,1000);
+  const output = micros(env.SONA_STUDIO_OUTPUT_USD_PER_MTOK,1000);
+  const long = env.SONA_STUDIO_ORIGINAL_LONG_OUTPUT ?? "0";
+  if (!input || !output || !["0","1"].includes(long) || !inputOK(raw)) return null;
+  const request = writerRequest(raw);
+  return request ? limitsFor(raw,{input,output,large:long==="1"}).upper(request) : null;
 }
 
 export type StudioTrialReceipt = Usage & {
@@ -200,7 +241,7 @@ export async function generateOriginal(raw: unknown, actor: string,
   let request: Instruction | null;
   try {
     if (!inputOK(raw)) return invalid();
-    request = authoring.request(raw, catalog);
+    request = writerRequest(raw);
     if (!request) return invalid();
   } catch { return invalid(); }
 
@@ -210,18 +251,7 @@ export async function generateOriginal(raw: unknown, actor: string,
   const deadline = Date.now() + 99000;
   let calls = 0, uncertain = false, completed = false, reserved = false, repairs=0;
   let checks:StudioTrialReceipt["checks"]="pending";
-  const cost = (input:number, output:number) =>
-    Math.ceil((input * config.input + output * config.output) / 1_000_000);
-  // Reserve at one token per UTF-8 byte plus schema and envelope headroom.
-  // No count-token or other unmetered round trip. The last call always has
-  // enough allowance to inspect the largest supported manuscript.
-  const reviewTokens = 1536;
-  const reviewerMax = cost(ACTIVITY_BYTES + bytes(safety) + bytes(raw.idea) + 4096, reviewTokens);
-  const focused = raw.pageIndex !== undefined;
-  const format = focused ? {type:"json_schema" as const, schema:manuscriptFormat.schema.properties.pages.items} : manuscriptFormat;
-  const maxOutput = focused ? 3072 : config.large ? (raw.length===6 ? 12288 : 9216) : (raw.length===6 ? 6144 : 4608);
-  const upper = (task:Instruction) => cost(bytes(task.system) + bytes(task.prompt) +
-    bytes(JSON.stringify(format)) + 4096, maxOutput) + reviewerMax;
+  const { cost, reviewTokens, focused, format, maxOutput, upper } = limitsFor(raw,config);
   if (upper(request) > config.perBuild) return limited();
 
   try {

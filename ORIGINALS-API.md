@@ -158,6 +158,16 @@ Run `node tests/studioOriginalApitest.mjs` and `./node_modules/.bin/tsc --noEmit
 
 The manifest in `scripts/studio-benchmark.json` contains fictional adult requests across 18 sounds. It covers 30 games, 10 branching books and 10 coloring activities. Coloring uses the game interpreter. Run `node scripts/studio-benchmark.mjs` to validate the list offline. Run `node tests/studioBenchmarktest.mjs` with Node 24 to simulate the SDK and KV responses. Neither command needs an account.
 
+Run `node scripts/studio-benchmark.mjs --check` before choosing a live run. It reads the local configuration, names missing or invalid settings and exits with code 2 if blocked. It sends no requests, reserves no funds and prints no secrets. A ready result still requires working provider and ledger credentials.
+
+- `maxRequiredMicros` is the largest first-attempt reservation across all 50 requests, including review. A rewrite can require additional headroom. `blockedIds` lists requests above the per-build cap.
+- `minimumHourlyWindows` and `minimumDailyWindows` are lower bounds from request quotas alone. With the default hourly limit of 12, the batch spans at least five quota windows.
+- A checkpoint stays `running` between successful requests. Only a finished batch of 50 can report `complete`. Check each row for approval or rejection.
+
+The server now reminds the writer to avoid reserved words in dialogue and game feedback, including responses after a wrong move. It distinguishes malformed JSON from the wrong page count. The system adds no extra model attempts. Changing the writer changes the run fingerprint. Keep historical receipts and start a separate run after an update.
+
+Run `node tests/studioRetryGuidancetest.mjs` to verify malformed responses, hint diagnostics, the single-retry limit, and preflight agreement with the actual request size.
+
 A live run incurs provider charges. Use the isolated local staging setup described above, verify the model and rates, and set `SONA_STUDIO_OPERATOR=staging`. Choose a separate total in USD for this run, no higher than the configured daily allowance. The per-build argument must exactly match the configured string. Supply a new, private directory outside the checkout.
 
 ```sh

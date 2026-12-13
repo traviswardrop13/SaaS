@@ -52,7 +52,22 @@ try{
   for(const bad of ["0","-1","0.49","5.01","0.5000001","5.0e-1","NaN"])await assert.rejects(run(out,false,bad));
   assert.equal(calls,0);
   if(typeof Module.registerHooks==="function"){
-    const full=await run();
+    // A reader can open the checkpoint between requests. Only mark a
+    // settled 50/50 run complete, even if the process stops between files.
+    const progress=[],rename=fs.renameSync;
+    let full;
+    try {
+      fs.renameSync=(from,to)=>{
+        rename(from,to);
+        if(path.basename(to)==="checkpoint.json"){
+          const {pending,summary}=JSON.parse(fs.readFileSync(to,"utf8"));
+          if(!pending && summary.attempted<50)progress.push(summary.status);
+        }
+      };
+      full=await run();
+    } finally { fs.renameSync=rename; }
+    assert.equal(progress.length,49);
+    assert.equal(progress.filter(s=>s==="complete").length,0);
     assert.equal(full.approved,50);assert.equal(full.mode,"staging");assert.equal(requests,50);
     assert.equal(full.calls,100);assert.equal(full.estimatedMicros,60000);
     assert.equal(full.inputTokens,10000);assert.equal(full.outputTokens,4000);

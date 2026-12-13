@@ -24,6 +24,8 @@ const SUITES = [
   "studioPlaytesttest.mjs", // Author-side diagnostics, reachability and visual reuse
   "studioAuthortest.mjs", // Private staging writer and export
   "studioJobstest.mjs", // Durable generation worker, rights and retries
+  "studioReadinesstest.mjs",
+  "studioRetryGuidancetest.mjs",
   "studioBenchmarktest.mjs", // Capped, resumable staging trials
   "studioCoststest.mjs", // Aggregate ledger and interactive cost estimates
   "syntaxtest.mjs",// SYNTAX1: every inline script parses — a broken block kills its whole page
