@@ -173,6 +173,9 @@ export async function deleteClinicianAccount(
     "slpredeem-owner:" + email, "slp-feedback:" + email, "slprl:" + email,
     signInCodeKey(email), signInTryKey(email),
   ]);
+  // Retire public-post links before the account can be recreated.
+  if (typeof acct.partnerCode === "string" && /^[a-f0-9]{24}$/.test(acct.partnerCode) &&
+      await kv(["DEL", "partner:owner:" + acct.partnerCode]) === undefined) return { ok: false, why: "store" };
   // The account last: anything above that failed can be tried again.
   if (typeof (await kv(["DEL", "slpacct:" + email])) !== "number") return { ok: false, why: "store" };
   // Every session issued until now is over (lib/slpAuth liveSession). A new

@@ -196,8 +196,9 @@ password is emailed.
 The live parent link is
 [buy.stripe.com/5kQcN5f8P0b9bi57Jiebu01](https://buy.stripe.com/5kQcN5f8P0b9bi57Jiebu01)
 (`plink_1UlFeaEg0RAWkp6ZTdItxVnH`, product `prod_ViHc2rxApucCcP`, price
-`price_1Ugr3MEg0RAWkp6ZqwJq9gQt`). Payment links cannot set
-`client_reference_id`. The buyer is the email they type at Stripe.
+`price_1Ugr3MEg0RAWkp6ZqwJq9gQt`). The buyer is always the email they type at Stripe.
+A [payment link parameter](https://docs.stripe.com/payment-links/url-parameters)
+can carry a public-post reference. It never grants access.
 
 **What the parent gets.** Sona remembers that email (`parentlife:<email>`).
 On an iPhone or iPad they open the Sona app, go to Settings, tap Restore,
@@ -251,3 +252,18 @@ Redeploy after changing any of these.
 6. Refund the payment in full in the Stripe Dashboard. Restore for that email no longer finds access.
 7. For Sona Pro, pay with a test subscription whose metadata `plan` is `slp-pro` (or whose product id is in `STRIPE_PRO_PRODUCT_IDS`) and whose buyer was not already signed in. They get one sign-in email. Opening it creates the dashboard account, or signs into the one they have. A second delivery of the same webhook does not send a second email. A purchase made while signed in on the dashboard does not send one.
 8. The `/discount` weekend checkout is the same Sona Pro subscription with coupon `sona-pro-bf-2026` (metadata `offer: bf-2026`, $9.99 for 3 months, then the regular price). It gets the same sign-in email. The link is `https://app.speaksona.com/api/slp/auth/verify?token=…` (not a password). Opening it and pressing the button sets the dashboard cookie and lands on the dashboard. The email also points at `/slp-login.html` on that same host, which is the sign-in page (`www.speaksona.com/slp-login.html` while both hosts serve the app). A link that has already been used says so and sends them there for a fresh one.
+
+## Parent affiliates
+
+Leave `SONA_PARTNERS` unset for ordinary deployments. Enable it with `SONA_PARTNERS=1` only in an isolated review environment with test data, Stripe test keys and a test webhook secret until the screens and terms have been reviewed. Never pay a test commission.
+
+The separate Refer 3 SLPs program continues using the existing `sona-pro-refer-3` coupon. The parent affiliate feature neither adds another discount nor changes clinician rewards.
+
+- Use a stable, private `SONA_PARTNER_SECRET` for matching adult checkout addresses, or keep the existing dedicated `SLP_AUTH_SECRET` stable. Rotating the hashing key requires a matching-data migration. Keep all existing webhook events, including `invoice.paid`, both checkout success events and `charge.refunded`. Add `charge.dispute.created`. Retest signed event delivery after changing the endpoint.
+- For a test of the existing one-time offer, set `SONA_PARTNER_TEST_LINK_ID`, `SONA_PARTNER_TEST_LINK_URL` and include that test link ID in `STRIPE_LIFETIME_IDS`. Match the $27 USD one-time offer. Production uses the lifetime link documented above. No renewal exists for this product.
+- To offer a recurring plan instead, use an approved, dedicated parent Stripe Payment Link with a single USD recurring price. Set `SONA_PARENT_SUB_LINK_ID`, `SONA_PARENT_SUB_LINK_URL`, `SONA_PARENT_SUB_CENTS` and `SONA_PARENT_SUB_INTERVAL` (month or year) to that exact offer. Verify price, interval, cancellation, email and Restore end to end. New subscription checkout requires the existing WEB_SALES switch and paid family mode. Do not enable other website sales to test this. Keep the mapping for existing renewals. Do not repoint a live link to another product. Apple purchases cannot use a Stripe reference.
+- Creator checkout uses the signed-in clinician's separate public link and an opaque checkout reference. Only a paid, eligible Stripe transaction earns 40% of the net amount before tax, rounded per payment. A new transaction on the same verified subscription counts again. Trials and uncollected amounts earn nothing. A partial refund reduces the commission, a full refund or dispute blocks it. A refund after settlement appears as a recovery.
+- On the founder Leads page, verify the public post and that the family is outside the creator's entire client base before approval. Use the payment link to check Stripe privately. Never send buyer or child details to a creator. Exclude clients. Leave uncertain cases pending. Client sessions, family links and known clinician-join opt-ins block credit. Historical rosters deliberately lack parent email addresses. A different device or address and an offline care relationship cannot always be matched automatically.
+- Pay approved commissions separately and use **Record paid** once funds have been sent. It only records the action. Use the recovery action only after resolving a reversal. Avoid concurrent manual payouts for the same sale. The test environment has its own ledger and must never be paid.
+
+Before turning the switch off, stop new promotions and reconcile outstanding commissions. Disabling the feature stops affiliate processing, including adjustments for refunds and disputes. Reconcile any missed events before resuming payments.
