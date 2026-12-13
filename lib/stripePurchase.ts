@@ -249,17 +249,18 @@ type LifetimeSearch = {
  * `yes` when one of these customers paid for lifetime access and that payment
  * is not refunded. `refunded` when the only matches were refunded, so a
  * complimentary subscription on the same customer must not put the access
- * back. `no` when nothing matched. `listed` is customers.list for the typed
- * address. Search runs only when that list has no lifetime customer, for
- * `paid_by`. `refunded` is the app's own refund mark
- * (parentlife:refunded:<payment>).
+ * back. `no` when nothing matched. `unknown` when the payer search or the
+ * refund mark did not answer: that is not "never paid". `listed` is
+ * customers.list for the typed address. Search runs only when that list has
+ * no lifetime customer, for `paid_by`. `refunded` is the app's own refund
+ * mark (parentlife:refunded:<payment>): yes, no, or unknown.
  */
 export async function paymentLinkLifetime(
   stripe: LifetimeSearch,
   email: string,
   listed: unknown[],
-  refunded: (ref: string) => Promise<boolean>,
-): Promise<"yes" | "refunded" | "no"> {
+  refunded: (ref: string) => Promise<"yes" | "no" | "unknown">,
+): Promise<"yes" | "refunded" | "no" | "unknown"> {
   const want = cleanEmail(email);
   if (!want) return "no";
   const seen = new Map<string, unknown>();
@@ -274,15 +275,21 @@ export async function paymentLinkLifetime(
       const found = await stripe.customers.search({ query, limit: 10 });
       for (const c of found.data || []) if (customerLifetime(c, want)) add(c);
     } catch {
-      // Search is the extra door. A list that already answered is enough.
+      // The list did not see this address. A failed search is not "nobody paid".
+      return "unknown";
     }
   }
   let blocked = false;
+  let unread = false;
   for (const c of seen.values()) {
     const ref = lifetimePaymentRefFromCustomer(c);
-    if (ref && await refunded(ref)) { blocked = true; continue; }
+    if (!ref) return "yes";
+    const state = await refunded(ref);
+    if (state === "unknown") { unread = true; continue; }
+    if (state === "yes") { blocked = true; continue; }
     return "yes";
   }
+  if (unread) return "unknown";
   return blocked ? "refunded" : "no";
 }
 

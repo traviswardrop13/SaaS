@@ -23,11 +23,17 @@ async function revenuecatPlan(email: string): Promise<{ exp: number } | null> {
 
 const appleJson = (plan: { exp: number }) => NextResponse.json({ ok: true, active: true, kind: "apple", exp: plan.exp || 0 });
 
-/** The webhook's refund mark for this payment. A store miss is not a refund. */
-async function lifetimeRefunded(ref: string): Promise<boolean> {
-  if (!ref.startsWith("pi_") || !kvConfigured()) return false;
+/**
+ * The webhook's refund mark for this payment.
+ * `unknown` when the store did not answer: that is not "not refunded",
+ * because a refunded payment must not come back while the mark cannot be read.
+ */
+async function lifetimeRefunded(ref: string): Promise<"yes" | "no" | "unknown"> {
+  if (!ref.startsWith("pi_")) return "no";
+  if (!kvConfigured()) return "unknown";
   const mark = await kvCmd(["GET", parentLifeRefundedKey(ref)]);
-  return typeof mark === "string" && mark.length > 0;
+  if (mark === undefined) return "unknown";
+  return typeof mark === "string" && mark.length > 0 ? "yes" : "no";
 }
 
 /**
@@ -132,12 +138,15 @@ export async function GET(req: NextRequest) {
       const active = subs.data.some((s) =>
         !isClinicianPlan(s.metadata) && (s.status === "active" || s.status === "trialing") &&
         // A complimentary subscription was only there so Restore could see a
-        // payment-link purchase. Once that payment is refunded it must not
-        // keep the access. A real family subscription on the same address still counts.
-        !(life === "refunded" && s.metadata && (s.metadata.access === "lifetime" || s.metadata.plan === "parent-lifetime-comp")));
+        // payment-link purchase. Once that payment is refunded, or we cannot
+        // read whether it was, it must not keep the access. A real family
+        // subscription on the same address still counts.
+        !((life === "refunded" || life === "unknown") && s.metadata && (s.metadata.access === "lifetime" || s.metadata.plan === "parent-lifetime-comp")));
       if (active) return NextResponse.json({ ok: true, active: true, kind: "subscription" });
     }
-    if (storeMiss) {
+    // An unreadable refund mark, or a payer search that did not answer, is
+    // not "no purchase". Saying so would clear access the phone already has.
+    if (life === "unknown" || storeMiss) {
       return NextResponse.json(
         { ok: false, error: "Sona's purchase records didn't answer. Try again in a moment." },
         { status: 503 },

@@ -157,7 +157,7 @@ globalThis.fetch = async (url, init) => {
 };
 
 // ── the fake Stripe: every `new Stripe(key)` in a route gets this client ──
-const S = { calls: [], down: false, subs: new Map(), sessions: new Map(), customers: [], searchNoise: [], cfgFail: false, badCfg: new Set(), coupons: new Map() };
+const S = { calls: [], down: false, searchDown: false, subs: new Map(), sessions: new Map(), customers: [], searchNoise: [], cfgFail: false, badCfg: new Set(), coupons: new Map() };
 let csSeq = 0, cfgSeq = 0;
 const stripeErr = (msg, code) => Object.assign(new Error(msg), { code });
 const need = () => { if (S.down) throw new Error("stripe is down (test)"); };
@@ -197,7 +197,9 @@ const client = {
     list: async ({ email }) => { S.calls.push(["customers.list", email]); need(); return { data: S.customers.filter((c) => c.email === email) }; },
     // Payment-link restore looks up metadata paid_by when the typed address is not the customer's own.
     search: async ({ query }) => {
-      S.calls.push(["customers.search", query]); need();
+      S.calls.push(["customers.search", query]);
+      if (S.searchDown) throw new Error("customer search is down (test)");
+      need();
       const paid = /metadata\['paid_by'\]:'((?:\\'|[^'])*)'/.exec(query);
       const who = paid ? paid[1].replace(/\\'/g, "'").replace(/\\\\/g, "\\").toLowerCase() : "";
       const lifetime = /metadata\['access'\]:'lifetime'/.test(query);
@@ -1408,6 +1410,32 @@ const count = (pred) => S.calls.filter(pred).length;
   S.customers = [{ id: "cus_not_life", email: "nope.link@example.com", metadata: { access: "trial" } }];
   r = await call(R.subscription, "GET", "/api/subscription?email=nope.link@example.com");
   ok("other customer metadata is not lifetime access", r.status === 200 && r.json.active === false, JSON.stringify(r.json));
+  KV.K.set("parentlife:refunded:pi_linkmeta1", "1");
+  S.customers = [{ id: "cus_payer_link", email: payer, metadata: { access: "lifetime", paid_payment_intent: "pi_linkmeta1" } }];
+  mkSub("sub_life_comp_down", { customer: "cus_payer_link", plan: "parent-lifetime-comp" });
+  KV.down = true;
+  r = await call(R.subscription, "GET", "/api/subscription?email=" + encodeURIComponent(payer));
+  KV.down = false;
+  S.subs.delete("sub_life_comp_down");
+  KV.K.delete("parentlife:refunded:pi_linkmeta1");
+  ok("when the purchase records don't answer, a lifetime customer is not restored — not even by a complimentary subscription",
+    r.status === 503 && r.json.ok === false && r.json.active !== true && /purchase records/i.test(r.json.error || ""), JSON.stringify(r.json));
+  S.customers = [
+    { id: "cus_child_link", email: child, metadata: { access: "lifetime", paid_by: payer, paid_payment_intent: "pi_linkmeta1" } },
+  ];
+  S.searchDown = true;
+  r = await call(R.subscription, "GET", "/api/subscription?email=" + encodeURIComponent(payer));
+  S.searchDown = false;
+  ok("when the payer search fails, Restore does not say there is no purchase",
+    r.status === 503 && r.json.ok === false && r.json.active !== true, JSON.stringify(r.json));
+  S.customers = [{ id: "cus_family_search", email: "family.search@example.com" }];
+  mkSub("sub_family_search", { customer: "cus_family_search", plan: null, tier: "charter" });
+  S.searchDown = true;
+  r = await call(R.subscription, "GET", "/api/subscription?email=family.search@example.com");
+  S.searchDown = false;
+  S.subs.delete("sub_family_search");
+  ok("a family subscription still restores when the payer search fails",
+    r.status === 200 && r.json.active === true && r.json.kind === "subscription", JSON.stringify(r.json));
   S.down = true;
   r = await call(R.subscription, "GET", "/api/subscription?email=" + encodeURIComponent(payer));
   S.down = false;
