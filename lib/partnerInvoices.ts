@@ -138,5 +138,5 @@ export async function partnerInvoice(invoice: Stripe.Invoice, live: boolean): Pr
   // PI, including redeliveries with a different event ID. Failures propagate
   // so Stripe retries rather than losing the payment or blocking renewals.
   await recordPayment({ ref, buyer, reference: session.reference, live, gross,
-    plan: offer.recurring, subscription, created: session.created });
+    charged: invoice.amount_paid, plan: offer.recurring, subscription, created: session.created });
 }

@@ -25,7 +25,7 @@ export async function POST(req: NextRequest) {
   if (!data || typeof data.ref !== "string" || typeof data.action !== "string" ||
       !Number.isSafeInteger(data.cents) || data.cents <= 0) return noCache({ ok: false }, 400);
   try {
-    if (await decide(data.ref, data.action, data.checked === true, data.cents)) return noCache({ ok: true });
+    if (await decide(data.ref, data.action, data.checked === true, data.cents, data.priorRecovered)) return noCache({ ok: true });
     return noCache({ ok: false, error: "This payment isn’t eligible for that change. Refresh and check it again." }, 409);
   } catch { return unavailable(); }
 }

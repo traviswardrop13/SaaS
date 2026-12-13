@@ -102,6 +102,8 @@ export async function POST(req: NextRequest) {
     const pi = typeof charge.payment_intent === "string" ? charge.payment_intent : charge.payment_intent?.id;
     if (pi) {
       try {
+        // Keep cumulative refunds tax-inclusive until the original payment
+        // is available. Disputes and full reversals always block all credit.
         const amount = "amount_refunded" in charge && !charge.refunded ? charge.amount_refunded : Number.MAX_SAFE_INTEGER;
         await reverseCommission(pi, amount, evt.livemode);
       } catch { return fail("partner-refund", 503); }
@@ -313,7 +315,8 @@ async function grantLifetime(live: boolean | undefined, session: Stripe.Checkout
       session.amount_total && session.amount_total <= offer.priceCents + (session.total_details?.amount_tax || 0)) {
     try {
       await recordPayment({ ref: life.ref, buyer, reference: session.client_reference_id, live,
-        gross: session.amount_total - (session.total_details?.amount_tax || 0), plan: "once", created: session.created });
+        gross: session.amount_total - (session.total_details?.amount_tax || 0), charged: session.amount_total,
+        plan: "once", created: session.created });
     } catch { return fail("partner-sale", 503); }
   }
   return ok(mail === "sent" ? "sent" : mail);

@@ -7,13 +7,15 @@ import { partnersOn, creator, PARTNER_BPS, read, reference, ticketKey } from "@/
 type Plan = "once" | "month" | "year";
 type Ticket = { code: string; visitor: string; plan: Plan; created: number; live: boolean; bps: number };
 type Payment = {
-  ref: string; buyer: string; reference: string; live: boolean; gross: number;
+  // gross is commissionable pre-tax revenue. charged includes the tax
+  // collected and uses the same units as Stripe's cumulative refund.
+  ref: string; buyer: string; reference: string; live: boolean; gross: number; charged: number;
   plan: Plan; subscription?: string; created: number;
 };
 type Sale = {
-  ref: string; code: string; visitor: string; adult: string; live: boolean; gross: number; plan: Plan;
+  ref: string; code: string; visitor: string; adult: string; live: boolean; gross: number; charged?: number; plan: Plan;
   bps: number; at: number; approved?: number; paid?: number; approvedAt?: number;
-  paidAt?: number; rejectedAt?: number; recoveredAt?: number;
+  paidAt?: number; rejectedAt?: number; recoveredAt?: number; recoveredCents?: number;
 };
 const saleKey = (ref: string) => "partner:sale:" + ref;
 const refundKey = (ref: string) => "partner:refund:" + ref;
@@ -55,6 +57,7 @@ async function knownClient(adult: string) {
 // passed directly to Stripe. Only the verified webhook calls this function.
 export async function recordPayment(input: Payment): Promise<void> {
   if (input.live !== isLive() || !reference.test(input.reference) || !validRef.test(input.ref) ||
+      !Number.isSafeInteger(input.charged) || input.charged < input.gross ||
       !Number.isSafeInteger(input.gross) || input.gross < 1 || input.gross > 1e7) return;
   const binding = input.plan === "once" ? input.ref : input.subscription || "";
   if (input.plan !== "once" && !/^sub_[a-zA-Z0-9_]+$/.test(binding)) return;
@@ -89,7 +92,7 @@ export async function recordPayment(input: Payment): Promise<void> {
     return;
   }
   const sale: Sale = { code: ticket.code, ref: input.ref, visitor: ticket.visitor, adult, plan: input.plan,
-    live: input.live, bps: ticket.bps, gross: input.gross, at: Date.now() };
+    live: input.live, bps: ticket.bps, gross: input.gross, charged: input.charged, at: Date.now() };
   const key = saleKey(input.ref);
   // A retry repairs either index without overwriting a decision or a payment.
   if (await read("SET", key, JSON.stringify(sale), "NX") !== "OK") {
@@ -117,14 +120,38 @@ export async function reverseCommission(ref: string, amount: number, live: boole
   await read("EVAL", REFUND, 1, refundKey(ref), amount);
 }
 
+// The refund may arrive before its sale. Store the largest tax-inclusive
+// amount unchanged, then apportion it using the original payment at read time.
+// A single-product checkout has one pre-tax fraction. Calculate the commission
+// in integer arithmetic and round to cents only once per payment.
+function commission(sale: Sale, refunded: number) {
+  const charged = BigInt(sale.charged ?? sale.gross);
+  const remaining = charged - BigInt(refunded);
+  if (remaining <= 0n) return 0;
+  const denominator = charged * 10000n;
+  const numerator = BigInt(sale.gross) * BigInt(sale.bps) * remaining;
+  return Number((numerator + denominator / 2n) / denominator);
+}
+
 function assess(sale: Sale, markers: unknown[]) {
   const [refund, familyRefunded, care, client] = markers;
-  const net = familyRefunded || care || client || sale.rejectedAt ? 0 : Math.max(0, sale.gross - Number(refund || 0));
-  const due = Math.round(net * sale.bps / 10000);
-  const recovery = Math.max(0, (sale.paid || 0) - due);
-  const state = sale.recoveredAt ? "recovered" : recovery ? "recover" : sale.paid ? "paid" :
+  const refunded = Number(refund || 0);
+  const blocked = familyRefunded || care || client || sale.rejectedAt || refunded === Number.MAX_SAFE_INTEGER;
+  const recoveredCents = sale.recoveredCents ?? 0;
+  const base = { ref: sale.ref, plan: sale.plan, at: sale.at, recoveredCents };
+  // Legacy timestamp-only recoveries have no known recovered amount. Legacy
+  // partial refunds lack a tax basis. Never guess a payment or collect twice.
+  if ((sale.recoveredAt && sale.recoveredCents == null) ||
+      (refunded && !blocked && sale.charged == null)) {
+    return { ...base, state: "reconcile", cents: 0, retainedCents: 0 };
+  }
+  const due = blocked ? 0 : commission(sale, refunded);
+  const retainedCents = Math.max(0, (sale.paid || 0) - recoveredCents);
+  const recovery = Math.max(0, retainedCents - due);
+  const state = recovery ? "recover" : recoveredCents ? "recovered" : sale.paid ? "paid" :
     !due ? "excluded" : sale.approved === due ? "ready" : "pending";
-  return { ref: sale.ref, plan: sale.plan, at: sale.at, state, cents: recovery || due };
+  // A payout under review contributes only the earned amount to totals.
+  return { ...base, state, cents: recovery || recoveredCents || due, retainedCents: Math.min(retainedCents, due) };
 }
 
 const marks = (s: Sale) => [refundKey(s.ref), parentLifeRefundedKey(s.ref), denyKey(s.visitor), clientKey(s.adult)];
@@ -153,7 +180,7 @@ export async function partnerTotals(code: string) {
     for (const row of rows) {
       if (row.state === "pending") totals.pendingCents += row.cents;
       else if (row.state === "ready") totals.readyCents += row.cents;
-      else if (row.state === "paid") totals.paidCents += row.cents;
+      else if (row.retainedCents > 0) totals.paidCents += row.retainedCents;
       else continue;
       totals.sales++;
     }
@@ -185,7 +212,7 @@ end
 redis.call("SET", KEYS[1], ARGV[4])
 return 1`;
 
-export async function decide(ref: string, action: string, checked: boolean, expected?: number) {
+export async function decide(ref: string, action: string, checked: boolean, expected?: number, priorRecovered?: number) {
   if (!validRef.test(ref) || !checked) return false;
   const raw = await read("GET", saleKey(ref));
   if (typeof raw !== "string") return false;
@@ -209,6 +236,10 @@ export async function decide(ref: string, action: string, checked: boolean, expe
     // Exclude any later renewals from the same buyer.
     await read("SET", clientKey(sale.adult), "1");
   } else if (action === "recovered" && state === "recover") {
+    // Consecutive refunds may have identical amounts. The previous recovered
+    // balance binds the confirmation to the exact review the founder saw.
+    if (priorRecovered !== (sale.recoveredCents ?? 0)) return false;
+    sale.recoveredCents = priorRecovered + cents;
     sale.recoveredAt = Date.now();
   } else return false;
   return (await read("EVAL", DECIDE, 6, saleKey(ref), ...marks(sale), "partner:owner:" + sale.code,

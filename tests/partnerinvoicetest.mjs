@@ -21,6 +21,7 @@ function load(name) {
 }
 const { partnerInvoice } = load("@/lib/partnerInvoices");
 const { PARTNER_BPS } = load("@/lib/partners");
+const { partnerTotals, reverseCommission } = load("@/lib/partnerSales");
 const kv = "https://kv.invoice.test.invalid", link = "plink_Abc", who = "creator@example.test";
 const code = "a".repeat(24), reference = "sp_" + "b".repeat(32), visitor = "c".repeat(32);
 const now = Math.floor(Date.now() / 1000);
@@ -36,7 +37,8 @@ Object.assign(process.env, {
 delete process.env.STRIPE_PRO_PRODUCT_IDS;
 globalThis.fetch = async (url, init = {}) => {
   if (String(url) === kv) {
-    const [op, key, value, ...args] = JSON.parse(init.body);
+    const cmd = JSON.parse(init.body);
+    const [op, key, value, ...args] = cmd;
     if (down === "kv") return new Response("{}", {status:503});
     let result;
     if (op === "GET") result = K.get(key) ?? null;
@@ -45,6 +47,11 @@ globalThis.fetch = async (url, init = {}) => {
       else { K.set(key, value); result = "OK"; }
     } else if (op === "EXPIRE") result = K.has(key) ? 1 : 0;
     else if (op === "LRANGE") result = [];
+    else if (op === "MGET") result = cmd.slice(1).map(k=>K.get(k) ?? null);
+    else if (op === "ZREVRANGE") result = [...K.keys()].filter(k=>k.startsWith(key+":")).map(k=>k.slice(key.length+1));
+    else if (op === "EVAL" && key.startsWith("-- partner:refund")) {
+      K.set(args[0],String(Math.max(Number(K.get(args[0])||0), Number(args[1])))); result = 1;
+    }
     else if (op === "ZADD") { K.set(key + ":" + args[0], value); result = 1; }
     else throw new Error("unknown store operation " + op);
     return Response.json({result});
@@ -107,7 +114,22 @@ for (const plan of ["month", "year"]) {
   assert.deepEqual(sales().map(s => s.ref), ["pi_first","pi_next"]);
   assert.deepEqual(calls, []); // no lookup or checkout event needed, even after the ticket expires
   assert.ok(!JSON.stringify([...K.entries()]).toLowerCase().includes("buyer@example.test"));
-  console.log("PASS " + plan + " first charge, cached renewal, replay, discount, tax and buyer privacy");
+  assert.equal((await partnerTotals(code)).pendingCents,720);
+  await reverseCommission("pi_next",333,false); // $3.00 plus 33 cents of tax
+  await reverseCommission("pi_next",333,false);
+  await reverseCommission("pi_next",90,false);
+  assert.equal((await partnerTotals(code)).pendingCents,600, "taxed renewal retains commission only on unrefunded pre-tax revenue");
+  await reverseCommission("pi_next",Number.MAX_SAFE_INTEGER,false);
+  await reverseCommission("pi_next",666,false);
+  assert.equal((await partnerTotals(code)).pendingCents,360, "a dispute remains blocked");
+  const delayed = setup(plan);
+  await reverseCommission("pi_first",333,false);
+  await partnerInvoice(delayed,false);
+  await partnerInvoice(delayed,false);
+  assert.equal((await partnerTotals(code)).pendingCents,240, "refund before the first taxable invoice is prorated once");
+  await reverseCommission("pi_first",999,false);
+  assert.equal((await partnerTotals(code)).pendingCents,0);
+  console.log("PASS " + plan + " first charge, cached renewal, replay, discount, tax, refund order and buyer privacy");
 }
 {
   const old = setup();

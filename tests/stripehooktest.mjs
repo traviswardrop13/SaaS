@@ -702,6 +702,56 @@ reset();
   await buy(disputed);
   await post(evt("charge.dispute.created",{payment_intent:"pi_disputed"}));
   ok("disputes block a sale", !(await act("disputed","approve")).ok);
+  const item = async ref => (await admin()).rows.find(r => r.ref === "pi_"+ref);
+  const taxed = async ref => ({...await order(ref,ref+"@example.org"), amount_total:2970, total_details:{amount_tax:270}});
+  const taxRefund = (ref, n) => post(evt("charge.refunded", {
+    amount:2970, payment_intent:"pi_"+ref, amount_refunded:n, refunded:n===2970, currency:"usd"
+  }));
+  const before = await taxed("taxbefore");
+  await taxRefund("taxbefore",1485); // $13.50 plus $1.35 refunded before the checkout event
+  await buy(before);
+  await buy(before);
+  await taxRefund("taxbefore",1485);
+  await taxRefund("taxbefore",297);
+  ok("half of a taxed lifetime purchase leaves half the commission even before checkout and on replay",
+    (await item("taxbefore"))?.cents===540 && (await item("taxbefore"))?.state==="pending");
+  await taxRefund("taxbefore",2970);
+  ok("a full taxed refund eliminates the whole commission", (await item("taxbefore"))?.state==="excluded");
+  const paid = await taxed("taxpaid");
+  await buy(paid);
+  ok("commission starts on the pre-tax amount", (await act("taxpaid","approve")).ok && (await act("taxpaid","paid")).ok);
+  await taxRefund("taxpaid",594);
+  const recover = (cents,priorRecovered) => act("taxpaid","recovered",{cents,priorRecovered});
+  ok("return only the pre-tax share after a taxed refund", (await item("taxpaid"))?.cents===216);
+  ok("record one recovery, retain net earnings, and reject a duplicate",
+    (await recover(216,0)).ok && !(await recover(216,0)).ok &&
+    (await summary()).paidCents===864 && (await item("taxpaid"))?.state==="recovered");
+  await taxRefund("taxpaid",1188);
+  await buy(paid);
+  await taxRefund("taxpaid",594);
+  ok("another equal refund requires a fresh review even when the amount matches",
+    (await item("taxpaid"))?.state==="recover" && (await item("taxpaid"))?.cents===216 &&
+    (await item("taxpaid"))?.recoveredCents===216 && !(await recover(216,0)).ok &&
+    !(await recover(216,undefined)).ok && (await recover(216,216)).ok && (await summary()).paidCents===648);
+  await post(evt("charge.dispute.created",{payment_intent:"pi_taxpaid"}));
+  await taxRefund("taxpaid",1485);
+  ok("a later dispute reopens the outstanding balance only", (await item("taxpaid"))?.state==="recover" &&
+    (await item("taxpaid"))?.cents===648 && (await recover(648,432)).ok && (await summary()).paidCents===0);
+  await taxRefund("taxpaid",2970);
+  ok("replaying a full reversal does not reopen a settled balance",
+    (await item("taxpaid"))?.state==="recovered" && !(await recover(648,432)).ok);
+  await buy(await order("incremental","incremental@example.org"));
+  await act("incremental","approve"); await act("incremental","paid");
+  await refund("incremental",500);
+  await act("incremental","recovered",{cents:200,priorRecovered:0});
+  await refund("incremental",2700);
+  ok("full refund after a previous partial recovery calls for the remaining commission only",
+    (await item("incremental"))?.state==="recover" && (await item("incremental"))?.cents===880);
+  const legacy = JSON.parse(K.get("partner:sale:pi_incremental"));
+  delete legacy.recoveredCents;
+  K.set("partner:sale:pi_incremental",JSON.stringify(legacy));
+  ok("a timestamp-only recovery requires manual reconciliation, never a second collection",
+    (await item("incremental"))?.state==="reconcile" && !(await act("incremental","recovered")).ok);
   const gone = await order("gone","gone@example.org");
   K.delete(account);
   await buy(gone);
