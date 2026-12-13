@@ -518,6 +518,12 @@ async function open(hash) {
     LOCKED = o.locked; PLAN = o.plan; CHECKOUT = o.checkout; NEW_ACCT = o.fresh; DATA = fixture(); log.length = 0;
     const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
     const pg = await ctx.newPage(); const errs = []; pg.on("pageerror", (e) => errs.push(String(e)));
+    // A fast checkout can beat the initial page load on a slow connection.
+    // Keep a real image pending so Back must still have a dashboard entry.
+    if (o.slowLogo) await pg.route("**/assets/brand/echo-logo.webp", async route => {
+      await new Promise(resolve => setTimeout(resolve, 450));
+      await route.continue();
+    }, { times: 1 });
     // the plans page's pick (sona.slp.wantplan), left before the sign-in:
     // {plan, at} as /plans writes it (wantAge ms ago), or wantRaw as is
     if (o.want || o.wantRaw) await pg.addInitScript(([w, age, raw]) => { if (!sessionStorage.getItem("__w")) { localStorage.setItem("sona.slp.wantplan", raw != null ? raw : JSON.stringify({ plan: w, at: Date.now() - age })); sessionStorage.setItem("__w", "1"); } }, [o.want || "", o.wantAge || 60000, o.wantRaw == null ? null : o.wantRaw]);
@@ -557,10 +563,11 @@ async function open(hash) {
   // /plans's pick: Sona Clinic only while the server offers it (hidden since
   // 18 Nov 2026, lib/caseload CLINIC_ON), else Sona Pro.
   {
-    const { ctx, pg, errs, posts } = await go({ locked: true, plan: { ...PLAN_LOCKED, clinic: { on: false, offer: false, role: null, active: false, status: "none" } }, checkout: STRIPE, fresh: true, want: "clinic" });
+    const { ctx, pg, errs, posts } = await go({ locked: true, plan: { ...PLAN_LOCKED, clinic: { on: false, offer: false, role: null, active: false, status: "none" } }, checkout: STRIPE, fresh: true, want: "clinic", slowLogo: true });
     ok("a pick of Sona Clinic while the server doesn't offer it opens Sona Pro's trial instead, and the pick is forgotten",
       posts.length === 1 && JSON.stringify(posts[0].b) === JSON.stringify({ plan: "pro" }) && onStripe(pg) && errs.length === 0, JSON.stringify({ url: pg.url(), posts, errs }));
     await pg.goBack(); await pg.waitForTimeout(900);
+    ok("Back after a slow dashboard load returns to the signed-in clinician page", pg.url() === U("#locked"), pg.url());
     ok("…and Back from Stripe opens no second checkout", log.filter((l) => l.m === "POST" && l.p === "/api/slp/plan").length === 1 && (await pg.evaluate(() => localStorage.getItem("sona.slp.wantplan"))) === null);
     await ctx.close();
   }

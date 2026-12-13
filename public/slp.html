@@ -3064,11 +3064,19 @@
       }
       AUTO_TRIAL=true;
       $("loadingState").textContent=(kind==="clinic"?clinicTrial():proTrial())?"Opening your free trial…":"Opening secure checkout…";$("loadingState").hidden=false;
-      planPost("/api/slp/plan",{plan:kind}).then(function(res){
-        if(res.j.ok&&leaveFor(res.j.url))return;   // on the way to Stripe
-        autoTrialBack(res.j.error||"Couldn't open checkout. Try again.");
-        if(res.j.already)loadPlan();
-      }).catch(function(){autoTrialBack("Network hiccup. Try again.");});
+      // An automatic navigation before load can replace the dashboard in
+      // browser history. Start the request after load so Back returns here
+      // with the plan choice already consumed, even with slow artwork.
+      function startCheckout(){
+        if(!AUTO_TRIAL)return;
+        planPost("/api/slp/plan",{plan:kind}).then(function(res){
+          if(res.j.ok&&leaveFor(res.j.url))return;   // on the way to Stripe
+          autoTrialBack(res.j.error||"Couldn't open checkout. Try again.");
+          if(res.j.already)loadPlan();
+        }).catch(function(){autoTrialBack("Network hiccup. Try again.");});
+      }
+      if(document.readyState==="complete")startCheckout();
+      else window.addEventListener("load",startCheckout,{once:true});
       return true;
     }
     // Checkout didn't open (or Back from Stripe restored this page): the
