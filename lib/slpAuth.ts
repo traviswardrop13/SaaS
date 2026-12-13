@@ -301,6 +301,20 @@ export function signTicket(code: string, ttlDays = 400, childId = "", opts: { se
   // Only a successful family password check supplies this proof. Redeeming
   // the shared caseload code, even with a known child id, cannot create it.
   else if (opts.login) payload.login = opts.login;
+  return sealTicket(payload);
+}
+
+// A password change may rotate an existing private shelf proof only. Preserve
+// the original enrollment, including its exact expiration. A shared link,
+// clinician device, unrelated login or expired ticket never gains shelf access.
+export function rotateLoginTicket(token: unknown, code: string, oldProof: string, newProof: string): string | undefined {
+  if (!oldProof || !newProof || typeof token !== "string" || token.length > 4096 || token.split(".").length !== 2) return;
+  const prior = readTicket(token, code);
+  if (!prior?.cid || prior.self || !prior.login || !safeEqualStr(prior.login, oldProof)) return;
+  return sealTicket({ ...prior, login: newProof });
+}
+
+function sealTicket(payload: Ticket): string {
   const body = Buffer.from(JSON.stringify(payload)).toString("base64url");
   const sig = crypto.createHmac("sha256", SECRET()).update(body).digest("base64url");
   return body + "." + sig;

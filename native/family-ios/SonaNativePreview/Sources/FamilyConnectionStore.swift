@@ -61,6 +61,9 @@ final class FamilyConnectionStore: ObservableObject {
         var homeworkKnown: Bool? = nil
         var consentDecisionAt: Date? = nil
         var deliveredProgressDigest: Data? = nil
+        // A password change invalidates only the private shelf proof. Keep the
+        // enrolment for coverage and any previously consented progress.
+        var studioLoginExpired: Bool? = nil
     }
     private struct Binding { let owner: FamilyConnectionOwner; let childID: String }
     @Published private var saved: SavedConnection?
@@ -93,11 +96,13 @@ final class FamilyConnectionStore: ObservableObject {
     var link: FamilyLink? { saved?.link }
     var needsSharingChoice: Bool { saved?.needsSharingChoice ?? false }
     #if DEBUG || SONA_STUDIO
+    var needsStudioLogin: Bool { saved?.studioLoginExpired == true }
+
     // Access to a shared activity is independent of consent to report progress.
     // Do not reuse a prior sibling's credential while the new binding loads.
     func studioConnection(for child: NativeFamilyChildID, preview: Bool) -> StudioConnection? {
         guard let binding, binding.owner.child == child, binding.owner.isPreview == preview,
-              let saved, !saved.needsSharingChoice, saved.owner == binding.owner.account,
+              let saved, !saved.needsSharingChoice, !needsStudioLogin, saved.owner == binding.owner.account,
               saved.link.childID == binding.childID, !saved.link.user.isEmpty else { return nil }
         return StudioConnection(ticket: saved.link.ticket, code: saved.link.code)
     }
@@ -267,7 +272,8 @@ final class FamilyConnectionStore: ObservableObject {
                                  homework: share ? latest.homework : nil,
                                  games: share ? latest.games : nil, gamesKnown: share ? latest.gamesKnown : true,
                                  homeworkKnown: share ? latest.homeworkKnown : true, consentDecisionAt: Date(),
-                                 deliveredProgressDigest: result.inviteStatus == .retryNeeded ? nil : try snapshot.map(progressDigest)),
+                                 deliveredProgressDigest: result.inviteStatus == .retryNeeded ? nil : try snapshot.map(progressDigest),
+                                 studioLoginExpired: latest.studioLoginExpired),
                  owner: bound.owner)
         let pilot = share ? updated.consentAt.map { consentPatch(updated, date: $0) } ?? [:] : [:]
         emit(owner: bound.owner, child: share ? [:] : ["sona.homework.v1": try homeworkJSON(nil)],
@@ -282,8 +288,38 @@ final class FamilyConnectionStore: ObservableObject {
         guard let link = saved?.link, !link.user.isEmpty else { throw FamilyConnectionError.notSignedIn }
         try beginUserOperation(bound.owner)
         defer { userOperations.remove(bound.owner.account) }
-        try await client.changePassword(link, currentPassword: current, newPassword: replacement)
-        guard binding?.owner.sameChild(as: bound.owner) == true else { throw FamilyConnectionError.ownerChanged }
+        let replacementTicket = try await client.changePassword(link, currentPassword: current, newPassword: replacement)
+
+        // The password is already changed. A legacy enrolment has no Studio
+        // proof to rotate. Never adopt a new identity or start sharing here.
+        guard let priorProof = ArchivedFamilyConnection.loginProof(link) else {
+            guard binding?.owner == bound.owner else { throw FamilyConnectionError.ownerChanged }
+            return
+        }
+        guard binding?.owner == bound.owner, var latest = saved, latest.owner == bound.owner.account,
+              sameCredential(latest.link, link, ticket: false), latest.link.user == link.user,
+              ArchivedFamilyConnection.loginProof(latest.link) == priorProof else {
+            throw FamilyPasswordRefreshError()
+        }
+
+        // A coverage check may have renewed the same proof while we waited.
+        // Keep the latest coverage, invite, consent, homework and outbox.
+        if let ticket = replacementTicket, ticket.utf8.count < 4096 {
+            var renewed = latest
+            renewed.link.ticket = ticket
+            renewed.studioLoginExpired = nil
+            if let proof = ArchivedFamilyConnection.loginProof(renewed.link), proof != priorProof,
+               (try? save(renewed, owner: bound.owner)) != nil {
+                emit(owner: bound.owner, household: credentialValues(renewed.link))
+                return
+            }
+        }
+        // Enrolment still works. Drop only the invalidated shelf credential,
+        // including in memory if Keychain is temporarily unavailable.
+        latest.studioLoginExpired = true
+        saved = latest
+        try? save(latest, owner: bound.owner)
+        throw FamilyPasswordRefreshError()
     }
 
     func stopSharing() async throws {
@@ -540,6 +576,12 @@ final class FamilyConnectionStore: ObservableObject {
     private static func isoString(_ date: Date) -> String {
         let formatter = ISO8601DateFormatter(); formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
         return formatter.string(from: date)
+    }
+}
+
+struct FamilyPasswordRefreshError: LocalizedError {
+    var errorDescription: String? {
+        "Your password changed. Log in again with the new password to reconnect shared activities."
     }
 }
 

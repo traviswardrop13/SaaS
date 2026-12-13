@@ -520,7 +520,7 @@ struct SonaNativePreviewApp: App {
                 guard studioContext == scope, studioFocus == focus else { throw StudioFailure.changed }
                 return selection.sound == sound && selection.word?.lowercased() == word
             }).id(scope.owner.file))
-        }, subtitle: subtitle, needsLogin: studio.needsLogin, retry: retry)
+        }, subtitle: subtitle, needsLogin: studio.needsLogin || family.needsStudioLogin, retry: retry)
     }
 
     private var studioSeats: [StudioPassportSeat] {

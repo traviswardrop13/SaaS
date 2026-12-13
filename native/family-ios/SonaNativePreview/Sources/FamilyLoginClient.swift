@@ -183,12 +183,16 @@ struct FamilyLoginClient {
         return updated
     }
 
-    func changePassword(_ link: FamilyLink, currentPassword: String, newPassword: String) async throws {
+    func changePassword(_ link: FamilyLink, currentPassword: String, newPassword: String) async throws -> String? {
         guard !currentPassword.isEmpty else { throw FamilyClientError.invalidInput("Enter your current password.") }
         // JavaScript's length is UTF-16 code units, not Swift grapheme count.
         guard newPassword.utf16.count >= 8 else { throw FamilyClientError.invalidInput("Use at least 8 characters.") }
         guard newPassword.utf16.count <= 64 else { throw FamilyClientError.invalidInput("Use at most 64 characters.") }
-        _ = try await post("/api/family/password", body: PasswordRequest(username: link.user, password: currentPassword, newPassword: newPassword))
+        // Rotate a password-bound shelf proof in the same verified request.
+        // A separate login would count again toward the clinician’s signup cap.
+        let reply = try await post("/api/family/password", body: PasswordRequest(
+            username: link.user, password: currentPassword, newPassword: newPassword, ticket: link.ticket))
+        return reply.ticket
     }
 
     /// Call only after the parent explicitly answers the existing consent
@@ -331,7 +335,7 @@ struct FamilyLoginClient {
 
     private struct LoginRequest: Encodable { let username, password, childId: String }
     private struct CoverageRequest: Encodable { let code, ticket: String }
-    private struct PasswordRequest: Encodable { let username, password, newPassword: String }
+    private struct PasswordRequest: Encodable { let username, password, newPassword, ticket: String }
     private struct FeedbackRequest: Encodable {
         let chips: [String]
         let text, email: String

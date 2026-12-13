@@ -87,15 +87,32 @@ struct ArchivedFamilyConnection {
 
     /// Read an unsigned routing hint only to reject an obvious sibling mismatch.
     /// It never proves a signature, grants Premium, or authorizes a server write.
-    static func ticketCanBelong(_ token: String, code: String, childID: String) -> Bool {
+    private static func ticketHint(_ token: String, code: String) -> [String: Any]? {
         let parts = token.split(separator: ".", omittingEmptySubsequences: false)
-        guard parts.count == 2, !parts[1].isEmpty else { return false }
+        guard parts.count == 2, !parts[1].isEmpty else { return nil }
         var body = String(parts[0]).replacingOccurrences(of: "-", with: "+").replacingOccurrences(of: "_", with: "/")
         body += String(repeating: "=", count: (4 - body.count % 4) % 4)
         guard let data = Data(base64Encoded: body),
               let payload = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
               payload["t"] as? String == "enrol",
-              (payload["code"] as? String)?.uppercased() == code.uppercased() else { return false }
+              (payload["code"] as? String)?.uppercased() == code.uppercased() else { return nil }
+        return payload
+    }
+
+    /// A code-only enrolment has no password-bound Studio proof to rotate.
+    /// Check routing only. The server still verifies every signature and proof.
+    static func loginProof(_ link: FamilyLink) -> String? {
+        guard link.ticket.range(of: #"^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]{43}$"#, options: .regularExpression) != nil,
+              let payload = ticketHint(link.ticket, code: link.code),
+              payload["cid"] as? String == link.childID, payload["self"] == nil,
+              let login = payload["login"] as? String,
+              login.range(of: #"^[a-z0-9]{1,24}\.[A-Za-z0-9_-]{43}$"#, options: .regularExpression) != nil,
+              login.hasPrefix(link.user.lowercased() + ".") else { return nil }
+        return login
+    }
+
+    static func ticketCanBelong(_ token: String, code: String, childID: String) -> Bool {
+        guard let payload = ticketHint(token, code: code) else { return false }
         if let bound = payload["cid"] { return bound as? String == childID }
         return true // Legacy code-only tickets still need the server's ownership check.
     }

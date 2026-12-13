@@ -452,9 +452,13 @@ export async function markUsed(rec: LoginRecord, kv: Kv = kvCmd): Promise<boolea
 }
 
 /** The family chooses its own password: from now on the clinician does not know it. False if the login is gone. */
-export async function setOwnPassword(rec: LoginRecord, next: string, kv: Kv = kvCmd): Promise<boolean> {
+export async function setOwnPassword(rec: LoginRecord, next: string, kv: Kv = kvCmd): Promise<false | { proof: string }> {
   const { salt, hash } = hashPassword(String(next));
   const now = await current(rec, kv);
   if (!now || now.hash !== rec.hash) return false;
-  return writeLogin(now, { ...now, salt, hash, own: true, changedAt: new Date().toISOString() }, LOGIN_TTL, kv);
+  const updated = { ...now, salt, hash, own: true, changedAt: new Date().toISOString() };
+  // Derive the replacement from the precise record that won the conditional
+  // write. A later reset in another session must invalidate this proof too.
+  if (!await writeLogin(now, updated, LOGIN_TTL, kv)) return false;
+  return { proof: studioLoginProof(updated) };
 }

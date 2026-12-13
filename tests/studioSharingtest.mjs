@@ -56,13 +56,13 @@ async function kv([command, key, ...args]) {
   }
   throw Error("Unexpected store command " + command);
 }
-let paid = true, dashboard = true, generations = 0;
+let paid = true, dashboard = true, generations = 0, signups = 0;
 const owner = "creator@example.test", code = "practice-1", cid = "profile_1", inv = "ABCD2345EJKM";
 const modules = new Map(Object.entries({
   "@/lib/proGate": { dashboardGate: async () => dashboard ? null : NextResponse.json({}, { status: 402 }) },
   "@/lib/studioAccess": { clinicianStudioAccess: async () => paid },
   "@/lib/caseload": { covered: async () => true },
-  "@/lib/signups": { countSignup: async () => false },
+  "@/lib/signups": { countSignup: async () => { signups++; return false; } },
   "@/lib/rateLimit": { rateLimit: async () => null },
 }));
 function load(name) {
@@ -258,6 +258,45 @@ hash(roster.goneKey(code)).set(cid, "gone");
 assert.deepEqual((await sync(ticket)).activities, [preview.activity], "withdrawing progress does not revoke published activities");
 await post(path, joined, 404);
 hash(roster.goneKey(code)).delete(cid);
+// The phone changing its own password keeps its original child and expiry.
+// The change is not a new enrollment. No old ticket can read the shelf.
+const initialCount = signups;
+const change = (current, replacement, token, status=200) => post("/api/family/password",
+  {username:user,password:current,newPassword:replacement,ticket:token},status,"");
+await change("wrong pass", "new passphrase", recent, 403);
+const rotation = await change(password, "new passphrase", recent);
+assert.ok(rotation.ticket, "a password change must refresh the bound Studio ticket");
+assert.deepEqual(Object.keys(rotation).sort(), ["ok", "ticket"]);
+const afterChange = decoded(rotation.ticket);
+assert.notEqual(afterChange.login, decoded(recent).login);
+assert.deepEqual({...afterChange,login:decoded(recent).login},decoded(recent));
+assert.deepEqual((await sync(rotation.ticket)).activities, [preview.activity]);
+for (const old of [recent, renewed, second, ticket]) await sync(old, 401);
+assert.equal(signups, initialCount);
+let currentPassword = "new passphrase";
+for (const [i, token] of [
+  ticket, auth.signTicket(code, 1, cid), auth.signTicket(code, 1, cid, {self:true}),
+  "invalid", undefined, auth.signTicket(code, 1, cid, {login:decoded(otherTicket).login}),
+  null, 42,
+].entries()) {
+  const nextPassword = "replacement number " + i;
+  assert.deepEqual(await change(currentPassword, nextPassword, token), {ok:true}, "do not upgrade another credential");
+  currentPassword = nextPassword;
+}
+for (const [i, makeInvalid] of [
+  proof => auth.signTicket(code,-1,cid,{login:proof}),
+  proof => auth.signTicket("another-code",1,cid,{login:proof}),
+  proof => auth.signTicket(code,1,"",{login:proof}),
+  proof => auth.signTicket(code,1,cid,{login:proof}) + ".junk",
+].entries()){
+  const current = await family.verifyLogin(user,currentPassword);
+  const token = makeInvalid(family.studioLoginProof(current.rec));
+  const nextPassword = "case number " + i;
+  assert.deepEqual(await change(currentPassword, nextPassword, token), {ok:true});
+  currentPassword = nextPassword;
+}
+assert.equal(signups, initialCount);
+console.log("PASS password rotation preserves the bound shelf without a new signup or wider access");
 const reset = await post("/api/slp/login",{childId:cid},200);
 assert.equal(reset.studioRecipient,recipient,"the login survives a password rotation");
 await sync(ticket, 401);

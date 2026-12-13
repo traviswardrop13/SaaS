@@ -197,6 +197,7 @@ struct FamilyChangePasswordView: View {
     @State private var newPassword = ""
     @State private var confirmation = ""
     @State private var busy = false
+    @State private var shouldReconnect = false
     @State private var errorMessage: String?
     @State private var request: Task<Void, Never>?
     @FocusState private var focus: PasswordField?
@@ -245,6 +246,11 @@ struct FamilyChangePasswordView: View {
             .disabled(busy)
         }
         .interactiveDismissDisabled(busy)
+        .alert("Password changed", isPresented: $shouldReconnect) {
+            Button("Back to settings") { dismiss() }
+        } message: {
+            Text("Log in again with your new password to reconnect shared activities.")
+        }
         .onDisappear {
             request?.cancel()
             clearPasswords()
@@ -279,6 +285,9 @@ struct FamilyChangePasswordView: View {
                 guard !Task.isCancelled else { return }
                 clearPasswords()
                 dismiss()
+            } catch is FamilyPasswordRefreshError {
+                clearPasswords()
+                shouldReconnect = true
             } catch is CancellationError {
             } catch {
                 guard !Task.isCancelled else { return }
