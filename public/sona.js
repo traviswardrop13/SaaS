@@ -3578,7 +3578,13 @@
     if (!/^\S+@\S+\.\S+$/.test(email)) return { ok: false, error: "Enter a valid email." };
     try {
       const r = await fetch("/api/subscription?email=" + encodeURIComponent(email));
-      const j = await r.json();
+      // A response that is not JSON (an HTML error page, an empty body) used
+      // to fall through to the network message below, so a 401 or a 500 was
+      // told to the parent as "check your connection".
+      let j = null;
+      try { j = await r.json(); } catch (e) {
+        return { ok: false, error: "Sona couldn't check family access (" + (r.status || "error") + ")." };
+      }
       if (j && j.ok && j.active) {
         // "apple": the server recognized an App Store purchase by this address
         // (RevenueCat's webhook). Kept as its own source, so a later "nothing
@@ -3597,8 +3603,8 @@
         } catch (e) {}
         return { ok: true, active: false };
       }
-      return { ok: false, error: (j && j.error) || "Couldn’t check right now." };
-    } catch (e) { return { ok: false, error: "Network error. Try again." }; }
+      return { ok: false, error: (j && j.error) || ("Sona couldn't check family access (" + (r.status || "error") + ").") };
+    } catch (e) { return { ok: false, error: "Couldn't reach Sona. Check your connection and try again." }; }
   }
   // A web restore of an App Store plan (source "revenuecat") is not Apple's
   // own check, so iapRefresh never clears it. Ask the server again on the

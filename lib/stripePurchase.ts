@@ -208,6 +208,91 @@ export function isLifetimeGrant(raw: unknown): boolean {
   return grantRefs(raw).length > 0;
 }
 
+/** Stripe search quotes a string in single quotes. Escape a quote or backslash so an address cannot change the query. */
+export function stripeSearchQuote(value: string): string {
+  return value.replace(/\\/g, "\\\\").replace(/'/g, "\\'");
+}
+
+/**
+ * A payment-link buyer recorded as a Stripe customer, not as a subscription.
+ * The $27 link often creates no customer (`customer_creation: if_required`)
+ * and never a subscription. When the webhook's `parentlife:` grant is missing
+ * — the purchase arrived before that recorder shipped, or the event was
+ * answered before this price was known — Restore still has the customer
+ * someone recorded: metadata `access` lifetime, matched to the address the
+ * parent types (the customer's own email, or `paid_by` when that customer is
+ * the child's account).
+ */
+export function customerLifetime(customer: unknown, email: string): boolean {
+  const c = obj(customer);
+  if (c.deleted === true) return false;
+  const md = obj(c.metadata);
+  if (String(md.access || "").trim().toLowerCase() !== "lifetime") return false;
+  const want = cleanEmail(email);
+  if (!want) return false;
+  return cleanEmail(c.email) === want || cleanEmail(md.paid_by) === want;
+}
+
+/** The payment the customer metadata names, when it is a payment intent. */
+export function lifetimePaymentRefFromCustomer(customer: unknown): string {
+  const pi = obj(obj(customer).metadata).paid_payment_intent;
+  return typeof pi === "string" && pi.startsWith("pi_") ? pi : "";
+}
+
+type LifetimeSearch = {
+  customers: {
+    search?: (args: { query: string; limit: number }) => Promise<{ data?: unknown[] }>;
+  };
+};
+
+/**
+ * `yes` when one of these customers paid for lifetime access and that payment
+ * is not refunded. `refunded` when the only matches were refunded, so a
+ * complimentary subscription on the same customer must not put the access
+ * back. `no` when nothing matched. `unknown` when the payer search or the
+ * refund mark did not answer: that is not "never paid". `listed` is
+ * customers.list for the typed address. Search runs only when that list has
+ * no lifetime customer, for `paid_by`. `refunded` is the app's own refund
+ * mark (parentlife:refunded:<payment>): yes, no, or unknown.
+ */
+export async function paymentLinkLifetime(
+  stripe: LifetimeSearch,
+  email: string,
+  listed: unknown[],
+  refunded: (ref: string) => Promise<"yes" | "no" | "unknown">,
+): Promise<"yes" | "refunded" | "no" | "unknown"> {
+  const want = cleanEmail(email);
+  if (!want) return "no";
+  const seen = new Map<string, unknown>();
+  const add = (c: unknown) => {
+    const id = idOf(c) || cleanEmail(obj(c).email);
+    if (id && !seen.has(id)) seen.set(id, c);
+  };
+  for (const c of listed) if (customerLifetime(c, want)) add(c);
+  if (seen.size === 0 && typeof stripe.customers.search === "function") {
+    const query = "metadata['access']:'lifetime' AND metadata['paid_by']:'" + stripeSearchQuote(want) + "'";
+    try {
+      const found = await stripe.customers.search({ query, limit: 10 });
+      for (const c of found.data || []) if (customerLifetime(c, want)) add(c);
+    } catch {
+      // The list did not see this address. A failed search is not "nobody paid".
+      return "unknown";
+    }
+  }
+  let blocked = false;
+  let unread = false;
+  for (const c of seen.values()) {
+    const ref = lifetimePaymentRefFromCustomer(c);
+    if (!ref) return "yes";
+    const state = await refunded(ref);
+    if (state === "unknown") { unread = true; continue; }
+    if (state === "yes") { blocked = true; continue; }
+    return "yes";
+  }
+  if (unread) return "unknown";
+  return blocked ? "refunded" : "no";
+}
+
 export type GrantKv = (cmd: (string | number)[]) => Promise<unknown>;
 export type GrantSave = "saved" | "refunded" | "failed";
 export type GrantDrop = "noted" | "revoked" | "kept" | "failed";

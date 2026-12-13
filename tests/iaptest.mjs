@@ -1110,6 +1110,7 @@ ok("no pageerrors", errs.length === 0, errs.join(" | "));
   const lifeSrc = strip(readFileSync(ROOT + "/../lib/stripePurchase.ts", "utf8"));
   ok("…a one-time parent purchase is the webhook's grant for a configured price, read here",
     /parentLifeKey/.test(sub) && /isLifetimeGrant/.test(sub) && /kind:\s*"once"/.test(sub) &&
+    /paymentLinkLifetime/.test(sub) && /paid_by/.test(lifeSrc) &&
     /parentlife:/.test(lifeSrc) && /price_1Ugr3MEg0RAWkp6ZqwJq9gQt/.test(lifeSrc) && /plink_1UlFeaEg0RAWkp6ZTdItxVnH/.test(lifeSrc));
   ok("…and a live subscription still restores, on any billing interval",
     /kind:\s*"subscription"/.test(sub) && /status === "active" \|\| s\.status === "trialing"/.test(sub));
@@ -1201,6 +1202,8 @@ ok("no pageerrors", errs.length === 0, errs.join(" | "));
     const reply = await pg.evaluate(() => window.__subReply);
     if (!reply) return route.fulfill({ status: 500, body: "{}" });
     if (reply.boom) return route.abort("failed");
+    if (reply.html) return route.fulfill({ status: reply.status || 500, contentType: "text/html", body: "<html>nope</html>" });
+    if (reply.status) return route.fulfill({ status: reply.status, contentType: "application/json", body: JSON.stringify({ ok: false, error: reply.error || "" }) });
     await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(reply) });
   });
 
@@ -1223,6 +1226,14 @@ ok("no pageerrors", errs.length === 0, errs.join(" | "));
   r = await webSays(false, { reply: { boom: true } });
   ok("a failed request is not a cancellation on the web rail either",
     r.r.ok === false && r.sub.active === true, JSON.stringify(r));
+
+  r = await webSays(false, { reply: { html: true, status: 500 }, sub: { active: true, source: "stripe", email: "parent@example.com" } });
+  ok("a server page instead of an answer names the error and does not blame the connection",
+    r.r.ok === false && /500/.test(r.r.error || "") && !/network|internet|connection/i.test(r.r.error || "") && r.sub.active === true, JSON.stringify(r));
+
+  r = await webSays(false, { reply: { status: 401, error: "Sign in to restore." }, sub: { active: true, source: "stripe", email: "parent@example.com" } });
+  ok("a refused check shows the reason it was refused",
+    r.r.ok === false && r.r.error === "Sign in to restore." && r.sub.active === true, JSON.stringify(r));
 
   r = await pg.evaluate(() => {
     localStorage.setItem("sona.sub.v1", JSON.stringify({ active: true, source: "revenuecat", email: "parent@example.com", exp: Date.now() - 1000, checked: Date.now() }));
