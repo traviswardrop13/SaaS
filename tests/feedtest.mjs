@@ -153,7 +153,10 @@ await page.waitForFunction(() => /Where's the/.test(document.getElementById("bMa
 await page.waitForTimeout(8600);
 t = await page.evaluate(() => ({ mic: !document.getElementById("micBtn").hidden, locked: document.getElementById("grid").classList.contains("locked") }));
 ok("a quiet window: no mic button yet (Echo is asking again), and the pictures stay locked", !t.mic && t.locked, JSON.stringify(t));
-await page.waitForFunction(() => window.__mic.live === 1, null, { timeout: 8000 });
+// On headless macOS the native voice can finish via speakFallback's
+// 9-second watchdog. Give the repeated prompt the same room as the first
+// prompt. Both quiet listening windows and their lock checks stay unchanged.
+await page.waitForFunction(() => window.__mic.live === 1, null, { timeout: process.platform === "darwin" ? 12000 : 8000 });
 await page.waitForTimeout(8600);
 t = await page.evaluate(() => ({ mic: !document.getElementById("micBtn").hidden, live: window.__mic.live, locked: document.getElementById("grid").classList.contains("locked"), sub: document.getElementById("bSub").textContent, fed: document.getElementById("plate").dataset.fed }));
 ok("a second quiet window closes the mic, keeps the pictures locked and shows the mic button", t.mic && t.live === 0 && t.locked && /Tap the mic/.test(t.sub) && /1\/5/.test(t.fed), JSON.stringify(t));

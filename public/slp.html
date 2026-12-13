@@ -86,6 +86,8 @@
     from the URL: the session decides whose caseload this is.
   -->
   <link href="/fonts.css" rel="stylesheet">
+  <link href="/studio-dashboard.css" rel="stylesheet">
+  <link href="/studio-copilot.css" rel="stylesheet">
   <style>
     /* SLPCLEAN1 (17 Nov 2026, Travis: "a clean white, simple look"). White
        surfaces, light hairlines, one accent (teal) for the primary button,
@@ -834,6 +836,7 @@
         <div class="page-header">
           <div><h1>Caseload</h1><p>Review home practice, copy notes, and assign homework.</p></div>
           <div class="spacer"></div>
+          <button class="btn green sm noprint" id="clCopilot" type="button" aria-haspopup="dialog" hidden>Plan the week</button>
           <button class="btn ghost sm noprint" id="clAdd"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg> Create a web invite</button>
         </div>
         <div class="card" id="invComposer" style="display:none;">
@@ -931,7 +934,7 @@
           <button class="btn ghost sm noprint" id="chNoteBtn">Copy progress note</button>
           <button class="btn ghost sm noprint" id="chPrint">Print</button>
         </div>
-        <div class="child-tabs noprint" role="group" aria-label="Child workspace"><button class="filter-tab" data-child-view="overview" aria-pressed="true">Overview</button><button class="filter-tab" data-child-view="homework" aria-pressed="false">Quick homework</button><span class="spacer"></span><button class="btn ghost sm" id="chPlanBtn" type="button"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="7" width="19" height="11" rx="5.5"/><path d="M7.5 10.5v4M5.5 12.5h4"/><circle cx="15.5" cy="11.5" r="1" fill="currentColor"/><circle cx="17.5" cy="13.5" r="1" fill="currentColor"/></svg> Session games</button></div>
+        <div class="child-tabs noprint" role="group" aria-label="Child workspace"><button class="filter-tab" data-child-view="overview" aria-pressed="true">Overview</button><button class="filter-tab" data-child-view="homework" aria-pressed="false">Quick homework</button><span class="spacer"></span><button class="btn sm" id="chStudio" type="button" aria-haspopup="dialog" hidden>Sona Studio</button><button class="btn ghost sm" id="chPlanBtn" type="button"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="7" width="19" height="11" rx="5.5"/><path d="M7.5 10.5v4M5.5 12.5h4"/><circle cx="15.5" cy="11.5" r="1" fill="currentColor"/><circle cx="17.5" cy="13.5" r="1" fill="currentColor"/></svg> Session games</button></div>
         <div class="send-success" id="childSaved" role="status" hidden></div>
         <div class="twocol workflow-panel" id="chOverview">
           <div>
@@ -1380,7 +1383,7 @@
         <p class="sub">This password shows only now. The family can change it in Sona's Settings, and you can make a new one from Caseload.</p>
         <label class="fl" for="famMsg">Ready-to-send message</label>
         <textarea class="fam-msg" id="famMsg" readonly></textarea>
-        <div class="fam-actions"><button class="btn" id="famCopy" type="button">Copy message</button><a class="btn ghost" id="famText" hidden>Text it</a><button class="btn ghost" id="famAnother" type="button">Add another family</button></div>
+        <div class="fam-actions"><button class="btn sm" id="famStudio" type="button" aria-haspopup="dialog" hidden>Sona Studio</button><button class="btn" id="famCopy" type="button">Copy message</button><a class="btn ghost" id="famText" hidden>Text it</a><button class="btn ghost" id="famAnother" type="button">Add another family</button></div>
       </div>
     </div>
   </dialog>
@@ -1411,6 +1414,17 @@
   </div>
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
   <script src="/sona.js"></script>
+  <script src="/studio-brief.js"></script>
+  <script src="/studio-script.js"></script>
+  <script src="/studio-original.js"></script>
+  <script src="/studio-playtest.js"></script>
+  <script src="/imagine-art.js"></script>
+  <script src="/imagine-game.js"></script>
+  <script src="/imagine-book.js"></script>
+  <script src="/imagine.js"></script>
+  <script src="/studio-original-ui.js"></script>
+  <script src="/studio-dashboard.js"></script>
+  <script src="/studio-copilot.js"></script>
   <script>
     // Only the local fixture server opts in. Deployed pages default closed.
     // The clinicians' own iPhone app (SLPAPP1): set in the page's first
@@ -1496,6 +1510,53 @@
       return parts.join(" · ");
     }
 
+    // The clinician's roster read advertises Studio, not a local entitlement.
+    // Each editor opens against one login, and only the server may share to it.
+    var studioEnabled=false;
+    function inviteStudio(button,inv,user,recipient){
+      button.hidden=!studioEnabled||!inv||!inv.token||!user;
+      button.onclick=button.hidden?null:function(){
+        if(studioEnabled)window.SonaStudio.open({inv:inv.token,label:inv.label,username:user,recipient:recipient,
+          sounds:inv.sounds,interests:knownInterests(inv.interests),position:inv.pos,locked:!!(inv.sounds&&inv.sounds.length),assigned:!!(inv.sounds&&inv.sounds.length)});
+      };
+    }
+    function childStudio(k){
+      var hw=k.hw&&k.hw.status==="active"&&k.hw.hw;
+      return {cid:k.childId,label:k.d.name,username:k.login.user,recipient:k.login.studioRecipient,sounds:k.d.targets,
+        interests:knownInterests(hw&&hw.interests),locked:!!(hw&&hw.sounds&&hw.sounds.length),position:hw&&hw.pos,
+        assigned:!!hw,customWords:!!(hw&&hw.words&&hw.words.length),due:hw&&hw.due};
+    }
+    function weeklyLogins(){
+      var rows=[];
+      KIDS.forEach(function(k){
+        if(k.d.archived||!k.login||!k.login.user)return;
+        var row=childStudio(k);
+        row.selected=!!SELECTED[k.childId];
+        rows.push(row);
+      });
+      INVITES.forEach(function(inv){
+        if(inv.claimedBy||!inv.login||!inv.login.user||!inv.token)return;
+        var fixed=!!(inv.sounds&&inv.sounds.length);
+        rows.push({inv:inv.token,label:inv.label,username:inv.login.user,recipient:inv.login.studioRecipient,
+          sounds:inv.sounds,interests:knownInterests(inv.interests),position:inv.pos,locked:fixed,assigned:fixed});
+      });
+      return rows;
+    }
+    function updateCopilot(){
+      var b=$("clCopilot");
+      b.hidden=!studioEnabled||!window.SonaCopilot||!weeklyLogins().length;
+      b.onclick=b.hidden?null:function(){
+        if(studioEnabled&&!dashLocked())window.SonaCopilot.open(weeklyLogins());
+      };
+    }
+    function invitationButton(parent,inv){
+      if(!studioEnabled||!inv||!inv.login||!inv.login.user)return;
+      var b=parent.querySelector("[data-studio]")||document.createElement("button");
+      b.className="btn sm";b.type="button";b.textContent="Sona Studio";
+      b.setAttribute("data-studio","");b.setAttribute("aria-haspopup","dialog");
+      inviteStudio(b,inv,inv.login.user,inv.login.studioRecipient);
+      parent.insertBefore(b,parent.firstChild);
+    }
     var code="", account=null, KIDS=[], INVITES=[], CONFIGURED=true, CURRENT=null, BULK=null, LOADED=false, LOADING=false, LOAD_QUEUE=[];
     // Under this many attempts a pass rate is "too few to read" and no
     // percentage is shown — the person who will paste it into an IEP note
@@ -1586,6 +1647,9 @@
         // that removed this clinician) takes the server's word for it, so
         // the route after this goes where a locked page goes, never to an
         // empty Today ("nobody practiced").
+        studioEnabled=!!(j&&j.ok&&j.studioEnabled===true&&window.SonaStudio&&window.SonaBrief);
+        if(!studioEnabled&&window.SonaStudio)window.SonaStudio.close();
+        if(!studioEnabled&&window.SonaCopilot)window.SonaCopilot.close();
         if(j&&j.needPlan){LOCKED_SERVER=true;if(PLAN&&PLAN.dashboard)PLAN.dashboard.open=false;KIDS=[];INVITES=[];pruneNoteDrafts(KIDS);LOADED=true;settled(true);return;}
         if(!j||!j.ok){settled(false);return;}
         CONFIGURED=j.configured!==false;
@@ -1672,7 +1736,7 @@
       switchPage(name,arg);
       if(name==="child")setChildView(h[2]||"overview");
     }
-    window.addEventListener("hashchange",route);
+    window.addEventListener("hashchange",function(){if(window.SonaStudio)window.SonaStudio.close();if(window.SonaCopilot)window.SonaCopilot.close();route();});
     document.querySelectorAll(".nav-item[data-page]").forEach(function(n){ n.onclick=function(e){e.preventDefault();go(n.dataset.page);}; });
 
     function setMenu(open){
@@ -2093,10 +2157,21 @@
     // its own row (its practice is its own), and the line says so.
     function paintChildLogin(k){
       var card=$("chLoginCard"), lg=k&&k.login; $("chLoginOut").hidden=true; $("chLoginOut").innerHTML="";
+      $("chStudio").hidden=!studioEnabled||!lg;
+      $("chStudio").onclick=$("chStudio").hidden?null:function(){
+        if(!studioEnabled||!CURRENT||CURRENT.childId!==k.childId)return;
+        window.SonaStudio.open(childStudio(k));
+      };
       card.hidden=!lg; if(!lg)return;
-      $("chLoginLine").innerHTML='Username: <b>'+esc(lg.user)+'</b>. '+(lg.own?"The family chose their own password, so you don't know it. ":"")+"They can log in to Sona with it on another phone or tablet, which shows up here as its own row.";
+      function describeLogin(login){
+        $("chLoginLine").innerHTML='Username: <b>'+esc(login.user)+'</b>. '+(login.own?"The family chose their own password, so you don't know it. ":"")+"They can log in to Sona with it on another phone or tablet, which shows up here as its own row.";
+      }
+      describeLogin(lg);
       $("chLoginNew").disabled=false; $("chLoginDel").disabled=false;
-      $("chLoginNew").onclick=function(){ makeLogin({childId:k.childId},$("chLoginOut"),$("chLoginNew"),function(){ k.login={user:lg.user,own:false}; }); };
+      $("chLoginNew").onclick=function(){ makeLogin({childId:k.childId},$("chLoginOut"),$("chLoginNew"),function(j){
+        k.login={user:j.user,own:false,studioRecipient:j.studioRecipient};
+        describeLogin(k.login);
+      }); };
       $("chLoginDel").onclick=function(){ dropLogin({childId:k.childId},$("chLoginDel"),function(){ loadAll(function(){if(CURRENT&&CURRENT.childId===k.childId)renderChild(k.childId);}); }); };
     }
     // CHILDGAMES1: the games this child sees on Home, and a way to change them
@@ -2454,7 +2529,17 @@
       fetch("/api/slp/login",{method:"DELETE",headers:{"Content-Type":"application/json"},body:JSON.stringify(ref)}).then(function(r){return r.json();}).then(function(j){btn.disabled=false;if(!j||!j.ok){notify((j&&j.error)||"Couldn’t delete the login. Try again.");return;}done();}).catch(function(){btn.disabled=false;notify("Couldn’t delete the login. Try again.");});
     }
     var LAST_INV="";
-    $("invMakeLogin").onclick=function(){ if(LAST_INV)makeLogin({inv:LAST_INV},$("invLoginOut"),$("invMakeLogin"),function(){$("invMakeLogin").textContent="New password";}); };
+    $("invMakeLogin").onclick=function(){
+      if(LAST_INV)makeLogin({inv:LAST_INV},$("invLoginOut"),$("invMakeLogin"),function(j){
+        $("invMakeLogin").textContent="New password";
+        var inv=INVITES.find(function(i){return i.token===LAST_INV;});
+        if(inv){
+          inv.login={user:j.user,own:false,studioRecipient:j.studioRecipient};
+          invitationButton($("invLoginOut"),inv);
+          if(studioEnabled)renderInvite();
+        }
+      });
+    };
     function invInit(){
       if(invReady)return; invReady=true;
       interestPicker("invInterests",[]);
@@ -2477,6 +2562,7 @@
       $("snip").value=link?"Hi! Here's the Sona link I mentioned — a fun app where your child can practice their speech sounds at home. "+familyOffer()+" Open it on the phone your child will use, set them up in about 30 seconds, and say yes to sharing practice with me so I can see it add up.\n\nYour family invite (start here):\n"+link+"\n\nDownload for iPhone or iPad:\n"+APP_STORE_URL:"";
     }
     function renderInvite(){
+      updateCopilot();
       invInit();
       var pending=INVITES.filter(function(i){return !i.claimedBy;}), host=$("invList");
       $("invCount").textContent=pending.length?pending.length+" waiting":"";
@@ -2484,7 +2570,20 @@
       host.innerHTML=pending.map(function(i){ return '<div class="kid"><div class="kidtop"><span class="kidname">'+esc(i.label||i.child||"—")+'</span>'+(i.age?'<span class="sub" style="display:inline;">age '+esc(i.age)+'</span>':'')+'<span class="kidwhen">invited '+esc(agoText(i.createdAt))+(i.expiresAt?' · deletes itself '+esc(niceDate(i.expiresAt)):'')+'</span></div><div class="sub">'+(((i.sounds&&i.sounds.length)||i.useFamilySounds)?esc(planSummary(i)):'no target set')+'</div>'+(i.login?'<div class="sub login-line">Login: <b>'+esc(i.login.user)+'</b>'+(i.login.own?' · the family chose their own password':'')+'</div>':'')+'<div class="row" style="margin-top:8px;"><button class="btn ghost sm" data-copy="'+esc(i.token)+'">Copy link</button><button class="btn ghost sm" data-msg="'+esc(i.token)+'">Copy message</button><button class="btn ghost sm" data-login="'+esc(i.token)+'">'+(i.login?'New password':'Make a login')+'</button>'+(i.login?'<button class="btn ghost sm" data-unlogin="'+esc(i.token)+'">Delete login</button>':'')+'<button class="btn danger sm" data-del="'+esc(i.token)+'">Cancel invite</button></div><div class="login-out" data-loginout="'+esc(i.token)+'" hidden></div></div>'; }).join("");
       host.querySelectorAll("[data-copy]").forEach(function(b){b.onclick=function(){copyInvite(b.dataset.copy,b);};});
       host.querySelectorAll("[data-msg]").forEach(function(b){b.onclick=function(){copyInvite(b.dataset.msg,b,true);};});
-      host.querySelectorAll("[data-login]").forEach(function(b){b.onclick=function(){ var t=b.dataset.login; makeLogin({inv:t},host.querySelector('[data-loginout="'+t+'"]'),b,function(j){ INVITES.forEach(function(x){if(x.token===t)x.login={user:j.user,own:false};}); b.textContent="New password"; }); };});
+      host.querySelectorAll("[data-login]").forEach(function(b,index){
+        var invite=pending[index], t=b.dataset.login;
+        if(invite.login)invitationButton(b.parentNode,invite);
+        b.onclick=function(){
+          makeLogin({inv:t},host.querySelector('[data-loginout="'+t+'"]'),b,function(j){
+            invite.login={user:j.user,own:false,studioRecipient:j.studioRecipient};
+            var line=b.closest(".kid").querySelector(".login-line");
+            if(line)line.textContent="Login: "+j.user;
+            updateCopilot();
+            b.textContent="New password";
+            invitationButton(b.parentNode,invite);
+          });
+        };
+      });
       host.querySelectorAll("[data-unlogin]").forEach(function(b){b.onclick=function(){ dropLogin({inv:b.dataset.unlogin},b,function(){loadAll(function(){renderCaseload();});}); };});
       host.querySelectorAll("[data-del]").forEach(function(b){b.onclick=function(){ b.disabled=true; fetch("/api/slp/invite",{method:"DELETE",headers:{"Content-Type":"application/json"},body:JSON.stringify({token:b.dataset.del})}).then(function(r){return r.json();}).then(function(j){if(!j||!j.ok)throw new Error((j&&j.error)||"Couldn’t cancel this invite.");loadAll(function(){renderCaseload();});}).catch(function(e){b.disabled=false;notify(e.message||"Couldn’t cancel this invite. Try again.");}); };});
     }
@@ -3357,6 +3456,7 @@
     function famForm(){
       $("famMsg").value="";$("famPass").textContent="";$("famUser").textContent="";$("famSent").textContent="";$("famText").removeAttribute("href");
       $("famPractice").open=false;interestPicker("famInterests",[]);goalOptions("famReps",0,"Family’s goal");
+      inviteStudio($("famStudio"),null,null);
       $("famForm").hidden=false;$("famDone").hidden=true;$("famErr").textContent="";
       $("famEmail").value="";$("famLabel").value="";$("famAge").value="";FAM_SEL={};$("famGo").textContent=famAction();
       $("famPos").value="mix";$("famGamesAll").checked=true;FAM_GAMES={};$("famGameGrid").hidden=true;$("famGameGrid").innerHTML="";
@@ -3410,6 +3510,7 @@
         $("famSent").textContent=!email?"Login ready. Copy the message to share with the family.":sent?"Sent to "+email+".":(j.emailError||"The email didn't go out.")+" Copy the message below or text it instead.";
         $("famSent").classList.toggle("bad",!!email&&!sent);
         $("famUser").textContent=j.user;$("famPass").textContent=j.password;
+        inviteStudio($("famStudio"),j.invite,j.user,j.studioRecipient);
         var msg=famMessage(j.user,j.password,link);
         $("famMsg").value=msg;
         var phone=window.matchMedia&&(matchMedia("(pointer:coarse)").matches||matchMedia("(max-width:768px)").matches);
@@ -3451,7 +3552,7 @@
     };
     if(SLP_APP)$("exportCsv").textContent="Share CSV";
     $("appLockOut").onclick=function(){$("logout").click();};
-    $("logout").onclick=function(e){e.preventDefault();fetch("/api/slp/auth/logout",{method:"POST"}).then(function(){location.replace("/slp-login.html");}).catch(function(){location.replace("/slp-login.html");});};
+    $("logout").onclick=function(e){e.preventDefault();if(window.SonaStudio)window.SonaStudio.close();if(window.SonaCopilot)window.SonaCopilot.close();fetch("/api/slp/auth/logout",{method:"POST"}).then(function(){location.replace("/slp-login.html");}).catch(function(){location.replace("/slp-login.html");});};
     function boot(){
       if(window.__sonaFamilyRedirect)return;
       fetch("/api/slp/auth/me").then(function(r){return r.json();}).then(function(j){

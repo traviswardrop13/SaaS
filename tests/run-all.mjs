@@ -7,6 +7,25 @@ import path from "path";
 
 const dir = path.dirname(fileURLToPath(import.meta.url));
 const SUITES = [
+  "studiotest.mjs", // Topic matching, authoring, moderation and guided content
+  "studioWorldGuidedtest.mjs", // Personalized game routes and creation controls
+  "studioBlueprinttest.mjs",
+  "studioCopilottest.mjs",
+  "studioAccesstest.mjs", // Separate parent & SLP creation rights
+  "studioSharingtest.mjs", // Signed drafts, family login binding and removal
+  "studioDashboardtest.mjs", // Scoped creation, review and publication
+  "studioMotiontest.mjs", // Programmed trajectories and tones
+  "studioScripttest.mjs", // Bounded game language, solver, art and coloring
+  "studioOriginalApitest.mjs", // Model, review, usage limits and signed delivery
+  "studioImagineParitytest.mjs", // Deterministic private scene generation
+  "studioImagineApitest.mjs", // Signed Studio drafts from strict design choices
+  "studioImagineDashboardtest.mjs", // Clinician edits and family handoff
+  "studioOriginalDashboardtest.mjs", // Per-family authorship and revisions
+  "studioPlaytesttest.mjs", // Author-side diagnostics, reachability and visual reuse
+  "studioAuthortest.mjs", // Private staging writer and export
+  "studioJobstest.mjs", // Durable generation worker, rights and retries
+  "studioBenchmarktest.mjs", // Capped, resumable staging trials
+  "studioCoststest.mjs", // Aggregate ledger and interactive cost estimates
   "syntaxtest.mjs",// SYNTAX1: every inline script parses — a broken block kills its whole page
   "domaintest.mjs", // APPHOST1: the app moves to app.speaksona.com and each phone's Sona moves with it, once, from www (never overwriting, never from another site)
   "freetest.mjs",  // FREE1: Sona is free — the two switches agree and no door takes money
