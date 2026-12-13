@@ -1,0 +1,893 @@
+{
+  "summary": {
+    "projects": 50,
+    "firstCompiled": 40,
+    "firstClear": 39,
+    "changed": 39,
+    "finalClear": 50,
+    "uniqueScenes": 250
+  },
+  "rows": [
+    {
+      "id": "01",
+      "category": "game",
+      "sound": "R",
+      "title": "Pep and the Orbit Taco Truck",
+      "first": {
+        "page": 4,
+        "status": "trapped",
+        "states": 3993,
+        "transitions": 4011,
+        "trapped": 3980,
+        "path": [
+          {
+            "type": "tap",
+            "id": "blue",
+            "target": ""
+          },
+          {
+            "type": "tap",
+            "id": "blue",
+            "target": ""
+          },
+          {
+            "type": "tap",
+            "id": "blue",
+            "target": ""
+          },
+          {
+            "type": "tap",
+            "id": "blue",
+            "target": ""
+          },
+          {
+            "type": "tap",
+            "id": "blue",
+            "target": ""
+          }
+        ]
+      },
+      "changed": true,
+      "final": {
+        "status": "clear"
+      },
+      "scenes": 4,
+      "bytes": 11434,
+      "fingerprint": "1755012ebfb4fe33946215cdfca42681b8f8860e02b4bd675bcc42d07c82db8f",
+      "notes": "Gated the last order tap to the opening state. Repeated taps could skip recipe steps and leave the game stuck."
+    },
+    {
+      "id": "02",
+      "category": "game",
+      "sound": "SH",
+      "title": "Pip and the Seabed Sneaker Shop",
+      "first": {
+        "status": "compiler"
+      },
+      "changed": true,
+      "final": {
+        "status": "clear"
+      },
+      "scenes": 4,
+      "bytes": 12009,
+      "fingerprint": "591cf31d5d7c57e1db3ba36483bf9a4c3adc2b6eded27ff3e0b6f7b28863a609",
+      "notes": "Removed a decorative plant to keep each board within the twelve actor limit. Moved the shell into its place."
+    },
+    {
+      "id": "03",
+      "category": "game",
+      "sound": "B",
+      "title": "Momo and the Giggling Pins",
+      "first": {
+        "status": "clear"
+      },
+      "changed": false,
+      "final": {
+        "status": "clear"
+      },
+      "scenes": 4,
+      "bytes": 11009,
+      "fingerprint": "bf70e5801916ebda9aafefeda1547f8dee60a67654c7354d593211b6e8a31160",
+      "notes": "No repairs. The first and final manuscripts are identical."
+    },
+    {
+      "id": "04",
+      "category": "game",
+      "sound": "T",
+      "title": "Tig Takes the Half Pipe",
+      "first": {
+        "status": "clear"
+      },
+      "changed": true,
+      "final": {
+        "status": "clear"
+      },
+      "scenes": 6,
+      "bytes": 15561,
+      "fingerprint": "992bcda85e29994d0f211f2bd2463214e7bc06f9d942aa09c1618d7e6a9e4f0b",
+      "notes": "Reduced the cheering crowd and adjusted the trick heights to leave headroom for jumps and keep the winning crowd inside the stage."
+    },
+    {
+      "id": "05",
+      "category": "game",
+      "sound": "V",
+      "title": "Vivi and the Butterfly Volcano",
+      "first": {
+        "status": "clear"
+      },
+      "changed": false,
+      "final": {
+        "status": "clear"
+      },
+      "scenes": 4,
+      "bytes": 11973,
+      "fingerprint": "bcc51f0da0cc2ada0787444a82bffbeb3c8315b8370a4e70b3749d5c7c39f67a",
+      "notes": "No repairs. The first and final manuscripts are identical."
+    },
+    {
+      "id": "06",
+      "category": "game",
+      "sound": "D",
+      "title": "Dots Gets a Dazzling Grin",
+      "first": {
+        "status": "clear"
+      },
+      "changed": false,
+      "final": {
+        "status": "clear"
+      },
+      "scenes": 4,
+      "bytes": 11144,
+      "fingerprint": "9ddef03bfd854b3b8461ca5c85b081d6356d50671117f90d3d9d1bcb75d41c0a",
+      "notes": "No repairs. The first and final manuscripts are identical."
+    },
+    {
+      "id": "07",
+      "category": "game",
+      "sound": "S",
+      "title": "Kip and the Bubble Lab",
+      "first": {
+        "status": "clear"
+      },
+      "changed": false,
+      "final": {
+        "status": "clear"
+      },
+      "scenes": 4,
+      "bytes": 10736,
+      "fingerprint": "e79a8039fff9b5b2cde2165af4e4c3831292dd4454c32220bc77f71795564da8",
+      "notes": "No repairs. The first and final manuscripts are identical."
+    },
+    {
+      "id": "08",
+      "category": "game",
+      "sound": "L",
+      "title": "The Little Light at Pillow Bay",
+      "first": {
+        "status": "clear"
+      },
+      "changed": true,
+      "final": {
+        "status": "clear"
+      },
+      "scenes": 4,
+      "bytes": 11765,
+      "fingerprint": "152adfb8e4e4a2de4e5f312b510418bc8a52ff28df56dda2c14b6aa4d6fae2dc",
+      "notes": "Added a white center pivot to the rotating mirror. Its diagonal reflection looked disconnected in the rendered turn states."
+    },
+    {
+      "id": "09",
+      "category": "game",
+      "sound": "G",
+      "title": "Dot and the Wobbly Weigh In",
+      "first": {
+        "status": "clear"
+      },
+      "changed": true,
+      "final": {
+        "status": "clear"
+      },
+      "scenes": 4,
+      "bytes": 11640,
+      "fingerprint": "15340d0920a18e17016282a5f4949f88394c82b96303cbdd0fd445af4e47c5a0",
+      "notes": "Show the last fruit color inside the basket when the scale balances, including when only one fruit is needed."
+    },
+    {
+      "id": "10",
+      "category": "game",
+      "sound": "K",
+      "title": "Kit and the Topsy Turvy Cups",
+      "first": {
+        "status": "clear"
+      },
+      "changed": false,
+      "final": {
+        "status": "clear"
+      },
+      "scenes": 6,
+      "bytes": 15077,
+      "fingerprint": "22078623b433063918d09607fe3606b3ed38f54aa8b057c2b4ea531bd1908858",
+      "notes": "No repairs. The first and final manuscripts are identical."
+    },
+    {
+      "id": "11",
+      "category": "game",
+      "sound": "F",
+      "title": "Fenn and the Treetop Taps",
+      "first": {
+        "status": "compiler"
+      },
+      "changed": true,
+      "final": {
+        "status": "clear"
+      },
+      "scenes": 4,
+      "bytes": 10103,
+      "fingerprint": "7b8e31001b3a199dcaa6418854f064f717ef6196dba7c9ea3b0ae04f20647e70",
+      "notes": "Reduced tree and cheek detailing to fit the scene layer limit in the finale. Matched the final line to the change in sky color. Compiled and replayed each winning path. Checked reachable states for actor bounds. Studio playtest reported no warnings."
+    },
+    {
+      "id": "12",
+      "category": "game",
+      "sound": "CH",
+      "title": "The Cheddar Stretch",
+      "first": {
+        "status": "clear"
+      },
+      "changed": false,
+      "final": {
+        "status": "clear"
+      },
+      "scenes": 4,
+      "bytes": 10889,
+      "fingerprint": "d546ae9d6d4c3529ff5a13eef30c544ef1cbafe184934e3cb26ca1e717a0b93d",
+      "notes": "No repairs needed. Compiled and replayed each winning path. Checked reachable states for actor bounds. Studio playtest reported no warnings."
+    },
+    {
+      "id": "13",
+      "category": "game",
+      "sound": "M",
+      "title": "Pip Rolls Round the Moon",
+      "first": {
+        "status": "clear"
+      },
+      "changed": false,
+      "final": {
+        "status": "clear"
+      },
+      "scenes": 4,
+      "bytes": 9694,
+      "fingerprint": "dcbf355a0e29aa1bf50bf8a46d26eb39444208c63e1736c5a94385cc1b373323",
+      "notes": "No repairs needed. Compiled and replayed each winning path. Checked reachable states for actor bounds. Studio playtest reported no warnings."
+    },
+    {
+      "id": "14",
+      "category": "game",
+      "sound": "TH",
+      "title": "Pollen and the Shadow Stage",
+      "first": {
+        "status": "clear"
+      },
+      "changed": true,
+      "final": {
+        "status": "clear"
+      },
+      "scenes": 4,
+      "bytes": 11297,
+      "fingerprint": "06ea5f313b9ecd8ff465f19c1bf70aeb13a40b2b5da7517ede79b5f1d936c83d",
+      "notes": "Guarded the first curtain against repeated scoring, balanced puppet colors and shaded the second performer in the duet. Compiled and replayed each winning path. Checked reachable states for actor bounds. Studio playtest reported no warnings."
+    },
+    {
+      "id": "15",
+      "category": "game",
+      "sound": "N",
+      "title": "Pip and the Button Nests",
+      "first": {
+        "status": "clear"
+      },
+      "changed": false,
+      "final": {
+        "status": "clear"
+      },
+      "scenes": 4,
+      "bytes": 10139,
+      "fingerprint": "a124b213e2767a4147932f6ffb68f1d1c218e2f1eb9eca4db0bf7a3f5b309ca4",
+      "notes": "No repairs needed. Compiled and replayed each winning path. Checked reachable states for actor bounds. Studio playtest reported no warnings."
+    },
+    {
+      "id": "16",
+      "category": "game",
+      "sound": "P",
+      "title": "Oink and the Rolling Pie",
+      "first": {
+        "status": "clear"
+      },
+      "changed": true,
+      "final": {
+        "status": "clear"
+      },
+      "scenes": 6,
+      "bytes": 12330,
+      "fingerprint": "63c0596187c3c63db3a4e69faf3b59d7bf7d325e567f07b9218d2c556da500ed",
+      "notes": "Placed the dough over the pan so it remains visible at the catch. Added a fence, clouds, a pumpkin patch and a cheese-colored prize. Kept hut and truck centers above scenery for pointer controls. Compiled and replayed each winning path. Checked reachable states for actor bounds. Studio playtest reported no warnings."
+    },
+    {
+      "id": "17",
+      "category": "game",
+      "sound": "Z",
+      "title": "Ziggy Snips and Silly Stripes",
+      "first": {
+        "status": "clear"
+      },
+      "changed": true,
+      "final": {
+        "status": "clear"
+      },
+      "scenes": 4,
+      "bytes": 11478,
+      "fingerprint": "d759fb836aaeb334e99b7229481a980e3dde03167fbfdc6fa524e0d53fdcc2e2",
+      "notes": "Disabled redundant taps on the selected bangs and repeated pose requests while retaining free style swaps. Bound the pose tap to the visible stripe layer. Compiled and replayed each winning path. Checked reachable states for actor bounds. Studio playtest reported no warnings."
+    },
+    {
+      "id": "18",
+      "category": "game",
+      "sound": "J",
+      "title": "Rubber Duck Rapids",
+      "first": {
+        "status": "clear"
+      },
+      "changed": false,
+      "final": {
+        "status": "clear"
+      },
+      "scenes": 4,
+      "bytes": 11070,
+      "fingerprint": "8ce4f593cbd08378d2d244442dc3a486c956ef04047ec9e97bf1f3d64ecfa803",
+      "notes": "No repairs needed. Compiled and replayed each winning path. Checked reachable states for actor bounds. Studio playtest reported no warnings."
+    },
+    {
+      "id": "19",
+      "category": "game",
+      "sound": "R",
+      "title": "The Ring Remote",
+      "first": {
+        "status": "clear"
+      },
+      "changed": true,
+      "final": {
+        "status": "clear"
+      },
+      "scenes": 4,
+      "bytes": 11681,
+      "fingerprint": "c7e96fd9a59ab27fdca148f85a76bd7c1aedf233d1f5d31b0adf86c3ca35ce7f",
+      "notes": "Cleared erased command registers to remove duplicate states and allow full playtest exploration. Added waypoints and shortened command prompts. Compiled and replayed each winning path. Checked reachable states for actor bounds. Studio playtest reported no warnings."
+    },
+    {
+      "id": "20",
+      "category": "game",
+      "sound": "SH",
+      "title": "Fin and the Waving Hand",
+      "first": {
+        "status": "clear"
+      },
+      "changed": true,
+      "final": {
+        "status": "clear"
+      },
+      "scenes": 6,
+      "bytes": 13913,
+      "fingerprint": "9afcfefb205b4b6b6881d116a3866594b2bc937dd80114457073504234b2d28d",
+      "notes": "Added aquarium plants, clarified the cheek reward and limited the extra rock to one reveal. Compiled and replayed each winning path. Checked reachable states for actor bounds. Studio playtest reported no warnings."
+    },
+    {
+      "id": "21",
+      "category": "game",
+      "sound": "S",
+      "title": "Pip and the Flurry Moon Open",
+      "first": {
+        "status": "clear"
+      },
+      "changed": false,
+      "final": {
+        "status": "clear"
+      },
+      "scenes": 4,
+      "bytes": 10158,
+      "fingerprint": "66838a10d99c628cb4f9acd13ac4e5874ca8eccf1dd76ff025cd3c18b45a7f41",
+      "notes": "No repairs required. First manuscript retained."
+    },
+    {
+      "id": "22",
+      "category": "game",
+      "sound": "K",
+      "title": "Moss and the Starlight Tent",
+      "first": {
+        "status": "clear"
+      },
+      "changed": false,
+      "final": {
+        "status": "clear"
+      },
+      "scenes": 4,
+      "bytes": 8627,
+      "fingerprint": "cf97562eb5a8ad5f1fe4dbad47a2a434c7e940eb054f18306b259f36d4484959",
+      "notes": "No repairs required. First manuscript retained."
+    },
+    {
+      "id": "23",
+      "category": "game",
+      "sound": "L",
+      "title": "Leo and the Luggage Line",
+      "first": {
+        "status": "clear"
+      },
+      "changed": true,
+      "final": {
+        "status": "clear"
+      },
+      "scenes": 6,
+      "bytes": 12984,
+      "fingerprint": "d265b228aba27d6855aff75f5824db22a739c1de7c38c512df47e57de751ff15",
+      "notes": "Moved the ladder behind Leo to keep his face visible during the climb. Added train art on rounds three and six."
+    },
+    {
+      "id": "24",
+      "category": "game",
+      "sound": "B",
+      "title": "Bix Builds on Blue Bay",
+      "first": {
+        "status": "clear"
+      },
+      "changed": true,
+      "final": {
+        "status": "clear"
+      },
+      "scenes": 4,
+      "bytes": 10170,
+      "fingerprint": "8200cf58ebb873a95ae0d7f42366f609c24414e9a594b0f1f71ac1f2a5739652",
+      "notes": "Trimmed the hull for better cargo clearance. Removed the ball before the moving crane reaches it and moved the final bus away from the hull."
+    },
+    {
+      "id": "25",
+      "category": "game",
+      "sound": "G",
+      "title": "Bean and the Giggle Guitar",
+      "first": {
+        "status": "clear"
+      },
+      "changed": true,
+      "final": {
+        "status": "clear"
+      },
+      "scenes": 4,
+      "bytes": 8974,
+      "fingerprint": "1fe77bedb384ae9e6ceac611154e2998589a8b317758c57b9d06555449632210",
+      "notes": "Changed the final hint to match the visible color sequence. Notes use color changes and sound words within the script language."
+    },
+    {
+      "id": "26",
+      "category": "game",
+      "sound": "F",
+      "title": "Suds and the Sock Pond",
+      "first": {
+        "status": "clear"
+      },
+      "changed": true,
+      "final": {
+        "status": "clear"
+      },
+      "scenes": 4,
+      "bytes": 8998,
+      "fingerprint": "658c864a71dd4f09e9546b1b937f6ec57b5e2821a146a33019ce8bb31cdb36c1",
+      "notes": "Made each mud patch removable so the stripes reappear. Placed the clips over the socks for easier taps."
+    },
+    {
+      "id": "27",
+      "category": "game",
+      "sound": "CH",
+      "title": "Zip and the Butterfly Search",
+      "first": {
+        "status": "clear"
+      },
+      "changed": true,
+      "final": {
+        "status": "clear"
+      },
+      "scenes": 4,
+      "bytes": 9220,
+      "fingerprint": "96adb5e0473b955f816e2ead379b5be4e6bbe0ea014d346ac49e9edefed0332d",
+      "notes": "Made the revealed eye part of the leaf so the full area is one swipe target."
+    },
+    {
+      "id": "28",
+      "category": "game",
+      "sound": "D",
+      "title": "Dot and the Muddy Museum",
+      "first": {
+        "status": "clear"
+      },
+      "changed": true,
+      "final": {
+        "status": "clear"
+      },
+      "scenes": 4,
+      "bytes": 8900,
+      "fingerprint": "cea9cefb7389141818aeb8c154b234667a3ca06c251ba93e2db8cbcdc836449b",
+      "notes": "Drew the actual clue scrap at the first reveal and carried it through to the following puzzle."
+    },
+    {
+      "id": "29",
+      "category": "game",
+      "sound": "M",
+      "title": "Pop and the Moon Bell",
+      "first": {
+        "status": "clear"
+      },
+      "changed": true,
+      "final": {
+        "status": "clear"
+      },
+      "scenes": 4,
+      "bytes": 10400,
+      "fingerprint": "cb222891332b9318fc00ba9372453fb7e182e3e9b708de5e4e00de45b65dc1ba",
+      "notes": "Added a shorter retry after the blue chime. Undo preserves the completed bend and restores the gate choice."
+    },
+    {
+      "id": "30",
+      "category": "game",
+      "sound": "V",
+      "title": "The Sprinkle Hill Scoop Van",
+      "first": {
+        "status": "clear"
+      },
+      "changed": true,
+      "final": {
+        "status": "clear"
+      },
+      "scenes": 6,
+      "bytes": 12798,
+      "fingerprint": "61a266c29ebcc2d88e083df7fcc18244999a170ee7b615fecefdd24cf0a45817",
+      "notes": "Moved the carrot away from the off-center beet scoop so the child can swipe the scoop left without visual overlap."
+    },
+    {
+      "id": "31",
+      "category": "book",
+      "sound": "K",
+      "title": "One Key at the Cloud Hotel",
+      "first": {
+        "status": "compiler"
+      },
+      "changed": true,
+      "final": {
+        "status": "clear"
+      },
+      "scenes": 6,
+      "bytes": 11821,
+      "fingerprint": "2f3a300e75a9ec1f158ef98bbfd6224181cdd90161b02a729c013573d156128b",
+      "notes": "Reordered the kite bow points to prevent zero area, trimmed details on both bedtime spreads to meet the layer ceiling and added Fluff in the hotel window."
+    },
+    {
+      "id": "32",
+      "category": "book",
+      "sound": "TH",
+      "title": "Pip and the Prickle Parade",
+      "first": {
+        "status": "compiler"
+      },
+      "changed": true,
+      "final": {
+        "status": "clear"
+      },
+      "scenes": 10,
+      "bytes": 17353,
+      "fingerprint": "f27aefb56d3619357aec3611ef77a6b9b3674a957d0a51986a71b6070919e710",
+      "notes": "Shortened actor IDs and removed minor highlights to fit the script cap. Adjusted the boat and flower positions. Changed Bud’s listening gesture to match the art."
+    },
+    {
+      "id": "33",
+      "category": "book",
+      "sound": "B",
+      "title": "Bea and the Banana Bus",
+      "first": {
+        "status": "compiler"
+      },
+      "changed": true,
+      "final": {
+        "status": "clear"
+      },
+      "scenes": 6,
+      "bytes": 11620,
+      "fingerprint": "9124eed40c75bc1332d5f880271caf359302358ebee81b19fac73a9cac7c4c24",
+      "notes": "Redrew the top bunk to fit inside the shape bounds. Aligned the ball with the hammock, the island with the sand and the bus with the road. Tightened the beach ending."
+    },
+    {
+      "id": "34",
+      "category": "book",
+      "sound": "J",
+      "title": "Dot and the Runaway Picnic",
+      "first": {
+        "status": "clear"
+      },
+      "changed": true,
+      "final": {
+        "status": "clear"
+      },
+      "scenes": 6,
+      "bytes": 11410,
+      "fingerprint": "07d8dce47b8876744bf0008179fb835448fa46d4b03128a7998c5d5331ffc16b",
+      "notes": "Placed jeep on grass and lowered jet wing. Matched flight and landing text to the pictures."
+    },
+    {
+      "id": "35",
+      "category": "book",
+      "sound": "SH",
+      "title": "Nell and the Other Shoe",
+      "first": {
+        "status": "clear"
+      },
+      "changed": true,
+      "final": {
+        "status": "clear"
+      },
+      "scenes": 10,
+      "bytes": 15230,
+      "fingerprint": "29fde5f8002070b90ac519c83bddff24f95a387e54c063d49373ea0454c0c55c",
+      "notes": "Repositioned boats, sheep and scenery. Added the shirt to Nell and a supporting mast to the shirt sail. Identified the winning shoe in the race."
+    },
+    {
+      "id": "36",
+      "category": "book",
+      "sound": "P",
+      "title": "Penny Paints a Pizza",
+      "first": {
+        "status": "compiler"
+      },
+      "changed": true,
+      "final": {
+        "status": "clear"
+      },
+      "scenes": 6,
+      "bytes": 11601,
+      "fingerprint": "cca273c8d209a215e1391c171bf28d883d208f45508aea3ef20ea7b0c4af59d9",
+      "notes": "Reduced the party crowd and simplified the stargazing scene to fit the layer cap. Moved Tuck’s eyes clear of his shell and matched the cake to the pizza party."
+    },
+    {
+      "id": "37",
+      "category": "book",
+      "sound": "Z",
+      "title": "Zuzu and the Pocket in the Sky",
+      "first": {
+        "status": "clear"
+      },
+      "changed": true,
+      "final": {
+        "status": "clear"
+      },
+      "scenes": 6,
+      "bytes": 11748,
+      "fingerprint": "97c8fcd8e610610b1577e97c5b0662b2f67da810024dc9bb741f27b2b020a943",
+      "notes": "Added a zipper under the sock bow, aligned the zoo gate to the grass, and replaced the unexplained toe with a tickle callback."
+    },
+    {
+      "id": "38",
+      "category": "book",
+      "sound": "R",
+      "title": "Luna and the Little Gold Ring",
+      "first": {
+        "status": "clear"
+      },
+      "changed": true,
+      "final": {
+        "status": "clear"
+      },
+      "scenes": 10,
+      "bytes": 16243,
+      "fingerprint": "512adda26cebd3bbe090c8601200f45dcda72278d1bdc55db5b256edb964f8d7",
+      "notes": "Aligned the umbrella and dish, showed the small moon, drew the boot and added musical notes for the dance."
+    },
+    {
+      "id": "39",
+      "category": "book",
+      "sound": "N",
+      "title": "Nip in the Upside Down Wood",
+      "first": {
+        "status": "clear"
+      },
+      "changed": true,
+      "final": {
+        "status": "clear"
+      },
+      "scenes": 6,
+      "bytes": 11349,
+      "fingerprint": "c3fb84307de84028665b2c62cf9ff44831d62bd640033f4728f257375334b853",
+      "notes": "Rounded the bare acorn, moved the leaf and sling away from his eyes, and aligned the noodle with his mouth. Clarified the upside down woods in the opening."
+    },
+    {
+      "id": "40",
+      "category": "book",
+      "sound": "L",
+      "title": "Sol and the Last Patch of Day",
+      "first": {
+        "status": "clear"
+      },
+      "changed": true,
+      "final": {
+        "status": "clear"
+      },
+      "scenes": 10,
+      "bytes": 17711,
+      "fingerprint": "eea0fe334398117932ccae0f2faf40f2651a658bd62abfbf182bfb9523feaa18",
+      "notes": "Drew eyes and ears on the shadow lion, brought the bottle into the orchard, and added the tree and ribbon of light to the ladder scene."
+    },
+    {
+      "id": "41",
+      "category": "coloring",
+      "sound": "S",
+      "title": "Glowbug Lane",
+      "first": {
+        "status": "clear"
+      },
+      "changed": true,
+      "final": {
+        "status": "clear"
+      },
+      "scenes": 4,
+      "bytes": 12545,
+      "fingerprint": "6cab69fc59cb539ae6a150b6a0272d0fdadd57420168f2a4a06413aa734ff628",
+      "notes": "Made the roof the first paint target on the three two-window houses so the playtest visits every reachable state. Simplified lamp and wall trim."
+    },
+    {
+      "id": "42",
+      "category": "coloring",
+      "sound": "M",
+      "title": "Pip and the Bouncy Moon Wheels",
+      "first": {
+        "status": "compiler"
+      },
+      "changed": true,
+      "final": {
+        "status": "clear"
+      },
+      "scenes": 4,
+      "bytes": 12780,
+      "fingerprint": "5388fb27abc24de1b6f1838ae030dada65bd3139a2a75221fb3002106b6284b4",
+      "notes": "Shortened script labels to meet the character cap. Separated zigzag and dot art so both options show cleanly. Aligned the flagpole with the car."
+    },
+    {
+      "id": "43",
+      "category": "coloring",
+      "sound": "G",
+      "title": "The Whisker Cup Pottery Shop",
+      "first": {
+        "status": "compiler"
+      },
+      "changed": true,
+      "final": {
+        "status": "clear"
+      },
+      "scenes": 4,
+      "bytes": 13202,
+      "fingerprint": "b5cfe2bb6c7a58be0b7961bde41b980036335141cc9f13b1b0f30cc012e3ff2b",
+      "notes": "Reduced extra trim to fit the script budget, separated the spots and stripe drop targets, and shifted the glaze away from the animal eyes."
+    },
+    {
+      "id": "44",
+      "category": "coloring",
+      "sound": "CH",
+      "title": "The Great Chicken Dress Up",
+      "first": {
+        "status": "clear"
+      },
+      "changed": true,
+      "final": {
+        "status": "clear"
+      },
+      "scenes": 4,
+      "bytes": 12614,
+      "fingerprint": "b70d928bbfdc8892a050d711e7ef55e0ebc63c7b97b5c2b475f34ae9b03c5a15",
+      "notes": "Made the hat choice follow painting so the playtest covers all combinations. Added music notes during the dance."
+    },
+    {
+      "id": "45",
+      "category": "coloring",
+      "sound": "F",
+      "title": "Fin and the Rainbow Reef",
+      "first": {
+        "status": "clear"
+      },
+      "changed": true,
+      "final": {
+        "status": "clear"
+      },
+      "scenes": 4,
+      "bytes": 13230,
+      "fingerprint": "802ca50227711c7b3d63bc15f650a770599d540af929d8f43d8c527865b214f6",
+      "notes": "Separated the painted spots from the stripe layers, raised the dorsal fin and added coral buds."
+    },
+    {
+      "id": "46",
+      "category": "coloring",
+      "sound": "D",
+      "title": "Donut Planets on Parade",
+      "first": {
+        "status": "compiler"
+      },
+      "changed": true,
+      "final": {
+        "status": "clear"
+      },
+      "scenes": 4,
+      "bytes": 12812,
+      "fingerprint": "fa44b85c96b326e97d56953a8118d8ca817f26929dc38048cd63195ffd2514d5",
+      "notes": "Changed the jar to a tap control with contrasting sprinkle dyes. Kept the script below the cap and added a second orbit stop."
+    },
+    {
+      "id": "47",
+      "category": "coloring",
+      "sound": "T",
+      "title": "Tavi and the Four Flying Kites",
+      "first": {
+        "status": "compiler"
+      },
+      "changed": true,
+      "final": {
+        "status": "clear"
+      },
+      "scenes": 4,
+      "bytes": 11626,
+      "fingerprint": "addb719dd3f0727f3eb9229c7487f4307b05b155e1d823b62bc312e94b357299",
+      "notes": "Fixed the wing panel vertices and trimmed the last tiger to the layer limit. Both bows can be swapped until launch. Only the chosen bow flies."
+    },
+    {
+      "id": "48",
+      "category": "coloring",
+      "sound": "V",
+      "title": "The Little Flower Market",
+      "first": {
+        "status": "clear"
+      },
+      "changed": true,
+      "final": {
+        "status": "clear"
+      },
+      "scenes": 4,
+      "bytes": 12364,
+      "fingerprint": "1838aa7372701c958c157bc2723c20fea8e2da794da1ced968e1b8c0f87d1429",
+      "notes": "Improved the blossoms from round buds to four petals. Lowered leaves into view and shortened labels to stay under the script limit."
+    },
+    {
+      "id": "49",
+      "category": "coloring",
+      "sound": "J",
+      "title": "Wiggle Jelly Workshop",
+      "first": {
+        "status": "clear"
+      },
+      "changed": true,
+      "final": {
+        "status": "clear"
+      },
+      "scenes": 4,
+      "bytes": 11949,
+      "fingerprint": "f636261cf16c3cae5aeda15353591623993845e7d955f081de8ec07ec3f0cf5c",
+      "notes": "Rounded the tentacles and added a separate star control so the raised interactive layer never covers the face or belly."
+    },
+    {
+      "id": "50",
+      "category": "coloring",
+      "sound": "P",
+      "title": "Pip the Pig Makes Jump Shoes",
+      "first": {
+        "status": "clear"
+      },
+      "changed": true,
+      "final": {
+        "status": "clear"
+      },
+      "scenes": 6,
+      "bytes": 16366,
+      "fingerprint": "28e7947e661c2801a370b455a153429e0c9605de07dd7fc3db3873fedb919dd7",
+      "notes": "Moved shoes outward during the jump so the pig stays visible. Clarified the left shoe drag and added tread, toe patches and face details."
+    }
+  ]
+}

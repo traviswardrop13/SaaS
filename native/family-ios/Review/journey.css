@@ -1,0 +1,276 @@
+/* Lantern Bay uses one set of stage controls and the same project objects as the shelf. */
+#journey{width:min(92%,1180px);margin:27px auto 42px;align-self:start;min-width:0}
+#journey-link{width:100%;min-height:74px;margin-bottom:25px;text-align:left;justify-content:flex-start;gap:14px;color:#f8efff;background:radial-gradient(ellipse 35% 115% at 90% 130%,#4660ab,transparent),linear-gradient(105deg,#2a2965,#493f89);padding:12px 20px;border-radius:21px;box-shadow:0 4px #201f56;font-size:15px;font-weight:700}
+#journey-link:hover{background-color:#362f7c}
+#journey-link>span:last-child{margin-left:auto;display:flex;gap:8px;align-items:center;flex-direction:row-reverse;white-space:nowrap;font-weight:900;color:#ffe292}
+#journey-link strong{font:800 23px/1.1 var(--display);margin-right:15px;color:white}
+#journey-link .j-beacon{width:36px;height:36px;flex-shrink:0;background:#ffda75;clip-path:polygon(50% 0,65% 31%,100% 38%,74% 63%,81% 97%,50% 80%,19% 97%,26% 63%,0 38%,35% 31%)}
+.j-banner{position:relative;isolation:isolate;display:flex;align-items:center;min-height:clamp(335px,30vw,391px);background:linear-gradient(120deg,#242359 24%,transparent 70%),linear-gradient(180deg,#313177 0%,#544c9c 36%,#b88bb8 70%,#443d93 84%);overflow:hidden;color:white;border-radius:32px;box-shadow:0 4px #25255b,0 19px 45px -28px #1a164d9c}
+.j-sky{position:absolute;inset:0;z-index:-2;pointer-events:none;background:radial-gradient(ellipse 60% 40% at 83% 87%,#4868ae,transparent)}
+.j-sky i{position:absolute;background:#fff4c5;border-radius:50%;box-shadow:0 0 5px #ffffc9}
+.j-bay{position:absolute;width:62%;height:auto;bottom:0;right:-.1%;z-index:-1;mask-image:linear-gradient(90deg,transparent,#000 19%);-webkit-mask-image:linear-gradient(90deg,transparent,#000 19%)}
+.j-welcome{width:51%;padding:39px 0 42px clamp(30px,4.2vw,63px)}
+.j-eyebrow{color:#98f7df;font-size:14px;font-weight:900;letter-spacing:.095em;text-transform:uppercase}
+#bay-name{font:800 clamp(50px,6.3vw,85px)/.99 var(--display);letter-spacing:-.044em;margin:14px 0 12px;color:#fffaf0;outline:none}
+#journey-invite{font-size:clamp(17px,1.6vw,21px);color:#f2eaff;line-height:1.43;max-width:400px;text-wrap:pretty}
+.j-actions,.j-row,.j-controls,.j-chapter-info,.j-make,.journey-tools{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.j-actions{margin-top:28px;gap:12px}
+.j-actions button{min-height:49px;padding:12px 19px;font-size:16px;font-weight:900;gap:9px}
+.j-actions button.primary{font-size:17px}
+#draw-hero{background:#e7edff16;color:white;border:1px solid #dbdaff50}
+#draw-hero:hover{background:#e7edff33}
+@keyframes j-boat{0%,100%{transform:translateY(2px) rotate(-1.2deg)}50%{transform:translateY(-5px) rotate(.8deg)}}
+.j-boat,.j-sample .j-avatar{animation:j-boat 5s ease-in-out infinite;transform-origin:50% 85%;transform-box:fill-box}
+@keyframes j-star{0%,100%{opacity:.4}60%{opacity:1}}
+.j-shine{animation:j-star 2.7s ease-in-out infinite}
+#j-light{opacity:.38;transition:opacity .6s}
+#journey.lit #j-light{opacity:1}
+.j-avatar{height:100%;width:100%;display:grid;place-items:center}
+.j-avatar>svg,.j-avatar>img,.actor .figure>img{width:100%;height:100%;object-fit:contain;pointer-events:none;user-select:none}
+.j-avatar>img{filter:drop-shadow(0 3px 1px #34305625)}
+.j-row{justify-content:space-between;margin:28px 0 16px}
+.j-row h2,.j-make h2{font:800 clamp(24px,3.2vw,33px)/1.15 var(--display);letter-spacing:-.028em}
+.j-chapter-info{gap:17px}
+#j-collection{display:flex;align-items:center;gap:6px}
+.j-keepsake{display:inline-flex;width:33px;height:33px;align-items:center;justify-content:center;border-radius:50%;border:1.5px dashed #c8bbb0;color:#ad9f93;font-size:18px}
+.j-keepsake.earned{background:#ffedbb;border:1px solid #fad68c;box-shadow:inset 0 2px #fff5df,0 2px #d8b15a;color:#b55628}
+.j-keepsake.earned .icon{stroke-width:2.4}
+.j-link{color:var(--mint);padding-inline:6px}
+#j-notice{font-size:16px;line-height:1.4;color:#196957;font-weight:800}
+#j-notice:not(:empty){margin:0 0 18px;background:#e4f6ec;border-radius:13px;padding:13px 16px}
+#j-notice.error,#art-status.error,#js-state.error{color:#992f43;background:#fbe4e3}
+#chapters{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:22px}
+.j-episode{position:relative;min-width:0;overflow:hidden;background:white;border-radius:25px;box-shadow:0 3px #e6ddca,0 14px 28px -20px #34266d44,0 0 0 1px #4433541c;display:flex;flex-direction:column}
+.j-episode.next{box-shadow:0 3px #148d84,0 14px 28px -20px #34266d44,0 0 0 2px #14a097}
+.j-episode button.launch-episode{padding:0;position:relative;overflow:hidden;display:flex;flex-direction:column;flex:1;gap:0;text-align:left;width:100%;white-space:normal;justify-content:flex-start;align-items:stretch;border-radius:0;transition:background-color .15s}
+#chapters .artwork{aspect-ratio:1.9}
+.j-episode:hover .artwork{filter:brightness(1.05)}
+.j-episode .artwork .figure{animation:none}
+.j-label{position:absolute;top:13px;left:15px;background:#20204cde;backdrop-filter:blur(6px);color:white;font:900 14px/1.1 Nunito,sans-serif;letter-spacing:.01em;border-radius:14px;padding:7px 12px}
+.j-episode.done .j-label{background:#11766d}
+.j-episode-copy{padding:17px 20px 19px;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:4px 8px}
+.j-episode-copy strong{font:800 clamp(20px,2vw,25px)/1.12 var(--display);letter-spacing:-.025em;overflow-wrap:anywhere}
+.j-episode-copy>span{color:var(--soft);font-size:14px;line-height:1.4;font-weight:750}
+.j-episode-copy .icon{grid-row:1/3;grid-column:2;width:35px;height:35px;padding:8px;background:#e6f6f2;border-radius:50%;color:var(--mint)}
+.j-episode .unpin{width:100%;border-top:1px solid var(--line);font-size:14px;color:var(--soft);border-radius:0}
+.j-make{margin-top:30px;justify-content:space-between;gap:19px;padding:22px 26px;background:#f0ebfc;border-radius:24px}
+.j-make h2{font-size:25px}
+.j-make p{margin-top:5px;color:#57527b;max-width:460px}
+.j-make button.secondary{background:var(--accent);color:white}
+.j-controls button{padding:10px 13px}
+.j-dialog{width:min(520px,94vw)}
+.j-dialog .dialog-title{flex-wrap:nowrap;margin-bottom:13px}
+.j-dialog h2{font-weight:800;line-height:1.1}
+.j-dialog .dialog-title button{padding:7px 10px}
+.j-dialog p{margin:10px 0 17px}
+#episode-picker,.journey-tools select,#voice-controls select{display:block;min-width:0;max-width:100%;margin-top:4px;width:100%;padding:8px 11px;min-height:44px;background:white;color:var(--ink);font:750 16px Nunito,sans-serif;border-radius:12px;border:1px solid #d0cfdf}
+#hero-desk{width:min(840px,96vw);margin:auto;box-sizing:border-box;overflow-x:hidden}
+#hero-workspace{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);align-items:center;gap:24px}
+#artboard{position:relative;max-width:100%;aspect-ratio:1;overflow:hidden;border-radius:19px;outline:1px solid #ddd9ea;background:radial-gradient(#e4def3 1px,transparent 1px) center / 16px 16px white}
+#hero-canvas{display:block;width:100%;height:100%;touch-action:none;cursor:crosshair;user-select:none;-webkit-touch-callout:none}
+#doodle-guide{position:absolute;inset:20%;border-radius:48%;border:2px dashed #d9d5ee;display:grid;place-items:center;pointer-events:none}
+#doodle-guide span{color:#847999;font:800 22px var(--display)}
+#art-tools{min-width:0;display:grid;gap:12px}
+#art-tools .j-sample{display:flex;align-items:center;justify-content:center;gap:14px;color:white;background:linear-gradient(135deg,#322b6e,#6657ae);font:800 20px/1.15 var(--display);padding:12px 20px;border-radius:20px}
+#art-tools .j-sample .j-avatar{width:86px;height:86px;flex:none}
+#ink-colors{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:4px 2px}
+.j-swatches button{align-self:center;justify-self:center;width:min(43px,100%);min-height:0;padding:0;aspect-ratio:1;border-radius:50%;border:3px solid transparent}
+.j-swatches button:before{display:block;content:"";border-radius:50%;width:86%;height:86%;background:var(--stroke);box-shadow:inset 0 0 0 1px #28234e26}
+.j-swatches button[aria-pressed=true]{border-color:var(--ink)}
+#art-tools .j-controls{flex-wrap:nowrap;gap:4px}
+#art-tools .j-controls button{padding:7px 10px;flex:auto;font-size:15px;gap:5px}
+#art-tools label{display:flex;gap:7px;align-items:center;min-width:0;font-size:15px}
+#art-tools input{flex:1;min-width:0;width:100%;accent-color:var(--accent);height:28px}
+#erase[aria-pressed=true]{background:var(--ink);color:white}
+#art-status,#voice-status{font-size:14px;font-weight:700;color:var(--soft);line-height:1.33}
+#hero-desk .j-row{margin:18px 0 5px;padding-top:13px;border-top:1px solid var(--line)}
+#hero-desk .j-row .primary{font-size:16px}
+#hero-desk button{font-weight:850}
+#paper-settings{background:white;border:1px solid var(--line);padding:10px;border-radius:15px}
+#reset-journey{color:#a6324d}
+#chapter-strip{font-size:14px;color:var(--mint);line-height:1.35;font-weight:900;margin-bottom:8px}
+.journey-tools{margin-top:12px;gap:5px}
+.journey-tools label{display:flex;align-items:center;gap:10px;max-width:100%;font-size:14px}
+.journey-tools select{margin:0;width:auto;flex:1}
+.journey-tools button{font-size:14px;color:var(--mint);padding-inline:9px;gap:6px}
+#voice-controls{display:grid;grid-template-columns:minmax(0,1fr) 100px;gap:10px;margin-top:8px;font-size:14px}
+#voice-status:not(:empty){margin:9px 0}
+#book-tools{margin-bottom:11px}
+#chapter-strip.just-found{color:#814db8}
+#book-tools .j-controls{gap:3px}
+#book-tools button{flex:auto;padding-inline:8px;font-size:15px;gap:5px}
+#objects .actor[data-tween]{transition:none}
+#objects .actor[data-tween] .figure{animation:none}
+#paper{display:none}
+@media(max-width:1030px){
+.j-welcome{padding:29px 0 34px 31px;width:56%}
+.j-actions{gap:8px}
+.j-actions button{padding:9px 12px;font-size:15px}
+.j-actions button.primary{font-size:16px}
+.j-bay{width:65%;right:-4%}
+.j-episode-copy{padding:14px 15px}
+#chapters{gap:15px}
+}
+@media(max-width:820px){
+body:has(#journey:not([hidden])) .top,body:has(#journey:not([hidden])) footer{width:92%}
+.j-welcome{width:62%}
+#journey-invite{max-width:295px}
+.j-actions{margin-top:17px;flex-wrap:wrap}
+.j-banner{min-height:320px}
+.j-bay{width:75%;right:-13%;bottom:0}
+.j-actions button{padding-inline:10px}
+.j-episode-copy{padding-inline:12px}
+.j-episode-copy .icon{display:none}
+.j-episode-copy strong,.j-episode-copy>span{grid-column:1/-1}
+.j-episode-copy>span{font-size:13px}
+#hero-workspace{gap:16px}
+#hero-desk{padding:17px}
+}
+@media(max-width:700px){
+#journey{max-width:525px;margin:18px auto 30px}
+#journey-link{gap:8px;padding-inline:14px;font-size:13px}
+#journey-link strong{display:block;margin-bottom:2px;font-size:20px}
+#journey-link>span:last-child{font-size:0;gap:0}
+#journey-link .j-beacon{width:27px;height:27px}
+body:has(#journey:not([hidden])) .brand span{display:none}
+.j-banner{display:block;background:linear-gradient(#27255f,#454186 52%,#b68ab0 85%,#443d93 90%);border-radius:25px}
+.j-welcome{width:100%;padding:25px 18px 55%;text-align:center}
+.j-bay{width:108%;right:0;mask-image:none;-webkit-mask-image:none}
+#bay-name{font-size:clamp(40px,11.6vw,59px);margin:9px 0}
+#journey-invite{margin:auto;max-width:370px;font-size:16px;text-wrap:balance}
+.j-eyebrow{font-size:12px}
+.j-actions{justify-content:center;gap:8px}
+.j-actions button,.j-actions button.primary{font-size:14px;min-height:45px;gap:5px;padding:8px 12px}
+.j-row{gap:9px;margin:20px 0 12px}
+.j-link{font-size:14px;padding:4px;gap:4px}
+#chapters{grid-template-columns:1fr;gap:16px}
+.j-episode button.launch-episode{display:grid;grid-template-columns:minmax(100px,36%) minmax(0,1fr);align-items:stretch;min-height:118px}
+#chapters .artwork{height:100%;position:relative;aspect-ratio:auto}
+#chapters .artwork .actor{max-height:38cqw}
+.j-episode-copy{align-content:center;gap:5px;padding:36px 15px 16px}
+.j-episode-copy strong{font-size:21px}
+.j-label{position:absolute;top:13px;left:calc(36% + 15px);padding:0;background:transparent;color:var(--accent);font-size:13px}
+.j-episode.done .j-label{color:var(--mint);background:transparent}
+.j-episode{border-radius:18px}
+#j-collection{gap:3px}
+.j-chapter-info{gap:9px}
+.j-keepsake{width:23px;height:23px;font-size:14px}
+.j-keepsake .icon{width:14px;height:14px}
+.j-make{padding:20px;gap:13px}
+.j-make .j-controls{width:100%;gap:3px}
+.j-make .j-controls button{font-size:14px;gap:4px;padding-inline:7px;flex:1}
+#hero-workspace{display:flex;flex-direction:column;gap:10px;align-items:stretch}
+#hero-desk{width:min(435px,97vw);padding:13px}
+#hero-desk .dialog-title{margin-bottom:8px}
+#artboard{width:min(100%,39svh);align-self:center}
+#art-tools{gap:6px}
+#art-tools .j-sample{display:none}
+#ink-colors{grid-template-columns:repeat(6,minmax(0,1fr));gap:3px}
+#ink-colors button{width:min(38px,100%)}
+#art-tools .j-controls button{font-size:14px}
+#hero-desk .j-row{margin-top:8px;padding-top:8px}
+#hero-desk .j-row button{padding-inline:10px}
+#art-status{font-size:13px}
+}
+@media(max-width:395px){
+#j-collection{display:none}
+#save-journey{font-size:13px}
+.j-make .j-controls button{font-size:13px;flex:1 1 auto}
+.j-welcome{padding-inline:12px}
+.j-actions button,.j-actions button.primary{font-size:13px;padding-inline:9px}
+.j-episode-copy strong{font-size:19px}
+.j-episode-copy{padding-inline:11px}
+.j-label{left:calc(36% + 11px)}
+#hero-desk .j-row button,#hero-desk .j-row .primary{font-size:14px}
+}
+@media print{
+  @page{size:auto;margin:12mm}
+  body:has(#paper:not([hidden])){display:block;background:white;print-color-adjust:exact;-webkit-print-color-adjust:exact}
+  body:has(#paper:not([hidden]))>header,body:has(#paper:not([hidden]))>footer,body:has(#paper:not([hidden])) main>:not(#paper){display:none!important}
+  body:has(#paper:not([hidden])) main{display:block}
+  #paper:not([hidden]){display:block}
+  .j-sheet{page-break-after:always;break-after:page;break-inside:avoid;display:flex;align-items:center;flex-direction:column;gap:3vh}
+  .j-sheet:last-child{page-break-after:auto;break-after:auto}
+  .j-sheet h2{font-size:20pt;text-align:center}
+  .j-sheet .artwork{max-width:100%;width:92vh;aspect-ratio:1.5;border-radius:16px}
+  .j-sheet p{font-size:16pt;line-height:1.36;color:var(--ink);text-align:center}
+  .j-sheet .j-line{font-size:13pt;color:var(--mint)}
+}
+.j-save-tip{font-size:14px;font-weight:750;color:var(--soft)}
+#make-game{width:min(962px,95vw);padding:25px 28px}
+#make-game .dialog-title{margin-bottom:20px}
+#make-game h2{font-size:clamp(25px,3vw,36px);letter-spacing:-.03em}
+.j-kicker{font-weight:900;text-transform:uppercase;letter-spacing:.085em;font-size:13px;color:var(--mint);margin-bottom:7px}
+.instant-grid{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);gap:32px;align-items:start}
+.instant-grid label{font-weight:900}
+#game-directions{display:block;width:100%;min-height:112px;margin-top:8px;resize:vertical;border:1px solid #cdcbe1;color:var(--ink);background:white;border-radius:15px;padding:11px 14px;font:750 18px/1.36 Nunito,sans-serif}
+#game-art{border-radius:19px}
+#game-art:empty{display:none}
+#game-label{font:800 25px/1.12 var(--display);letter-spacing:-.03em;margin:16px 0 11px;overflow-wrap:anywhere}
+#make-game details{border-bottom:1px solid var(--line)}
+#make-game summary{font-size:15px;font-weight:900}
+#make-game summary:hover{color:var(--mint)}
+#rule-examples{margin:9px 0;gap:5px}
+#rule-examples button,#instant-rounds button{background:#ede9fa;color:#4e448a;padding:7px 11px;font-size:14px;min-height:37px}
+#rule-examples button:hover,#instant-rounds button:hover{background:#dfd8fd}
+#instant-rounds{gap:7px}
+#instant-rounds button{flex:1}
+#instant-rounds button[aria-pressed=true]{color:white;background:#544497}
+#supported-words{white-space:pre-line;line-height:1.6}
+.instant-footer{margin-top:16px}
+.move-inputs{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);gap:6px;margin:2px 0 12px}
+.instant-grid select{min-width:0;min-height:44px;background:white;box-shadow:none;border:1px solid #cdcbe1;color:var(--ink);padding:6px 8px;border-radius:11px;font:800 16px Nunito,sans-serif}
+#local-sound{flex:1}
+p#rule-note{font-size:14px;margin:12px 0 0;line-height:1.47}
+#play-design{width:100%;margin-top:15px}
+#local-status{font-size:16px;line-height:1.32;margin:12px 0}
+#local-status.error{background:#ffe9e5;color:#932f45;border-radius:13px;padding:15px}
+#generated-code{padding:12px;margin:4px 0 16px;border-radius:13px;overflow:auto;max-height:260px;background:#242743;color:#ffefc7;font:500 13px/1.48 ui-monospace,SFMono-Regular,Consolas,monospace;overflow-wrap:anywhere}
+.j-row.instant-other{margin:24px 0 0;border-top:1px solid var(--line);padding-top:14px}
+.instant-other p{margin:0}
+.j-map-toggle{display:flex;gap:7px;align-items:center}
+#world-switch{color:#6353b0;padding-inline:10px}
+#world-switch:hover{background:#ede8fa}
+#chapters:empty{display:none}
+#journey.personal .j-banner{background:linear-gradient(110deg,#113d54 30%,transparent 70%),linear-gradient(#21647b 0%,#477694 48%,#aa8bb0 75%,#4b5091)}
+#journey.personal #j-collection{display:none}
+#journey .j-label{pointer-events:none}
+#pin-design{background:#e2f5ed}
+#revise-design{color:#544497}
+@media(min-width:701px) and (max-width:945px){
+.j-episode .j-label{padding:5px 8px;top:7px;left:8px;font-size:12px}
+}
+@media(max-width:790px){
+#make-game{width:min(535px,96vw);padding:17px}
+#make-game .dialog-title{margin-bottom:10px}
+.instant-grid{display:flex;flex-direction:column;align-items:stretch;gap:10px}
+.instant-grid p#rule-note{font-size:13px}
+#game-directions{font-size:16px;min-height:83px;height:93px}
+#instant-rounds button,#rule-examples button{font-size:13px;padding:6px 8px}
+#game-art{aspect-ratio:1.85}
+#game-label{font-size:23px}
+#make-game .instant-right{display:flex;flex-direction:column;gap:5px}
+#make-game #play-design{order:-2;margin:5px 0 9px}
+#make-game #local-status{order:-3;margin:5px 0 0}
+#make-game .instant-footer{margin-top:10px}
+#make-game #game-label{margin:6px 0}
+}
+@media(max-width:700px){
+#world-switch{font-size:14px;padding:4px;gap:4px}
+.j-map-toggle{gap:6px}
+#j-collection{display:none}
+#journey .j-chapter-info h2{font-size:22px}
+}
+@media(max-width:490px){
+#journey>.j-row{gap:3px;justify-content:space-between}
+#journey .j-chapter-info h2{font-size:20px}
+.j-map-toggle{gap:5px}
+#world-switch,#save-journey{font-size:13px;gap:3px;padding-inline:4px}
+#world-switch .icon{width:16px}
+#save-journey .icon{width:15px}
+}
+@media(max-width:362px){
+#journey .j-chapter-info h2{font-size:18px}
+#world-switch .icon,#save-journey .icon{display:none}
+#journey .j-map-toggle{gap:1px}
+}
