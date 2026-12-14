@@ -23,6 +23,7 @@ private typealias Ink = StudioEditorInk
     @State private var traveling=false
     @State private var imagining=false
     #endif
+    @Environment(\.studioCatalogSession) private var catalogSession
     @FocusState private var typing: Bool
     @State private var approval: Approval?
     @State private var confirmReset = false
@@ -92,15 +93,19 @@ private typealias Ink = StudioEditorInk
     var body: some View {
         VStack(alignment:.leading,spacing:16) {
             if let activity = draft {
-                revisionBar(activity)
+                revisionBar(activity).id(catalogSession == nil ? "original-revision" : "studio-mode")
                 StudioOriginalReview(project:project,activity:activity,moveTo:moveTo)
                     .id(activity.id).disabled(!editing)
                 saveButton(activity)
             } else {
-                introduction
-                #if DEBUG && !SONA_STUDIO_SALES
-                exampleShelf
-                #endif
+                if let start = catalogSession?.start {
+                    catalogIntroduction(start).id("studio-mode")
+                } else {
+                    introduction
+                    #if DEBUG && !SONA_STUDIO_SALES
+                    exampleShelf
+                    #endif
+                }
                 settings.disabled(!editing)
             }
             if !compatible {
@@ -116,7 +121,7 @@ private typealias Ink = StudioEditorInk
             }
             if !project.busy { composer }
             #if (DEBUG && !SONA_STUDIO_SALES) || (SONA_STUDIO && SONA_STUDIO_SALES && SONA_STUDIO_JOURNEYS)
-            if let context=journeyOwner,context.library.context?.owner==context.owner, !project.busy {
+            if catalogSession == nil, let context=journeyOwner,context.library.context?.owner==context.owner, !project.busy {
                 Divider()
                 Text("More ways to create").font(.headline).frame(maxWidth:.infinity,alignment:.leading)
                 #if SONA_STUDIO_SALES
@@ -220,6 +225,24 @@ private typealias Ink = StudioEditorInk
         #endif
     }
 
+    private func catalogIntroduction(_ start: StudioCatalogStart) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Label(book ? "New storybook" : "New game", systemImage: book ? "book.fill" : "gamecontroller.fill")
+                .font(.system(.subheadline, design: .rounded).bold())
+            Text("Inspired by \(start.title)")
+                .font(.system(.title2, design: .rounded).weight(.heavy))
+                .accessibilityAddTraits(.isHeader)
+            Text(book ? "Change the characters or setting. Read both endings before saving your own book." :
+                "Change the theme or the challenge. Try each round before saving your own game.")
+            Text("The original stays on your shelf.").font(.footnote.bold())
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .foregroundStyle(.white).padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Ink.ink, in: RoundedRectangle(cornerRadius: 22))
+        .accessibilityIdentifier("studio-catalog-intro")
+    }
+
     private var introduction: some View {
         VStack(alignment:.leading,spacing:10) {
             Text(book ? "What’s the story?" : "How should the game work?")
@@ -242,21 +265,26 @@ private typealias Ink = StudioEditorInk
 
     private var settings: some View {
         VStack(alignment:.leading,spacing:10) {
-            Picker("Make a",selection:$project.kind) {
-                Text("Game").tag("game")
-                Text("Storybook").tag("book")
-            }.pickerStyle(.segmented).accessibilityIdentifier("original-kind")
-            HStack {
-                Text("Sound").font(.headline)
-                Spacer()
-                Menu {
-                    ForEach(choices,id:\.self) { value in
-                        Button(value) { project.sound=value }
-                    }
-                } label: {
-                    Label(sound.isEmpty ? "Choose" : sound,systemImage:"waveform").font(.headline)
-                        .padding(.horizontal,14).frame(minHeight:44).background(Ink.mint,in:Capsule())
-                }.accessibilityIdentifier("original-sound")
+            if let start = catalogSession?.start {
+                Label("Practice sound · \(start.focus.sound)", systemImage: "waveform")
+                    .font(.headline).foregroundStyle(Ink.ink)
+            } else {
+                Picker("Make a",selection:$project.kind) {
+                    Text("Game").tag("game")
+                    Text("Storybook").tag("book")
+                }.pickerStyle(.segmented).accessibilityIdentifier("original-kind")
+                HStack {
+                    Text("Sound").font(.headline)
+                    Spacer()
+                    Menu {
+                        ForEach(choices,id:\.self) { value in
+                            Button(value) { project.sound=value }
+                        }
+                    } label: {
+                        Label(sound.isEmpty ? "Choose" : sound,systemImage:"waveform").font(.headline)
+                            .padding(.horizontal,14).frame(minHeight:44).background(Ink.mint,in:Capsule())
+                    }.accessibilityIdentifier("original-sound")
+                }
             }
             Picker("Length",selection:$project.length) {
                 ForEach([4,6],id:\.self) { count in
@@ -281,6 +309,9 @@ private typealias Ink = StudioEditorInk
                 ("Add a twist","On the last round, make players put the pieces in reverse order."),
                 ("Easier","Keep the goal but make the objects bigger and use only taps.")
             ]
+        }
+        if catalogSession != nil {
+            return StudioCatalogIdeas.themes
         }
         if book {
             return [
@@ -325,7 +356,12 @@ private typealias Ink = StudioEditorInk
                 HStack {
                     ForEach(suggestions.indices,id:\.self) { i in
                         Button(suggestions[i].0) {
-                            project.idea=suggestions[i].1
+                            if let start = catalogSession?.start, draft == nil {
+                                project.idea = start.themedIdea(suggestions[i].1, editing: project.idea,
+                                                               themes: suggestions.map { $0.1 })
+                            } else {
+                                project.idea=suggestions[i].1
+                            }
                             project.error=nil
                         }
                         .font(.subheadline.bold()).buttonStyle(.plain)
@@ -380,7 +416,7 @@ private typealias Ink = StudioEditorInk
                 typing=false
                 do {
                     let brief=try project.proposal(defaultSound:defaultSound,choices:choices,privateLabel:privateLabel)
-                    guard compatible else { throw StudioOriginalFailure.ineligible }
+                    guard compatible, catalogSession?.isCurrent() != false else { throw StudioOriginalFailure.ineligible }
                     guard !paid || saved.count < 16 else { throw StudioFailure.full }
                     project.error=nil
                     approval=Approval(request:brief)
@@ -496,7 +532,7 @@ private typealias Ink = StudioEditorInk
 
     private func send(_ brief:StudioOriginalBrief, locally: Bool = false) {
         typing=false
-        guard paid,editing,let proof=purchase.transaction,
+        guard paid,editing,catalogSession?.isCurrent() != false,let proof=purchase.transaction,
               (try? project.proposal(defaultSound:defaultSound,choices:choices,privateLabel:privateLabel)) == brief,
               compatible, saved.count<16 else {
             project.error = paid ? StudioFailure.changed.localizedDescription : StudioFailure.subscription.localizedDescription
@@ -520,6 +556,7 @@ private typealias Ink = StudioEditorInk
                 #if SONA_STUDIO_SALES
                 try await purchase.confirm(proof)
                 #endif
+                guard catalogSession?.isCurrent() != false else { throw StudioFailure.changed }
                 let activity: StudioActivity
                 let usage: StudioOriginalUsage?
                 if locally {
@@ -545,6 +582,7 @@ private typealias Ink = StudioEditorInk
                 guard paid, purchase.transaction == proof else { throw StudioFailure.subscription }
                 guard (try? project.proposal(defaultSound: defaultSound, choices: choices, privateLabel: privateLabel)) == brief
                 else { throw StudioFailure.changed }
+                guard catalogSession?.isCurrent() != false else { throw StudioFailure.changed }
                 try project.accept(activity, for: brief, privateLabel: privateLabel, usage: usage)
             } catch {
                 if case StudioFailure.subscription = error { await purchase.refresh() }

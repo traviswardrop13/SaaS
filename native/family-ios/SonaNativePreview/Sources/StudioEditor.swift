@@ -29,6 +29,8 @@ import SonaSpeechCore
         let response: StudioCreation
     }
 
+    @Environment(\.studioCatalogSession) private var catalogSession
+    @Environment(\.studioPassport) private var passport
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.dynamicTypeSize) private var typeSize
     @StateObject private var purchase = StudioPurchase()
@@ -112,7 +114,43 @@ import SonaSpeechCore
         #endif
     }
 
-    var body: some View {
+    @ViewBuilder private func creationControls(_ reader: ScrollViewProxy) -> some View {
+        if catalogSession == nil {
+            if !availableShares.isEmpty && original.current == nil && original.idea.isEmpty && fromScratch {
+                Button {
+                    showSaved = true
+                } label: {
+                    Label("Start from a therapist activity", systemImage: "person.2.fill")
+                        .font(.subheadline.bold()).frame(minHeight: 44)
+                }
+                .disabled(!editing)
+                .accessibilityIdentifier("studio-shared-start")
+            }
+            Picker("How to create", selection:$fromScratch) {
+                Text("From scratch").tag(true)
+                Text("Guided").tag(false)
+            }
+            .pickerStyle(.segmented).disabled(!editing)
+            .accessibilityIdentifier("studio-mode")
+            .onChange(of:fromScratch) { _ in
+                typing = false
+                issue = nil
+                reader.scrollTo("studio-mode",anchor:.top)
+            }.id("studio-mode")
+        }
+        if fromScratch {
+            StudioOriginalEditor(project:original, purchase:purchase, dictation:dictation,
+                choices:choices, defaultSound:sound, privateLabel:childLabel, focus:focus, saved:saved,
+                checkSound:checkSound, create:createOriginal, save:saveOriginal,
+                moveTo:{ anchor in reader.scrollTo(anchor,anchor:.top) })
+                .onAppear { startCatalogDraft() }
+                .onChange(of: original.tokenForReset) { _ in startCatalogDraft() }
+        } else {
+            conversation
+        }
+    }
+
+    private var editorContent: some View {
         ScrollViewReader { reader in
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
@@ -123,37 +161,9 @@ import SonaSpeechCore
                         StudioPassportControls(suggest:nil)
                     } else if !canCreate {
                         offer
-                        StudioPassportControls(suggest:nil)
+                        if catalogSession == nil { StudioPassportControls(suggest:nil) }
                     } else {
-                        if !availableShares.isEmpty && original.current == nil && original.idea.isEmpty && fromScratch {
-                            Button {
-                                showSaved = true
-                            } label: {
-                                Label("Start from a therapist activity", systemImage: "person.2.fill")
-                                    .font(.subheadline.bold()).frame(minHeight: 44)
-                            }
-                            .disabled(!editing)
-                            .accessibilityIdentifier("studio-shared-start")
-                        }
-                        Picker("How to create", selection:$fromScratch) {
-                            Text("From scratch").tag(true)
-                            Text("Guided").tag(false)
-                        }
-                        .pickerStyle(.segmented).disabled(!editing)
-                        .accessibilityIdentifier("studio-mode")
-                        .onChange(of:fromScratch) { _ in
-                            typing = false
-                            issue = nil
-                            reader.scrollTo("studio-mode",anchor:.top)
-                        }.id("studio-mode")
-                        if fromScratch {
-                            StudioOriginalEditor(project:original, purchase:purchase, dictation:dictation,
-                                choices:choices, defaultSound:sound, privateLabel:childLabel, focus:focus, saved:saved,
-                                checkSound:checkSound, create:createOriginal, save:save,
-                                moveTo:{ anchor in reader.scrollTo(anchor,anchor:.top) })
-                        } else {
-                            conversation
-                        }
+                        creationControls(reader)
                     }
                     if let issue {
                         Label(issue, systemImage: "exclamationmark.circle")
@@ -192,15 +202,21 @@ import SonaSpeechCore
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .navigationBarTrailing) {
-                Button(showSaved ? "Studio" : (availableShares.isEmpty ? "Saved (\(saved.count))" : "Library")) {
-                    typing = false
-                    showSaved.toggle()
-                    issue = nil
+                if catalogSession == nil {
+                    Button(showSaved ? "Studio" : (availableShares.isEmpty ? "Saved (\(saved.count))" : "Library")) {
+                        typing = false
+                        showSaved.toggle()
+                        issue = nil
+                    }
+                    .disabled(!editing)
+                    .accessibilityIdentifier("studio-saved")
                 }
-                .disabled(!editing)
-                .accessibilityIdentifier("studio-saved")
             }
         }
+    }
+
+    private var editorSheets: some View {
+        editorContent
         .sheet(isPresented:$planning) {
             StudioPlanPreview(original:plan,useAI:onDeviceDirector) { next in
                 maker.mode="world"
@@ -235,6 +251,10 @@ import SonaSpeechCore
         .sheet(item:$showingArt) { item in
             StudioPrivateArt(activity:item,canCreate:canCreate,load:privateArt,save:savePrivateArt)
         }
+    }
+
+    var body: some View {
+        editorSheets
         .confirmationDialog("Replace your current draft?", isPresented: Binding(
             get: { pendingPersonalization != nil },
             set: { if !$0 { pendingPersonalization = nil } }
@@ -647,6 +667,21 @@ import SonaSpeechCore
         }
     }
 
+    private func saveOriginal(_ activity: StudioActivity) throws {
+        if let catalogSession {
+            guard catalogSession.isCurrent(), activity.isOriginal, activity.kind == catalogSession.start.kind,
+                  activity.sound == catalogSession.start.focus.sound else { throw StudioFailure.changed }
+        }
+        try save(activity)
+    }
+
+    private func startCatalogDraft() {
+        guard let session = catalogSession, let owner = passport?.library.context?.owner,
+              session.isCurrent(), choices.contains(session.start.focus.sound) else { return }
+        _ = session.start.begin(original, owner: owner, focus: focus,
+                                today: FamilyHomework.localDay(Date()), canCreate: canCreate)
+    }
+
     private func personalize(_ item: StudioActivity) {
         pendingPersonalization = nil
         guard editing, original.personalize(item, shared: shared, focus: focus, choices: choices,
@@ -764,8 +799,13 @@ import SonaSpeechCore
     }
 
     @ViewBuilder private var offer: some View {
-        StudioCover(world: "forest", buddy: "fox", title: "Make a game or book from scratch", caption: "Sona Studio")
-        Text("Describe what your child loves and choose a practice sound. Try the game or read both story endings, then ask for changes before saving.")
+        if let start = catalogSession?.start {
+            Text("Customize \(start.title)").font(.title2.bold())
+            Text("Start with an editable idea, add a theme and review your new version. The original stays on the shelf.")
+        } else {
+            StudioCover(world: "forest", buddy: "fox", title: "Make a game or book from scratch", caption: "Sona Studio")
+            Text("Describe what your child loves and choose a practice sound. Try the game or read both story endings, then ask for changes before saving.")
+        }
         Text("Creating and revising takes a separate Studio subscription.")
             .font(.subheadline.weight(.semibold))
         Label("Play saved and therapist-shared activities free in Games and Books.", systemImage: "gift.fill")

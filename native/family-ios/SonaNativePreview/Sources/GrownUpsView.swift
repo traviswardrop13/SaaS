@@ -465,6 +465,41 @@ struct GrownUpsView: View {
 }
 
 /// The local parent check for settings.
+#if DEBUG || SONA_STUDIO
+/// A shelf shortcut has no access to the settings or editor until the same
+/// four-number check as the Grown-ups door has been completed.
+struct StudioCatalogGate: View {
+    let entry: StudioEntry
+    @State private var unlocked = false
+    @Environment(\.scenePhase) private var phase
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        SonaNavigation {
+            Group {
+                if unlocked {
+                    entry.editor()
+                } else {
+                    GrownUpsCodeCheck { unlocked = true }
+                        .background(GrownUpsPalette.paper.ignoresSafeArea())
+                        .foregroundStyle(GrownUpsPalette.ink)
+                        .navigationTitle("Grown-ups")
+                        .navigationBarTitleDisplayMode(.inline)
+                }
+            }
+            .tint(GrownUpsPalette.teal)
+            .onChange(of: phase) { if $0 == .background { unlocked = false } }
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Done") { dismiss() }
+                        .accessibilityIdentifier("studio-customize-close")
+                }
+            }
+        }
+    }
+}
+#endif
+
 private struct GrownUpsCodeCheck: View {
     let onUnlock: () -> Void
 

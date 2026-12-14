@@ -90,6 +90,7 @@ import Foundation
 
     @MainActor static func main() async throws {
         checkEntitlement()
+        try await checkCatalog()
         let access = StudioImagineAccess(sounds: ["R"], books: ["R"], profileLabel: "PrivateStudent")
         let doc = StudioOriginalDocument()
         func proposal() throws -> StudioOriginalBrief {

@@ -11,9 +11,10 @@ for condition in "${conditions[@]}"; do
 done
 cp SonaNativePreview/Content/{StudioCatalog.json,StudioScript.txt,StudioOriginal.txt,StudioImagine.txt,StudioBrief.txt} "$tmp/"
 src=SonaNativePreview/Sources
-swiftc -parse "${flags[@]}" -swift-version 5 "$src"/{StudioPurchase,StudioOriginalEditor,StudioEditor,GrownUpsView,SonaNativePreviewApp}.swift
+swiftc -parse "${flags[@]}" -swift-version 5 "$src"/{StudioPurchase,StudioOriginalEditor,StudioEditor,GamesView,BookShelfView,StudioShelf,GrownUpsView,SonaNativePreviewApp}.swift
 swiftc "${flags[@]}" -swift-version 5 -Xfrontend -disable-sandbox -module-cache-path "$tmp/modules" \
     "$src"/{StudioCreatorProof,StudioModels,StudioPortable,StudioImagine,StudioImagineModel,StudioLibrary,StudioOriginalEditorModel}.swift \
     "$src"/{StudioJourneyAuthor,StudioJourneyGameWriter,StudioJourneyLocalWriter}.swift \
-    tests/StudioReleaseChecks.swift -o "$tmp/check"
+    "$src"/{StudioCatalogIdeas,StudioCatalogStart}.swift \
+    tests/{StudioReleaseChecks,StudioCatalogStartChecks}.swift -o "$tmp/check"
 "$tmp/check"

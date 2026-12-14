@@ -13,7 +13,18 @@ struct StudioShelfItems {
     let activities: [StudioActivity]
     let therapistIDs: Set<String>
     var stars: [String:Int] = [:]
+    // The only action the shelf gets is a request to show the grown-ups check.
+    var customize: (@MainActor (StudioCatalogSource) -> (@MainActor () -> Void)?)? = nil
     let open: @MainActor (StudioActivity) -> Void
+}
+
+struct StudioCatalogSession {
+    let start: StudioCatalogStart
+    let isCurrent: @MainActor () -> Bool
+}
+
+private enum StudioCatalogSessionKey: EnvironmentKey {
+    static let defaultValue: StudioCatalogSession? = nil
 }
 
 private enum StudioEntryKey: EnvironmentKey {
@@ -25,6 +36,11 @@ private enum StudioShelfKey: EnvironmentKey {
 }
 
 extension EnvironmentValues {
+    var studioCatalogSession: StudioCatalogSession? {
+        get { self[StudioCatalogSessionKey.self] }
+        set { self[StudioCatalogSessionKey.self] = newValue }
+    }
+
     var studioEntry: StudioEntry? {
         get { self[StudioEntryKey.self] }
         set { self[StudioEntryKey.self] = newValue }
@@ -32,6 +48,38 @@ extension EnvironmentValues {
     var studioShelf: StudioShelfItems? {
         get { self[StudioShelfKey.self] }
         set { self[StudioShelfKey.self] = newValue }
+    }
+}
+
+/// Keep the entire original card a single play target. The parent action has
+/// its own hit area and VoiceOver label, outside the play button's traits.
+struct StudioCustomize: ViewModifier {
+    let source: StudioCatalogSource
+    let title: String
+    @Environment(\.studioShelf) private var shelf
+
+    func body(content: Content) -> some View {
+        VStack(alignment: .leading, spacing: 5) {
+            content
+            if let open = shelf?.customize?(source) {
+                Button { open() } label: {
+                    HStack(spacing: 5) {
+                        Image(systemName: "sparkles").accessibilityHidden(true)
+                        Text("Customize with AI").fixedSize(horizontal: false, vertical: true)
+                    }
+                    .font(.system(.caption, design: .rounded).weight(.bold))
+                    .foregroundStyle(SonaPalette.ink)
+                    .padding(.horizontal, 7).padding(.vertical, 5)
+                    .frame(maxWidth: .infinity, minHeight: 44)
+                    .background(SonaPalette.teal.opacity(0.10), in: RoundedRectangle(cornerRadius: 15))
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Customize \(title) with AI")
+                .accessibilityHint("Opens the grown-ups check to make a separate version.")
+                .accessibilityIdentifier("customize-" + source.identifier)
+            }
+        }
     }
 }
 

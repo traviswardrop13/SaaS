@@ -29,6 +29,7 @@ struct SonaNativePreviewApp: App {
     #if DEBUG || SONA_STUDIO
     @StateObject private var studio = StudioLibrary()
     @State private var studioVisit = UUID()
+    @State private var catalogRequest: StudioCatalogStart?
     #endif
     @StateObject private var family = FamilyConnectionStore()
     @StateObject private var records = NativeFamilyState()
@@ -49,6 +50,9 @@ struct SonaNativePreviewApp: App {
 
     private enum FamilySheet: String, Identifiable {
         case grownUps, login, consent, buddies, collection, contentStore, setupStore, arcadeLevels
+        #if DEBUG || SONA_STUDIO
+        case studioCatalog
+        #endif
         var id: String { rawValue }
     }
 
@@ -532,12 +536,56 @@ struct SonaNativePreviewApp: App {
         guard let current = studioContext, studio.context == current else { return nil }
         let seats = studioSeats
         let stars = Dictionary(uniqueKeysWithValues:seats.map { ($0.activity.id, studio.page(for:$0)?.stars ?? 0) })
-        return StudioShelfItems(activities: studioActivities, therapistIDs: Set(studio.shared.map(\.id)), stars:stars) { activity in
+        return StudioShelfItems(activities: studioActivities, therapistIDs: Set(studio.shared.map(\.id)), stars: stars,
+                                customize: catalogAction) { activity in
             guard experience == nil, sheet == nil, !reminderExiting, records.activeID != nil,
                   studioContext == current, studioActivities.contains(activity),
                   let seat = seats.first(where: { $0.activity == activity }),
                   studio.page(for:seat) != nil else { return }
             experience = .studio(seat, owner: current.owner, focus: studioFocus, id: UUID())
+        }
+    }
+
+    // Resolve by ID against the current catalog instead of trusting an old
+    // card's title, ownership or access state after a profile switch.
+    private func catalogStart(_ source: StudioCatalogSource) -> StudioCatalogStart? {
+        guard let scope = studioContext, studio.context == scope, !studio.storageFailed else { return nil }
+        let access = family.libraryAccess
+        let day = FamilyHomework.localDay(Date())
+        let focus = studioFocus
+        let title: String
+        var kind = "game"
+        var bookSound: String?
+        switch source {
+        case .game(let key):
+            guard let game = NativeGame.allCases.first(where: { $0.shippingID == key }),
+                  access.allows(game) else { return nil }
+            title = game.title
+        case .adventure(let key):
+            guard access.allowsStory, let story = foundStories.first(where: { $0.game == key }) else { return nil }
+            title = story.gameName
+            if story.talk {
+                kind = "book"
+                bookSound = story.sound
+            }
+        case .book(let id):
+            guard let book = BookShelfView.customizableBook(id: id, on: day),
+                  access.allowsBook(named: book.title) else { return nil }
+            title = book.title
+            kind = "book"
+            bookSound = book.sound
+        }
+        return StudioCatalogStart(source: source, title: title, kind: kind, bookSound: bookSound,
+                                  owner: scope.owner, focus: focus, today: day)
+    }
+
+    private func catalogAction(_ source: StudioCatalogSource) -> (@MainActor () -> Void)? {
+        guard let selection = catalogStart(source) else { return nil }
+        return { [self] in
+            guard sheet == nil, experience == nil, !reminderExiting,
+                  catalogStart(source) == selection else { return }
+            catalogRequest = selection
+            sheet = .studioCatalog
         }
     }
 
@@ -770,6 +818,21 @@ struct SonaNativePreviewApp: App {
                     storefront()
                 }
             }
+        #if DEBUG || SONA_STUDIO
+        case .studioCatalog:
+            if let request = catalogRequest, let entry = studioEntry, catalogStart(request.source) == request {
+                StudioCatalogGate(entry: entry)
+                    .environment(\.studioCatalogSession, StudioCatalogSession(start: request) {
+                        sheet == .studioCatalog && catalogRequest == request &&
+                            !reminderExiting && catalogStart(request.source) == request
+                    })
+            } else {
+                VStack(spacing: 16) {
+                    Text("This activity is no longer available for the current practice plan.")
+                    Button("Back to the shelf") { sheet = nil }.frame(minHeight: 44)
+                }.padding()
+            }
+        #endif
         case .grownUps:
             GrownUpsView(
                 targetSound: targetSoundBinding,
@@ -830,6 +893,9 @@ struct SonaNativePreviewApp: App {
     }
 
     private func routeAfterSheet() {
+        #if DEBUG || SONA_STUDIO
+        catalogRequest = nil
+        #endif
         let sessionGame = sessionGameAfterSettings
         sessionGameAfterSettings = nil
         if family.needsSharingChoice {

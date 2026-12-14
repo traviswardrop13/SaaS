@@ -175,6 +175,10 @@ struct GamesView: View {
                                     }
                                     .buttonStyle(SonaPressStyle())
                                     .accessibilityIdentifier("replay-story-\(story.id)")
+                                    #if DEBUG || SONA_STUDIO
+                                    .modifier(StudioCustomize(source: .adventure(story.game), title: story.gameName))
+                                    .frame(width: 128)
+                                    #endif
                                 }
                             }
                         }
@@ -240,6 +244,9 @@ struct GamesView: View {
                         .accessibilityElement(children: .combine)
                         .accessibilityValue(completed.contains(game.id) ? "Finished" : "")
                         .accessibilityIdentifier("play-\(game.id)")
+                        #if DEBUG || SONA_STUDIO
+                        .modifier(StudioCustomize(source: .game(game.shippingID), title: game.title))
+                        #endif
                     }
                 }
             }

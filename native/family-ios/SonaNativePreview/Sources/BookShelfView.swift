@@ -86,6 +86,9 @@ struct BookShelfView: View {
                         ) {
                             ForEach(visibleBooks) { book in
                                 bookCard(book)
+                                    #if DEBUG || SONA_STUDIO
+                                    .modifier(StudioCustomize(source: .book(book.id), title: book.title))
+                                    #endif
                             }
                         }
                     }
@@ -236,6 +239,16 @@ struct BookShelfView: View {
         .accessibilityHint(open ? (finished ? "Read again" : "Open story") : status)
         .accessibilityIdentifier("book-" + book.id)
     }
+
+    #if DEBUG || SONA_STUDIO
+    // Re-read release and seasonal boundaries when the adult unlocks Studio.
+    static func customizableBook(id: String, on day: String) -> (title: String, sound: String)? {
+        guard let catalog = try? NativeBookCatalog.bundled.get(),
+              let book = catalog.books.first(where: { $0.id == id }),
+              book.inSeason(on: day), book.isOpen(on: day) else { return nil }
+        return (book.title, book.sound)
+    }
+    #endif
 
     private func loadCatalog() {
         do {
