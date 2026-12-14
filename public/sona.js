@@ -3573,18 +3573,45 @@
   //     never touches Stripe's. Founder unlocks, SLP credentials, pilots and
   //     the grandfathered free eras are separate grants entirely and are not
   //     stored here at all, so they cannot be reached from this path.
+  // The bare domain (speaksona.com) does not answer this check. It redirects
+  // to www, and the redirect's body is the words "Redirecting...", which is
+  // not JSON. An iPad whose page is still on that address — an App Store
+  // build from before the move, or a home-screen icon, both of which stay
+  // put — shows "couldn't check family access" for that body, and a restart
+  // does not drop a cached copy of it. Ask the app's own address, which
+  // answers directly, and do not reuse a cached answer.
+  function _subUrls(email) {
+    const q = "/api/subscription?email=" + encodeURIComponent(email) + "&_=" + Date.now();
+    const urls = [q];
+    let host = "";
+    try { host = location.hostname; } catch (e) {}
+    if (host !== "app.speaksona.com") urls.push("https://app.speaksona.com" + q);
+    if (host !== "www.speaksona.com") urls.push("https://www.speaksona.com" + q);
+    return urls;
+  }
+  async function _subRead(email) {
+    const urls = _subUrls(email);
+    let lastStatus = 0;
+    for (let i = 0; i < urls.length; i++) {
+      try {
+        const r = await fetch(urls[i], { cache: "no-store", redirect: "follow" });
+        lastStatus = r.status || lastStatus;
+        if (r.status >= 300 && r.status < 400) continue;
+        let text = "";
+        try { text = await r.text(); } catch (e2) { text = ""; }
+        let j = null;
+        try { j = JSON.parse(text); } catch (e3) { j = null; }
+        if (j && typeof j === "object") return { json: j, status: r.status };
+      } catch (e) {}
+    }
+    return { json: null, status: lastStatus };
+  }
   async function restore(email) {
     email = (email || "").trim();
     if (!/^\S+@\S+\.\S+$/.test(email)) return { ok: false, error: "Enter a valid email." };
     try {
-      const r = await fetch("/api/subscription?email=" + encodeURIComponent(email));
-      // A response that is not JSON (an HTML error page, an empty body) used
-      // to fall through to the network message below, so a 401 or a 500 was
-      // told to the parent as "check your connection".
-      let j = null;
-      try { j = await r.json(); } catch (e) {
-        return { ok: false, error: "Sona couldn't check family access (" + (r.status || "error") + ")." };
-      }
+      const got = await _subRead(email);
+      const j = got.json;
       if (j && j.ok && j.active) {
         // "apple": the server recognized an App Store purchase by this address
         // (RevenueCat's webhook). Kept as its own source, so a later "nothing
@@ -3603,7 +3630,7 @@
         } catch (e) {}
         return { ok: true, active: false };
       }
-      return { ok: false, error: (j && j.error) || ("Sona couldn't check family access (" + (r.status || "error") + ").") };
+      return { ok: false, error: (j && j.error) || ("Sona couldn't check family access (" + (got.status || "error") + ").") };
     } catch (e) { return { ok: false, error: "Couldn't reach Sona. Check your connection and try again." }; }
   }
   // A web restore of an App Store plan (source "revenuecat") is not Apple's
@@ -3619,8 +3646,9 @@
     if (!force && Date.now() - last < 6 * 60 * 60 * 1000) return Promise.resolve(true);
     if (_subFlight) return _subFlight;
     const email = s.email;
-    _subFlight = fetch("/api/subscription?email=" + encodeURIComponent(email)).then((r) => r.json()).then((j) => {
+    _subFlight = _subRead(email).then((got) => {
       _subFlight = null;
+      const j = got.json;
       if (!(j && j.ok === true)) return isSubscribed();
       const cur = getSub();
       if (!(cur.email && cur.email.toLowerCase() === email.toLowerCase() && cur.source === "revenuecat")) return isSubscribed();

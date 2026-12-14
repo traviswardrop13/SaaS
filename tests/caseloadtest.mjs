@@ -1436,6 +1436,13 @@ const count = (pred) => S.calls.filter(pred).length;
   S.subs.delete("sub_family_search");
   ok("a family subscription still restores when the payer search fails",
     r.status === 200 && r.json.active === true && r.json.kind === "subscription", JSON.stringify(r.json));
+  S.customers = [{ id: "cus_payer_link", email: payer, metadata: { access: "lifetime", paid_payment_intent: "pi_linkmeta1" } }];
+  r = await call(R.subscription, "GET", "/api/subscription?email=" + encodeURIComponent(payer), { headers: { origin: "https://speaksona.com" } });
+  ok("a page still on speaksona.com may read the restore answer, and the answer is not cached",
+    r.headers.get("access-control-allow-origin") === "https://speaksona.com" && r.headers.get("cache-control") === "no-store" && r.json.active === true,
+    JSON.stringify({ acao: r.headers.get("access-control-allow-origin"), cache: r.headers.get("cache-control"), json: r.json }));
+  r = await call(R.subscription, "GET", "/api/subscription?email=" + encodeURIComponent(payer), { headers: { origin: "https://evil.example" } });
+  ok("another site cannot read the restore answer", !r.headers.get("access-control-allow-origin"), r.headers.get("access-control-allow-origin"));
   S.down = true;
   r = await call(R.subscription, "GET", "/api/subscription?email=" + encodeURIComponent(payer));
   S.down = false;

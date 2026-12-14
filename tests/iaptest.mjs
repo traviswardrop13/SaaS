@@ -1200,6 +1200,15 @@ ok("no pageerrors", errs.length === 0, errs.join(" | "));
 
   await pg.route("**/api/subscription**", async (route) => {
     const reply = await pg.evaluate(() => window.__subReply);
+    const url = route.request().url();
+    // The bare domain's answer is "Redirecting...", not JSON. The app host
+    // answers the same check directly. Restore must use that one.
+    if (reply && reply.redirect) {
+      if (/app\.speaksona\.com/.test(url)) {
+        return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ok: true, active: true, kind: "once" }) });
+      }
+      return route.fulfill({ status: 308, contentType: "text/plain", body: "Redirecting..." });
+    }
     if (!reply) return route.fulfill({ status: 500, body: "{}" });
     if (reply.boom) return route.abort("failed");
     if (reply.html) return route.fulfill({ status: reply.status || 500, contentType: "text/html", body: "<html>nope</html>" });
@@ -1234,6 +1243,10 @@ ok("no pageerrors", errs.length === 0, errs.join(" | "));
   r = await webSays(false, { reply: { status: 401, error: "Sign in to restore." }, sub: { active: true, source: "stripe", email: "parent@example.com" } });
   ok("a refused check shows the reason it was refused",
     r.r.ok === false && r.r.error === "Sign in to restore." && r.sub.active === true, JSON.stringify(r));
+
+  r = await webSays(false, { reply: { redirect: true }, sub: { active: false } });
+  ok("the bare domain's redirect is not the answer: Restore asks the app host and grants",
+    r.r.ok === true && r.r.active === true && r.sub.active === true && r.sub.source === "stripe", JSON.stringify(r));
 
   r = await pg.evaluate(() => {
     localStorage.setItem("sona.sub.v1", JSON.stringify({ active: true, source: "revenuecat", email: "parent@example.com", exp: Date.now() - 1000, checked: Date.now() }));

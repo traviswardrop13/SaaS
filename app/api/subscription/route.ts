@@ -21,7 +21,35 @@ async function revenuecatPlan(email: string): Promise<{ exp: number } | null> {
   }
 }
 
-const appleJson = (plan: { exp: number }) => NextResponse.json({ ok: true, active: true, kind: "apple", exp: plan.exp || 0 });
+/** The page that asked. Only Sona's own addresses may read this from another host. */
+function speaksonaOrigin(origin: string): boolean {
+  if (origin === "capacitor://localhost" || origin === "ionic://localhost") return true;
+  try {
+    const u = new URL(origin);
+    if (u.protocol === "http:" && u.hostname === "localhost") return true;
+    return u.protocol === "https:" && (u.hostname === "speaksona.com" || u.hostname.endsWith(".speaksona.com"));
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Every answer, including a failure. no-store so an iPad cannot keep a
+ * redirect or an error and show it again after a restart. CORS so a page
+ * that is still on speaksona.com or www can read the app host's answer:
+ * the bare domain only redirects, and that redirect's body is not JSON.
+ */
+function reply(req: NextRequest, body: unknown, status = 200) {
+  const headers = new Headers({ "Cache-Control": "no-store" });
+  const origin = req.headers.get("origin") || "";
+  if (origin && speaksonaOrigin(origin)) {
+    headers.set("Access-Control-Allow-Origin", origin);
+    headers.set("Vary", "Origin");
+  }
+  return NextResponse.json(body, { status, headers });
+}
+
+const appleJson = (req: NextRequest, plan: { exp: number }) => reply(req, { ok: true, active: true, kind: "apple", exp: plan.exp || 0 });
 
 /**
  * The webhook's refund mark for this payment.
@@ -93,17 +121,14 @@ export async function GET(req: NextRequest) {
   if (limited) return limited;
   const email = new URL(req.url).searchParams.get("email")?.trim();
   if (!email) {
-    return NextResponse.json({ ok: false, error: "email is required" }, { status: 400 });
+    return reply(req, { ok: false, error: "email is required" }, 400);
   }
 
   const key = process.env.STRIPE_SECRET_KEY;
   if (!key) {
     const apple = await revenuecatPlan(email);
-    if (apple) return appleJson(apple);
-    return NextResponse.json(
-      { ok: false, error: "Server is missing STRIPE_SECRET_KEY." },
-      { status: 500 },
-    );
+    if (apple) return appleJson(req, apple);
+    return reply(req, { ok: false, error: "Server is missing STRIPE_SECRET_KEY." }, 500);
   }
 
   const stripe = new Stripe(key);
@@ -115,7 +140,7 @@ export async function GET(req: NextRequest) {
   if (kvConfigured()) {
     const raw = await kvCmd(["GET", parentLifeKey(email)]);
     if (raw === undefined) storeMiss = true;
-    else if (isLifetimeGrant(raw)) return NextResponse.json({ ok: true, active: true, kind: "once" });
+    else if (isLifetimeGrant(raw)) return reply(req, { ok: true, active: true, kind: "once" });
   }
 
   try {
@@ -128,7 +153,7 @@ export async function GET(req: NextRequest) {
     // must not be the only way a recorded lifetime customer gets in, and a
     // refunded payment must not ride one.
     const life = await paymentLinkLifetime(stripe, email, customers.data, lifetimeRefunded);
-    if (life === "yes") return NextResponse.json({ ok: true, active: true, kind: "once" });
+    if (life === "yes") return reply(req, { ok: true, active: true, kind: "once" });
     for (const c of customers.data) {
       const subs = await stripe.subscriptions.list({
         customer: c.id,
@@ -142,25 +167,19 @@ export async function GET(req: NextRequest) {
         // read whether it was, it must not keep the access. A real family
         // subscription on the same address still counts.
         !((life === "refunded" || life === "unknown") && s.metadata && (s.metadata.access === "lifetime" || s.metadata.plan === "parent-lifetime-comp")));
-      if (active) return NextResponse.json({ ok: true, active: true, kind: "subscription" });
+      if (active) return reply(req, { ok: true, active: true, kind: "subscription" });
     }
     // An unreadable refund mark, or a payer search that did not answer, is
     // not "no purchase". Saying so would clear access the phone already has.
     if (life === "unknown" || storeMiss) {
-      return NextResponse.json(
-        { ok: false, error: "Sona's purchase records didn't answer. Try again in a moment." },
-        { status: 503 },
-      );
+      return reply(req, { ok: false, error: "Sona's purchase records didn't answer. Try again in a moment." }, 503);
     }
     const apple = await revenuecatPlan(email);
-    if (apple) return appleJson(apple);
-    return NextResponse.json({ ok: true, active: false });
+    if (apple) return appleJson(req, apple);
+    return reply(req, { ok: true, active: false });
   } catch {
     const duringOutage = await revenuecatPlan(email);
-    if (duringOutage) return appleJson(duringOutage);
-    return NextResponse.json(
-      { ok: false, error: "Sona couldn't reach Stripe. Try again in a moment." },
-      { status: 502 },
-    );
+    if (duringOutage) return appleJson(req, duringOutage);
+    return reply(req, { ok: false, error: "Sona couldn't reach Stripe. Try again in a moment." }, 502);
   }
 }
