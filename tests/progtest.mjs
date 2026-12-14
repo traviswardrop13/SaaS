@@ -536,9 +536,15 @@ ok("proof strip: named SLP credential above the plan",
   // the seams come off: everything after this runs on the switches as shipped
   await page.evaluate(() => { sessionStorage.removeItem("sona.websalesui"); sessionStorage.removeItem("sona.paidui"); });
 }
+// Outcomes are keyed to the phone’s calendar. On Sunday evening in Boise
+// the UTC date is already next Monday, outside the week being checked.
+const progressDay = () => page.evaluate(() => {
+  const now = new Date();
+  return [now.getFullYear(), String(now.getMonth()+1).padStart(2,"0"), String(now.getDate()).padStart(2,"0")].join("-");
+});
 // ── practice volume: local tries and the family's own prior week only ──
 {
-  const iso = new Date().toISOString().slice(0, 10);
+  const iso = await progressDay();
   await page.evaluate((d) => {
     sessionStorage.setItem("sona.gate.v1", String(Date.now()));
     const out = { R: { attempts: 6, passes: 4, tries: 30, days: {} } };
@@ -565,7 +571,7 @@ ok("proof strip: named SLP credential above the plan",
 // footnote (hedge and Rachel line), the summary box ("A fresh week is ready"), Saved tries, "How scoring
 // works", the review ask, Firsts and Recent practice are gone.
 {
-  const iso = new Date().toISOString().slice(0, 10);
+  const iso = await progressDay();
   await page.evaluate((d) => {
     sessionStorage.setItem("sona.gate.v1", String(Date.now()));
     const g = JSON.parse(localStorage.getItem("sona.progress.v1") || "{}");
