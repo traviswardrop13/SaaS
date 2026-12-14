@@ -141,7 +141,8 @@ struct StudioShelf: View {
         } else if library.storageFailed {
             Text(StudioFailure.storage.localizedDescription).padding()
         } else {
-            StudioEditorView(childLabel: label, sound: sound, focus: focus, allowedSounds: sounds, saved: library.parent, checkSound: checkSound,
+            StudioEditorView(childLabel: label, sound: sound, focus: focus, allowedSounds: sounds,
+                saved: library.parent, shared: library.shared, checkSound: checkSound,
                 create: { brief, transaction in
                     guard sounds.contains(brief.sound) else { throw StudioFailure.invalid }
                     return try await library.create(brief, transaction: transaction, owner: owner)

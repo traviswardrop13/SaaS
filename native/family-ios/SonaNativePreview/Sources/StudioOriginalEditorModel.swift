@@ -190,4 +190,74 @@ import Combine
     }
     #endif
 }
+
+extension StudioOriginalDocument {
+    /// Begin an independent project. An assignment is borrowed: never open its
+    /// manuscript, include it in undo history or attach it to a writer request.
+    @discardableResult
+    func personalize(_ item: StudioActivity, shared: [StudioActivity], focus: StudioFocus,
+                     choices: [String], today: String, canCreate: Bool) -> Bool {
+        guard canCreate, !busy, shared.contains(item), choices.contains(item.sound),
+              focus.covers(today), focus.shows(item),
+              focus.allowsCreation(kind: item.kind, sound: item.sound), item.isValid else { return false }
+
+        let outline: String
+        if item.kind == "book" {
+            let pages = item.steps + (item.fork?.alternate ?? [])
+            let short = pages.allSatisfy { $0.text.split(whereSeparator: { $0.isWhitespace }).count <= 10 }
+            let pace = short ? "Use very short sentences." : "Give each page a small story beat."
+            let paths = item.fork == nil
+                ? "Add a choice that gives the same adventure two new endings."
+                : "Let the reader choose after page two. Give each path a different ending."
+            outline = "Write a new picture book. " + pace + " " + paths
+        } else {
+            let moves = zip(item.steps, item.route).map { step, engine in
+                Self.roundHint(step, engine: engine)
+            }
+            let plan = Set(moves).count == 1 ? "Use \(moves[0]) in every round." :
+                moves.enumerated().map { "Round \($0.offset + 1) uses \($0.element)." }.joined(separator: " ")
+            outline = "Make a new game. " + plan
+        }
+        clear()
+        kind = item.kind
+        sound = item.sound
+        length = item.steps.count
+        idea = outline + " Invent a new world and a surprise for the hero."
+        return true
+    }
+
+    /// Only fixed mechanics can cross the boundary. Even actor names, action
+    /// targets and hints in an otherwise valid script are untrusted strings.
+    private static func roundHint(_ step: StudioStep, engine: String) -> String {
+        if let script = step.script {
+            var moves: [String] = []
+            for line in script.split(whereSeparator: { $0.isNewline }) {
+                let words = line.split(maxSplits: 2, whereSeparator: { $0.isWhitespace })
+                guard words.count == 3, words[0] == "on" else { continue }
+                let action: String
+                switch words[1] {
+                case "tap": action = "taps"
+                case "drop": action = "dragging"
+                case "swipe": action = "swipes"
+                default: continue
+                }
+                if !moves.contains(action) { moves.append(action) }
+            }
+            return moves.joined(separator: " and ")
+        }
+        switch engine {
+        case "find", "dig": return "finding hidden objects"
+        case "sequence", "band": return "repeating a pattern"
+        case "match": return "matching pairs"
+        case "build", "crane", "circuits": return "fitting pieces together"
+        case "color": return "coloring"
+        case "race", "skate", "sail": return "steering past obstacles"
+        case "putt", "hoops", "volley", "bowling": return "aiming at a target"
+        case "cook", "bake": return "mixing ingredients"
+        case "farm", "pet": return "taking care of something"
+        case "fish": return "catching moving objects"
+        default: return "following a trail"
+        }
+    }
+}
 #endif

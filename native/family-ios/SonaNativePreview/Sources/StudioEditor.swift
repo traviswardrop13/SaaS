@@ -12,6 +12,7 @@ import SonaSpeechCore
     let focus: StudioFocus
     let allowedSounds: [String]
     let saved: [StudioActivity]
+    let shared: [StudioActivity]
     let checkSound: @MainActor (String) async throws -> Bool
     let create: @MainActor (StudioBrief, String) async throws -> StudioCreation
     let createOriginal: @MainActor (StudioOriginalBrief, String) async throws -> StudioOriginalBuild
@@ -55,6 +56,7 @@ import SonaSpeechCore
     }
     @State private var planning = false
     @State private var showSaved = false
+    @State private var pendingPersonalization: StudioActivity?
     @State private var toRemove: StudioActivity?
     @FocusState private var typing: Bool
 
@@ -96,6 +98,10 @@ import SonaSpeechCore
     }
     private var editing: Bool { creating == nil && !dictation.busy && !original.busy }
     private var draft: StudioActivity? { history.last?.response.activity }
+    private var availableShares: [StudioActivity] {
+        guard focus.covers(FamilyHomework.localDay(Date())) else { return [] }
+        return shared.filter(focus.shows)
+    }
     private var canCreate: Bool {
         #if SONA_STUDIO_SALES
         return purchase.unlocked && purchase.transaction != nil
@@ -119,6 +125,16 @@ import SonaSpeechCore
                         offer
                         StudioPassportControls(suggest:nil)
                     } else {
+                        if !availableShares.isEmpty && original.current == nil && original.idea.isEmpty && fromScratch {
+                            Button {
+                                showSaved = true
+                            } label: {
+                                Label("Start from a therapist activity", systemImage: "person.2.fill")
+                                    .font(.subheadline.bold()).frame(minHeight: 44)
+                            }
+                            .disabled(!editing)
+                            .accessibilityIdentifier("studio-shared-start")
+                        }
                         Picker("How to create", selection:$fromScratch) {
                             Text("From scratch").tag(true)
                             Text("Guided").tag(false)
@@ -153,7 +169,8 @@ import SonaSpeechCore
             }
             .onChange(of: history.last?.id) { _ in reader.scrollTo("reply", anchor: .top) }
             .onChange(of: showSaved) { value in
-                if !value { reader.scrollTo(fromScratch ? "studio-mode" : "reply", anchor: .top) }
+                if value { reader.scrollTo("studio-library", anchor: .top) }
+                else { reader.scrollTo(fromScratch ? "studio-mode" : "reply", anchor: .top) }
             }
             .onChange(of: message) { text in
                 if text != matchingMessage { privateIdea=nil; matchingMessage="" }
@@ -175,7 +192,7 @@ import SonaSpeechCore
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .navigationBarTrailing) {
-                Button(showSaved ? "Studio" : "Saved (\(saved.count))") {
+                Button(showSaved ? "Studio" : (availableShares.isEmpty ? "Saved (\(saved.count))" : "Library")) {
                     typing = false
                     showSaved.toggle()
                     issue = nil
@@ -217,6 +234,20 @@ import SonaSpeechCore
         }
         .sheet(item:$showingArt) { item in
             StudioPrivateArt(activity:item,canCreate:canCreate,load:privateArt,save:savePrivateArt)
+        }
+        .confirmationDialog("Replace your current draft?", isPresented: Binding(
+            get: { pendingPersonalization != nil },
+            set: { if !$0 { pendingPersonalization = nil } }
+        ), titleVisibility: .visible, presenting: pendingPersonalization) { item in
+            Button("Replace draft", role: .destructive) { personalize(item) }
+            Button("Keep editing", role: .cancel) { showSaved = false }
+        } message: { _ in
+            Text("You’ll lose unsaved changes to this draft. Saved and shared activities will stay the same.")
+        }
+        .onChange(of: shared) { items in
+            if let pendingPersonalization, !items.contains(pendingPersonalization) {
+                self.pendingPersonalization = nil
+            }
         }
         .alert("Remove this activity?", isPresented: Binding(
             get: { toRemove != nil }, set: { if !$0 { toRemove = nil } }
@@ -616,8 +647,65 @@ import SonaSpeechCore
         }
     }
 
+    private func personalize(_ item: StudioActivity) {
+        pendingPersonalization = nil
+        guard editing, original.personalize(item, shared: shared, focus: focus, choices: choices,
+                                           today: FamilyHomework.localDay(Date()), canCreate: canCreate) else {
+            issue = "This activity is no longer available to personalize. Check your Studio plan and the current practice sound."
+            return
+        }
+        issue = nil
+        fromScratch = true
+        showSaved = false
+    }
+
+    @ViewBuilder private var therapistList: some View {
+        let items = availableShares
+        if !items.isEmpty {
+            VStack(alignment: .leading, spacing: 10) {
+                Text("From your therapist").font(.system(.title3, design: .rounded).bold())
+                Text(canCreate
+                     ? "Make a new version with the same sound and a similar structure. Add your child’s interests before you create it. The original stays in Games or Books."
+                     : "Play these free in Games or Books. A Studio subscription lets you make your own versions.")
+                    .font(.callout).foregroundStyle(Ink.muted).fixedSize(horizontal: false, vertical: true)
+                ForEach(items) { item in
+                    VStack(alignment: .leading, spacing: 6) {
+                        Label(item.kind == "book" ? "Book · \(item.sound) sound" : "Game · \(item.sound) sound",
+                              systemImage: item.kind == "book" ? "book.fill" : "gamecontroller.fill")
+                            .font(.subheadline.bold()).foregroundStyle(Ink.teal)
+                        Text(verbatim: item.title).font(.headline).privacySensitive()
+                        if canCreate && choices.contains(item.sound) &&
+                            focus.allowsCreation(kind: item.kind, sound: item.sound) {
+                            Button {
+                                if original.current != nil || !original.idea.isEmpty {
+                                    pendingPersonalization = item
+                                } else { personalize(item) }
+                            } label: {
+                                Label("Make my own version", systemImage: "wand.and.stars")
+                                    .font(.subheadline.bold()).frame(minHeight: 44)
+                            }
+                            .accessibilityHint("Start a new idea. No text or artwork from the shared activity is sent.")
+                            .accessibilityIdentifier("studio-personalize-shared")
+                            .disabled(!editing)
+                        } else if canCreate {
+                            Text("This practice plan only allows playback for this activity.")
+                                .font(.footnote).foregroundStyle(Ink.muted)
+                        }
+                    }
+                    .padding(14).frame(maxWidth: .infinity, alignment: .leading)
+                    .background(Ink.mint, in: RoundedRectangle(cornerRadius: 18))
+                }
+            }
+        }
+    }
+
     @ViewBuilder private var savedList: some View {
         Text("Made for \(childLabel)").font(.system(.title2, design: .rounded).bold()).privacySensitive()
+            .id("studio-library")
+        therapistList
+        if !availableShares.isEmpty {
+            Text("Saved on this device").font(.system(.title3, design: .rounded).bold())
+        }
         Text("Open Games or Books when the matching sound is active. A therapist’s practice plan takes priority.")
             .foregroundStyle(Ink.muted)
         if saved.isEmpty {
@@ -729,6 +817,7 @@ import SonaSpeechCore
 
     private func reset() {
         original.clear()
+        pendingPersonalization = nil
         privateIdea=nil
         matchingMessage=""
         creating?.cancel()

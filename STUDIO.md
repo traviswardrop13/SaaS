@@ -22,11 +22,18 @@ A book branches after page two. The two paths use the same practice words in the
 
 Families can also make an independent coloring album, vehicle workshop, race, trail game, picture book or one of the three original puzzle formats. A saved creation can seed a new edition without overwriting the original. Parent artwork and stickers persist in the device’s child-scoped library. Art for a therapist’s shared world stays in memory and clears when access changes. No drawing data is included in a sharing or generation request.
 
+## Personalize a therapist activity on iPhone
+
+In **Grown-ups → Sona Studio → Library**, a parent with Studio can choose **Make my own version** on a compatible activity. This starts a new project with the sound, format, length and an editable description of the game’s moves or story structure. Add an interest such as a dinosaur rescue. Review the request, then choose a writer. Sona keeps the original on the therapist’s shelf. It does not include that manuscript, title, artwork, login or assignment in the new request.
+
+The parent’s saved version has its own ID. Choose **Revise a copy** on a saved original to change one round or page. A therapist can remove the shared activity independently. Free playback requires no creator subscription. A current practice plan can limit the available sounds and books.
+
 ## Review the flow
 
 - A parent opens Grown-ups → Sona Studio → From scratch in the iPhone Debug project. Try a local example, edit a game rule, play through the program and review each scene before saving. Typing or dictating a new idea previews the outgoing request. Switch to Guided for local planning. Try “Make a four-stop rocket adventure with space and dinosaurs for the R sound” followed by “Make it a train delivery with a fox pilot.” Paint a few parts, add a sticker and check the same ride at the final stop. Try “Make it a coloring book” and check the gallery. Try changing children and returning to the original child.
 - A clinician opens Sona Studio next to a new family login or from the linked child's dashboard. Check the recipient and target, review every page or turn, then send. Try a second login, revocation, and a password reset using synthetic accounts. The first family must never see another login’s work. Existing installs may need to sign in again for a bound ticket.
 - The family's Games and Books tabs show compatible items under Made for you. An active practice focus and specific assignments take priority. Linked items refresh on app activation and tab changes. Family progress sharing remains a separate choice. A fresh sync needs network access.
+- For an Apple sandbox purchase check, use the [isolated parent test project](native/family-ios/tests/StudioSandbox.md). This project blocks shared shelf requests. Test clinician sharing separately with fictional accounts.
 - Ask Rachel to check sound selection, word positions and homework handling, the generated text and the silent, skipped and voiced flows on iPhone before release. Check older phones, VoiceOver, text size, offline recovery, local dictation and denied permissions.
 
 For a one-to-five-day caseload plan, use Weekly Copilot. See [the walkthrough](STUDIO-COPILOT.md) for the offline review, adult sign-off and shelf capacity behavior. An opaque login binding blocks access to a replacement family from a stale tab. Publishing puts each approved activity on the shelf immediately. Dates are a printable schedule.
