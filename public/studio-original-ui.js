@@ -217,7 +217,9 @@
         mark.style.height=a.size+"%";
         sprite(mark.firstChild,a);
         mark.firstChild.dataset.motion=a.fx;
-        mark.firstChild.style.fontSize=(a.size*0.67)+"cqw";
+        // The square hit area is 0.75 * size in board-width units. Allow
+        // for emoji fonts with a 1.25em advance without shrinking the hit area.
+        mark.firstChild.style.fontSize=(a.size*0.55)+"cqw";
         if (!book) {
           mark.disabled=!allowed.some(function (item) { return item.id===a.id; });
           mark.setAttribute("aria-label",name(a.id));
