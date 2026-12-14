@@ -6,7 +6,7 @@ The review opens on Lantern Bay. Lumi has lost a song. Collect stars and light a
 
 - **Browser** — Open Sona-Journeys.html in a browser. Choose **Build a game**. You can also play the three chapters, draw a hero, or explore the 50 examples under **Project shelf**. Save a journey file before clearing local data or changing browsers.
 - **Mac** — Open Sona Worlds and choose **Create from scratch → My adventure → Create → Write rules**.
-- **iPhone review** — In a fictional profile with R selected, open **Grown-ups → Practice → Sona Studio → From scratch → My adventure → Create → Write rules**.
+- **iPhone review** — In a fictional profile with R selected, open **Grown-ups → Sona Studio → From scratch → My adventure → Create → Write rules**.
 
 Try this with R selected.
 
@@ -39,6 +39,6 @@ The review packages have sales and the hosted writer switched off. Apple model g
 
 ## Reproduce and stage
 
-In the Swift checkout, build the Debug app in Xcode or run `bash Review/build.sh` on an Apple silicon Mac. The regular build keeps the feature disabled. The opt-in build requires `SONA_STUDIO`, `SONA_STUDIO_SALES` and `SONA_STUDIO_JOURNEYS`. The additional `SONA_STUDIO_JOBS` condition selects background creation when the matching server and worker are configured. Keep all credentials on the server. See JOBS.md and ORIGINALS-API.md in the web patch for setup, caps and failure recovery. A submitted job may finish after disconnect. Closing the client discards its in-memory polling ID. Check the server record before submitting a replacement.
+In the Swift checkout, build the Debug app in Xcode or run `bash Review/build.sh` on an Apple silicon Mac. The Release configuration includes `SONA_STUDIO`, `SONA_STUDIO_SALES` and `SONA_STUDIO_JOURNEYS`. The additional `SONA_STUDIO_JOBS` condition selects background creation when the matching server and worker are configured. Keep all credentials on the server. See [jobs](../../../JOBS.md) and [originals](../../../ORIGINALS-API.md) for setup, caps and failure recovery. A submitted job may finish after disconnect. Closing the client discards its in-memory polling ID. Check the server record before submitting a replacement.
 
 Run `bash tests/run-studio.sh` for the core Swift checks. The test-journey Python scripts exercise writing, the reader, drawings in child play, motion and the native map. Use `node tests/journey.cjs /path/to/web` to check Lantern Bay against the web runtime. Review/Trial documents the separate 50-project collection.

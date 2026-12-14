@@ -113,7 +113,7 @@ enum StudioOriginalFailure: LocalizedError {
         switch self {
         case .idea: return "Write a short idea about an imaginary place, character or challenge. Leave out real names, personal details and links."
         case .review: return "This draft didn’t pass the story or play checks. Nothing was saved. Try a simpler request."
-        case .disabled: return "Original creation isn’t available right now. You can still play your saved activities."
+        case .disabled: return "Sona’s online writer is unavailable. Try again later or use the offline builder in Studio."
         case .response: return "Sona couldn’t verify the new draft. Nothing was saved."
         case .ineligible: return "This sound or activity doesn’t fit the current practice plan. Choose another before creating."
         }

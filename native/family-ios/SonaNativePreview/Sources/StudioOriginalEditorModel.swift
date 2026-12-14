@@ -6,7 +6,7 @@ import Combine
 /// have the lifetime of one unlocked editor, never that of the child profile.
 @MainActor final class StudioOriginalDocument: ObservableObject {
     struct Version: Identifiable {
-        enum Source { case server, shelf, sample, manual }
+        enum Source { case server, device, shelf, sample, manual }
         let activity: StudioActivity
         let source: Source
         let usage: StudioOriginalUsage?
@@ -85,6 +85,18 @@ import Combine
         future = []
         versions = Array(versions.suffix(4)) + [version]
         resetReview()
+    }
+
+    /// Generated work must still match the adult's exact brief at delivery.
+    /// An error leaves the current draft, review marks and prompt untouched.
+    func accept(_ item: StudioActivity, for brief: StudioOriginalBrief, privateLabel: String,
+                usage: StudioOriginalUsage? = nil) throws {
+        guard item.isOriginal, item.isValid, let manuscript = StudioOriginal.manuscript(item),
+              !manuscript.containsProfile(privateLabel), manuscript != brief.previous,
+              StudioOriginal.compile(brief, manuscript, id: item.id) == item else {
+            throw StudioOriginalFailure.response
+        }
+        open(item, source: usage == nil ? .device : .server, usage: usage)
     }
 
     func undo() {

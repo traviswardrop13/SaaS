@@ -8,11 +8,21 @@ Open `SonaNativePreview.xcodeproj` and run the SonaNativePreview scheme on an iP
 
 1. In setup, check that families can choose session length without a question about days per week. An older draft on the retired question resumes at the next step.
 2. Under **Games**, tap **Voice powers** to see how an earned power changes each game. Try Fruit Slice or Feed Echo. The [power guide](Review/Power-guide.md) covers 25 games and 14 adventures. Normal access rules still apply. The standalone Powers simulator's all-access fixture lives only in the tests.
-3. Open **Grown-ups → Practice → Sona Studio → From scratch → Imagine a game or book**. Try “Make a dinosaur race in space,” then “Make round two a swipe.” Review the result, save it, and return to Games to see the child's shelf. See the [creator guide](STUDIO-WORLDS.md) and [Imagine walkthrough](Review/IMAGINE.md).
+3. Open **Grown-ups → Sona Studio → From scratch → More ways to create → Offline builder**. Try “Make a dinosaur race in space,” then “Make round two a swipe.” Review the result, save it, and return to Games to see the child's shelf. See the [creator guide](STUDIO-WORLDS.md) and [Imagine walkthrough](Review/IMAGINE.md).
 
 ## Release settings
 
-Debug uses the Sona Worlds review identifier. The default Release configuration keeps the existing family identifier, automatic signing and version 1.0.18 (15). Select an unused build number before an App Store upload. Studio stays excluded from default Release. Hosted generation and creator sales are off. The existing family access, purchase, speech and repetition rules still apply. A voice power never adds a second practice record.
+Build 17 of 1.0.18 uses the existing family identifier and automatic signing. Release includes Studio, independent Studio purchase verification, and Journeys. Debug uses the Sona Worlds review identifier. The release app does not contain the review-only entitlement shortcuts.
+
+### Test an original activity
+
+1. Open **Grown-ups → Sona Studio → From scratch** with a verified creator subscription in the test environment. Select Game, R and four rounds. Type or dictate “Build a race where a dinosaur delivers packages to planets.”
+2. Choose **Review idea**. Review the outgoing brief before choosing online creation. On supported devices you can choose on-device creation instead. Verify that a failed request preserves the draft and never switches providers.
+3. Play each round, choose round two and request “Rescue a stranded robot by dragging it into the ship.” Verify that only that round changes. Review all rounds again and save. Try **Revise a copy** to preserve the saved game.
+4. Start a Storybook with the same interests. Read both endings, revise one page, and verify the rest of the story is intact. Repeat with two fictional profiles and check that each saved item appears only for its owner.
+5. From the clinician dashboard, send an adult-reviewed activity to one fictional family. Verify that the assigned family can play it with no Studio subscription. Check that neither a sibling nor a different login can open it. Revoke the activity and check the shelf again.
+
+The build flags do not grant a subscription or activate a paid provider. See [Studio setup](../../STUDIO.md) and [writing service](../../ORIGINALS-API.md) for the store product, receipt verification, provider budget and availability checks. The existing speech and repetition rules apply. A voice power never adds a second practice record.
 
 ## Repeat the offline review
 

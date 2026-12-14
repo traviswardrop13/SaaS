@@ -98,7 +98,7 @@ import SonaSpeechCore
     private var draft: StudioActivity? { history.last?.response.activity }
     private var canCreate: Bool {
         #if SONA_STUDIO_SALES
-        return purchase.unlocked
+        return purchase.unlocked && purchase.transaction != nil
         #elseif DEBUG
         return true
         #else
@@ -249,6 +249,9 @@ import SonaSpeechCore
         }
         .onChange(of: allowedSounds) { _ in reset() }
         .onChange(of: focus) { _ in reset() }
+        .onChange(of: purchase.unlocked) { active in
+            if !active { reset() }
+        }
         .onDisappear { reset() }
         .nativeReminderAudioOwner(dictation) { await $0.close() }
         .preferredColorScheme(.light)
@@ -673,9 +676,11 @@ import SonaSpeechCore
     }
 
     @ViewBuilder private var offer: some View {
-        StudioCover(world: "forest", buddy: "fox", title: "Their favorites, brought to life", caption: "Sona Studio")
-        Text("Create worlds, games and books with AI, preview each one and save it to your child’s shelf.")
-        Label("Activities sent by a speech therapist are always free to play.", systemImage: "gift.fill")
+        StudioCover(world: "forest", buddy: "fox", title: "Make a game or book from scratch", caption: "Sona Studio")
+        Text("Describe what your child loves and choose a practice sound. Try the game or read both story endings, then ask for changes before saving.")
+        Text("Creating and revising takes a separate Studio subscription.")
+            .font(.subheadline.weight(.semibold))
+        Label("Play saved and therapist-shared activities free in Games and Books.", systemImage: "gift.fill")
             .foregroundStyle(Ink.teal)
         #if SONA_STUDIO_SALES
         if let price = purchase.price {
@@ -686,7 +691,7 @@ import SonaSpeechCore
         } else if purchase.busy {
             ProgressView("Checking your plan…")
         } else {
-            Button("Check price again") { Task { await purchase.refresh() } }
+            Button("Check availability") { Task { await purchase.refresh() } }.frame(minHeight: 44)
         }
         if let message = purchase.message { Text(message).font(.callout).foregroundStyle(Ink.muted) }
         Button("Restore purchases") { Task { await purchase.restore() } }
@@ -800,6 +805,7 @@ import SonaSpeechCore
                     return
                 }
                 creation = try await create(brief, transaction)
+                guard canCreate, purchase.transaction == transaction else { throw StudioFailure.subscription }
                 #endif
                 guard !Task.isCancelled, creation.activity.isValid, choices.contains(creation.activity.sound),
                       creation.activity.sound == brief.sound, creation.activity.kind == brief.kind,

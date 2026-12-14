@@ -1,10 +1,10 @@
 # Sona Worlds
 
-This is the creator review for the existing Sona 1.0.18 (15) Swift app. Open the Xcode project in Debug. The review has its own identifier, com.speaksona.family.worlds-review, and displays as Sona Worlds. The main creator is **From scratch**. **Guided** remains a separate option.
+Sona 1.0.18 (17) includes the creator in Release. For a private offline review use Debug. The review has its own identifier, com.speaksona.family.worlds-review, and displays as Sona Worlds. The main creator is **From scratch**. **Guided** remains a separate option.
 
 ## Describe a game or story
 
-Choose **From scratch → Imagine a game or book**. Start with “My kid loves dinosaurs and race cars. Make a space game for R.” Ask for one change, then try turning it into a book. The [Imagine guide](Review/IMAGINE.md) covers the conversation, editable code, optional on-device interpreter and family review.
+For a new AI-written activity, open **From scratch** and describe the game or book. To explore the separate local design editor, choose **From scratch → More ways to create → Offline builder**. Start with “My kid loves dinosaurs and race cars. Make a space game for R.” Ask for one change, then try turning it into a book. The [Imagine guide](Review/IMAGINE.md) covers the conversation, editable code, optional on-device interpreter and family review.
 
 ## Start with Lantern Bay
 
@@ -12,17 +12,17 @@ Open **From scratch → My adventure**. Design a four-round game, give a drawing
 
 ## Play the 50 new projects
 
-Start in **Grown-ups → Practice → Sona Studio → From scratch** with a fictional profile. In a new draft choose **Browse 50 projects**. Try **The Ring Remote** to program a robot, **One Key at the Cloud Hotel** to choose who gets the last room, or **Pip the Pig Makes Jump Shoes** to design and test a pair. The adult review shelf can filter by sound or activity. **Read the request** shows what each fictional adult asked for. A saved activity still follows the existing practice sound and sharing checks.
+Start in **Grown-ups → Sona Studio → From scratch** with a fictional profile. In a new draft choose **Browse 50 projects**. Try **The Ring Remote** to program a robot, **One Key at the Cloud Hotel** to choose who gets the last room, or **Pip the Pig Makes Jump Shoes** to design and test a pair. The adult review shelf can filter by sound or activity. **Read the request** shows what each fictional adult asked for. A saved activity still follows the existing practice sound and sharing checks.
 
 The [trial notes](Review/Trial/README.md) cover the 50 prompts, first drafts, revised code, playtest results and reproduction steps. They also distinguish what was tested locally from the measurements that require paid staging access.
 
 ## Create from scratch
 
-The server asks a paid model to write each level as an event program or each book as an illustrated branching manuscript. There is no game lookup or fallback to a guided plan on this path. Characters use original shapes, colors, poses and motion. The program can define its own rules for taps, drops and swipes. A coloring game can change individual layers of its drawings in response to the child's choices. A four- or six-round game has its own score, conditions and reachable finish for every round. A picture book has four or six pages per path with an adult-reviewed choice after page two.
+When the adult chooses online creation, the server asks a paid model to write each level as an event program or each book as an illustrated branching manuscript. There is no game lookup or fallback to a guided plan on this path. Characters use original shapes, colors, poses and motion. The program can define its own rules for taps, drops and swipes. A coloring game can change individual layers of its drawings in response to the child's choices. A four- or six-round game has its own score, conditions and reachable finish for every round. A picture book has four or six pages per path with an adult-reviewed choice after page two.
 
 An original is a small program for the bundled interpreter. It cannot install native code, open URLs, call the microphone, award speech credit or read child records. The 18 beginning sounds and practice words still come from Sona. The app keeps the existing speech checks separate from the game. The same two scripts ship in the dashboard and the app. Changing an event rule changes play immediately without recompiling Swift.
 
-1. Use a fictional age-seven profile with R selected. Under **Grown-ups → Practice → Sona Studio → From scratch**, open **The Cloud Post Office**. Tap the cloud twice and carry the spark to the battery.
+1. Use a fictional age-seven profile with R selected. Under **Grown-ups → Sona Studio → From scratch**, open **The Cloud Post Office**. Tap the cloud twice and carry the spark to the battery.
 2. Choose **Edit the program**. Replace both occurrences of `on tap cloud` with `on swipe cloud right` and update the instruction. Run the scene. The cloud now responds to two right swipes. Test the other three rounds as well.
 3. Open **The Moon in the Peas** and review both endings. For S, try **Paint the Sky Awake**. Pick colors for all three characters before you tap the star. The final gallery keeps winning pictures in memory during play. Replaying clears them.
 4. Review every scene before saving. A matching active sound is needed on the child’s shelf. Adult review never counts as a practice attempt.
@@ -30,7 +30,7 @@ An original is a small program for the bundled interpreter. It cannot install na
 
 The seven original featured examples are editable, locally tested projects. Review/PLAYTEST.md records how the examples and the separate revision were made. In the iOS Debug review, users can type or dictate a request, inspect it and edit local programs. Paid generation requires the configured server and separate creation entitlement. In a sales build adults review the outgoing brief, ask for a new project, review it, request revisions, undo changes and save a copy. The server checks a second model response for suitability and validates every scene before returning it. Revisions send the current manuscript and the requested changes. Avoid real names, contact details, diagnoses and other personal information.
 
-See ORIGINALS-API.md in the web patch for server settings, staging checks and the owner cost report. New requests and revisions can cost Sona money, including failed drafts and repairs. Replaying a saved project uses no generation. Remove the Originals flag to stop new builds while retaining family playback. The parent offer is disabled when required metering configuration is absent.
+See [the writing service guide](../../ORIGINALS-API.md) for server settings, staging checks and the owner cost report. New requests and revisions can cost Sona money, including failed drafts and repairs. Replaying a saved project uses no generation. Remove the Originals flag to stop new builds while retaining family playback. The parent offer is disabled when required metering configuration is absent.
 
 ## Revisions and project files
 
@@ -98,7 +98,7 @@ bash tests/check-mac-week.sh /tmp/week-exports/sample-*.json
 
 The dashboard, authoring service, access rules and sharing routes live in this repository. Run the commands below from `native/family-ios` and use `../..` for the web project. See [Studio](../../STUDIO.md), [weekly plans](../../STUDIO-COPILOT.md) and [the adult review app](../studio-review/README.md). Use a staging environment with fictional logins for signed-in reviews. The production hosts remain unchanged.
 
-Family playback of clinician activities does not require a creator subscription. The proposed parent price is USD 20 per month. Clinicians have a distinct premium permission with the price undecided. No products, prices or subscriptions have been activated. Default Release excludes Studio. SONA_STUDIO is a build flag for the feature. SONA_STUDIO_SALES requires its own signed product and server configuration. The server feature is off by default. The release bundle is unchanged. Keep real pricing and data out of the review.
+Family playback of clinician activities is free. New creation requires a separate premium entitlement. Release includes `SONA_STUDIO`, `SONA_STUDIO_SALES` and `SONA_STUDIO_JOURNEYS`. The server must explicitly allow new offers via `SONA_STUDIO_PARENT_SALES` and verify service readiness before the app offers a subscription. No price is hard-coded. Clinician access is managed separately. Use fictional information and test accounts when checking the system.
 
 ## Repeatable checks
 

@@ -76,93 +76,101 @@ enum StudioJourneyGameWriter {
         throw Failure.invalid
     }
     static func manuscript(_ p:Plan,art:A.Art?)throws -> StudioManuscript {
-        let pieces=p.pieces.map{$0.lowercased()}
-        guard pieces.count==6,Set(pieces).count==6,p.rounds.count==4,
-              pieces.allSatisfy({$0.utf16.count<=22 && $0.range(of:"^[a-z]+( [a-z]+){0,3}$",options:.regularExpression) != nil}),
+        guard p.rounds.count==4,
               Set(p.rounds.map{$0.moves.map{$0.verb.rawValue+String($0.piece)}.joined(separator:",")}).count>=2,
               Set(p.rounds.map{$0.text.lowercased()}).count==4 else {throw Failure.invalid}
-        if let art {guard art.props.count==6, Set(art.props).count>=3 else {throw A.Problem.picture}}
-        let pages=try p.rounds.enumerated().map { i,r -> StudioManuscript.Page in
-            guard (3...5).contains(r.moves.count),r.moves.allSatisfy({
-                (0..<6).contains($0.piece) && (0..<6).contains($0.partner) && (1...7).contains($0.note)
-            }) else {throw Failure.invalid}
-            var grid=[(18,27),(50,25),(82,27),(18,73),(50,75),(82,73)]
-            grid=Array(grid[i...])+Array(grid.prefix(i))
-            let tint=r.light.colors
-            func id(_ x:Int)->String {x==0 ? "hero":"p"+String(x)}
-            func other(_ move:Move)->Int {move.piece==move.partner ? (move.piece+1)%6 : move.partner}
-            var lines=["scene "+tint.sky+" "+tint.land]
-            let fallbacks=["🐥","⭐","🍎","🔔","☁️","🎁"]
-            for j in 0..<6 {
-                let point=grid[j]
-                lines.append("put \(id(j)) \(fallbacks[j]) \(point.0) \(point.1) \(j==0 ? 32:28) \(j==0 ? "bob":"still")")
-            }
-            if let art {
-                for (j,prop) in art.props.enumerated(){
-                    var brush=A.Panel()
-                    try brush.paint(prop,index:j)
-                    for layer in brush.script.split(separator:"\n") where layer.hasPrefix("draw prop ") {
-                        lines.append("draw "+id(j)+" "+String(layer.dropFirst(10)))
-                    }
-                }
-            }
-            func instruction(_ m:Move)->String{
-                let x=pieces[m.piece],y=pieces[other(m)]
-                switch m.verb {
-                case .tap:return "Tap the \(x)."
-                case .doubleTap:return "Tap the \(x) twice."
-                case .both:return "Tap both the \(x) and the \(y)."
-                case .either:return "Choose the \(x) or the \(y)."
-                case .drag:return "Carry the \(x) to the \(y)."
-                default:return "Swipe the \(x) \(m.verb.rawValue.dropFirst(5).lowercased())."
-                }
-            }
-            lines+=["var step 0","var first 0","say "+instruction(r.moves[0])]
-            for (k,m) in r.moves.enumerated(){
-                let a=m.piece, b=other(m), x=id(a),y=id(b)
-                let note=[60,62,64,65,67,69,71][m.note-1]
-                let end=k==r.moves.count-1
-                let next=end ? "melody 130 \(note) \(note+4) \(note+7) \(note+12); score 1; win" :
-                    "chord 180 \(note) \(note+7); add step 1; set first 0; score 1; say "+instruction(r.moves[k+1])
-                func rule(_ event:String,_ action:String,_ guardText:String="",_ finish:Bool=true){
-                    lines.append("on \(event) if step = \(k)\(guardText) -> \(action)"+(finish ? "; "+next:""))
-                }
-                func startPair(_ x:String,_ v:Int,_ next:String){
-                    rule("tap "+x,"shake \(x) 3 320; set first \(v); melody 140 \(note); say Tap the \(next)."," and first = 0",false)
-                }
-                switch m.verb {
-                case .tap:rule("tap "+x,"spin \(x) 1 450")
-                case .doubleTap:
-                    startPair(x,1,pieces[a])
-                    rule("tap "+x,"spin \(x) -1 500"," and first = 1")
-                case .both:
-                    startPair(x,1,pieces[b]);startPair(y,2,pieces[a])
-                    rule("tap "+x,"spin \(x) -1 460"," and first = 2")
-                    rule("tap "+y,"spin \(y) 1 460"," and first = 1")
-                case .either:
-                    rule("tap "+x,"spin \(x) -1 430; fx \(x) pulse")
-                    rule("tap "+y,"spin \(y) 1 430; fx \(y) pulse")
-                case .drag:
-                    let (u,v)=grid[a],(w,z)=grid[b]
-                    rule("drop \(x) \(y)","arc \(x) \(w) \(z) 8 530; spring \(y) \(u) \(v) 580")
-                    grid.swapAt(a,b)
-                default:
-                    let direction=m.verb.rawValue.dropFirst(5).lowercased()
-                    let (u,v)=grid[a]
-                    let effect=(direction=="up" || direction=="down") ? "arc \(x) \(u) \(v) 8 380":"spin \(x) \(direction=="left" ? -1:1) 460"
-                    rule("swipe \(x) \(direction)",effect)
-                }
-            }
-            return StudioManuscript.Page(text:r.text,script:lines.joined(separator:"\n"))
+        let pages=try p.rounds.enumerated().map { i,r in
+            try page(r, pieces:p.pieces, index:i, art:art)
         }
         return StudioManuscript(title:p.title,pages:pages,left:"",right:"")
+    }
+
+    // Both full games and focused revisions use the same bounded compiler.
+    // Only compile the selected round when editing an existing game.
+    static func page(_ r:Round,pieces names:[String],index i:Int,art:A.Art?) throws -> StudioManuscript.Page {
+        let pieces=names.map{$0.lowercased()}
+        guard (0..<6).contains(i),pieces.count==6,Set(pieces).count==6,
+              pieces.allSatisfy({$0.utf16.count<=22 && $0.range(of:"^[a-z]+( [a-z]+){0,3}$",options:.regularExpression) != nil})
+        else {throw Failure.invalid}
+        if let art {guard art.props.count==6, Set(art.props).count>=3 else {throw A.Problem.picture}}
+        guard (3...5).contains(r.moves.count),r.moves.allSatisfy({
+            (0..<6).contains($0.piece) && (0..<6).contains($0.partner) && (1...7).contains($0.note)
+        }) else {throw Failure.invalid}
+        var grid=[(18,27),(50,25),(82,27),(18,73),(50,75),(82,73)]
+        grid=Array(grid[i...])+Array(grid.prefix(i))
+        let tint=r.light.colors
+        func id(_ x:Int)->String {x==0 ? "hero":"p"+String(x)}
+        func other(_ move:Move)->Int {move.piece==move.partner ? (move.piece+1)%6 : move.partner}
+        var lines=["scene "+tint.sky+" "+tint.land]
+        let fallbacks=["🐥","⭐","🍎","🔔","☁️","🎁"]
+        for j in 0..<6 {
+            let point=grid[j]
+            lines.append("put \(id(j)) \(fallbacks[j]) \(point.0) \(point.1) \(j==0 ? 32:28) \(j==0 ? "bob":"still")")
+        }
+        if let art {
+            for (j,prop) in art.props.enumerated(){
+                var brush=A.Panel()
+                try brush.paint(prop,index:j)
+                for layer in brush.script.split(separator:"\n") where layer.hasPrefix("draw prop ") {
+                    lines.append("draw "+id(j)+" "+String(layer.dropFirst(10)))
+                }
+            }
+        }
+        func instruction(_ m:Move)->String{
+            let x=pieces[m.piece],y=pieces[other(m)]
+            switch m.verb {
+            case .tap:return "Tap the \(x)."
+            case .doubleTap:return "Tap the \(x) twice."
+            case .both:return "Tap both the \(x) and the \(y)."
+            case .either:return "Choose the \(x) or the \(y)."
+            case .drag:return "Carry the \(x) to the \(y)."
+            default:return "Swipe the \(x) \(m.verb.rawValue.dropFirst(5).lowercased())."
+            }
+        }
+        lines+=["var step 0","var first 0","say "+instruction(r.moves[0])]
+        for (k,m) in r.moves.enumerated(){
+            let a=m.piece, b=other(m), x=id(a),y=id(b)
+            let note=[60,62,64,65,67,69,71][m.note-1]
+            let end=k==r.moves.count-1
+            let next=end ? "melody 130 \(note) \(note+4) \(note+7) \(note+12); score 1; win" :
+                "chord 180 \(note) \(note+7); add step 1; set first 0; score 1; say "+instruction(r.moves[k+1])
+            func rule(_ event:String,_ action:String,_ guardText:String="",_ finish:Bool=true){
+                lines.append("on \(event) if step = \(k)\(guardText) -> \(action)"+(finish ? "; "+next:""))
+            }
+            func startPair(_ x:String,_ v:Int,_ next:String){
+                rule("tap "+x,"shake \(x) 3 320; set first \(v); melody 140 \(note); say Tap the \(next)."," and first = 0",false)
+            }
+            switch m.verb {
+            case .tap:rule("tap "+x,"spin \(x) 1 450")
+            case .doubleTap:
+                startPair(x,1,pieces[a])
+                rule("tap "+x,"spin \(x) -1 500"," and first = 1")
+            case .both:
+                startPair(x,1,pieces[b]);startPair(y,2,pieces[a])
+                rule("tap "+x,"spin \(x) -1 460"," and first = 2")
+                rule("tap "+y,"spin \(y) 1 460"," and first = 1")
+            case .either:
+                rule("tap "+x,"spin \(x) -1 430; fx \(x) pulse")
+                rule("tap "+y,"spin \(y) 1 430; fx \(y) pulse")
+            case .drag:
+                let (u,v)=grid[a],(w,z)=grid[b]
+                rule("drop \(x) \(y)","arc \(x) \(w) \(z) 8 530; spring \(y) \(u) \(v) 580")
+                grid.swapAt(a,b)
+            default:
+                let direction=m.verb.rawValue.dropFirst(5).lowercased()
+                let (u,v)=grid[a]
+                let effect=(direction=="up" || direction=="down") ? "arc \(x) \(u) \(v) 8 380":"spin \(x) \(direction=="left" ? -1:1) 460"
+                rule("swipe \(x) \(direction)",effect)
+            }
+        }
+        return StudioManuscript.Page(text:r.text,script:lines.joined(separator:"\n"))
     }
 }
 
 #if canImport(FoundationModels)
 @available(iOS 26.0,macOS 26.0,*)
 extension StudioJourneyGameWriter {
-    static func schema() throws -> GenerationSchema {
+    static func schema(singleRound:Bool=false) throws -> GenerationSchema {
         typealias S=DynamicGenerationSchema
         typealias F=DynamicGenerationSchema.Property
         let slot=S(type:Int.self,guides:[.range(0...5)])
@@ -177,6 +185,14 @@ extension StudioJourneyGameWriter {
             F(name:"light",schema:S(name:"Light",anyOf:A.Light.allCases.map(\.rawValue))),
             F(name:"moves",schema:S(arrayOf:move,minimumElements:3,maximumElements:5))
         ])
+        if singleRound {
+            let patch=S(name:"Edit",properties:[
+                F(name:"change",schema:S(name:"Change",anyOf:["caption","round","reject"])),
+                F(name:"pieces",schema:S(arrayOf:S(type:String.self),minimumElements:6,maximumElements:6)),
+                F(name:"round",schema:round)
+            ])
+            return try GenerationSchema(root:patch,dependencies:[])
+        }
         let plan=S(name:"Game",properties:[
             F(name:"title",schema:S(type:String.self)),
             F(name:"pieces",schema:S(arrayOf:S(type:String.self),minimumElements:6,maximumElements:6)),

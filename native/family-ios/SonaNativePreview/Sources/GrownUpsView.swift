@@ -118,6 +118,39 @@ struct GrownUpsView: View {
             .buttonStyle(.plain)
             .accessibilityIdentifier("grownups-players")
 
+            #if DEBUG || SONA_STUDIO
+            if let studio {
+                NavigationLink { studio.editor() } label: {
+                    HStack(spacing: 12) {
+                        if !typeSize.isAccessibilitySize {
+                            Image(systemName: "sparkles")
+                                .font(.title2.bold())
+                                .foregroundStyle(GrownUpsPalette.ink)
+                                .frame(width: 46, height: 46)
+                                .background(GrownUpsPalette.butter, in: Circle())
+                                .accessibilityHidden(true)
+                        }
+                        VStack(alignment: .leading, spacing: 5) {
+                            Text("Sona Studio")
+                                .font(.system(.title3, design: .rounded).bold())
+                            Text(studio.subtitle)
+                                .font(.subheadline)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        Spacer(minLength: 0)
+                        Image(systemName: "chevron.right").accessibilityHidden(true)
+                    }
+                    .multilineTextAlignment(.leading)
+                    .padding(16)
+                    .foregroundStyle(.white)
+                    .background(GrownUpsPalette.ink, in: RoundedRectangle(cornerRadius: 20))
+                }
+                .buttonStyle(.plain)
+                .accessibilityHint("Describe a new game or book, or revise a saved one.")
+                .accessibilityIdentifier("grownups-studio")
+            }
+            #endif
+
             group("Practice") {
                 NavigationLink {
                     ParentProgressView(selectedSound: displayedSound, snapshot: practice?.parentProgress,
@@ -136,15 +169,6 @@ struct GrownUpsView: View {
                 }
                 .accessibilityHint(assignedSounds.isEmpty ? "" : "Set by the speech therapist’s homework.")
                 .accessibilityIdentifier("grownups-sounds")
-                #if DEBUG || SONA_STUDIO
-                if let studio {
-                    divider
-                    NavigationLink { studio.editor() } label: {
-                        row("Sona Studio", subtitle: studio.subtitle)
-                    }
-                    .accessibilityIdentifier("grownups-studio")
-                }
-                #endif
                 if let count = selectedGameCount {
                     divider
                     Text("\(player.label)’s speech therapist picked \(count) \(count == 1 ? "game" : "games") to show on Home.")

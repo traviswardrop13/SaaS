@@ -537,6 +537,10 @@ enum StudioOriginal {
         guard let b=StudioParser.object(brief),let m=StudioParser.object(manuscript),let r=Runtime.current else {return nil}
         return r.call("compile",[b,m,r.bank,id])
     }
+    static func isSolvable(_ source: String) -> Bool {
+        Runtime.current?.invoke("playability", [source], board:true)?
+            .objectForKeyedSubscript("status")?.toString() == "clear"
+    }
     static func scriptError(_ source:String,book:Bool)->String? {
         guard let error=Runtime.current?.invoke("inspect",[source,book],board:true)?.objectForKeyedSubscript("error")?.toString(), !error.isEmpty else { return nil }
         return error

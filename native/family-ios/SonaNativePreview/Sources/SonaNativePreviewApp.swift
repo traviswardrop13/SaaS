@@ -504,8 +504,8 @@ struct SonaNativePreviewApp: App {
         let sounds = assignedHomework?.sounds.isEmpty == false ? [focus.sound] : GrownUpsView.sounds
         let hidden = (studio.parent + studio.shared).contains { !focus.shows($0) }
         let subtitle = hidden
-            ? "Some activities are hidden until the practice sound and words match."
-            : "Make a game or book about something your child loves."
+            ? "Create a game or book. Saved activities appear when their sounds and words match the practice plan."
+            : "Create a game or book from scratch about something your child loves."
         var retry: (@MainActor () -> Void)?
         if studio.syncFailed {
             retry = { Task { await studio.refresh(scope) } }

@@ -4,7 +4,7 @@ Start with a fictional age-seven profile with R selected. The adult types an ide
 
 ## Try a conversation
 
-In the browser open Sona-Imagine.html. On Mac choose **Create from scratch → Imagine a game or book**. In the iPhone review open **Grown-ups → Practice → Sona Studio → From scratch → Imagine a game or book**.
+In the browser open Sona-Imagine.html. On Mac choose **Create from scratch → Imagine a game or book**. In the iPhone review open **Grown-ups → Sona Studio → From scratch → More ways to create → Offline builder**.
 
 1. “My kid loves dinosaurs and race cars. Make a space game for R.” Play the four rounds.
 2. “Make round two a swipe.” Try the second round. The other three programs stay the same.
