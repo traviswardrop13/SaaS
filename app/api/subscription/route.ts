@@ -118,7 +118,18 @@ export const runtime = "nodejs";
 
 export async function GET(req: NextRequest) {
   const limited = await rateLimit(req, { key: "subscription-lookup", limit: 8, windowSec: 60 });
-  if (limited) return limited;
+  // The limit's own answer ("please slow down") has to be readable from an
+  // old address too. Without these headers the browser hides it, and Restore
+  // says it couldn't check instead of asking the parent to wait.
+  if (limited) {
+    const origin = req.headers.get("origin") || "";
+    if (origin && speaksonaOrigin(origin)) {
+      limited.headers.set("Access-Control-Allow-Origin", origin);
+      limited.headers.set("Vary", "Origin");
+    }
+    limited.headers.set("Cache-Control", "no-store");
+    return limited;
+  }
   const email = new URL(req.url).searchParams.get("email")?.trim();
   if (!email) {
     return reply(req, { ok: false, error: "email is required" }, 400);

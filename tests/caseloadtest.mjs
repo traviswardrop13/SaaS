@@ -1443,6 +1443,16 @@ const count = (pred) => S.calls.filter(pred).length;
     JSON.stringify({ acao: r.headers.get("access-control-allow-origin"), cache: r.headers.get("cache-control"), json: r.json }));
   r = await call(R.subscription, "GET", "/api/subscription?email=" + encodeURIComponent(payer), { headers: { origin: "https://evil.example" } });
   ok("another site cannot read the restore answer", !r.headers.get("access-control-allow-origin"), r.headers.get("access-control-allow-origin"));
+  {
+    const ip = { "x-real-ip": "203.0.113.50", origin: "https://www.speaksona.com" };
+    let last;
+    for (let i = 0; i < 9; i++) last = await call(R.subscription, "GET", "/api/subscription?email=" + encodeURIComponent(payer), { headers: ip });
+    ok("the ninth check in a minute says to slow down, and a page on the old address can read that",
+      last.status === 429 && /slow down/.test((last.json && last.json.error) || "") &&
+      last.headers.get("access-control-allow-origin") === "https://www.speaksona.com" &&
+      last.headers.get("retry-after") === "60" && last.headers.get("cache-control") === "no-store",
+      JSON.stringify({ status: last.status, error: last.json && last.json.error, acao: last.headers.get("access-control-allow-origin"), retry: last.headers.get("retry-after") }));
+  }
   S.down = true;
   r = await call(R.subscription, "GET", "/api/subscription?email=" + encodeURIComponent(payer));
   S.down = false;
