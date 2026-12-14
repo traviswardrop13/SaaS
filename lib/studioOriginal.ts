@@ -134,10 +134,19 @@ export function inputOK(v: unknown): v is Brief {
   const {idea} = v as Brief;
   if (typeof idea !== "string" || !idea.trim() || bytes(idea) > 2400 ||
       /@|https?:|www\.|\b(?:password|address|diagnosis|email|phone|birthdate|dob|date of birth|lives at|name is|goes to school|elementary|zip code)\b|\d(?:[- ()]*\d){4}/i.test(idea)) return false;
-  // Catch direct introductions such as "my daughter Jane ..." without
-  // excluding ordinary interest descriptions such as "my kid likes ...".
-  const intro = /\b(?:my|our)\s+(?:son|daughter|child|kid|student|patient)\b[ ,]+(?:is )?/i.exec(idea);
-  if (intro && /^\p{Lu}\p{Ll}+/u.test(idea.slice(intro.index + intro[0].length))) return false;
+  // Reject obfuscated contact details and introductions before the writer,
+  // reviewer or queue sees the idea. Check every mention, including dictation
+  // without capitals. The adult must still verify fictional details.
+  const plain = idea.normalize("NFKC");
+  if (/[\p{Cf}\p{Cc}]/u.test(plain.replace(/[\t\r\n]/g,"")) ||
+      /@|https?:|www\.|\p{Nd}(?:[\s.()–+-]*\p{Nd}){4}/iu.test(plain)) return false;
+  const person = /\b(?:my|our)\s+(?:son|daughter|child|kid|student|patient)\b[\s,]+(?:is\s+)?(\p{L}[\p{L}'’-]*)/giu;
+  for (const match of plain.matchAll(person)) {
+    if (/^(?:who|that|really|also|already|absolutely|usually|currently|sometimes|just|always|often|still|only|mostly|especially)$/i.test(match[1])) continue;
+    const following = plain.slice(match.index + match[0].length);
+    if (/^\p{Lu}\p{L}/u.test(match[1]) ||
+        /^[,\s]+(?:who|loves|likes|enjoys|wants|plays|practices|is|has|needs)\b/i.test(following)) return false;
+  }
   return authoring.validate(v,catalog);
 }
 
@@ -227,6 +236,38 @@ export function originalFirstAttemptMicros(raw: unknown) {
   return request ? limitsFor(raw,{input,output,large:long==="1"}).upper(request) : null;
 }
 
+const ledgerKey = () => "studio:original:" + new Date().toISOString().slice(0,10);
+
+// A new customer must have room for a full six-turn project in either
+// format, including the separate safety review. Use the writer's current
+// instructions, schema and token limits without ever calling the provider.
+// Reads do not spend a generation or reserve funds. Concurrent builds still
+// need the atomic HOLD at the point of use.
+export async function originalsAvailableForSales() {
+  const config = settings();
+  if (!config) return false;
+  const ideas = {
+    game: "Build a moon garden. Drag the seeds into pots, then tap a cloud to water them. Let the flowers play music.",
+    book: "Tell a story about a fox searching for a lost star. Let the reader choose a path through the forest or across the river.",
+  };
+  for (const kind of ["game","book"] as const) {
+    const estimate = originalFirstAttemptMicros({kind, sound:"R", length:6, idea:ideas[kind]});
+    if (!estimate || estimate > config.perBuild) return false;
+  }
+  const [held, attempts] = await Promise.all([
+    kvCmd(["HGET",ledgerKey(),"allocatedMicros"]),
+    kvCmd(["GET","studio:spend:all"]),
+  ]);
+  // Redis returns null for a missing key and undefined on transport failure.
+  function count(value: unknown) {
+    if (value === null) return 0;
+    if (typeof value === "string" && /^(?:0|[1-9]\d*)$/.test(value)) value = Number(value);
+    return typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : Infinity;
+  }
+  return count(held) + config.perBuild <= config.perDay &&
+    count(attempts) < Number(process.env.SONA_STUDIO_DAILY ?? 250);
+}
+
 export type StudioTrialReceipt = Usage & {
   calls:number; completed:boolean; uncertain:boolean; settled:boolean;
   checks:"clear" | "partial" | "trapped" | "pending"; repairs:number;
@@ -246,7 +287,7 @@ export async function generateOriginal(raw: unknown, actor: string,
   } catch { return invalid(); }
 
   const id = randomUUID(), ticket = "pending:" + id;
-  const key = "studio:original:" + new Date().toISOString().slice(0,10);
+  const key = ledgerKey();
   const usage: Usage = {inputTokens:0, outputTokens:0, estimatedMicros:0};
   const deadline = Date.now() + 99000;
   let calls = 0, uncertain = false, completed = false, reserved = false, repairs=0;

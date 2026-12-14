@@ -298,8 +298,14 @@ export async function generateStudio(input: StudioBrief, actor: string): Promise
   const id = randomUUID();
   const apiKey = process.env.ANTHROPIC_API_KEY, model = process.env.SONA_STUDIO_MODEL;
   try {
-    if (apiKey && model && await reserveStudioGeneration(actor)) {
-      const client = new Anthropic({apiKey, maxRetries:0});
+    // Production Guided drafts are always assembled from the local catalog.
+    // Reusing the Originals API key must never start a second, unmetered writer.
+    // Preserve the older experiment only for an explicit local staging run.
+    const staging = process.env.SONA_STUDIO_ENABLED === "1" && process.env.SONA_STUDIO_GUIDED_AI === "1" &&
+      process.env.SONA_STUDIO_OPERATOR === "staging" && process.env.NODE_ENV !== "production" &&
+      !process.env.VERCEL && !process.env.VERCEL_ENV;
+    if (staging && apiKey && model && await reserveStudioGeneration(actor)) {
+      const client = new Anthropic({apiKey, authToken:null, baseURL:"https://api.anthropic.com", maxRetries:0, logLevel:"off"});
       const ask = async (system:string, data:object, max_tokens:number, timeout:number) => {
         const response = await client.messages.create({model, system, max_tokens,
           messages:[{role:"user",content:JSON.stringify(data)}]}, {timeout});

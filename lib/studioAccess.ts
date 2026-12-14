@@ -61,6 +61,9 @@ function apple() {
 // For NEW offers only. Existing purchases and restores can still use guided
 // activities during a model outage. A missing model must never sell a new plan.
 export function parentStudioProduct(): string | null {
+  // Independent of the Swift build and the writer. Pausing NEW offers must
+  // leave receipt verification, paid creation and family playback intact.
+  if (process.env.SONA_STUDIO_PARENT_SALES !== "1") return null;
   const budgets = [Number(process.env.SONA_STUDIO_HOURLY ?? 12),Number(process.env.SONA_STUDIO_DAILY ?? 250)];
   if (!budgets.every(n => Number.isSafeInteger(n) && n > 0) ||
       process.env.SONA_STUDIO_ENABLED !== "1" || FREE_MODE || !kvConfigured() ||

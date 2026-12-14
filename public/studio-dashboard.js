@@ -457,9 +457,11 @@
       return (adapter.request || post)(payload);
     }
 
+    function createScreen() { return canAuthor ? "original" : canImagine ? "imagine" : "edit"; }
+    function canCreate(result) { return !family.shelfOnly && result.canCreate === true; }
     function sync(result) {
       shelf = result.activities;
-      allowed = result.canCreate === true && !restriction;
+      allowed = canCreate(result) && !restriction;
       canAuthor = !!(allowed && author && result.canCreateOriginal===true);
       canImagine = !!(allowed && imaginer && result.canImagine===true);
       if (!canImagine && imaginer) {
@@ -468,7 +470,7 @@
       }
       queueOriginals = !!(canAuthor && result.queueOriginals===true && !adapter.request);
       if (!allowed || (!canAuthor && screen==="original")) screen = "shelf";
-      if (result.canCreate !== true) restriction = "Creating activities needs a Studio plan. Families can keep playing what you’ve shared for free.";
+      if (!canCreate(result)) restriction = "Creating activities needs a Studio plan. Families can keep playing what you’ve shared for free.";
     }
     function load() {
       clearNotices();
@@ -480,7 +482,7 @@
         // A shelf can still be managed when an authoring plan has ended or
         // the bundled themes are unavailable.
         shelf = result.activities;
-        if (!result.canCreate && !(runtime && shelf.some(original))) { sync(result); render(); return; }
+        if (!canCreate(result) && !(runtime && shelf.some(original))) { sync(result); render(); return; }
         var read = adapter.catalog ? Promise.resolve(adapter.catalog) :
           fetch("/studio-catalog.json").then(function (r) { return r.json(); });
         return read.then(function (data) {
@@ -519,7 +521,7 @@
             }
           }
           sync(result);
-          if (canImagine || canAuthor) screen=shelf.length>=8 ? "shelf" : canImagine ? "imagine" : "original";
+          if (allowed) screen=shelf.length>=8 ? "shelf" : createScreen();
           render();
           if (allowed && result.canCreateOriginal===true && !runtime) {
             fail("The from-scratch editor didn’t load. Refresh the dashboard to try again or use the guided editor.");
@@ -682,8 +684,8 @@
       tabs.textContent = body.textContent = "";
       body.scrollTop = 0;
       if (allowed) {
-        if (canImagine) button(tabs,"Imagine","tab",function () { show("imagine"); },"studioImagine").setAttribute("aria-pressed",String(screen==="imagine"));
         if (canAuthor) button(tabs, "From scratch", "tab", function () { show("original"); }, "studioFromScratch").setAttribute("aria-pressed",String(screen==="original"));
+        if (canImagine) button(tabs,"Imagine","tab",function () { show("imagine"); },"studioImagine").setAttribute("aria-pressed",String(screen==="imagine"));
         button(tabs, canAuthor || canImagine ? "Guided" : "Create", "tab", function () { show("edit"); }, "studioEdit").setAttribute("aria-pressed",String(screen==="edit"));
         button(tabs, (canAuthor || canImagine ? "Shelf · " : "Family shelf · ")+shelf.length, "tab", function () { show("shelf"); }, "studioShelf").setAttribute("aria-pressed",String(screen==="shelf"));
       }
@@ -945,7 +947,7 @@
       el(left,"p","intro",restriction || "Share up to 8 activities with this login. The family can play them for free.");
       if (!shelf.length) {
         el(left,"p","empty","No activities shared yet.").id = "studioShelfEmpty";
-        if (allowed) button(left,"Create an activity","primary",function () { show(canImagine ? "imagine" : canAuthor ? "original" : "edit"); });
+        if (allowed) button(left,"Create an activity","primary",function () { show(createScreen()); });
       }
       shelf.forEach(function (item) {
         var row = el(left,"div","row");

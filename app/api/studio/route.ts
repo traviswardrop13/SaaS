@@ -3,6 +3,7 @@ import { foreignOrigin } from "@/lib/origin";
 import { rateLimit } from "@/lib/rateLimit";
 import { readBrief, generateStudio, originals } from "@/lib/studio";
 import { parentStudioActor, parentStudioProduct } from "@/lib/studioAccess";
+import { jobsAvailableForSales } from "@/lib/studioJobs";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -14,13 +15,19 @@ const fail = (status: number, error: string) => NextResponse.json({ ok: false, e
 
 // A sales build asks before displaying the monthly offer and again before
 // buying. This grants no access, exposes no configuration and never charges.
-export async function GET() {
+export async function GET(req: NextRequest) {
   if (process.env.SONA_STUDIO_ENABLED !== "1") return fail(404, "Studio is unavailable.");
-  const product = parentStudioProduct();
-  // A guided fallback is still available for existing subscribers. Do not
-  // offer new subscriptions while metered creation is unconfigured.
-  if (!product || !originals().originalsReady()) return fail(503, "Studio is unavailable.");
-  return NextResponse.json({ ok: true, product }, { headers });
+  const paused = () => fail(503, "Studio is unavailable.");
+  try {
+    const product = parentStudioProduct();
+    if (!product) return paused();
+    const limited = await rateLimit(req, { key: "studio-offer", limit: 60, windowSec: 60,
+      v6prefix: true, hashKey: process.env.SLP_AUTH_SECRET });
+    if (limited) return paused();
+    if (!await originals().originalsAvailableForSales()) return paused();
+    if (process.env.SONA_STUDIO_JOBS === "1" && !await jobsAvailableForSales()) return paused();
+    return NextResponse.json({ ok: true, product }, { headers });
+  } catch { return paused(); }
 }
 
 export async function POST(req: NextRequest) {

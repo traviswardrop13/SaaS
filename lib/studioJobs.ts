@@ -58,6 +58,16 @@ function channel() {
     e.SONA_STUDIO_ORIGINAL_LONG_OUTPUT,e.SONA_STUDIO_HOURLY,e.SONA_STUDIO_DAILY);
   return {queue:key(id,"pending"),pulse:key(id,"worker")};
 }
+
+// Read-only offer preflight. A stale worker with a different pricing or
+// encryption configuration uses a different channel and cannot satisfy it.
+export async function jobsAvailableForSales() {
+  if (!jobsReady()) return false;
+  const { queue, pulse } = channel();
+  const [heartbeat, depth] = await Promise.all([kvCmd(["GET",pulse]), kvCmd(["ZCARD",queue])]);
+  return heartbeat === "1" && typeof depth === "number" && Number.isInteger(depth) && depth >= 0 && depth < 64;
+}
+
 function binding(owner:JobOwner) {
   return digest("binding",owner.kind,owner.actor,owner.kind==="slp"?owner.recipient:null);
 }

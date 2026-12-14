@@ -3,7 +3,8 @@ import { readSession, liveSession, kvConfigured, rosterKey, healLegacyRoster } f
 import { readAllHomework, hwStatus, type Homework, type HomeworkRecord } from "@/lib/homework";
 import { readFollowUpDates, readMeta, readInvites, readGone, readAccount, rosterCommand, type ChildMeta } from "@/lib/roster";
 import { dashboardGate } from "@/lib/proGate";
-import { loginsFor, studioSharingEnabled } from "@/lib/familyLogin";
+import { loginsFor, studioSharingEnabled, studioShelfKey, type LoginSummary } from "@/lib/familyLogin";
+import { clinicianStudioAccess } from "@/lib/studioAccess";
 
 /**
  * SLP master roster — returns each family's latest progress for the SIGNED-IN
@@ -58,6 +59,37 @@ function hwFor(rec: HomeworkRecord | undefined): { status: ReturnType<typeof hwS
   return { status: hwStatus(rec), hw: rec.hw ? hwSummary(rec.hw) : null, days };
 }
 
+// A former creator can still review or remove existing shares. Check presence
+// in small batches inside the store so the roster never fetches any activity
+// content. A recycled username must not inherit the previous login's shelf.
+const SHELF_PRESENCE = `-- studio:shelf-presence
+local flags = {}
+for i, key in ipairs(KEYS) do
+  flags[i] = 0
+  local raw = redis.call("GET", key)
+  if raw then
+    local ok, saved = pcall(cjson.decode, raw)
+    if ok and type(saved) == "table" and saved.createdAt == ARGV[i]
+      and type(saved.activities) == "table" and #saved.activities > 0 then
+      flags[i] = 1
+    end
+  end
+end
+return flags`;
+
+async function sharedLogins(code: string, logins: LoginSummary[]) {
+  const shared = new Set<LoginSummary>();
+  for (let start = 0; start < logins.length; start += 16) {
+    const batch = logins.slice(start, start + 16);
+    const flags = await rosterCommand(["EVAL", SHELF_PRESENCE, batch.length,
+      ...batch.map(l => studioShelfKey(code, l.user)), ...batch.map(l => l.createdAt)]).catch(() => null);
+    if (Array.isArray(flags) && flags.length === batch.length) {
+      batch.forEach((login, i) => { if (flags[i] === 1) shared.add(login); });
+    }
+  }
+  return shared;
+}
+
 export async function GET(req: NextRequest) {
   // roster read requires the SLP's own session; the code comes from the
   // authenticated account, never the query string.
@@ -80,6 +112,7 @@ export async function GET(req: NextRequest) {
   // would otherwise look like "nobody signed up".
   await healLegacyRoster(code);
 
+  const sharing = studioSharingEnabled();
   const result = await Promise.all([
     rosterCommand(["HGETALL", rosterKey(code)]),
     readMeta(code, rosterCommand),
@@ -88,11 +121,20 @@ export async function GET(req: NextRequest) {
     readGone(code, rosterCommand),
     readInvites(code, rosterCommand),          // pending only; drops index rows whose 30-day data key has expired
     loginsFor(code, rosterCommand),            // each family login's username and whether the family chose its own password; never a password
+    sharing && clinicianStudioAccess(s.email).catch(() => false),
   ]).catch(() => null);
   if (!result || !Array.isArray(result[0])) {
     return unavailable();
   }
-  const [flat, meta, followUps, homework, gone, invites, logins] = result;
+  const [flat, meta, followUps, homework, gone, invites, logins, studioEnabled] = result;
+  const shared = sharing && !studioEnabled ? await sharedLogins(code, Object.values(logins)) : null;
+  function dashboardLogin(field: string) {
+    const login = logins[field];
+    if (!login || !shared) return login || null;
+    if (shared.has(login)) return { ...login, studioHasActivities: true };
+    const { user, own, createdAt, usedAt } = login;
+    return { user, own, createdAt, usedAt };
+  }
 
   // The hash FIELD is the child's id; the row's own childId is what the
   // device claimed, and the two agree except for malformed rows we skip.
@@ -123,14 +165,14 @@ export async function GET(req: NextRequest) {
       meta: meta[childId] || null,
       followUpDate: followUps.get(childId) || null,
       hw: hwFor(homework[childId]),
-      login: logins["cid:" + childId] || null,
+      login: dashboardLogin("cid:" + childId),
     });
   }
   kids.sort((a, b) => String(b.at || "").localeCompare(String(a.at || "")));
 
   return NextResponse.json({
     ok: true,
-    ...(studioSharingEnabled() ? { studioEnabled: true } : {}),
+    ...(studioEnabled ? { studioEnabled: true } : {}),
     configured: true,
     kids,
     // Pending invites only — readInvites skips claimed index rows (a claimed
@@ -142,7 +184,7 @@ export async function GET(req: NextRequest) {
       repsPerDay: i.repsPerDay, note: i.note, createdAt: i.createdAt, expiresAt: i.expiresAt,
       ...(i.interests ? { interests: i.interests } : {}),
       ...(i.useFamilySounds ? { useFamilySounds: true } : {}),
-      login: logins["inv:" + i.token] || null,
+      login: dashboardLogin("inv:" + i.token),
     })),
   });
 }

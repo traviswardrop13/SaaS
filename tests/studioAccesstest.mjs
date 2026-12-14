@@ -86,10 +86,11 @@ const brief = { kind:"book", sound:"R", interests:["space"], tone:"silly", lengt
 const route = load("app/api/studio/route.ts", {
   ...deps,
   "@/lib/studioAccess":access,
+  "@/lib/studioJobs": { jobsAvailableForSales: async () => true },
   "@/lib/origin":load("lib/origin.ts", {}),
   "@/lib/rateLimit": { rateLimit:async () => limited ? new Response(null, {status:429}) : null },
   "@/lib/studio": {
-    originals: () => ({ originalsReady: () => authorReady }),
+    originals: () => ({ originalsReady: () => authorReady, originalsAvailableForSales: async () => authorReady }),
     readBrief: v => JSON.stringify(v) === JSON.stringify(brief) ? brief : null,
     generateStudio: async (b, actor) => { calls.push([b,actor]); return { activity:{kind:b.kind}, source:"ai" }; },
   },
@@ -131,6 +132,7 @@ Object.assign(env, {
 env.ANTHROPIC_API_KEY = "local-fixture";
 env.SLP_AUTH_SECRET = "studio-test-fixture-for-readiness";
 env.SONA_STUDIO_MODEL = "studio-test";
+env.SONA_STUDIO_PARENT_SALES = "1";
 assert.equal((await route.GET()).status,503);
 env.SONA_STUDIO_APPLE_PRIVATE_KEY = generateKeyPairSync("ec", { namedCurve:"prime256v1" }).privateKey.export({type:"pkcs8",format:"pem"});
 for (const key of ["SONA_STUDIO_HOURLY","SONA_STUDIO_DAILY"]) {
@@ -142,6 +144,11 @@ for (const key of ["SONA_STUDIO_HOURLY","SONA_STUDIO_DAILY"]) {
 }
 assert.equal((await route.GET()).status,503); // no sale of an unconfigured creator
 authorReady = true;
+delete env.SONA_STUDIO_PARENT_SALES;
+assert.equal((await route.GET()).status,503,"An active writer alone never opens the store.");
+env.SONA_STUDIO_PARENT_SALES="true";
+assert.equal((await route.GET()).status,503,"Only an explicit sales opt-in can advertise the product.");
+env.SONA_STUDIO_PARENT_SALES="1";
 const ready = await route.GET();
 assert.deepEqual(await ready.json(), {ok:true,product});
 assert.match(ready.headers.get("cache-control"),/no-store/);
@@ -190,6 +197,7 @@ assert.equal(unavailable.status,503);
 assert.doesNotMatch(await unavailable.text(),/private Apple error/);
 result = status;
 assert.deepEqual(calls,[]);
+delete env.SONA_STUDIO_PARENT_SALES; // Pausing new subscriptions must not disable existing ones.
 const success = await post();
 assert.equal(success.status,200);
 assert.match(success.headers.get("cache-control"),/no-store/);

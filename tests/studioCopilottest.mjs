@@ -26,7 +26,8 @@ kids[2].hw.hw.words=["custom sample"];
 kids[5].hw.hw.interests=[];
 kids.push({...kids[0],childId:"archived",meta:{archived:true},login:{user:"archived"}});
 kids.push({...kids[0],childId:"missing",login:null});
-kids.push({...kids[0],childId:"unsupported",login:{user:"unknown"},hw:{status:"active",hw:{sounds:["XX"]}}});
+kids.push({...kids[0],childId:"unbound",login:{user:"unbound"}});
+kids.push({...kids[0],childId:"unsupported",login:{user:"unknown",studioRecipient:"U".repeat(43)},hw:{status:"active",hw:{sounds:["XX"]}}});
 kids.push({...kids[0],childId:"duplicate"});
 let enabled=true,failCreate=false,ambiguous=false;
 const calls=[],errors=[];
@@ -117,7 +118,7 @@ try {
   assert.equal(await loc("#clCopilot").isVisible(),true);
   await open();
   assert.equal(calls.length,0,"no silent shelf inspection");
-  assert.equal(await loc(".cp-choice").count(),34,"pending, linked, unsupported sound. No archive, no duplicate users or missing logins.");
+  assert.equal(await loc(".cp-choice").count(),34,"pending, linked, unsupported sound. No archive, no duplicate users or missing or unbound logins.");
   await fits("choose");
   await click("#copilotAll");
   assert.equal(await loc(".cp-choice input:checked").count(),33);

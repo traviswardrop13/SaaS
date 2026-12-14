@@ -20,12 +20,19 @@ const owner="writer@example.test", account="never-share-this-receipt", actor="ap
 const rec={code:"unit", owner, cid:"profile_placeholder", user:"viewer", hash:"local-login",createdAt:"first"};
 const signature=login=>login.user+"."+"z".repeat(43);
 let shelf=null, paid=true, session=true, healthy=true, allowQuota=true, uncertainStore=false;
-let attempts=0, allocated=0;
+let attempts=0, allocated=0, count=null, queueDepth=0, pulse=null, ledgerUnavailable=false;
 const settlements=[], pending=new Map(), stored=[], requests=[], responses=[];
 async function kv(command) {
   stored.push(command);
   const [op, script, n, key, marker, ...args]=command;
   if(!healthy)return undefined;
+  if(op==="GET" && script==="studio:spend:all")return count;
+  if(op==="GET" && script.endsWith(":worker"))return pulse;
+  if(op==="ZCARD" && script.endsWith(":pending"))return queueDepth;
+  if(op==="HGET" && /^studio:original:\d{4}-\d\d-\d\d$/.test(script) && n==="allocatedMicros") {
+    if(ledgerUnavailable)throw Error("private store error");
+    return allocated;
+  }
   if(op==="EVAL"&&script.startsWith("-- rl:spend")) return allowQuota ? 1 : -1;
   if(op!=="EVAL"||n!==1||!/^studio:original:\d{4}-\d\d-\d\d$/.test(key)) throw Error("Unexpected cost operation");
   if(script.startsWith("-- studio:original-hold")) {
@@ -132,10 +139,34 @@ const story={
 };
 const payload={transaction:account,original};
 const builder=load("@/public/studio-original.js"), words=load("@/public/studio-catalog.json");
+for(const idea of ["Let my kid catch fruit.", "My kid is all about chameleons.", "My daughter draws dinosaurs.",
+  "My kid really loves races.", "Make a book for my kid who loves stars."]) {
+  assert.equal(load("@/lib/studioOriginal").inputOK({...original,idea}),true);
+}
 assert.equal(builder.validate({...original,idea:"My kid loves space and is working on /r/."}, words),true);
 assert.equal(builder.validate({...original,idea:"Take our kid to /zz/ please."}, words),false);
 assert.equal(builder.validate({...original,idea:"Make one at https://example.org/r/ please."}, words),false);
 assert.equal((await load(parent).GET()).status,200);
+const salesStatus=async()=>(await load(parent).GET()).status;
+env.SONA_STUDIO_ORIGINAL_MAX_USD="0.001";
+assert.equal(await salesStatus(),503,"a configured but unusable budget cannot advertise a sale");
+env.SONA_STUDIO_ORIGINAL_MAX_USD="1";
+allocated="99000000"; assert.equal(await salesStatus(),200);
+for(allocated of [99000001,"damaged",-1,undefined])assert.equal(await salesStatus(),503);
+allocated=null;assert.equal(await salesStatus(),200);
+allocated=0;ledgerUnavailable=true;
+assert.equal(await salesStatus(),503);
+ledgerUnavailable=false;
+for(count of [250,"250","broken",undefined])assert.equal(await salesStatus(),503);
+count="249";assert.equal(await salesStatus(),200);
+count=null;
+env.SONA_STUDIO_JOBS="1"; assert.equal(await salesStatus(),503);
+env.SONA_STUDIO_JOBS_KEY="29".repeat(32); assert.equal(await salesStatus(),503);
+pulse="1"; assert.equal(await salesStatus(),200);
+queueDepth=64;assert.equal(await salesStatus(),503);
+delete env.SONA_STUDIO_JOBS;
+delete env.SONA_STUDIO_JOBS_KEY;
+assert.ok(stored.every(([op])=>["GET","HGET","ZCARD"].includes(op)),"sale preflight must be read only");
 for(const setting of ["SONA_STUDIO_ORIGINALS","SONA_STUDIO_INPUT_USD_PER_MTOK","SONA_STUDIO_OUTPUT_USD_PER_MTOK",
                      "SONA_STUDIO_ORIGINAL_MAX_USD","SONA_STUDIO_ORIGINAL_DAILY_USD"]){
   const saved=env[setting];
@@ -150,6 +181,10 @@ const success=m=>responses.push({text:m},{text:"SAFE"});
 await call(parent,{transaction:"invalid",original},401);
 for(const change of [{child:"name"},{length:9},{idea:"My name is Sam."},{idea:"Send to test@example.com"},
   {idea:"My daughter Emily likes bees."},{idea:"Our son is Oliver and likes flowers."},
+  {idea:"Our child, oliver, loves flying."},{idea:"Make a game for my son emily who likes cats."},
+  {idea:"A game for my child\u200b Alex."},{idea:"A red kite for our student Jane."},
+  {idea:"My kid enjoys puzzles and our son Eric likes stars."},
+  {idea:"Can you call 4.4.4.6.6.6.7.7.7.8 for me?"},
   {idea:"My child DOB 3-2-19 likes bees."},{idea:"My child goes to Lincoln Elementary."},
   {sound:"other"},{previous:{...manuscript,title:"Some password"}}]) {
   await call(parent,{...payload,original:{...original,...change}},400);

@@ -101,6 +101,21 @@ process.env.SLP_AUTH_SECRET='test-only-no-real-secret';
 const manuscript={title:'The Little Spark', steps:sample.steps.map(({word,world},i)=>({word,world,text:'A little spark lit up the '+word+'.',tag:i%2?'space':'lightning'}))};
 function response(value) { return {stop_reason:'end_turn',content:[{type:'text',text:JSON.stringify(value)}]}; }
 reply=response(manuscript);
+// A paid Originals launch must not silently pay for Guided too.
+delete process.env.SONA_STUDIO_GUIDED_AI;
+process.env.SONA_STUDIO_ENABLED='1';
+process.env.SONA_STUDIO_ORIGINALS='1';
+assert.equal((await generateStudio(first,actor)).source,'guided');
+process.env.SONA_STUDIO_GUIDED_AI='1';
+process.env.SONA_STUDIO_OPERATOR='staging';
+process.env.NODE_ENV='production';
+assert.equal((await generateStudio(first,actor)).source,'guided');
+process.env.NODE_ENV='test';
+process.env.VERCEL='1';
+assert.equal((await generateStudio(first,actor)).source,'guided');
+delete process.env.VERCEL;
+delete process.env.VERCEL_ENV;
+assert.equal(calls,0);
 const generated=await generateStudio(first,actor);
 assert.equal(generated.source,'ai');
 assert.equal(generated.activity.title,manuscript.title);

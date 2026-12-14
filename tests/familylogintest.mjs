@@ -64,6 +64,13 @@ function kvExec(cmd) {
     case "GETDEL": { const v = KV.K.has(key) ? KV.K.get(key) : null; KV.K.delete(key); return v; }
     case "INCR": { const n = Number(KV.K.get(key) || 0) + 1; KV.K.set(key, String(n)); return n; }
     case "EVAL": {
+      if (key.startsWith("-- studio:shelf-presence\n")) {
+        const n = Number(c[2]);
+        return c.slice(3, 3+n).map((k, i) => {
+          const saved = JSON.parse(KV.K.get(k) || "null");
+          return saved?.createdAt === c[3+n+i] && saved?.activities?.length ? 1 : 0;
+        });
+      }
       if (c[1].startsWith("-- homework:report\n")) {
         const [, , , key, childId, expected, next, ttl] = c;
         if (hash(key).get(childId) !== expected) return 0;
@@ -234,6 +241,33 @@ if (A && F && SU && R.login) {
   const inv0 = (r.json && r.json.invites || []).find((i) => i.token === tok);
   ok("the dashboard lists the login's username with its invite, and never a password, salt or hash",
     !!inv0 && inv0.login && inv0.login.user === made.user && inv0.login.own === false && !/"(password|salt|hash)"/.test(JSON.stringify(r.json)), inv0);
+
+  // The roster advertises creator tools only to an entitled account. An
+  // expired clinician can still manage the exact login's earlier activities.
+  const studioRoster = async () => (await call(R.roster, "GET", "/api/slp", { as: RACHEL })).json;
+  const studioLogin = roster => roster.invites.find(i => i.token === tok).login;
+  const shelfKey = F.studioShelfKey(rec0.code, made.user);
+  process.env.SONA_STUDIO_ENABLED = "1";
+  process.env.SONA_STUDIO_CLINICIANS = SAM;
+  let snapshot = await studioRoster();
+  ok("another clinician’s Studio access cannot open the editor or an empty shelf", !snapshot.studioEnabled && !studioLogin(snapshot).studioRecipient);
+  process.env.SONA_STUDIO_CLINICIANS = RACHEL.toUpperCase();
+  snapshot = await studioRoster();
+  ok("the signed-in creator gets the editor for the selected family", snapshot.studioEnabled && studioLogin(snapshot).studioRecipient === F.studioRecipient(rec0));
+  delete process.env.SONA_STUDIO_CLINICIANS;
+  KV.K.set(shelfKey, JSON.stringify({ createdAt: rec0.createdAt, activities:[{ title:"private family shelf" }] }));
+  snapshot = await studioRoster();
+  ok("expired creator keeps shelf management, with no activity data on the roster", !snapshot.studioEnabled && studioLogin(snapshot).studioHasActivities &&
+    studioLogin(snapshot).studioRecipient === F.studioRecipient(rec0) && !JSON.stringify(snapshot).includes("private family shelf"));
+  refuseStoreCommand = cmd => cmd[0] === "EVAL" && cmd[1].startsWith("-- studio:shelf-presence");
+  snapshot = await studioRoster();
+  refuseStoreCommand = () => false;
+  ok("a shelf lookup outage leaves the caseload available without granting Studio", snapshot.ok && !snapshot.studioEnabled && !studioLogin(snapshot).studioRecipient);
+  KV.K.set(shelfKey, JSON.stringify({ createdAt:"previous-login", activities:[{}] }));
+  snapshot = await studioRoster();
+  ok("a recycled username cannot advertise a previous login’s shelf", !studioLogin(snapshot).studioHasActivities && !studioLogin(snapshot).studioRecipient);
+  KV.K.delete(shelfKey);
+  delete process.env.SONA_STUDIO_ENABLED;
 
   // ── the family logs in ──
   const before = { code: KV.K.get("slpredeem:rachel-k4"), owner: KV.K.get("slpredeem-owner:" + RACHEL) };

@@ -1571,29 +1571,39 @@
     // The clinician's roster read advertises Studio, not a local entitlement.
     // Each editor opens against one login, and only the server may share to it.
     var studioEnabled=false;
-    function inviteStudio(button,inv,user,recipient){
-      button.hidden=!studioEnabled||!inv||!inv.token||!user;
+    function studioAvailable(login){
+      return !!(window.SonaStudio&&window.SonaBrief&&login&&login.user&&login.studioRecipient&&
+        (studioEnabled||login.studioHasActivities===true));
+    }
+    function renewedLogin(previous,j){
+      var login={user:j.user,own:false,studioRecipient:j.studioRecipient};
+      if(previous&&previous.studioHasActivities&&previous.studioRecipient===j.studioRecipient)login.studioHasActivities=true;
+      return login;
+    }
+    function inviteStudio(button,inv,login){
+      button.hidden=!inv||!inv.token||!studioAvailable(login);
+      button.textContent=studioEnabled?"Sona Studio":"Family shelf";
       button.onclick=button.hidden?null:function(){
-        if(studioEnabled)window.SonaStudio.open({inv:inv.token,label:inv.label,username:user,recipient:recipient,
+        if(studioAvailable(login)&&!dashLocked())window.SonaStudio.open({inv:inv.token,label:inv.label,username:login.user,recipient:login.studioRecipient,shelfOnly:!studioEnabled,
           sounds:inv.sounds,interests:knownInterests(inv.interests),position:inv.pos,locked:!!(inv.sounds&&inv.sounds.length),assigned:!!(inv.sounds&&inv.sounds.length)});
       };
     }
     function childStudio(k){
       var hw=k.hw&&k.hw.status==="active"&&k.hw.hw;
-      return {cid:k.childId,label:k.d.name,username:k.login.user,recipient:k.login.studioRecipient,sounds:k.d.targets,
+      return {cid:k.childId,label:k.d.name,username:k.login.user,recipient:k.login.studioRecipient,shelfOnly:!studioEnabled,sounds:k.d.targets,
         interests:knownInterests(hw&&hw.interests),locked:!!(hw&&hw.sounds&&hw.sounds.length),position:hw&&hw.pos,
         assigned:!!hw,customWords:!!(hw&&hw.words&&hw.words.length),due:hw&&hw.due};
     }
     function weeklyLogins(){
       var rows=[];
       KIDS.forEach(function(k){
-        if(k.d.archived||!k.login||!k.login.user)return;
+        if(k.d.archived||!studioAvailable(k.login))return;
         var row=childStudio(k);
         row.selected=!!SELECTED[k.childId];
         rows.push(row);
       });
       INVITES.forEach(function(inv){
-        if(inv.claimedBy||!inv.login||!inv.login.user||!inv.token)return;
+        if(inv.claimedBy||!studioAvailable(inv.login)||!inv.token)return;
         var fixed=!!(inv.sounds&&inv.sounds.length);
         rows.push({inv:inv.token,label:inv.label,username:inv.login.user,recipient:inv.login.studioRecipient,
           sounds:inv.sounds,interests:knownInterests(inv.interests),position:inv.pos,locked:fixed,assigned:fixed});
@@ -1608,11 +1618,11 @@
       };
     }
     function invitationButton(parent,inv){
-      if(!studioEnabled||!inv||!inv.login||!inv.login.user)return;
+      if(!inv||!studioAvailable(inv.login))return;
       var b=parent.querySelector("[data-studio]")||document.createElement("button");
-      b.className="btn sm";b.type="button";b.textContent="Sona Studio";
+      b.className="btn sm";b.type="button";
       b.setAttribute("data-studio","");b.setAttribute("aria-haspopup","dialog");
-      inviteStudio(b,inv,inv.login.user,inv.login.studioRecipient);
+      inviteStudio(b,inv,inv.login);
       parent.insertBefore(b,parent.firstChild);
     }
     var code="", account=null, KIDS=[], INVITES=[], CONFIGURED=true, CURRENT=null, BULK=null, LOADED=false, LOADING=false, LOAD_QUEUE=[];
@@ -2218,9 +2228,10 @@
     // its own row (its practice is its own), and the line says so.
     function paintChildLogin(k){
       var card=$("chLoginCard"), lg=k&&k.login; $("chLoginOut").hidden=true; $("chLoginOut").innerHTML="";
-      $("chStudio").hidden=!studioEnabled||!lg;
+      $("chStudio").hidden=!studioAvailable(lg);
+      $("chStudio").textContent=studioEnabled?"Sona Studio":"Family shelf";
       $("chStudio").onclick=$("chStudio").hidden?null:function(){
-        if(!studioEnabled||!CURRENT||CURRENT.childId!==k.childId)return;
+        if(!CURRENT||CURRENT.childId!==k.childId||!studioAvailable(k.login)||dashLocked())return;
         window.SonaStudio.open(childStudio(k));
       };
       card.hidden=!lg; if(!lg)return;
@@ -2230,7 +2241,7 @@
       describeLogin(lg);
       $("chLoginNew").disabled=false; $("chLoginDel").disabled=false;
       $("chLoginNew").onclick=function(){ makeLogin({childId:k.childId},$("chLoginOut"),$("chLoginNew"),function(j){
-        k.login={user:j.user,own:false,studioRecipient:j.studioRecipient};
+        k.login=renewedLogin(k.login,j);
         describeLogin(k.login);
       }); };
       $("chLoginDel").onclick=function(){ dropLogin({childId:k.childId},$("chLoginDel"),function(){ loadAll(function(){if(CURRENT&&CURRENT.childId===k.childId)renderChild(k.childId);}); }); };
@@ -2595,7 +2606,7 @@
         $("invMakeLogin").textContent="New password";
         var inv=INVITES.find(function(i){return i.token===LAST_INV;});
         if(inv){
-          inv.login={user:j.user,own:false,studioRecipient:j.studioRecipient};
+          inv.login=renewedLogin(inv.login,j);
           invitationButton($("invLoginOut"),inv);
           if(studioEnabled)renderInvite();
         }
@@ -2636,7 +2647,7 @@
         if(invite.login)invitationButton(b.parentNode,invite);
         b.onclick=function(){
           makeLogin({inv:t},host.querySelector('[data-loginout="'+t+'"]'),b,function(j){
-            invite.login={user:j.user,own:false,studioRecipient:j.studioRecipient};
+            invite.login=renewedLogin(invite.login,j);
             var line=b.closest(".kid").querySelector(".login-line");
             if(line)line.textContent="Login: "+j.user;
             updateCopilot();
@@ -3638,7 +3649,7 @@
         $("famSent").textContent=!email?"Login ready. Copy the message to share with the family.":sent?"Sent to "+email+".":(j.emailError||"The email didn't go out.")+" Copy the message below or text it instead.";
         $("famSent").classList.toggle("bad",!!email&&!sent);
         $("famUser").textContent=j.user;$("famPass").textContent=j.password;
-        inviteStudio($("famStudio"),j.invite,j.user,j.studioRecipient);
+        inviteStudio($("famStudio"),j.invite,j);
         var msg=famMessage(j.user,j.password,link);
         $("famMsg").value=msg;
         var phone=window.matchMedia&&(matchMedia("(pointer:coarse)").matches||matchMedia("(max-width:768px)").matches);

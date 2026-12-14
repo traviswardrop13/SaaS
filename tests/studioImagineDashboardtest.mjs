@@ -111,7 +111,13 @@ try {
   await page.evaluate(()=>window.SonaStudio.open({
     cid:"child",label:"Other",recipient:"B".repeat(43),username:"otter5678",sounds:["SH"],locked:true,assigned:true,position:"m"
   }));
-  await wait("#imagineIdea");await wait("#studioFromScratch");
+  await wait("#studioFromScratch");
+  assert.equal(await $("#studioFromScratch").getAttribute("aria-pressed"),"true","Original authoring opens first when both creation modes are available");
+  await wait("#originalIdea");
+  await click("#studioShelf");
+  await page.getByRole("button",{name:"Create an activity"}).click();
+  assert.equal(await $("#studioFromScratch").getAttribute("aria-pressed"),"true","the empty shelf opens the same authoring mode");
+  await click("#studioImagine");await wait("#imagineIdea");
   const stale=page.waitForResponse(r=>r.url().endsWith("/api/slp/studio"));
   release();hold=null;await (await stale).finished();
   assert.equal(await $("#imagineIdea").inputValue(),"");

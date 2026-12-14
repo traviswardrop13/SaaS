@@ -30,6 +30,7 @@ Complete the account and sharing setup in [STUDIO.md](STUDIO.md). Keep every sec
 | --- | --- |
 | `SONA_STUDIO_ENABLED` | `1` for the existing Studio routes |
 | `SONA_STUDIO_ORIGINALS` | `1` to enable metered creation and revision |
+| `SONA_STUDIO_PARENT_SALES` | Leave unset to keep new offers closed. Set to `1` only for an approved parent sales release or an isolated store test. |
 | `SLP_AUTH_SECRET` | Existing private deployment secret for signing and pseudonymous throttling |
 | `KV_REST_API_URL`, `KV_REST_API_TOKEN` | Existing KV or equivalent Upstash configuration with atomic Redis EVAL and hashes |
 | `ANTHROPIC_API_KEY` | Server credential with a provider-side budget |
@@ -41,9 +42,15 @@ Complete the account and sharing setup in [STUDIO.md](STUDIO.md). Keep every sec
 | `SONA_STUDIO_ORIGINAL_DAILY_USD` | Total Originals allocation across both creator roles per UTC start date, at least the per-build maximum |
 | `SONA_STUDIO_HOURLY`, `SONA_STUDIO_DAILY` | Optional positive integer attempt limits shared with existing Studio creation, default 12 per actor per hour and 250 total per 24 hours |
 
-Use positive decimal USD numbers with at most six fractional digits. Maximums are 1,000 for either model rate, 100 per build and 100,000 per day. Blank, zero or malformed prices disable creation. Pin the rates and model together, verify the [current provider prices](https://platform.claude.com/docs/en/about-claude/pricing) for your account and set an independent provider-side limit. The server uses your configured rates for estimates. A rate change, tax or unrelated API usage can change the actual invoice. Guided Studio generation has its own provider path and shares only the attempt limits.
+Use positive decimal USD numbers with at most six fractional digits. Maximums are 1,000 for either model rate, 100 per build and 100,000 per day. Blank, zero or malformed prices disable creation. Pin the rates and model together, verify the [current provider prices](https://platform.claude.com/docs/en/about-claude/pricing) for your account and set an independent provider-side limit. The server uses your configured rates for estimates. A rate change, tax or unrelated API usage can change the actual invoice. Production Guided sessions use catalog content and incur no provider charge.
 
-To pause new Originals, unset `SONA_STUDIO_ORIGINALS`. Keep base Studio and sharing enabled so families can open their shelves. No new product, price, checkout or subscription is created here.
+### Before selling a subscription
+
+The iPhone asks `GET /api/studio` before displaying the offer and again before purchase. It receives only the product identifier on success. The server requires the sales switch, Apple configuration, paid mode and a configured Originals writer. It prices two fictional six-turn requests, a game and a branching book, using the current prompt, schema, token limits and full review allowance. Both estimates must fit the per-build cap. The UTC ledger must have room for the entire reservation and the shared attempt counter must have capacity. With jobs enabled, a matching worker must have checked in recently and the queue must have space.
+
+These checks spend no model tokens and make no balance reservation. A concurrent request can consume capacity after the check. A large revision or repair may require more headroom. The offer check cannot confirm the provider's live availability, invoice rate or account balance. Check the model and estimates in isolated staging and set an independent provider budget before enabling sales.
+
+To pause new offers, unset `SONA_STUDIO_PARENT_SALES`. Existing subscribers can still restore and create. To pause new Originals, unset `SONA_STUDIO_ORIGINALS`. Keep base Studio and sharing enabled so families can open their shelves. No new product, price, checkout or subscription is created here.
 
 ## Budget accounting
 
@@ -148,7 +155,7 @@ Success returns `{ok:true,source:"ai",activity,usage}`. A clinician also receive
 
 ## Privacy and staging checks
 
-The author receives fixed instructions, the adult idea, form, assigned words, length and any prior manuscript. An independent request to the same model reviews the idea and proposed work including both endings. Only `SAFE` passes. The server sends no account, roster or receipt fields, speech samples or child records to the model. Free text can contain sensitive details despite local filters. Use fictional content only. Keep request bodies out of logs and traces, review the provider's retention settings and have an adult preview every activity before sharing.
+The author receives fixed instructions, the adult idea, form, assigned words, length and any prior manuscript. An independent request to the same model reviews the idea and proposed work including both endings. Only `SAFE` passes. The server sends no account, roster or receipt fields, speech samples or child records to the model. The server screens introductions, contact details and invisible characters before queuing or sending an idea. Free text can still contain sensitive details. Use fictional content only. Keep request bodies out of logs and traces, review the provider's retention settings and have an adult preview every activity before sharing.
 
 A generated activity is limited to 32 KiB, 24 KiB of scripts and the compiler's 16,000 total script characters. The bundled interpreter validates every page, event, cue and branch. The service never runs model-generated JavaScript or Swift, fetches external assets or allows tools.
 
