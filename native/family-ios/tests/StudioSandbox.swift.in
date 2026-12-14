@@ -1,0 +1,51 @@
+// Only the private Xcode test copy receives this file. Its bundle ID must
+// match the test product. A production transaction must never reach staging.
+#if !os(iOS) || !SONA_STUDIO_SANDBOX || DEBUG || !SONA_STUDIO_SALES || SONA_STUDIO_JOBS || SONA_STUDIO_ARCHIVE
+#error("Studio sandbox is only for development runs of the internal test copy.")
+#endif
+import Foundation
+import StoreKit
+
+enum StudioSandbox {
+    static let origin = "https://studio-staging.speaksona.com"
+    static let endpoint = URL(string: origin + "/api/studio")!
+
+    static func isTestApp() async throws -> Bool {
+        guard #available(iOS 16, *),
+              case .verified(let app) = try await StoreKit.AppTransaction.shared,
+              app.environment == .sandbox, app.bundleID == "com.speaksona.app" else { return false }
+        return true
+    }
+
+    static func accepts(_ value: StoreKit.Transaction) -> Bool {
+        guard #available(iOS 16, *) else { return false }
+        return value.environment == .sandbox && value.productID == StudioCreatorProof.productID &&
+            value.subscriptionGroupID == StudioCreatorProof.groupID && value.productType == .autoRenewable &&
+            !value.isUpgraded && value.revocationDate == nil && (value.expirationDate ?? .distantPast) > Date()
+    }
+
+    // Check the actual outgoing bytes against Apple's current verified proof.
+    // Never trust environment claims parsed from an unchecked token.
+    static func permits(_ request: URLRequest) async -> Bool {
+        guard request.url == endpoint, request.httpMethod == "POST",
+              let body = request.httpBody,
+              let fields = try? JSONSerialization.jsonObject(with: body) as? [String: Any],
+              fields.count == 2, let proof = fields["transaction"] as? String,
+              fields["brief"] != nil || fields["original"] != nil,
+              (try? await isTestApp()) == true else { return false }
+        for await evidence in StoreKit.Transaction.currentEntitlements {
+            if case .verified(let value) = evidence, accepts(value), evidence.jwsRepresentation == proof {
+                return true
+            }
+        }
+        return false
+    }
+
+    final class NoRedirect: NSObject, URLSessionTaskDelegate {
+        func urlSession(_ session: URLSession, task: URLSessionTask,
+                        willPerformHTTPRedirection response: HTTPURLResponse,
+                        newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
+            completionHandler(nil)
+        }
+    }
+}
