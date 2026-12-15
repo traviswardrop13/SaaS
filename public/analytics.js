@@ -29,6 +29,25 @@
  * The phc_ key is a PUBLISHABLE client token (like a pixel id): safe in git.
  * Events: window.SonaAnalytics.track(name, props). The legacy sonaTrack
  * chain (Meta) is web-only and unchanged.
+ *
+ * Events added Dec 2026, on the website and in the iPhone shell. Every one
+ * carries platform "ios" or "web" (set here, not by the caller). The names:
+ *   app_opened            once per tab, from this file. The iPhone shell
+ *                         opens the site, which loads this file. Home,
+ *                         practice and games do not: opening Home sends
+ *                         nothing by itself.
+ *   onboarding_finished   setup's last tap ("Let's play" or the free round)
+ *   paywall_shown         the plan card is actually on screen (same moment
+ *                         as "paywall viewed"; a card that is not shown
+ *                         does not fire it)
+ *   purchase              money committed. plan is "annual", "weekly", or
+ *                         "other" (monthly and lifetime are other — there is
+ *                         no weekly product today). Also product_id, price,
+ *                         and trial true/false.
+ *   first_practice_done   once per child on this phone, from the practice
+ *                         page via /api/track. This file sends it too when
+ *                         that page can see SonaAnalytics, which the practice
+ *                         page cannot: kid pages do not load this script.
  */
 (function () {
   var POSTHOG_KEY = "phc_xRPqirD2PznnvZrpeuLDwo7LtYegHsF2xWsDNLEEXdkw"; // PostHog Project API key (public)
@@ -38,7 +57,7 @@
   // screen's key ("name", "ready"…) or which price card a phone showed
   // ("free-sure", "paid"…). Never what was tapped on it: the two answers a
   // parent gives in setup stay on the phone, and no caller is handed them.
-  var ALLOWED = { sound: 1, game: 1, duration_seconds: 1, attempts_count: 1, surface: 1, plan: 1, source: 1, step: 1 };
+  var ALLOWED = { sound: 1, game: 1, duration_seconds: 1, attempts_count: 1, surface: 1, plan: 1, source: 1, step: 1, product_id: 1, price: 1, trial: 1 };
 
   window.SonaAnalytics = { track: function () {}, identify: function () {}, reset: function () {}, replay: function () {} }; // no-op until loaded
 
@@ -301,8 +320,26 @@
     track: function (name, props) {
       try {
         var clean = {};
-        for (var k in props || {}) if (ALLOWED[k]) clean[k] = props[k];
+        for (var k in props || {}) {
+          if (!ALLOWED[k]) continue;
+          if (k === "price") {
+            var n = Number(props[k]);
+            if (isFinite(n)) clean.price = Math.round(n * 100) / 100;
+          } else if (k === "trial") clean.trial = !!props[k];
+          else if (k === "product_id") {
+            var id = String(props[k] || "");
+            if (/^[A-Za-z0-9._:-]{1,80}$/.test(id)) clean.product_id = id;
+          } else if (k === "plan" && name === "purchase") {
+            var plan = String(props[k] || "");
+            clean.plan = plan === "annual" || plan === "weekly" ? plan : "other";
+          } else clean[k] = props[k];
+        }
         clean.native = NATIVE;
+        // platform only on the named funnel events. "setup step" and the
+        // older names stay as they were: a screen key and native, nothing else.
+        if (name === "app_opened" || name === "onboarding_finished" || name === "paywall_shown" || name === "purchase" || name === "first_practice_done") {
+          clean.platform = NATIVE ? "ios" : "web";
+        }
         window.posthog.capture(name, clean);
       } catch (e) {}
     },
@@ -325,4 +362,12 @@
     },
   };
   if (REPLAY_AUTO) window.SonaAnalytics.replay(true);
+  // Once per tab, before sona.js (this script is in the head; sona.js is
+  // later). Home and practice never load this file, so they send their own.
+  try {
+    if (!window.sessionStorage.getItem("sona.app_opened.v1")) {
+      window.sessionStorage.setItem("sona.app_opened.v1", "1");
+      window.SonaAnalytics.track("app_opened");
+    }
+  } catch (e) {}
 })();

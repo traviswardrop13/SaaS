@@ -60,6 +60,8 @@ export async function GET(req: NextRequest) {
       email: s.customer_details?.email || s.customer_email || null,
       amountCents: item?.price?.unit_amount ?? s.amount_total ?? null,
       interval: item?.price?.recurring?.interval ?? null,
+      // The Stripe price id, for the purchase event only. Not a secret.
+      priceId: item?.price?.id || null,
       trialEnd: sub?.trial_end ?? null,
       periodEnd,
       plan: s.metadata?.plan || null,

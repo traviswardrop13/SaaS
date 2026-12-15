@@ -11,5 +11,14 @@ export function foreignOrigin(req: Request): boolean {
   try { self = new URL(req.url).origin; } catch { /* no URL: judged by the headers alone */ }
   const origin = req.headers.get("origin");
   const site = req.headers.get("sec-fetch-site");
-  return Boolean((origin && origin !== self) || (site && site !== "same-origin"));
+  // A matching Origin is the browser's own word that this page sent it. Trust
+  // that over Sec-Fetch-Site: the iPhone shell's web view has posted practice
+  // beacons whose Sec-Fetch-Site was not "same-origin" while Origin was still
+  // this site, and the old check dropped every one of them. Setup events kept
+  // arriving because they go to PostHog directly, not through this door. A
+  // page on another site cannot set Origin to ours. With no Origin, a browser
+  // that marks the request cross-site is still refused; a beacon that carries
+  // neither header is kept (a phone's background send may have none).
+  if (origin) return origin !== self;
+  return Boolean(site && site !== "same-origin");
 }

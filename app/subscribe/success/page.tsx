@@ -134,6 +134,21 @@ export default function SubscribeSuccess() {
           // "trial started" — that is the in-app 3-day clock, a different step
           // of the funnel, and sharing a name would make both numbers useless.
           if (wa.SonaAnalytics) wa.SonaAnalytics.track("purchase completed", { source: "stripe", plan: planQ });
+          // Same moment, the funnel name. annual stays annual. monthly (and
+          // anything else this page can confirm) is "other": there is no
+          // weekly plan. trial is Stripe's own trial end, not a guess.
+          if (wa.SonaAnalytics) {
+            const bucket = planQ === "annual" ? "annual" : "other";
+            const cents = j.amountCents ?? PLAN_CENTS[planQ];
+            const facts: Record<string, unknown> = {
+              source: "stripe",
+              plan: bucket,
+              price: cents / 100,
+              trial: typeof j.trialEnd === "number" && j.trialEnd * 1000 > Date.now(),
+            };
+            if (typeof j.priceId === "string" && j.priceId) facts.product_id = j.priceId;
+            wa.SonaAnalytics.track("purchase", facts);
+          }
         } catch {
           // ignore — non-blocking
         }

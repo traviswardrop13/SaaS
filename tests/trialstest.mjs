@@ -188,6 +188,15 @@ await scenario("the routes", async () => {
     ok("/api/track drops a post " + (h.origin ? "from another site's Origin" : "a browser marks cross-site") + " silently (still ok), keeping and relaying nothing",
       r.status === 200 && (await r.json()).ok === true && !KV.H.has("trial:" + FID) && CAPTURED.length === 0);
   }
+  // The iPhone shell's beacon has arrived with this site's Origin and a
+  // Sec-Fetch-Site that was not "same-origin". Origin is the browser's word;
+  // dropping those was how practice events vanished while setup (posthog-js,
+  // which never hits this route) kept arriving.
+  const shell = await send({ e: "practice started", p: { sound: "R", game: "slice", platform: "ios" }, fid: FID }, { origin: SITE, "sec-fetch-site": "cross-site", "x-real-ip": "203.0.113.50" });
+  ok("a beacon whose Origin is this site is kept even when Sec-Fetch-Site disagrees (the iPhone shell)",
+    shell.status === 200 && CAPTURED.some((c) => c.event === "practice started" && c.properties && c.properties.platform === "ios"),
+    CAPTURED.map((c) => c.event));
+  CAPTURED.length = 0;
   await post({ e: "free trial started", p: { days: 7, name: "Mia", plan: "monthly" }, fid: FID });
   await post({ e: "played today", p: { sound: "R" }, fid: FID });
   ok("the phone's \"free trial started\" alone starts no row in the Free trials report (only RevenueCat can)",
@@ -257,7 +266,7 @@ await scenario("the source", async () => {
     /<h2>Free trials<\/h2>/.test(leads) && /fetch\("\/api\/founders\/trials", \{ headers: \{ "x-founder-key": key \}/.test(leads) && /loadTrials\(key\);/.test(leads));
   const track = read("app/api/track/route.ts");
   ok("/api/track's allow-list has the two events and the one property (days), and nothing about a child",
-    /"free trial started",/.test(track) && /"played today",/.test(track) && /"cost", "days"\]\)/.test(track));
+    /"free trial started",/.test(track) && /"played today",/.test(track) && /"cost", "days", "platform"\]\)/.test(track));
 });
 
 console.log(fails ? "\n" + passes + " passed, " + fails + " FAILURES" : "\nALL GREEN (" + passes + ")");
