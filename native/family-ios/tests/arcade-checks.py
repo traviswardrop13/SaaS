@@ -48,10 +48,8 @@ def make_source():
     flying = read("FlyingGamesView")
     power = read("NativeArcadePowerController")
     host = read("NativeGuidedArcadeView")
-    # Run the board's exact button and timer closures. Supplying the key from
-    # the song rather than a control also exercises repeated pitches.
-    key = section(piano, "Button {", "} label: {").removeprefix("Button {")
-    tick = block(piano, ".onReceive(timer)").split("date in", 1)[1][:-1]
+    # Drive the production piano tick and tap handlers with a fixed clock.
+    tick = block(piano, ".onReceive(timer)").split("_ in", 1)[1][:-1]
     result = (HERE / "ArcadeChecks.swift").read_text()
     for f in ("NativeArcadeMotionClock", "NativeArcadeDifficulty", "NativeArcadeRun"):
         result += "\n" + read(f)
@@ -63,25 +61,42 @@ def make_source():
     scene = scene.replace("private ", "").replace("override func touches", "func touches")
     scene = scene.replace("SKSpriteNode(imageNamed:", "sprite(named:")
     result += "\n" + scene
+    result += "\n" + read("PianoRoll") + "\n" + read("PianoSound")
     result += """
 final class Piano {
+    struct Context { let startingBest = 0; let record: NativeArcadeRoundRecord? = .init() }
+    var round: Context? = .init()
+    var roll: PianoRoll
+    let layout: PianoRoll.Layout
     var power = NativeArcadePowerEffect()
-    var song = NativeArcadeDifficulty.songs(level: 1)[0]
-    var level = 1, stage = 0, move = 0
+    var move = 0, errors = 0, skipped = 0
     var running = true, voiceOver = false, reduceMotion = false
-    var now: TimeInterval = 0, playbackSpeed = 1.0
-    var errors = 0, played = 0, skipped = 0
+    var scenePhase = Phase.active
+    var now = 0.0, lastTick: Double? = 0
+    var pitches = [Int]()
+    var outOnMiss = false
+    let audio = AudioGate()
+    init(level: Int = 1, stage: Int = 0, size: CGSize = CGSize(width: 390, height: 743)) {
+        roll = PianoRoll(song: NativeArcadeDifficulty.songs(level: level)[stage], stage: stage)
+        layout = PianoRoll.Layout(size)
+    }
     var piano: Piano { self }
-    func play(_ key: Int) { played += 1 }
-    func willPlayAudio(_ duration: TimeInterval) -> Bool { true }
+    func play(_ key: Int) { pitches.append(key) }
+    func willPlayAudio(_ duration: TimeInterval) -> Bool { audio.willPlayGameAudio(duration: duration) }
     func hit() { move += 1 }
     func skip() { move += 1; skipped += 1 }
-    func miss() -> (lostHeart: Bool, outOfHearts: Bool) { errors += 1; return (true, false) }
+    func miss() -> (lostHeart: Bool, outOfHearts: Bool) {
+        if power.protectsHearts { return (false, false) }
+        errors += 1
+        if outOnMiss { running = false }
+        return (true, outOnMiss)
+    }
+    func tap(_ lane: Int) { tap(lane, layout) }
+    func wait(_ frames: Int) { for _ in 0..<frames { now += 1.0 / 60; tick() } }
 """
-    result += state(piano) + "\n"
-    result += section(piano, "private var waitsAtKeys", "private var playbackSpeed")
-    result += "func tap(_ key: Int) { let expected = song.notes[move]\n" + key + "\n}"
-    result += "\nfunc tick() { let date = Date(timeIntervalSinceReferenceDate: now)\n" + tick + "\n}\n}\n"
+    for name in ("private var active", "private var playing", "private func tap(", "private func sound("):
+        result += block(piano, name).replace("private ", "") + "\n"
+    result += "func tick() {\n" + tick.replace("ProcessInfo.processInfo.systemUptime", "self.now") + "\n}\n}\n"
     result += """
 final class Stacker {
     var level = 1, stage = 0, running = true
@@ -97,6 +112,7 @@ final class Stacker {
     result += stack[stack.index("private func movingCenter"):].replace("private ", "").replace("Date()", "Date(timeIntervalSinceReferenceDate: now)")
     result += """
 final class Sprint {
+    var scenePhase = Phase.active
     var startingHearts = 3, stage = 0, now: TimeInterval = 0
     var power = NativeArcadePowerEffect()
     var arcadeRound: Round? = Round()
@@ -108,6 +124,8 @@ final class Sprint {
     result += section(sprint, "private static let courses", "private let timer").replace("private ", "")
     result += block(sprint, "private func arrival").replace("private ", "") + "\n"
     result += section(sprint, "private func rockArrival", "private func close").replace("private ", "")
+    lane_tap = block(sprint[sprint.index("private var laneButtons:"):], "Button {")
+    result += "func tapLane(_ index: Int) " + lane_tap.removeprefix("Button ") + "\n"
     appearance = block(sprint, ".onAppear {")
     result += "func prepare() " + appearance.replace(".onAppear ", "") + "\n}\n"
     result += """

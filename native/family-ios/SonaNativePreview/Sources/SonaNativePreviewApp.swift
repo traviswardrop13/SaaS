@@ -757,6 +757,7 @@ struct SonaNativePreviewApp: App {
                     play(game, stage: stage, onLifeLost: loseLife, onFinish: finish)
                 }
                 .environment(\.arcadeRoundContext, destination.arcadeRound)
+                .environment(\.arcadeBuddy, selectedArcadeBuddy)
                 .id(destination.id)
             } else {
                 GuidedPracticeView(plan: destination.selection.plan, game: destination.game,
@@ -767,6 +768,7 @@ struct SonaNativePreviewApp: App {
                         if destination.game == nil { self.experience = nil }
                         else { practiceLaunch = PracticeLaunch(id: destination.id, content: ready.content) }
                     })
+                    .environment(\.arcadeBuddy, selectedArcadeBuddy)
             }
         case .speechGame(let speech):
             NativeSayPlayRound(gameID: speech.game.shippingID, selection: speech.selection,
@@ -781,6 +783,7 @@ struct SonaNativePreviewApp: App {
                     play(speech.game) { }
                 }
                 .environment(\.arcadeRoundContext, speech.arcadeRound)
+                .environment(\.arcadeBuddy, selectedArcadeBuddy)
                 .environment(\.dinoCollectionAccess, dinoCollectionAccess(for: speech))
         case .feed(let feed):
             NativeFeedRound(selection: feed.selection,
@@ -793,7 +796,12 @@ struct SonaNativePreviewApp: App {
                 },
                 onReplay: { startFeed(replacing: feed.id) },
                 onExit: { self.experience = nil })
+                .environment(\.arcadeBuddy, selectedArcadeBuddy)
         }
+    }
+
+    private var selectedArcadeBuddy: String {
+        records.activeChild.flatMap { NativeFamilyState.profile(of: $0)["character"] as? String } ?? "fox"
     }
 
     @ViewBuilder private func sheetContent(_ destination: FamilySheet) -> some View {

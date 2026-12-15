@@ -17,18 +17,6 @@ enum MeadowGame: String, CaseIterable {
         }
     }
 
-    fileprivate var instruction: String {
-        switch self {
-        case .balloon: return "Pump it up. Pull it into the ring."
-        case .flower: return "Hold the watering can over the glowing soil."
-        case .rocket: return "Pull the rocket back. Let it fly!"
-        case .snowman: return "Roll a snowball. Lift it onto the snowman."
-        case .train: return "Hold to drive. Let go at each station."
-        case .stars: return "Follow the glowing star with your finger."
-        case .cake: return "Stir the bowl, then decorate your cake."
-        }
-    }
-
     fileprivate var background: String {
         switch self {
         case .balloon: return "meadow-balloon-bg"
@@ -37,7 +25,7 @@ enum MeadowGame: String, CaseIterable {
         case .snowman: return "meadow-snowman-bg"
         case .train: return "meadow-train-bg"
         case .stars: return "meadow-stars-bg"
-        case .cake: return ""
+        case .cake: return "game/pizza-kitchen-v1"
         }
     }
 
@@ -73,68 +61,68 @@ struct MeadowGamesView: View {
     }
 
     var body: some View {
-        GeometryReader { geometry in
+        GeometryReader { geo in
             Group {
-                if geometry.size.height < 490 || typeSize.isAccessibilitySize {
-                    ScrollView { content(height: max(390, geometry.size.height - 150)) }
-                } else {
-                    content(height: max(290, geometry.size.height - 155))
-                }
+                if geo.size.height < 440 || typeSize.isAccessibilitySize {
+                    ScrollView { content.frame(height: max(600, geo.size.height)) }
+                } else { content }
             }
             .frame(maxWidth: 700)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         }
         .foregroundStyle(MeadowStyle.ink)
-        .background(MeadowStyle.cream.ignoresSafeArea())
+        .background {
+            MeadowStyle.cream.overlay {
+                if game == .cake {
+                    MeadowPainting(name: game.background, fill: true)
+                } else {
+                    Image(game.background).resizable().scaledToFill()
+                }
+            }.clipped().ignoresSafeArea().accessibilityHidden(true)
+        }
         .preferredColorScheme(.light)
         .overlay { if finished { finishCard } }
     }
 
-    private func content(height: CGFloat) -> some View {
-        VStack(spacing: 12) {
-            HStack {
+    private var content: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 8) {
                 Button { dismiss() } label: {
                     Image(systemName: "xmark")
-                        .font(.body.weight(.bold))
+                        .font(.system(size: 18, weight: .heavy))
                         .frame(width: 46, height: 46)
-                        .background(.white, in: Circle())
+                        .background(MeadowStyle.cream, in: Circle())
                 }
                 .accessibilityLabel("Back to games")
                 .accessibilityIdentifier("nativeMeadowClose")
-                Spacer()
+                VStack(spacing: 5) {
+                    Text(game.title)
+                        .font(.system(size: 20, weight: .heavy, design: .rounded))
+                        .lineLimit(1).minimumScaleFactor(0.72)
+                        .accessibilityAddTraits(.isHeader)
+                        .accessibilityIdentifier("nativeMeadow-\(game.rawValue)")
+                    HStack(spacing: 4) {
+                        ForEach(0..<goal, id: \.self) { step in
+                            Capsule().fill(step < completedMoves ? MeadowStyle.teal : Color(red: 0.90, green: 0.84, blue: 0.72))
+                                .frame(height: 6)
+                        }
+                    }.frame(maxWidth: 118)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel("\(completedMoves) of \(goal)")
+                }
+                .padding(.horizontal, 14).padding(.vertical, 9)
+                .background(MeadowStyle.cream, in: RoundedRectangle(cornerRadius: 20))
+                .frame(maxWidth: .infinity)
+                Image("echo-cheer").resizable().scaledToFit().frame(width: 46, height: 46)
+                    .accessibilityHidden(true)
             }
-            VStack(spacing: 4) {
-                Text(game.title)
-                    .font(.system(.title, design: .rounded).weight(.heavy))
-                    .accessibilityAddTraits(.isHeader)
-                    .accessibilityIdentifier("nativeMeadow-\(game.rawValue)")
-                Text(game.instruction)
-                    .font(.subheadline.weight(.medium))
-                    .multilineTextAlignment(.center)
-            }
+            .compositingGroup().shadow(color: .black.opacity(0.14), radius: 4, y: 3)
+            .padding(.horizontal, 12).padding(.top, 6)
             board.id(roundID)
                 .disabled(finished)
                 .accessibilityHidden(finished)
-                .frame(maxWidth: .infinity)
-                .frame(height: height)
-                .background {
-                    if !game.background.isEmpty {
-                        Image(game.background)
-                            .resizable().scaledToFill()
-                            .allowsHitTesting(false)
-                            .accessibilityHidden(true)
-                    } else {
-                        Color(red: 0.98, green: 0.90, blue: 0.93)
-                    }
-                }
-                .clipShape(RoundedRectangle(cornerRadius: 28))
-                .overlay {
-                    RoundedRectangle(cornerRadius: 28).strokeBorder(.white.opacity(0.8), lineWidth: 3)
-                        .allowsHitTesting(false)
-                        .accessibilityHidden(true)
-                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-        .padding(.horizontal, 16).padding(.top, 6).padding(.bottom, 12)
     }
 
     @ViewBuilder private var board: some View {
@@ -191,6 +179,17 @@ struct MeadowGamesView: View {
         completedMoves += 1
         speechGameProgress?.advance()
         if speechGameProgress != nil, completedMoves == goal { complete() }
+    }
+}
+
+private struct MeadowPainting: View {
+    let name: String
+    var fill = false
+    var body: some View {
+        if let image = NativeSetupArtworkLoader.image(path: "/assets/crafted/\(name).webp") {
+            Image(uiImage: image).resizable().aspectRatio(contentMode: fill ? .fill : .fit)
+                .accessibilityHidden(true)
+        }
     }
 }
 
@@ -287,7 +286,7 @@ private struct MeadowHelpControls: ViewModifier {
                             .accessibilityLabel(title + " remaining")
                     }
                 }.font(.system(.subheadline, design: .rounded).weight(.bold))
-                .padding(.horizontal, 12).background(.white.opacity(0.94))
+                .padding(.horizontal, 12).background(MeadowStyle.cream, in: Capsule()).padding(.bottom, 4)
                 .accessibilityElement(children: .contain)
             }
         }
@@ -389,30 +388,55 @@ private struct MeadowBalloon: View {
     @Environment(\.speechGameProgress) private var speechGameProgress
     @State private var pumps = 0
     @State private var delivered = 0
+    @State private var sway: CGFloat = 0
+    @State private var missed = false
+    @State private var palette = [0.0, 48, 130, 212, 278, 330, 177].shuffled()
+    @Environment(\.arcadeBuddy) private var buddy
+    private let swayClock = Timer.publish(every: 1.0/30, on: .main, in: .common).autoconnect()
+
+    private func balloon(_ index: Int) -> some View {
+        let tone = palette[index % palette.count]
+        return Image("meadow-balloon").resizable().scaledToFit()
+            .hueRotation(.degrees(tone)).brightness(tone == 48 ? 0.19 : tone == 0 ? 0 : 0.08)
+            .shadow(color: .black.opacity(0.14), radius: 5, y: 6)
+    }
     @State private var offset = CGSize.zero
 
     var body: some View {
         GeometryReader { geo in
-            let home = CGPoint(x: geo.size.width * 0.24, y: geo.size.height * 0.48)
-            let ring = CGPoint(x: geo.size.width * 0.69, y: max(121, geo.size.height * 0.25))
+            let home = CGPoint(x: geo.size.width * 0.5, y: min(geo.size.height * 0.60, geo.size.height - 158))
+            let ring = MeadowBoardLayout.partyRing(delivered, size: geo.size, sway: sin(sway))
+            let radius = MeadowBoardLayout.partyRadius(geo.size) * MeadowHelpPhysics.balloonRingScale(powered: power.active)
             let center = CGPoint(x: home.x + offset.width, y: home.y + offset.height)
-            let reach = voice.balloonReach(70 * MeadowHelpPhysics.balloonRingScale(powered: power.active))
+            let reach = voice.balloonReach(radius + 21 + (missed ? 12 : 0))
             let linked = pumps == 6 && MeadowGeometry.distance(center, ring) < reach
             ZStack(alignment: .top) {
-                if voice.active && pumps == 6 {
+                ForEach(0..<delivered, id: \.self) { i in
+                    let tied = MeadowBoardLayout.partyRing(i, size: geo.size)
+                    balloon(i).frame(width: 1.37 * radius, height: 2.9 * radius)
+                        .position(x: tied.x, y: tied.y + radius * 0.4)
+                        .allowsHitTesting(false).accessibilityHidden(true)
+                }
+                MeadowPainting(name: "buddy-\(buddy)-\(pumps == 6 ? "cheer" : "rest")")
+                    .frame(width: min(116, geo.size.width * 0.26))
+                    .position(x: geo.size.width * 0.17, y: geo.size.height - 98)
+                    .allowsHitTesting(false)
+                if pumps == 6 {
                     MeadowTrail(from: center, to: ring)
                 }
                 Circle().strokeBorder(.white, lineWidth: 11)
                     .background(Circle().fill(MeadowStyle.teal.opacity(0.22)))
-                    .frame(width: 112 * MeadowHelpPhysics.balloonRingScale(powered: power.active), height: 112 * MeadowHelpPhysics.balloonRingScale(powered: power.active)).position(ring)
+                    .frame(width: 2 * radius, height: 2 * radius)
+                    .shadow(color: linked ? .yellow : MeadowStyle.teal, radius: 8).position(ring)
                     .accessibilityHidden(true)
                 if voice.active {
-                    MeadowHalo(diameter: min(2 * reach, geo.size.width * 0.58), linked: linked,
+                    let edge = min(ring.x, geo.size.width - ring.x, ring.y - 46)
+                    MeadowHalo(diameter: 2 * min(reach, edge - 3), linked: linked,
                                symbol: "bolt.fill", badgeBelow: true).position(ring)
                 }
-                Image("meadow-balloon")
-                    .resizable().scaledToFit()
+                balloon(delivered)
                     .frame(width: CGFloat(48 + pumps * 8), height: CGFloat(85 + pumps * 12))
+                    .animation(reduceMotion ? nil : .spring(response: 0.29, dampingFraction: 0.6), value: pumps)
                     .position(center)
                     .gesture(DragGesture(minimumDistance: 0).updating($dragging) { _, active, _ in active = true }.onChanged { value in
                         guard pumps == 6 else { return }
@@ -420,8 +444,8 @@ private struct MeadowBalloon: View {
                     }.onEnded { _ in
                         guard pumps == 6 else { return }
                         let end = CGPoint(x: home.x + offset.width, y: home.y + offset.height)
-                        if MeadowGeometry.distance(end, ring) < reach { deliver() }
-                        else { withAnimation(reduceMotion ? nil : .spring(response: 0.35)) { offset = .zero } }
+                        if MeadowGeometry.distance(end, ring) < reach { missed = false; sway = 0; deliver() }
+                        else { missed = true; withAnimation(reduceMotion ? nil : .spring(response: 0.35)) { offset = .zero } }
                     })
                     .accessibilityLabel(pumps == 6 ? "Full balloon. Drag to the ring." : "Balloon, \(pumps) of 6 pumps")
                     .accessibilityAction(named: "Move balloon into ring") { if pumps == 6 { deliver() } }
@@ -449,6 +473,11 @@ private struct MeadowBalloon: View {
                 }
             }
         }
+        .onReceive(swayClock) { _ in
+            guard !reduceMotion, !dragging, !missed, !power.active, delivered >= 3,
+                  scenePhase == .active, speechGameProgress?.isMoveActive != false else { return }
+            sway += 1.0/30
+        }
         .modifier(MeadowHelpControls(power: power, title: pumps < 6 ? "Big pumps" : "Big ring", id: "meadow-balloon-help", enabled: !dragging))
         .onChange(of: scenePhase) { if $0 != .active { offset = .zero } }
         .onChange(of: dragging) { held in if !held { offset = .zero } }
@@ -475,6 +504,10 @@ private struct MeadowFlower: View {
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.speechGameProgress) private var speechGameProgress
     @State private var water: MeadowFlowerWater
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    private var prompt: String {
+        ["Water the seed", "Grow the leaves", "Help a bud appear", "Open the flower", "One last drink", "You grew a flower!"][min(water.grown, 5)]
+    }
     @State private var can: CGPoint?
     @State private var pouring = false
     @State private var carryingCan = false
@@ -497,7 +530,7 @@ private struct MeadowFlower: View {
                 spout.y < $0.y && water.isAligned(canX: origin.x, spoutX: spout.x, soilX: $0.x, radius: radius)
             } ?? false
             ZStack(alignment: .top) {
-                MeadowCaption(text: "\(water.grown) of \(water.amounts.count) flowers blooming")
+                MeadowCaption(text: "\(prompt) · Hold the can over the glow")
                 if let target {
                     Ellipse().fill(MeadowStyle.teal.opacity(0.19))
                         .overlay(Ellipse().strokeBorder(MeadowStyle.teal, style: StrokeStyle(lineWidth: 2, dash: [5, 3])))
@@ -519,20 +552,7 @@ private struct MeadowFlower: View {
                             .allowsHitTesting(false).accessibilityHidden(true)
                     }
                 }
-                ForEach(water.amounts.indices, id: \.self) { index in
-                    let full = water.amounts[index] >= 1
-                    let bed = bedPoint(index, size: geo.size)
-                    VStack(spacing: 6) {
-                        Image(full ? "meadow-bloom" : "meadow-sprout")
-                            .resizable().scaledToFit().frame(width: geo.size.width * 0.24, height: 68)
-                        ProgressView(value: water.amounts[index]).tint(MeadowStyle.teal).frame(width: 50)
-                    }
-                    .position(x: bed.x, y: bed.y - 36)
-                    .accessibilityElement(children: .ignore)
-                    .accessibilityLabel("Flower \(index + 1), \(Int(water.amounts[index] * 100)) percent watered")
-                    .accessibilityAddTraits(water.current == index ? .isSelected : [])
-                    .accessibilityIdentifier("meadow-flower-\(index)")
-                }
+                plant(in: geo.size)
                 if let target, pouring, spout.y < target.y, water.reservoir > 0 {
                     Path { stream in
                         stream.move(to: spout)
@@ -541,7 +561,10 @@ private struct MeadowFlower: View {
                     .stroke(.cyan, style: StrokeStyle(lineWidth: power.active ? 10 : 5, lineCap: .round, dash: [6, 4]))
                     .allowsHitTesting(false).accessibilityHidden(true)
                 }
-                Image("meadow-can").resizable().scaledToFit().frame(width: 97, height: 84)
+                MeadowPainting(name: "game/flower-can-dry-v1")
+                    .frame(width: 108, height: 86)
+                    .rotationEffect(.degrees(pouring ? -19 : 0))
+                    .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: pouring)
                     .contentShape(Rectangle()).position(origin)
                     .gesture(DragGesture(minimumDistance: 0, coordinateSpace: .named("flower-bed"))
                         .onChanged { touch in
@@ -598,15 +621,51 @@ private struct MeadowFlower: View {
 
     private var playing: Bool { scenePhase == .active && speechGameProgress?.isMoveActive != false }
     private func homeCan(_ size: CGSize) -> CGPoint {
-        // On compact screens the can would otherwise cover the first sprout.
-        let x: CGFloat = size.height < 480 && water.current != 2 ? 0.80 : 0.20
-        return CGPoint(x: size.width * x, y: max(72, size.height * 0.25))
+        CGPoint(x: size.width * 0.22, y: max(93, size.height * 0.30))
     }
     private func bedPoint(_ index: Int, size: CGSize) -> CGPoint {
-        let firstRow: CGFloat = water.amounts.count <= 3 ? 0.68 : 0.48
-        return CGPoint(x: size.width * (0.18 + CGFloat(index % 3) * 0.32),
-                       y: size.height * (firstRow + CGFloat(index / 3) * 0.25))
+        CGPoint(x: size.width * 0.50, y: size.height * 0.68)
     }
+
+    private func plant(in size: CGSize) -> some View {
+        let bed = bedPoint(0, size: size)
+        let height = min(250, size.width * 0.58, bed.y - 86)
+        let fraction = water.current.map { water.amounts[$0] } ?? 1
+        let stage = water.current == nil ? 5 : water.grown
+        return ZStack(alignment: .bottom) {
+            Ellipse().fill(Color.brown.opacity(0.68)).frame(width: 64, height: 15)
+            if stage == 0 {
+                Ellipse().fill(Color(red: 0.98, green: 0.81, blue: 0.53))
+                    .overlay(Ellipse().stroke(.brown, lineWidth: 2))
+                    .frame(width: 24, height: 14).rotationEffect(.degrees(-30)).padding(.bottom, 7)
+            } else if stage == 1 {
+                MeadowPainting(name: "game/flower-sprout").frame(height: height * 0.40)
+            } else if stage < 4 {
+                let stem = height * (stage == 2 ? 0.48 : 0.63)
+                MeadowPainting(name: "game/flower-bloom").frame(height: stem / 0.54)
+                    .frame(height: stem, alignment: .bottom).clipped()
+                if stage == 3 {
+                    Ellipse().fill(Color.pink).overlay(Ellipse().stroke(.white.opacity(0.5), lineWidth: 2))
+                        .frame(width: 26, height: 39).offset(y: -stem + 7)
+                }
+            } else {
+                MeadowPainting(name: "game/flower-bloom").frame(height: height * (stage == 4 ? 0.86 : 1))
+            }
+        }
+        .scaleEffect(1 + 0.10 * fraction, anchor: .bottom)
+        .animation(reduceMotion ? nil : .spring(response: 0.48, dampingFraction: 0.65), value: stage)
+        .frame(width: size.width, height: height, alignment: .bottom)
+        .overlay(alignment: .bottom) {
+            ProgressView(value: fraction).tint(MeadowStyle.teal)
+                .frame(width: 88).padding(7).background(.white, in: Capsule()).offset(y: 30)
+        }
+        .position(x: bed.x, y: bed.y - height / 2 + 6)
+        .allowsHitTesting(false)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(water.grown) of \(water.amounts.count) stages, \(Int(fraction * 100)) percent watered")
+        .accessibilityIdentifier("meadow-flower-\(water.grown)")
+    }
+
     private func stopPouring() { pouring = false; previousTick = nil; water.stopPour() }
     private func endPickup() { carryingCan = false; stopPouring() }
     private func bloom() {
@@ -681,6 +740,11 @@ private struct MeadowRocket: View {
     @StateObject private var power = MeadowOptionalPower()
     @GestureState private var dragging = false
     @State private var planets = 0
+    @Environment(\.speechGameProgress) private var speechGameProgress
+    @State private var direction: CGFloat = Bool.random() ? -1 : 1
+    @State private var planetOrder = ["rocket-planet-mint-v1", "rocket-planet-lavender-v1", "space-planet-ring"].shuffled()
+    @State private var drift: CGFloat = 0
+    private let orbitClock = Timer.publish(every: 1.0/30, on: .main, in: .common).autoconnect()
     @State private var misses = 0
     @State private var pull = CGSize.zero
     @State private var flight: CGPoint?
@@ -690,28 +754,38 @@ private struct MeadowRocket: View {
     var body: some View {
         GeometryReader { geo in
             let start = MeadowBoardLayout.launchPoint(geo.size)
-            let target = MeadowBoardLayout.planet(planets, size: geo.size)
+            let target = MeadowBoardLayout.planet(planets, size: geo.size, direction: direction, drift: sin(drift))
             let rocketHeight = min(120, geo.size.height * 0.28)
-            let planetSize = min(target.y * 2 - 104, MeadowHelpPhysics.rocketRadius(base: 120, powered: power.active))
+            let planetSize = min(target.y * 2 - 104, min(target.x, geo.size.width - target.x) * 1.95, MeadowHelpPhysics.rocketRadius(base: 120, powered: power.active))
             let aim = predicted(start: start, pull: pull, size: geo.size, target: target)
             let destination = voice.destination(aim, target: target, radius: landingRadius)
             let locked = pull.height > 18 && destination == target
             ZStack(alignment: .top) {
+                MeadowPainting(name: "game/" + planetOrder[planets % planetOrder.count])
+                    .frame(width: planetSize, height: planetSize).position(target)
+                    .accessibilityHidden(true)
                 if voice.active {
-                    let rim = min(landingRadius + 16, min(target.x, geo.size.width - target.x) - 6)
+                    let rim = min(landingRadius + 16, min(target.x, geo.size.width - target.x, target.y - 46) - 4)
                     MeadowHalo(diameter: max(0, rim * 2), linked: locked,
                                tint: Color(red: 0.34, green: 0.26, blue: 0.77), symbol: "scope", badgeBelow: true)
                         .position(target)
                 }
-                Image("meadow-planet").resizable().scaledToFit().frame(width: planetSize, height: planetSize).position(target)
-                    .accessibilityHidden(true)
                 if pull.height > 10 || misses > 0 || power.active {
                     Path { path in path.move(to: start); path.addLine(to: destination) }
                         .stroke(voice.active && locked ? Color.yellow : .white.opacity(0.8),
                                 style: StrokeStyle(lineWidth: locked && voice.active ? 5 : 3, dash: [5, 8]))
                         .allowsHitTesting(false)
                 }
-                Image("meadow-rocket").resizable().scaledToFit().frame(width: rocketHeight * 0.65, height: rocketHeight)
+                ZStack {
+                    if flying {
+                        MeadowPainting(name: "game/rocket-flame")
+                            .frame(height: rocketHeight * 0.49)
+                            .offset(y: rocketHeight * 0.62)
+                    }
+                    Image("meadow-rocket").resizable().scaledToFit()
+                }
+                .frame(width: rocketHeight * 0.65, height: rocketHeight)
+                .rotationEffect(.degrees(flying ? 0 : -Double(pull.width) * 0.42))
                     .position(flight ?? CGPoint(x: start.x + pull.width, y: start.y + pull.height))
                     .gesture(DragGesture(minimumDistance: 2).updating($dragging) { _, active, _ in active = true }.onChanged { value in
                         guard !flying else { return }
@@ -726,6 +800,11 @@ private struct MeadowRocket: View {
                     .accessibilityIdentifier("meadow-rocket-launch")
                 MeadowCaption(text: "\(planets) of \(goal) planets · \(misses == 0 ? "Pull down to aim" : "Try the dotted path")")
             }
+        }
+        .onReceive(orbitClock) { _ in
+            guard planets == 4, !flying, !dragging, !reduceMotion, misses == 0, !power.active,
+                  scenePhase == .active, speechGameProgress?.isMoveActive != false else { return }
+            drift += 0.9 / 30
         }
         .modifier(MeadowHelpControls(power: power, title: "Big ring", id: "meadow-rocket-help", enabled: !flying && !dragging, maximumDelta: 0.045))
         .accessibilityElement(children: .contain)
@@ -754,7 +833,7 @@ private struct MeadowRocket: View {
     }
 
     private func launch(start: CGPoint, end: CGPoint, target: CGPoint) {
-        guard !flying, planets < goal else { return }
+        guard !flying, planets < goal, scenePhase == .active, speechGameProgress?.isMoveActive != false else { return }
         flying = true
         flight = start
         pull = .zero
@@ -764,6 +843,9 @@ private struct MeadowRocket: View {
             do { try await Task.sleep(nanoseconds: reduceMotion ? 120_000_000 : 700_000_000) }
             catch { return }
             guard !Task.isCancelled else { return }
+            guard scenePhase == .active, speechGameProgress?.isMoveActive != false else {
+                flying = false; flight = nil; return
+            }
             if MeadowGeometry.distance(end, target) < radius {
                 planets += 1
                 misses = 0
@@ -782,8 +864,28 @@ private enum MeadowBoardLayout {
         CGPoint(x: size.width * 0.5, y: size.height * 0.68)
     }
 
-    static func planet(_ index: Int, size: CGSize) -> CGPoint {
-        CGPoint(x: size.width * [0.5, 0.29, 0.71][index % 3], y: max(100, size.height * 0.22))
+    static func partyRadius(_ size: CGSize) -> CGFloat {
+        min(43, max(29, size.width * 0.105))
+    }
+
+    static func partyRing(_ index: Int, size: CGSize, sway: CGFloat = 0) -> CGPoint {
+        let slot = index % 5
+        let padding = partyRadius(size) * 1.3 + 5
+        let x: CGFloat = [0.5, 0.32, 0.68, 0.14, 0.86][slot]
+        let y: CGFloat = [0, 12, 12, 34, 34][slot]
+        let center = size.width * (x + (slot >= 3 ? sway * 0.05 : 0))
+        let base = max(56 + padding, min(155, size.height * 0.23))
+        return CGPoint(x: max(padding, min(size.width - padding, center)), y: min(size.height * 0.65 - padding, base + y))
+    }
+
+    static func planet(_ index: Int, size: CGSize, direction: CGFloat = 1, drift: CGFloat = 0) -> CGPoint {
+        let slot = index % 5
+        let offset: CGFloat = [0, -0.12, 0.20, -0.26, 0][slot]
+        let rise: CGFloat = [0.46, 0.55, 0.60, 0.66, 0.60][slot]
+        let dx = direction * offset + (slot == 4 ? 0.14 * drift : 0)
+        let start = launchPoint(size)
+        let y = max(100, start.y - min(445, rise * (size.height - 50) * 0.85))
+        return CGPoint(x: size.width * (0.5 + dx), y: y)
     }
 
     static func star(_ point: CGPoint, size: CGSize) -> CGPoint {
@@ -800,22 +902,24 @@ private enum MeadowBoardLayout {
 
     static func snowCenters(_ size: CGSize) -> [CGPoint] {
         let diameters = snowDiameters(size)
-        let middle = size.height * 0.47
-        let x = size.width * 0.58
-        return [CGPoint(x: x, y: middle + (diameters[0] + diameters[1]) * 0.45),
+        let middle = max(size.height * 0.47, 52 + diameters[2] * 2.45)
+        let x = size.width * 0.53
+        return [CGPoint(x: x, y: middle + (diameters[0] + diameters[1]) * 0.425),
                 CGPoint(x: x, y: middle),
-                CGPoint(x: x, y: middle - (diameters[1] + diameters[2]) * 0.45)]
+                CGPoint(x: x, y: middle - (diameters[1] + diameters[2]) * 0.425)]
     }
 }
 
 private struct MeadowSnowman: View {
     @Environment(\.meadowVoice) private var voice
+    @Environment(\.speechGameProgress) private var speechGameProgress
     let goal: Int
     let onMove: () -> Void
     let onComplete: () -> Void
     @Environment(\.scenePhase) private var scenePhase
     @StateObject private var power = MeadowOptionalPower()
     @GestureState private var rolling = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var stacked = 0
     @State private var travel: CGFloat = 0
     @State private var offset = CGSize.zero
@@ -825,16 +929,39 @@ private struct MeadowSnowman: View {
     @State private var heldPiece: String?
     @State private var pieceOffset = CGSize.zero
 
+    private var tray: [String] {
+        if stacked == 3 { return ["coal", "nose"] }
+        switch clothes.count {
+        case 0: return ["hat", "party", "crown"]
+        case 1: return ["scarf", "bow"]
+        default: return ["arms"]
+        }
+    }
+
+    private var prompt: String {
+        if stacked < 3 {
+            return travel < 180 ? "Roll your snowball · \(stacked) of 3 stacked" : "Lift it onto the glowing spot"
+        }
+        if stacked == 3 { return "Drag on the eyes, smile and carrot." }
+        switch clothes.count {
+        case 0: return "Choose a hat and drag it on."
+        case 1: return "A cozy scarf or a bow tie?"
+        case 2: return "Add the twig arms!"
+        default: return "Hello, snowy friend!"
+        }
+    }
+
     var body: some View {
         GeometryReader { geo in
             let home = CGPoint(x: geo.size.width * 0.23, y: geo.size.height * 0.84)
             let targets = MeadowBoardLayout.snowCenters(geo.size)
             let diameters = MeadowBoardLayout.snowDiameters(geo.size)
             ZStack(alignment: .top) {
-                MeadowCaption(text: stacked < 3 ? (travel < 180 ? "Roll your snowball · \(stacked) of 3 stacked" : "Lift it onto the glowing spot") : stacked == 3 ? "Drag the coal face and carrot onto the little snowball." : "Add a hat, a bow tie and twig arms")
+                MeadowCaption(text: prompt)
+                if clothes.contains("arms") { accessory("arms", size: geo.size) }
                 ForEach(0..<3) { index in
                     if index < stacked {
-                        Image("meadow-snowball").resizable().scaledToFit()
+                        MeadowPainting(name: "game/snowman-ball-clean-v1")
                             .frame(width: diameters[index], height: diameters[index]).position(targets[index])
                     } else if index == stacked && !voice.active {
                         Circle().strokeBorder(MeadowStyle.teal, style: StrokeStyle(lineWidth: 4, dash: [6, 5]))
@@ -858,8 +985,10 @@ private struct MeadowSnowman: View {
                             .rotationEffect(.degrees(-90)).position(ball)
                             .allowsHitTesting(false).accessibilityHidden(true)
                     }
-                    Image("meadow-snowball").resizable().scaledToFit()
+                    MeadowPainting(name: "game/snowman-ball-clean-v1")
                         .frame(width: 44 + min(1, travel / 180) * 48, height: 44 + min(1, travel / 180) * 48)
+                        .rotationEffect(.radians(reduceMotion ? 0 : Double(offset.width / 32)))
+                        .contentShape(Circle())
                         .position(x: home.x + offset.width, y: home.y + offset.height)
                         .gesture(DragGesture(minimumDistance: 0).updating($rolling) { _, active, _ in active = true }.onChanged { value in
                             guard scenePhase == .active else { return }
@@ -880,18 +1009,11 @@ private struct MeadowSnowman: View {
                         .accessibilityIdentifier("meadow-snowman-ball")
                 }
                 if goal > 3 {
-                    let head = targets[2]
-                    ForEach(Array(face), id: \.self) { part in
-                        MeadowSnowPiece(kind: part).frame(width: 40, height: 40)
-                            .position(x: head.x, y: head.y + (part == "nose" ? 6 : 0))
-                            .accessibilityHidden(true)
-                    }
-                    ForEach(Array(clothes), id: \.self) { part in
-                        MeadowSnowPiece(kind: part).frame(width: part == "arms" ? 156 : 78, height: 78)
-                            .position(pieceTarget(part, size: geo.size)).accessibilityHidden(true)
+                    ForEach(face.union(clothes).subtracting(["arms"]).sorted(), id: \.self) { part in
+                        accessory(part, size: geo.size)
                     }
                     if stacked >= 3, stacked < goal {
-                        let parts = stacked == 3 ? ["coal", "nose"] : ["hat", "bow", "arms"]
+                        let parts = tray
                         ForEach(Array(parts.enumerated()), id: \.element) { index, part in
                             if !(stacked == 3 ? face : clothes).contains(part) {
                                 let home = CGPoint(x: geo.size.width * (CGFloat(index) + 0.5) / CGFloat(parts.count), y: geo.size.height * 0.87)
@@ -935,7 +1057,7 @@ private struct MeadowSnowman: View {
     }
 
     private func stack() {
-        guard stacked < 3 else { return }
+        guard scenePhase == .active, speechGameProgress?.isMoveActive != false, stacked < 3 else { return }
         power.touch()
         stacked += 1
         travel = 0
@@ -945,23 +1067,58 @@ private struct MeadowSnowman: View {
         if stacked == goal { onComplete() }
     }
 
+    private func accessory(_ part: String, size: CGSize) -> some View {
+        let width = pieceWidth(part, size: size)
+        return MeadowSnowPiece(kind: part)
+            .frame(width: width, height: part == "coal" ? width * 0.825 : width)
+            .position(pieceTarget(part, size: size))
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+    }
+
+    // Anchor the painted brim, knot and carrot base to the scaled snowballs.
+    private func pieceWidth(_ part: String, size: CGSize) -> CGFloat {
+        let diameters = MeadowBoardLayout.snowDiameters(size)
+        let r = diameters[2] / 2
+        switch part {
+        case "arms": return diameters[0] * 2.35
+        case "coal": return r * 1.55
+        case "nose": return r * 0.95
+        case "bow": return r * 1.30
+        case "scarf": return r * 2.62
+        case "party": return r * 2.025
+        case "crown": return r * 1.755
+        default: return r * 2.25
+        }
+    }
+
     private func pieceTarget(_ part: String, size: CGSize) -> CGPoint {
         let centers = MeadowBoardLayout.snowCenters(size)
         let head = centers[2]
-        let radius = MeadowBoardLayout.snowDiameters(size)[2] / 2
-        let y: CGFloat = part == "hat" ? head.y - radius - 8 :
-            part == "bow" ? head.y + radius : part == "arms" ? centers[1].y : head.y
-        return CGPoint(x: head.x, y: y)
+        let r = MeadowBoardLayout.snowDiameters(size)[2] / 2
+        let w = pieceWidth(part, size: size)
+        switch part {
+        case "arms": return CGPoint(x: head.x, y: centers[1].y - w * 0.1285)
+        case "nose": return CGPoint(x: head.x + r * 0.432, y: head.y + r * 0.07)
+        case "coal": return head
+        case "bow": return CGPoint(x: head.x, y: head.y + r * 0.96)
+        case "scarf": return CGPoint(x: head.x - w * 0.05, y: head.y + r * 0.82 + w * 0.081)
+        default:
+            let brim: CGFloat = part == "hat" ? 0.855 : part == "party" ? 0.93 : 0.891
+            return CGPoint(x: head.x, y: head.y - r * 0.881 - w * (brim - 0.5))
+        }
     }
+
     private func place(_ part: String) {
-        guard stacked >= 3, stacked < goal else { return }
+        guard scenePhase == .active, speechGameProgress?.isMoveActive != false, stacked >= 3, stacked < goal else { return }
         power.touch()
         if stacked == 3 {
             guard ["coal", "nose"].contains(part), !face.contains(part) else { return }
             face.insert(part); MeadowStyle.tick()
             if face.count == 2 { stacked += 1; onMove(); if stacked == goal { onComplete() } }
         } else {
-            guard ["hat", "bow", "arms"].contains(part), !clothes.contains(part) else { return }
+            let allowed = clothes.isEmpty ? ["hat", "party", "crown"] : clothes.count == 1 ? ["scarf", "bow"] : ["arms"]
+            guard allowed.contains(part) else { return }
             clothes.insert(part); MeadowStyle.tick()
             if clothes.count == 3 { stacked += 1; onMove(); if stacked == goal { onComplete() } }
         }
@@ -971,16 +1128,11 @@ private struct MeadowSnowman: View {
 private struct MeadowSnowPiece: View {
     let kind: String
     static func name(_ kind: String) -> String {
-        ["coal": "Coal face", "nose": "Carrot nose", "hat": "Top hat", "bow": "Bow tie", "arms": "Twig arms"][kind] ?? kind
+        ["coal": "Coal face", "nose": "Carrot nose", "hat": "Top hat", "party": "Party hat", "crown": "Crown", "scarf": "Scarf", "bow": "Bow tie", "arms": "Twig arms"][kind] ?? kind
     }
     var body: some View {
         Group {
-            if kind == "hat" || kind == "bow" {
-                Image(kind == "hat" ? "hat-tophat" : "hat-bow").resizable().scaledToFit()
-            } else if kind == "nose" {
-                Image(systemName: "triangle.fill").resizable().scaledToFit().rotationEffect(.degrees(90))
-                    .foregroundStyle(.orange).padding(8)
-            } else if kind == "coal" {
+            if kind == "coal" {
                 GeometryReader { geo in
                     Path { path in
                         for p in [CGPoint(x: 0.28,y: 0.3),.init(x: 0.72,y: 0.3),.init(x: 0.3,y: 0.67),.init(x: 0.5,y: 0.75),.init(x: 0.7,y: 0.67)] {
@@ -989,16 +1141,14 @@ private struct MeadowSnowPiece: View {
                     }.fill(Color.black.opacity(0.85))
                 }
             } else {
-                GeometryReader { geo in
-                    Path { path in
-                        for sign in [CGFloat(-1), CGFloat(1)] {
-                            let center = CGPoint(x: geo.size.width / 2, y: geo.size.height / 2)
-                            path.move(to: center)
-                            path.addLine(to: .init(x: center.x + sign * geo.size.width * 0.45, y: geo.size.height * 0.22))
-                            path.move(to: .init(x: center.x + sign * geo.size.width * 0.28, y: geo.size.height * 0.33))
-                            path.addLine(to: .init(x: center.x + sign * geo.size.width * 0.28, y: geo.size.height * 0.10))
-                        }
-                    }.stroke(Color.brown, style: StrokeStyle(lineWidth: 5, lineCap: .round))
+                switch kind {
+                case "nose": MeadowPainting(name: "game/snowman-carrot-v1")
+                case "arms": MeadowPainting(name: "game/snowman-twig-arms-v1")
+                case "scarf": MeadowPainting(name: "game/snowman-scarf-v1")
+                case "party": MeadowPainting(name: "hat-party")
+                case "crown": MeadowPainting(name: "hat-crown")
+                case "bow": MeadowPainting(name: "hat-bow")
+                default: MeadowPainting(name: "hat-tophat")
                 }
             }
         }
@@ -1029,12 +1179,20 @@ private struct MeadowTrain: View {
     private let clock = Timer.publish(every: 1.0 / 30, on: .main, in: .common).autoconnect()
 
     @GestureState private var holdingDrive = false
+    @GestureState private var passengerOffset = CGSize.zero
+    @State private var boarding = false
+    @State private var drops = 0
+    @State private var friends = ["bunny","cat","lion","penguin","frog","bee","dino","dragon","octopus","panda","unicorn"].shuffled()
 
     var body: some View {
         VStack(spacing: 0) {
-            MeadowCaption(text: "\(station) of \(goal) stations · \(easyStops > 0 ? "Wider stops" : driving ? "Let go at the flag" : "Hold to drive")")
+            MeadowCaption(text: boarding ? "Drag your friend into the door!" : driving && inStation ? "Let go now!" : "\(station) of \(goal) aboard · Hold to drive")
             trainTrack
-            driveControls
+            if boarding {
+                Label("All aboard!", systemImage: "arrow.up.circle.fill")
+                    .font(.title3.bold()).padding(12).background(.white, in: Capsule())
+                    .frame(height: 136)
+            } else { driveControls }
         }
         .onChange(of: holdingDrive) { held in
             if !held { driving = false; previousTick = nil }
@@ -1053,51 +1211,105 @@ private struct MeadowTrain: View {
         .onDisappear { driving = false; previousTick = nil }
     }
 
-    // Keep the whole moving train in a separate region above the controls.
+    // The engine rides with the camera. The stop and the waiting friend
+    // approach together. Releasing at the platform unlocks the coach door.
     private var trainTrack: some View {
         GeometryReader { geo in
-            let width = geo.size.width
-            let height = geo.size.height
-            let trainWidth = min(126, width * 0.39)
-            let inset = trainWidth * 0.40
-            let trackWidth = max(1, width - 2 * inset)
-            let trackY = height * 0.82
+            let size = geo.size
+            let width = min(size.width * 0.95, size.height * 1.42)
+            let trainY = size.height * 0.36
+            let door = CGPoint(x: size.width * 0.5 + width * 0.021, y: trainY)
+            let distance = station < goal ? stops[station] - position : 0
+            let home = CGPoint(x: min(size.width - 37, max(37, door.x + distance * size.width * 2.1)), y: size.height * 0.81)
             ZStack {
                 Path { path in
-                    path.move(to: CGPoint(x: 0, y: trackY))
-                    path.addLine(to: CGPoint(x: width, y: trackY))
-                }.stroke(MeadowStyle.ink.opacity(0.7), style: StrokeStyle(lineWidth: 9, dash: [4, 9]))
-                if voice.active && station < goal {
-                    let x = inset + trackWidth * stops[station]
-                    let width = trackWidth * (easyStops > 0 ? 0.28 : misses > 0 ? 0.15 : 0.11)
-                    RoundedRectangle(cornerRadius: 9)
-                        .fill(inStation ? MeadowStyle.teal.opacity(0.55) : Color.yellow.opacity(0.52))
-                        .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(.white, lineWidth: 2))
-                        .frame(width: width, height: height * 0.50)
-                        .position(x: x, y: height * 0.58)
-                    Image(systemName: inStation ? "checkmark.circle.fill" : "arrowtriangle.down.fill")
-                        .font(.system(size: 18, weight: .heavy))
-                        .foregroundStyle(inStation ? MeadowStyle.teal : MeadowStyle.ink)
-                        .padding(3).background(.white, in: Circle())
-                        .position(x: inset + trackWidth * position, y: trackY + 12)
+                    let y = trainY + width * 0.15
+                    path.move(to: CGPoint(x: -20, y: y))
+                    path.addLine(to: CGPoint(x: size.width + 20, y: y))
                 }
-                ForEach(0..<goal, id: \.self) { index in
-                    VStack(spacing: 5) {
-                        Image(systemName: index < station ? "checkmark.circle.fill" : "flag.fill")
-                            .font(.system(size: goal <= 3 ? 28 : min(23, trackWidth * 0.1), weight: .bold))
-                        Text("\(index + 1)").font(.caption.bold())
-                    }
-                    .foregroundStyle(index <= station ? MeadowStyle.teal : .gray)
-                    .padding(goal <= 3 ? 8 : 3)
-                    .background(.white.opacity(index == station ? 1 : 0.8), in: RoundedRectangle(cornerRadius: 12))
-                    .position(x: inset + trackWidth * stops[index], y: height * 0.26)
+                .stroke(.brown, style: StrokeStyle(lineWidth: 14, dash: [7, 8], dashPhase: position * size.width * 4))
+                Capsule().fill(MeadowStyle.ink)
+                    .frame(height: 4).position(x: size.width / 2, y: trainY + width * 0.14)
+                RoundedRectangle(cornerRadius: 14).fill(Color.brown.opacity(0.8))
+                    .frame(width: size.width * 0.56, height: 20)
+                    .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(.white.opacity(0.6), lineWidth: 2))
+                    .position(x: home.x, y: home.y + 28)
+                Color(red: 0.71, green: 0.88, blue: 0.87)
+                    .frame(width: width * 0.296, height: width * 0.086)
+                    .position(x: size.width / 2 - width * 0.255, y: trainY - width * 0.019)
+                ForEach(0..<station, id: \.self) { i in
+                    rider(i, side: width * 0.069)
+                        .position(x: size.width / 2 - width * 0.373 + Double(i) * width * 0.058, y: trainY - width * 0.012)
                 }
                 Image("meadow-train").resizable().scaledToFit()
-                    .frame(width: trainWidth, height: min(106, height * 0.42))
-                    .position(x: inset + trackWidth * position, y: trackY - min(trainWidth * 0.14, height * 0.12))
+                    .frame(width: width, height: width * 0.4)
+                    .position(x: size.width / 2, y: trainY)
+                if station < goal {
+                    if boarding {
+                        let radius = doorRadius(width)
+                        Circle().stroke(.yellow, lineWidth: 4).shadow(color: .yellow, radius: 5)
+                            .frame(width: radius * 2, height: radius * 2).position(door)
+                        MeadowTrail(from: home, to: door, tint: .white)
+                    } else {
+                        Image(systemName: inStation ? "checkmark.circle.fill" : "arrowtriangle.down.fill")
+                            .font(.title).foregroundStyle(inStation ? Color.green : .yellow)
+                            .shadow(color: .black.opacity(0.4), radius: 2)
+                            .position(x: home.x, y: home.y - min(47, size.height * 0.2))
+                    }
+                    rider(station, side: min(94, size.height * 0.36))
+                        .frame(minWidth: 64, minHeight: 64).contentShape(Rectangle())
+                        .shadow(color: .black.opacity(0.28), radius: 4, y: 5)
+                        .position(home)
+                        .offset(passengerOffset)
+                        .gesture(DragGesture(minimumDistance: 2)
+                            .updating($passengerOffset) { touch, offset, _ in
+                                if boarding { offset = touch.translation }
+                            }
+                            .onEnded { touch in
+                                guard boarding, scenePhase == .active, speechGameProgress?.isMoveActive != false else { return }
+                                let p = CGPoint(x: home.x + touch.translation.width, y: home.y + touch.translation.height)
+                                if MeadowGeometry.distance(p, door) <= doorRadius(width) ||
+                                    (drops >= 2 && p.y < home.y - 20 && abs(p.x - door.x) < width * 0.45) {
+                                    boardPassenger()
+                                } else { drops += 1 }
+                            })
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel("Waiting \(friends[station]). Drag into the coach door.")
+                        .accessibilityAction(named: "Board passenger", boardPassenger)
+                        .accessibilityIdentifier("meadow-train-passenger")
+                }
             }
         }
-        .accessibilityHidden(true)
+    }
+
+    private func rider(_ index: Int, side: CGFloat) -> some View {
+        Group {
+            if let sprite = NativeSetupArtworkLoader.image(path: "/assets/crafted/buddy-\(friends[index])-sit.webp") {
+                Image(uiImage: sprite).resizable().scaledToFit()
+            } else { Image("buddy-\(friends[index])").resizable().scaledToFit() }
+        }
+        .frame(width: side, height: side)
+    }
+
+    private func doorRadius(_ width: CGFloat) -> CGFloat {
+        max(24, width * 0.075) * (easyStops > 0 || drops >= 2 ? 2.25 : drops > 0 ? 1.5 : 1)
+    }
+
+    private func brake() {
+        driving = false
+        previousTick = nil
+        guard scenePhase == .active, station < goal, speechGameProgress?.isMoveActive != false else { return }
+        guard inStation else { misses += 1; return }
+        position = stops[station]
+        boarding = true
+        MeadowStyle.tick()
+    }
+
+    private func boardPassenger() {
+        guard boarding, inStation, scenePhase == .active, speechGameProgress?.isMoveActive != false else { return }
+        boarding = false
+        drops = 0
+        stop()
     }
 
     private var driveControls: some View {
@@ -1109,13 +1321,13 @@ private struct MeadowTrain: View {
                 .gesture(DragGesture(minimumDistance: 0)
                     .updating($holdingDrive) { _, held, _ in held = true }
                     .onChanged { _ in if speechGameProgress?.isMoveActive != false { driving = true } }
-                    .onEnded { _ in stop() })
+                    .onEnded { _ in brake() })
                 .accessibilityAddTraits(.isButton)
                 .accessibilityLabel("Drive train. Stop at station \(min(station + 1, goal)).")
-                .accessibilityAction { nudge() }
+                .accessibilityAction { guard scenePhase == .active, speechGameProgress?.isMoveActive != false else { return }; advance(0.03); if inStation { brake() } }
                 .accessibilityIdentifier("meadow-train-drive")
             HStack(spacing: 16) {
-                Button("Brake") { stop() }.font(.body.bold()).frame(minHeight: 44)
+                Button("Brake") { brake() }.font(.body.bold()).frame(minHeight: 44)
                     .accessibilityIdentifier("meadow-train-brake")
                 if let requestHelp = speechGameProgress?.requestHelp {
                     Button("Easy stops") {
@@ -1175,6 +1387,10 @@ private struct MeadowStars: View {
     @Environment(\.scenePhase) private var scenePhase
     @GestureState private var tracing = false
     @State private var picture = 0
+    @State private var deck = MeadowSkyDeck.draw()
+    @Environment(\.speechGameProgress) private var progress
+    @State private var slips = 0
+    private var pictureID: Int { guided ? deck[picture % deck.count] : picture % previewPictures.count }
     @State private var connected = 0
     @State private var lastTouch: CGPoint?
     private let previewPictures: [[CGPoint]] = [
@@ -1191,14 +1407,21 @@ private struct MeadowStars: View {
             [.init(x: 0.28,y: 0.86),.init(x: 0.28,y: 0.14),.init(x: 0.8,y: 0.3),.init(x: 0.28,y: 0.46)],
             [.init(x: 0.5,y: 0.12),.init(x: 0.84,y: 0.46),.init(x: 0.5,y: 0.84),.init(x: 0.16,y: 0.46),.init(x: 0.5,y: 0.12)],
             [.init(x: 0.2,y: 0.84),.init(x: 0.2,y: 0.42),.init(x: 0.5,y: 0.14),.init(x: 0.8,y: 0.42),.init(x: 0.8,y: 0.84),.init(x: 0.2,y: 0.84)],
-            [.init(x: 0.5,y: 0.14),.init(x: 0.5,y: 0.66),.init(x: 0.84,y: 0.66),.init(x: 0.7,y: 0.86),.init(x: 0.28,y: 0.86),.init(x: 0.14,y: 0.66)]
+            [.init(x: 0.5,y: 0.14),.init(x: 0.5,y: 0.66),.init(x: 0.84,y: 0.66),.init(x: 0.7,y: 0.86),.init(x: 0.28,y: 0.86),.init(x: 0.14,y: 0.66)],
+            [.init(x: 0.5,y: 0.12),.init(x: 0.7,y: 0.4),.init(x: 0.7,y: 0.8),.init(x: 0.3,y: 0.8),.init(x: 0.3,y: 0.4),.init(x: 0.5,y: 0.12)],
+            [.init(x: 0.18,y: 0.82),.init(x: 0.4,y: 0.3),.init(x: 0.56,y: 0.56),.init(x: 0.7,y: 0.4),.init(x: 0.82,y: 0.82),.init(x: 0.18,y: 0.82)],
+            [.init(x: 0.5,y: 0.12),.init(x: 0.72,y: 0.82),.init(x: 0.16,y: 0.38),.init(x: 0.84,y: 0.38),.init(x: 0.28,y: 0.82),.init(x: 0.5,y: 0.12)],
+            [.init(x: 0.18,y: 0.3),.init(x: 0.36,y: 0.5),.init(x: 0.6,y: 0.26),.init(x: 0.86,y: 0.5),.init(x: 0.6,y: 0.74),.init(x: 0.36,y: 0.5),.init(x: 0.18,y: 0.7)],
+            [.init(x: 0.5,y: 0.84),.init(x: 0.16,y: 0.44),.init(x: 0.3,y: 0.2),.init(x: 0.5,y: 0.34),.init(x: 0.7,y: 0.2),.init(x: 0.84,y: 0.44),.init(x: 0.5,y: 0.84)],
+            [.init(x: 0.22,y: 0.84),.init(x: 0.22,y: 0.28),.init(x: 0.38,y: 0.44),.init(x: 0.62,y: 0.44),.init(x: 0.78,y: 0.28),.init(x: 0.78,y: 0.84),.init(x: 0.22,y: 0.84)],
+            [.init(x: 0.18,y: 0.76),.init(x: 0.18,y: 0.32),.init(x: 0.34,y: 0.52),.init(x: 0.5,y: 0.26),.init(x: 0.66,y: 0.52),.init(x: 0.82,y: 0.32),.init(x: 0.82,y: 0.76),.init(x: 0.18,y: 0.76)]
         ]
     }
-    private var names: [String] { guided ? ["A tent!", "A flag!", "A bright kite!", "A little house!", "A boat!"] : previewNames }
+    private var names: [String] { guided ? ["A tent!", "A flag!", "A kite!", "A house!", "A boat!", "A rocket!", "A mountain!", "A star!", "A fish!", "A heart!", "A cat!", "A crown!"] : previewNames }
 
     var body: some View {
         GeometryReader { geo in
-            let points = pictures[picture % pictures.count].map { MeadowBoardLayout.star($0, size: geo.size) }
+            let points = pictures[pictureID].map { MeadowBoardLayout.star($0, size: geo.size) }
             let done = connected == points.count
             ZStack(alignment: .top) {
                 Path { path in
@@ -1206,7 +1429,11 @@ private struct MeadowStars: View {
                     path.move(to: points[0])
                     for point in points.prefix(connected).dropFirst() { path.addLine(to: point) }
                 }.stroke(Color.yellow, style: StrokeStyle(lineWidth: 5, lineCap: .round, lineJoin: .round))
-                if voice.active, points.indices.contains(connected) {
+                if !done, connected > 0, let hand = lastTouch {
+                    Path { p in p.move(to: points[connected - 1]); p.addLine(to: hand) }
+                        .stroke(.yellow.opacity(0.7), style: StrokeStyle(lineWidth: 5, lineCap: .round))
+                }
+                if points.indices.contains(connected) {
                     let next = points[connected]
                     if connected > 0 {
                         MeadowTrail(from: lastTouch ?? points[connected - 1], to: next,
@@ -1217,25 +1444,38 @@ private struct MeadowStars: View {
                 }
                 ForEach(Array(points.enumerated()), id: \.offset) { index, point in
                     Image(systemName: "star.fill")
-                        .font(.system(size: index == connected ? 32 : 22))
+                        .font(.system(size: index == connected ? 34 : 22))
+                        .shadow(color: .yellow.opacity(index <= connected ? 0.9 : 0), radius: index == connected ? 14 : 7)
                         .foregroundStyle(index <= connected ? Color.yellow : Color.white.opacity(0.55))
                         .padding(9).background(Circle().fill(index == connected ? .white.opacity(0.18) : .clear))
                         .position(point).accessibilityHidden(true)
                 }
                 Rectangle().fill(.clear).contentShape(Rectangle())
                     .gesture(DragGesture(minimumDistance: 0).updating($tracing) { _, active, _ in active = true }.onChanged { value in
-                        guard connected < points.count else { return }
+                        guard connected < points.count, scenePhase == .active, progress?.isMoveActive != false else { return }
                         let previous = lastTouch ?? value.location
                         var next = connected
-                        let reach = voice.starReach(MeadowHelpPhysics.starReach(base: 32, powered: power.active))
+                        let reach = voice.starReach(MeadowHelpPhysics.starReach(base: slips > 0 ? 44 : 32, powered: power.active))
+                        if connected > 0, slips < 2,
+                           MeadowGeometry.segmentDistance(value.location, from: points[connected - 1], to: points[connected]) > reach * 1.4 {
+                            if lastTouch != nil { slips += 1 }
+                            lastTouch = nil
+                            return
+                        }
+                        if connected > 0, lastTouch == nil, slips < 2,
+                           MeadowGeometry.distance(value.location, points[connected - 1]) > reach { return }
                         while next < points.count && MeadowGeometry.segmentDistance(points[next], from: previous, to: value.location) < reach { next += 1 }
-                        if next != connected { connected = next; MeadowStyle.tick() }
+                        if next != connected { connected = next; slips = 0; MeadowStyle.tick() }
                         lastTouch = value.location
-                    }.onEnded { _ in lastTouch = nil })
+                    }.onEnded { _ in
+                        if connected > 0, connected < points.count, let hand = lastTouch,
+                           MeadowGeometry.distance(hand, points[connected - 1]) > 20 { slips += 1 }
+                        lastTouch = nil
+                    })
                     .accessibilityLabel("Trace picture \(picture + 1). \(connected) of \(points.count) stars connected.")
                     .accessibilityAction(named: "Connect next star") { if !done { connected += 1; MeadowStyle.tick() } }
                     .accessibilityIdentifier("meadow-stars-trace")
-                MeadowCaption(text: done ? names[picture % names.count] : "Picture \(picture + 1) of \(goal) · Follow the glowing star")
+                MeadowCaption(text: done ? names[pictureID] : "Picture \(picture + 1) of \(goal) · Follow the glowing star")
                 if done {
                     VStack { Spacer(); MeadowButton(title: picture == goal - 1 ? "All lit up!" : "Next picture", symbol: "star.fill") {
                         if picture == goal - 1 { onComplete() }
@@ -1253,7 +1493,7 @@ private struct MeadowStars: View {
                 if value == points.count && picture == goal - 1 { onMove() }
             }
         }
-        .modifier(MeadowHelpControls(power: power, title: "Glowing path", id: "meadow-stars-help", enabled: !tracing && connected < pictures[picture % pictures.count].count))
+        .modifier(MeadowHelpControls(power: power, title: "Glowing path", id: "meadow-stars-help", enabled: !tracing && connected < pictures[pictureID].count))
         .onChange(of: tracing) { if !$0 { lastTouch = nil } }
         .onChange(of: scenePhase) { if $0 != .active { lastTouch = nil } }
         .accessibilityElement(children: .contain)
@@ -1273,7 +1513,7 @@ private struct MeadowCake: View {
     @State private var stirred: CGFloat = 0
     @State private var lastAngle: CGFloat?
     @State private var spoonAngle: CGFloat = 0
-    @State private var decorations: Set<Int> = []
+    @State private var piping = MeadowPiping(pattern: Int.random(in: 0..<4))
     @State private var candles: Set<Int> = []
     @State private var placedFruit: [Int: Int] = [:]
     @State private var placedCandles: [Int: Int] = [:]
@@ -1282,23 +1522,14 @@ private struct MeadowCake: View {
         GeometryReader { geo in
             let center = CGPoint(x: geo.size.width * 0.5, y: geo.size.height * 0.53)
             ZStack(alignment: .top) {
-                MeadowCaption(text: stage == 0 ? "Stir in big circles" : guided && stage == 1 ? "Hold the jug over the tin to pour." : stage == (guided ? 2 : 1) ? "Add six stars to the icing" : guided && stage == 3 ? "Drag four fruits onto your cake." : guided ? "Drag the candles onto the cake." : "Place three birthday candles")
+                MeadowCaption(text: stage == 0 ? "Stir in big circles" : guided && stage == 1 ? "Hold the jug over the tin to pour." : stage == (guided ? 2 : 1) ? "Hold the icing bag on each ring" : guided && stage == 3 ? "Drag four fruits onto your cake." : guided ? "Drag the candles onto the cake." : "Place three birthday candles")
                 if guided && stage == 1 {
                     MeadowCakePour(onComplete: advanceStep)
                 } else if guided && stage >= 3 {
                     Image("meadow-cake").resizable().scaledToFit()
                         .frame(width: geo.size.width * 0.9, height: geo.size.height * 0.55).position(center)
                         .accessibilityHidden(true)
-                    ForEach(0..<6) { index in
-                        let angle = CGFloat(index) * .pi / 3
-                        Image(systemName: "star.fill")
-                            .font(.system(size: 29))
-                            .foregroundStyle(Color(red: 0.75, green: 0.20, blue: 0.42))
-                            .position(x: center.x + cos(angle) * geo.size.width * 0.27,
-                                      y: center.y - 30 + sin(angle) * geo.size.width * 0.12)
-                            .accessibilityHidden(true)
-                            .allowsHitTesting(false)
-                    }
+                    MeadowFrosting(bag: $piping, interactive: false, helped: false, complete: {})
                     MeadowCakeToppings(isCandles: false, power: power, placing: $placingTopping,
                                        placed: $placedFruit, onComplete: advanceStep)
                         .allowsHitTesting(stage == 3)
@@ -1347,31 +1578,8 @@ private struct MeadowCake: View {
                     Image("meadow-cake").resizable().scaledToFit()
                         .frame(width: geo.size.width * 0.9, height: geo.size.height * 0.55).position(center)
                         .accessibilityHidden(true)
-                    ForEach(0..<6) { index in
-                        let angle = CGFloat(index) * .pi / 3
-                        let point = CGPoint(x: center.x + cos(angle) * geo.size.width * 0.27,
-                                            y: center.y - 30 + sin(angle) * geo.size.width * 0.12)
-                        Button {
-                            guard stage == (guided ? 2 : 1), !decorations.contains(index) else { return }
-                            decorations.insert(index)
-                            MeadowStyle.tick()
-                            if decorations.count == 6 { advanceStep() }
-                        } label: {
-                            Image(systemName: decorations.contains(index) ? "star.fill" : voice.active ? "star" : "plus.circle.fill")
-                                .font(.system(size: decorations.contains(index) ? 29 : 25))
-                                .foregroundStyle(decorations.contains(index) ? Color(red: 0.75, green: 0.20, blue: 0.42) : MeadowStyle.teal)
-                                .frame(width: 48, height: 48)
-                                .background(Circle().fill(.white.opacity(decorations.contains(index) ? 0 : 0.85)))
-                                .overlay {
-                                    if voice.active && !decorations.contains(index) {
-                                        Circle().strokeBorder(MeadowStyle.teal, style: StrokeStyle(lineWidth: 2, dash: [5, 3]))
-                                    }
-                                }
-                        }
-                        .buttonStyle(.plain).position(point)
-                        .accessibilityLabel("Icing star \(index + 1)\(decorations.contains(index) ? ", placed" : "")")
-                        .accessibilityIdentifier("meadow-cake-star-\(index)")
-                    }
+                    MeadowFrosting(bag: $piping, interactive: stage == (guided ? 2 : 1),
+                                   helped: power.active, complete: advanceStep)
                     if !guided && stage == 2 {
                         ForEach(0..<3) { index in
                             Button {
@@ -1397,7 +1605,7 @@ private struct MeadowCake: View {
             }
             .coordinateSpace(name: "meadow-cake-board")
         }
-        .modifier(MeadowHelpControls(power: power, title: "Cooking help", id: "meadow-cake-help", enabled: !stirring && !placingTopping && (stage == 0 || (guided && stage >= 3)), maximumDelta: 0.045))
+        .modifier(MeadowHelpControls(power: power, title: "Cooking help", id: "meadow-cake-help", enabled: !stirring && !placingTopping && (stage == 0 || (guided && stage >= 2)), maximumDelta: 0.045))
         .accessibilityElement(children: .contain)
     }
 
@@ -1580,5 +1788,139 @@ private enum MeadowGeometry {
         while difference > .pi { difference -= 2 * .pi }
         while difference < -.pi { difference += 2 * .pi }
         return difference
+    }
+}
+
+// BEGIN MEADOW_MOTORS
+private enum MeadowSkyDeck {
+    static func draw() -> [Int] {
+        Array((0..<3).shuffled().prefix(2)) + Array((3..<8).shuffled().prefix(2)) + [Int.random(in: 8..<12)]
+    }
+}
+
+/// Four layouts on the top of the cake, in the local coordinates from cake.js.
+/// A press pipes icing only at the tip. A finished rosette keeps its colour.
+private struct MeadowPiping {
+    let pattern: Int
+    let palette = Array((0..<5).shuffled().prefix(3))
+    var progress = Array(repeating: 0.0, count: 6)
+    var colors = Array(repeating: 0, count: 6)
+    var finished: Int { progress.filter { $0 >= 1 }.count }
+    static let layouts: [[(Double, Double)]] = [
+        [(-0.63,-0.23),(-0.12,-0.57),(0.48,-0.37),(0.63,0.23),(0.08,0.57),(-0.48,0.37)],
+        [(-0.5,-0.32),(0,-0.32),(0.5,-0.32),(-0.5,0.3),(0,0.3),(0.5,0.3)],
+        [(-0.65,0),(-0.39,-0.45),(-0.13,0.3),(0.13,-0.3),(0.39,0.45),(0.65,0)],
+        [(0,0),(0,-0.6),(0.57,-0.19),(0.35,0.48),(-0.35,0.48),(-0.57,-0.19)]
+    ]
+    func points(in size: CGSize) -> [CGPoint] {
+        let width = min(size.width * 0.9, size.height * 0.55 * 1.45)
+        return Self.layouts[pattern].map { pair in
+            CGPoint(x: size.width / 2 + pair.0 * width * 0.46,
+                    y: size.height * 0.53 - width * 0.16 + pair.1 * width * 0.18)
+        }
+    }
+    mutating func pipe(at tip: CGPoint, in size: CGSize, dt: Double, color: Int, helped: Bool) {
+        guard dt > 0, dt.isFinite else { return }
+        let spots = points(in: size)
+        let distances = spots.map { hypot($0.x - tip.x, $0.y - tip.y) }
+        guard let next = spots.indices.filter({ progress[$0] < 1 }).min(by: { distances[$0] < distances[$1] }),
+              distances[next] < max(20, size.width * (helped ? 0.11 : 0.06)) else { return }
+        colors[next] = color
+        progress[next] = min(1, progress[next] + min(0.05, dt) * (helped ? 2.8 : 1.8))
+    }
+}
+// END MEADOW_MOTORS
+
+private struct MeadowFrosting: View {
+    @Binding var bag: MeadowPiping
+    let interactive: Bool
+    let helped: Bool
+    let complete: () -> Void
+    @Environment(\.scenePhase) private var phase
+    @Environment(\.speechGameProgress) private var speech
+    @State private var selected = 0
+    @State private var previous: Date?
+    @GestureState private var tip: CGPoint?
+    private let clock = Timer.publish(every: 1 / 30.0, on: .main, in: .common).autoconnect()
+    private let pots = ["Pink", "Blue", "Mint", "Lavender", "Vanilla"]
+    private let shades = [0xf7bcd2, 0xbddff3, 0xc3ead6, 0xdccdf2, 0xfff7e6].map { NativeSetupArtworkStyle.color(UInt32($0)) }
+    private var playing: Bool { interactive && phase == .active && speech?.isMoveActive != false }
+
+    var body: some View {
+        GeometryReader { geo in
+            let spots = bag.points(in: geo.size)
+            let scale = min(geo.size.width * 0.105, geo.size.height * 0.08)
+            ZStack {
+                ForEach(spots.indices, id: \.self) { index in
+                    let amount = bag.progress[index]
+                    ZStack {
+                        if amount < 1 {
+                            Ellipse().strokeBorder(MeadowStyle.teal, style: StrokeStyle(lineWidth: 2, dash: [3,4]))
+                                .background(.white.opacity(0.65), in: Ellipse())
+                        }
+                        if amount > 0 {
+                            ForEach(0..<3) { layer in
+                                let fraction = min(1, max(0, amount * 3 - Double(layer)))
+                                Ellipse().fill(shades[bag.colors[index]])
+                                    .overlay(Ellipse().stroke(.white.opacity(0.85), lineWidth: 1.5))
+                                    .shadow(color: .brown.opacity(0.35), radius: 2, y: 3)
+                                    .frame(width: scale * (1 - Double(layer) * 0.25), height: scale * 0.48)
+                                    .scaleEffect(fraction)
+                                    .offset(y: -Double(layer) * scale * 0.18)
+                            }
+                        }
+                    }
+                    .frame(width: scale, height: scale * 0.7)
+                    .position(spots[index])
+                }
+                if interactive {
+                    Rectangle().fill(.clear).contentShape(Rectangle())
+                        .gesture(DragGesture(minimumDistance: 0).updating($tip) { value, tip, _ in tip = value.location })
+                        .accessibilityLabel("Icing. \(bag.finished) of six swirls piped.")
+                        .accessibilityAction(named: "Pipe the next swirl") {
+                            guard playing, let i = bag.progress.firstIndex(where: { $0 < 1 }) else { return }
+                            bag.progress[i] = 1
+                            bag.colors[i] = selected
+                        }
+                        .accessibilityIdentifier("meadow-cake-piping")
+                    if let art = NativeSetupArtworkLoader.image(path: "/assets/crafted/game/cake-piping-v1.webp") {
+                        let p = tip ?? CGPoint(x: geo.size.width * 0.63, y: geo.size.height * 0.34)
+                        Image(uiImage: art).resizable().scaledToFit()
+                            .frame(width: scale * 2.8, height: scale * 3.1)
+                            .position(x: p.x + scale * 1.3, y: p.y - scale * 1.42)
+                            .allowsHitTesting(false)
+                    }
+                    VStack {
+                        Spacer()
+                        HStack(spacing: 14) {
+                            ForEach(bag.palette, id: \.self) { color in
+                                Button { selected = color } label: {
+                                    Circle().fill(shades[color]).frame(width: 44, height: 44)
+                                        .overlay(Circle().strokeBorder(.white, lineWidth: 4))
+                                        .overlay(Circle().stroke(selected == color ? MeadowStyle.teal : .clear, lineWidth: 3))
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityLabel("\(pots[color]) icing")
+                                .accessibilityAddTraits(selected == color ? .isSelected : [])
+                            }
+                        }
+                        .padding(8).background(.brown.opacity(0.24), in: Capsule()).padding(.bottom, 12)
+                    }
+                }
+            }
+            .onAppear { selected = bag.palette[0] }
+            .onReceive(clock) { time in
+                guard playing, let tip else { previous = nil; return }
+                bag.pipe(at: tip, in: geo.size, dt: time.timeIntervalSince(previous ?? time), color: selected, helped: helped)
+                previous = time
+            }
+            .onChange(of: bag.finished) { count in
+                guard playing else { return }
+                MeadowStyle.tick()
+                if count == 6 { complete() }
+            }
+        }
+        .allowsHitTesting(interactive)
+        .accessibilityHidden(!interactive)
     }
 }

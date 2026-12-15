@@ -15,6 +15,7 @@ struct FruitSliceView: View {
     @Environment(\.arcadeStartingHearts) private var startingHearts
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.arcadeBuddy) private var arcadeBuddy
     @StateObject private var game: FruitSliceGame
     private let sand = Color(red: 1, green: 0.98, blue: 0.93)
 
@@ -30,64 +31,76 @@ struct FruitSliceView: View {
     var body: some View {
         ZStack {
             SpriteView(scene: game.scene)
-                .ignoresSafeArea()
+                .ignoresSafeArea(edges: [.top, .horizontal])
                 .accessibilityLabel("Fruit Slice. Swipe across the fruit to slice it.")
                 .accessibilityIdentifier("nativeFruitSliceBoard")
                 .accessibilityValue(game.finished ? "\(game.sliced) fruit sliced" : (game.isFinale ? "\(game.finaleCuts) of \(game.giantGoal) watermelon swipes" : "\(game.wavePoints) of \(game.normalGoal) wave points"))
                 .allowsHitTesting(!game.finished)
 
-            VStack(spacing: 16) {
-                HStack {
+            VStack(spacing: 12) {
+                HStack(spacing: 8) {
                     Button(action: close) {
                         Image(systemName: "xmark")
                             .font(.system(size: 20, weight: .bold))
-                            .frame(width: 48, height: 48)
+                            .frame(width: 46, height: 46)
                             .background(sand, in: Circle())
-                            .shadow(color: .black.opacity(0.10), radius: 8, y: 3)
                     }
-                    .accessibilityLabel("Back home")
+                    .accessibilityLabel("Back to games")
                     .accessibilityIdentifier("nativeFruitSliceClose")
 
-                    Spacer()
-
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text(game.isFinale ? "Watermelon \(game.finaleCuts)/\(game.giantGoal)" : "\(game.sliced) fruit sliced")
-                            .font(.system(size: 18, weight: .bold, design: .rounded))
+                    HStack(spacing: 3) {
+                        Image(game.isFinale ? "giant-watermelon" : "fruit-apple")
+                            .resizable().scaledToFit().frame(width: 25, height: 25)
+                            .accessibilityHidden(true)
+                        Text(game.isFinale ? "\(game.finaleCuts)/\(game.giantGoal)" : "\(game.sliced)")
+                            .monospacedDigit()
+                            .accessibilityLabel(game.isFinale ? "\(game.finaleCuts) watermelon cuts" : "\(game.sliced) fruit sliced")
                             .accessibilityIdentifier("nativeFruitSliceCount")
-                        ProgressView(value: Double(game.isFinale ? game.finaleCuts : game.wavePoints), total: Double(game.isFinale ? game.giantGoal : game.normalGoal))
+                    }
+                    .padding(.horizontal, 10)
+                    .frame(height: 44)
+                    .background(sand, in: RoundedRectangle(cornerRadius: 17))
+                    .allowsHitTesting(false)
+
+                    if onLifeLost != nil && !game.isFinale && !game.finished {
+                        NativeArcadeHearts(count: game.hearts)
+                            .frame(maxWidth: .infinity, minHeight: 34)
+                            .background(sand, in: Capsule())
+                            .allowsHitTesting(false)
+                    } else { Spacer(minLength: 0) }
+
+                    VStack(spacing: 3) {
+                        Text(game.isFinale ? "Giant melon" : "Wave \(stage + 1)")
+                            .font(.system(size: 15, weight: .heavy, design: .rounded))
+                        ProgressView(value: Double(game.isFinale ? game.finaleCuts : game.wavePoints),
+                                     total: Double(game.isFinale ? game.giantGoal : game.normalGoal))
                             .tint(SonaPalette.teal)
-                            .frame(width: 126)
                             .accessibilityLabel(game.isFinale ? "Watermelon cuts" : "Round progress")
                             .accessibilityValue(game.finished ? "Complete" : (game.isFinale ? "\(game.finaleCuts) of \(game.giantGoal) swipes" : "\(game.wavePoints) of \(game.normalGoal) wave points"))
-                        if onLifeLost != nil && !game.isFinale && !game.finished {
-                            NativeArcadeHearts(count: game.hearts)
-                        }
                     }
-                    .padding(.horizontal, 18)
-                    .padding(.vertical, 12)
-                    .background(sand, in: RoundedRectangle(cornerRadius: 20))
-                    .shadow(color: .black.opacity(0.10), radius: 8, y: 3)
+                    .frame(minWidth: 54, maxWidth: 86)
+                    .padding(.horizontal, 11)
+                    .frame(height: 44)
+                    .background(sand, in: RoundedRectangle(cornerRadius: 17))
+                    .allowsHitTesting(false)
                 }
+                .font(.system(size: 18, weight: .heavy, design: .rounded))
+                .lineLimit(1).minimumScaleFactor(0.75)
+                .shadow(color: .black.opacity(0.16), radius: 1, y: 3)
 
                 if game.isFinale || game.wavePoints == 0 {
-                    VStack(spacing: 3) {
-                        Text(game.isFinale ? "One big watermelon!" : "Fruit Slice")
-                            .font(.system(size: 28, weight: .heavy, design: .rounded))
-                        if game.wavePoints == 0 && !game.isFinale {
-                            Text("Swipe across the apple")
-                                .font(.system(size: 17, weight: .semibold, design: .rounded))
-                        }
-                    }
-                    .padding(.horizontal, 22)
-                    .padding(.vertical, 12)
-                    .background(sand, in: RoundedRectangle(cornerRadius: 20))
-                    .shadow(color: .black.opacity(0.08), radius: 10, y: 4)
-                    .allowsHitTesting(false)
+                    Text(game.isFinale ? "Swipe across the watermelon!" : "Swipe across the fruit!")
+                        .font(.system(size: 19, weight: .heavy, design: .rounded))
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 9)
+                        .background(sand, in: Capsule())
+                        .shadow(color: .black.opacity(0.12), radius: 2, y: 3)
+                        .allowsHitTesting(false)
                 }
                 Spacer()
             }
             .foregroundStyle(SonaPalette.ink)
-            .padding(.horizontal, 20)
+            .padding(.horizontal, 12)
             .padding(.top, 8)
 
             if game.finished && game.isFinalStage {
@@ -133,6 +146,13 @@ struct FruitSliceView: View {
             game.scene.setPower(power, allowBurst: false)
             game.prepareHaptics()
         }
+        #if os(iOS)
+        .task(id: arcadeBuddy) {
+            guard let image = try? await NativeArtworkLoader.shared.image(path: "/assets/crafted/buddy-\(arcadeBuddy)-peek.webp"),
+                  !Task.isCancelled else { return }
+            game.scene.showBuddy(SKTexture(image: image))
+        }
+        #endif
         .onDisappear {
             game.scene.isPaused = true
             game.scene.resetClock()
@@ -311,7 +331,16 @@ private final class FruitSliceScene: SKScene {
     var onFinish: (() -> Void)?
     var onHearts: ((Int) -> Void)?
     var enablesLives = false
-    private let jungle = SKSpriteNode(imageNamed: "customize-jungle")
+    // The portrait orchard and foreground counter are separate paintings.
+    private let jungle = SKSpriteNode(imageNamed: "orchard")
+    private let stand = SKSpriteNode(imageNamed: "fruit-stand")
+    private let buddy = SKSpriteNode()
+    private let sign = SKLabelNode(fontNamed: "AvenirNext-Heavy")
+    private var wells: [SKSpriteNode] = []
+    private var restockTime = Array(repeating: 0.0, count: 5)
+    private var standWidth: CGFloat { min(size.width, 560, size.height * 0.98) }
+    private var ledge: CGFloat { standWidth * 0.1979 }
+    private var streak = 0
     private let fruitNames = ["fruit-apple", "fruit-orange", "fruit-strawberry", "fruit-kiwi", "fruit-watermelon"]
     private var fruit: [Fruit] = []
     private var previousTime: TimeInterval?
@@ -360,6 +389,21 @@ private final class FruitSliceScene: SKScene {
         guard jungle.parent == nil else { return }
         jungle.zPosition = -20
         addChild(jungle)
+        stand.zPosition = -5
+        stand.anchorPoint = CGPoint(x: 0.5, y: 0)
+        addChild(stand)
+        sign.verticalAlignmentMode = .center
+        sign.zPosition = 1
+        stand.addChild(sign)
+        buddy.anchorPoint = CGPoint(x: 0, y: 0)
+        buddy.zPosition = 1
+        stand.addChild(buddy)
+        for name in fruitNames {
+            let stock = SKSpriteNode(imageNamed: name)
+            stock.zPosition = 1
+            stand.addChild(stock)
+            wells.append(stock)
+        }
         layoutArt()
         serveFruit(named: "fruit-apple", radiusScale: 1.15)
     }
@@ -370,6 +414,7 @@ private final class FruitSliceScene: SKScene {
         resetClock()
         sweep?.previous = nil
         clearBolts()
+        defer { refreshHint() }
         for item in fruit {
             if item.held {
                 item.node.position = CGPoint(x: size.width / 2, y: size.height * 0.47)
@@ -381,12 +426,39 @@ private final class FruitSliceScene: SKScene {
     }
 
     private func layoutArt() {
-        guard size.width > 0, size.height > 0, let texture = jungle.texture else { return }
-        let original = texture.size()
+        guard size.width > 0, size.height > 0 else { return }
+        let original = jungle.texture?.size() ?? size
         let scale = max(size.width / max(original.width, 1), size.height / max(original.height, 1))
         jungle.size = CGSize(width: original.width * scale, height: original.height * scale)
-        // Center the clearing behind the fruit. The foliage stays at the edges.
-        jungle.position = CGPoint(x: size.width / 2, y: size.height / 2)
+        jungle.position = CGPoint(x: size.width / 2, y: jungle.size.height / 2)
+        stand.size = CGSize(width: standWidth, height: standWidth * 545 / 1440)
+        stand.position = CGPoint(x: size.width / 2, y: 0)
+        buddy.position = CGPoint(x: -standWidth / 2, y: standWidth * 0.2007)
+        buddy.size = CGSize(width: standWidth * 0.23, height: standWidth * 0.23 * 0.75)
+        sign.fontSize = standWidth * 0.045
+        sign.text = "Swipe to slice!"
+        sign.position = CGPoint(x: 0, y: standWidth * 0.1325)
+        let side = min(40, standWidth * 0.10)
+        for (index, stock) in wells.enumerated() {
+            stock.size = CGSize(width: side, height: side)
+            stock.position = CGPoint(x: standWidth * (-0.23 + CGFloat(index) * 0.11), y: ledge + side * 0.45)
+        }
+    }
+
+    func showBuddy(_ texture: SKTexture) { buddy.texture = texture }
+
+    private func restock(_ delta: TimeInterval) {
+        for index in wells.indices where wells[index].isHidden {
+            restockTime[index] -= delta
+            if restockTime[index] <= 0 {
+                let stock = wells[index]
+                stock.isHidden = false
+                if !reduceMotion {
+                    stock.setScale(0.5)
+                    stock.run(.sequence([.scale(to: 1.16, duration: 0.17), .scale(to: 1, duration: 0.12)]))
+                }
+            }
+        }
     }
 
     func configure(level: Int, record: NativeArcadeRoundRecord?) {
@@ -406,16 +478,24 @@ private final class FruitSliceScene: SKScene {
     func setReduceMotion(_ enabled: Bool) {
         reduceMotion = enabled
         if enabled { clearBolts() }
-        fruit.filter { $0.held }.forEach { $0.node.removeAction(forKey: "float") }
+        if enabled {
+            fruit.forEach { $0.node.removeAction(forKey: "float") }
+            wells.forEach { $0.removeAllActions(); $0.setScale(1) }
+        }
+        refreshHint()
     }
 
     func restart() {
-        children.filter { $0 !== jungle }.forEach { $0.removeFromParent() }
+        children.filter { $0 !== jungle && $0 !== stand }.forEach { $0.removeFromParent() }
         fruit.removeAll()
         sweep = nil
         power = NativeArcadePowerEffect()
         progress = FruitSliceStageProgress(stage: progress.stage, level: level)
         thrown = 0; missRun = 0; wavePlay = 0
+        streak = 0
+        sign.removeAllActions()
+        sign.text = "Swipe to slice!"
+        wells.forEach { $0.removeAllActions(); $0.setScale(1); $0.isHidden = false }
         lives = NativeArcadeLives()
         sentFinish = false
         stroke = 0
@@ -436,6 +516,7 @@ private final class FruitSliceScene: SKScene {
         let delta = min(currentTime - (previousTime ?? currentTime), 0.05)
         previousTime = currentTime
         if !progress.normalEnded {
+            restock(max(0, delta))
             wavePlay += max(0, delta)
             if wavePlay >= 45 {
                 progress.endNormal(at: stroke)
@@ -466,6 +547,7 @@ private final class FruitSliceScene: SKScene {
         if sweep != nil { advanceLightning(by: max(0, delta)) }
         if missedNormalFruit && !power.protectsHearts {
             missRun += 1
+            streak = 0
             _ = record?.recordMove(qualifies: false)
         }
         if missedNormalFruit && progress.normalSliced > 0 && enablesLives && lives.miss(at: currentTime, protected: power.protectsHearts) {
@@ -496,6 +578,7 @@ private final class FruitSliceScene: SKScene {
     func setPower(_ effect: NativeArcadePowerEffect, allowBurst: Bool) {
         if effect.earnedBoost && effect.revision <= lastBurstRevision { return }
         power = effect
+        refreshHint()
         guard isSuperSlice else {
             sweep = nil
             clearBolts()
@@ -582,21 +665,42 @@ private final class FruitSliceScene: SKScene {
     }
 
     private func throwFruit(bonus: Bool = false, gold: Bool = false, assisted: Bool = false) {
-        let name = fruitNames[thrown % fruitNames.count]
+        // A throw starts at the same painted fruit that leaves the counter.
+        // A bonus fan can exceed the stock, in which case it starts below.
+        let well = (0..<wells.count).map { (thrown + $0) % wells.count }.first { !wells[$0].isHidden }
+        let name = fruitNames[well ?? (thrown % fruitNames.count)]
         thrown += 1
         let sizeScale = assisted ? 1.3 : NativeArcadeDifficulty.fruitSize(level: level)
         let radius = min(max(size.width * 0.11, 30), 54) * sizeScale
         let node = SKSpriteNode(imageNamed: name)
-        if gold { node.color = .yellow; node.colorBlendFactor = 0.55 }
+        node.userData = ["kind": name]
+        if gold {
+            node.color = .yellow
+            node.colorBlendFactor = 0.35
+            let ring = SKShapeNode(circleOfRadius: radius * 1.07)
+            ring.strokeColor = .white
+            ring.fillColor = SKColor(red: 1, green: 0.8, blue: 0.05, alpha: 0.65)
+            ring.lineWidth = 3
+            ring.zPosition = -1
+            node.addChild(ring)
+        }
         node.size = CGSize(width: radius * 2, height: radius * 2)
         let margin = radius + 12
         let left = min(margin, size.width / 2)
         let right = max(left, size.width - margin)
-        node.position = CGPoint(x: CGFloat.random(in: left...right), y: -radius)
+        if let well {
+            let stock = wells[well]
+            node.position = stock.position.applying(CGAffineTransform(translationX: stand.position.x, y: 0))
+            stock.isHidden = true
+            restockTime[well] = 2.4
+        } else {
+            node.position = CGPoint(x: CGFloat.random(in: left...right), y: -radius)
+        }
         node.zPosition = 5
         addChild(node)
         let rise = max(160, min(size.height * 0.67, size.height - 170))
-        let velocity = CGVector(dx: (size.width / 2 - node.position.x) * 0.32, dy: sqrt(2 * gravity * rise))
+        let lift = max(80, rise - node.position.y)
+        let velocity = CGVector(dx: (node.position.x - size.width / 2) * 0.10, dy: sqrt(2 * gravity * lift))
         fruit.append(Fruit(node: node, radius: radius, velocity: velocity,
                            spin: reduceMotion ? 0 : CGFloat.random(in: -1.5...1.5), held: false, isFinale: false, isBonus: bonus, gold: gold))
     }
@@ -608,7 +712,9 @@ private final class FruitSliceScene: SKScene {
         node.position = CGPoint(x: size.width / 2, y: size.height * 0.47)
         node.zPosition = 5
         addChild(node)
+        node.userData = ["kind": name]
         fruit.append(Fruit(node: node, radius: radius, velocity: .zero, spin: 0, held: true, isFinale: isFinale, isBonus: false))
+        refreshHint()
         if !reduceMotion {
             node.run(.repeatForever(.sequence([
                 .moveBy(x: 0, y: 7, duration: 0.7),
@@ -617,7 +723,33 @@ private final class FruitSliceScene: SKScene {
         }
     }
 
+    private func refreshHint() {
+        childNode(withName: "swipe-guide")?.removeFromParent()
+        guard !reduceMotion, !power.suppressesAudio, !isSuperSlice, progress.normalSliced == 0,
+              let apple = fruit.first(where: { $0.held && !$0.isFinale }) else { return }
+        let guide = SKShapeNode(circleOfRadius: 14)
+        guide.name = "swipe-guide"
+        guide.fillColor = .white
+        guide.strokeColor = SKColor(red: 0.45, green: 0.26, blue: 0.16, alpha: 0.80)
+        guide.lineWidth = 3
+        guide.zPosition = 7
+        let span = min(apple.radius * 2.45, size.width * 0.38)
+        let center = apple.node.position
+        let start = CGPoint(x: center.x - span, y: center.y - span * 0.35)
+        guide.position = start
+        guide.alpha = 0
+        addChild(guide)
+        guide.run(.repeatForever(.sequence([
+            .move(to: start, duration: 0),
+            .group([.moveBy(x: span * 2, y: span * 0.70, duration: 1.05),
+                    .sequence([.fadeIn(withDuration: 0.15), .wait(forDuration: 0.7), .fadeOut(withDuration: 0.2)])]),
+            .wait(forDuration: 0.35)
+        ])))
+    }
+
     private func serveFinale() {
+        childNode(withName: "swipe-guide")?.removeFromParent()
+        sign.text = "Keep slicing!"
         fruit.forEach { $0.node.removeFromParent() }
         fruit.removeAll()
         serveFruit(named: "giant-watermelon", radiusScale: 1.85, isFinale: true)
@@ -667,20 +799,21 @@ private final class FruitSliceScene: SKScene {
             let radius = item.radius + (isSuperSlice ? 34 : 0)
             return distanceSquared(from: item.node.position, to: start, end) <= radius * radius
         }
+        let angle = atan2(end.y - start.y, end.x - start.x)
         for hit in hits {
             guard !progress.isComplete else { break }
             if hit.isFinale {
                 guard progress.cutGiant(stroke: stroke) else { continue }
-                splash(at: hit.node.position)
+                splash(for: hit)
                 if progress.isComplete {
                     _ = record?.recordMove(qualifies: true)
-                    split(hit.node)
+                    split(hit.node, angle: angle)
                     fruit.removeAll { $0.node === hit.node }
                     hit.node.removeFromParent()
-                } else { markFinaleCut(on: hit.node, number: progress.giantCuts) }
+                } else { markFinaleCut(on: hit.node, number: progress.giantCuts, angle: angle) }
             } else {
                 if !hit.isBonus && !progress.sliceNormal(stroke: stroke, gold: hit.gold) { continue }
-                cutFruit(hit)
+                cutFruit(hit, angle: angle)
                 if progress.isFinale {
                     serveFinale()
                     reportProgress()
@@ -691,14 +824,27 @@ private final class FruitSliceScene: SKScene {
         }
     }
 
-    private func cutFruit(_ hit: Fruit) {
+    private func cutFruit(_ hit: Fruit, angle: CGFloat = .pi / 2) {
         // Extras count toward the row, never toward the wave or a speech rep.
         if hit.isBonus { progress.sliceBonus() }
         missRun = 0
         _ = record?.recordMove(qualifies: true)
         fruit.removeAll { $0.node === hit.node }
-        split(hit.node)
-        splash(at: hit.node.position)
+        streak += 1
+        if !hit.isBonus { childNode(withName: "swipe-guide")?.removeFromParent() }
+        if hit.gold || streak.isMultiple(of: 5) {
+            if !reduceMotion {
+                buddy.run(.sequence([.moveBy(x: 0, y: 8, duration: 0.13), .moveBy(x: 0, y: -8, duration: 0.16)]))
+            }
+            sign.removeAllActions()
+            sign.text = hit.gold ? "Golden!" : "\(streak) in a row!"
+            sign.run(.sequence([.wait(forDuration: 1), .run { [weak self] in
+                guard let self, !self.progress.isFinale else { return }
+                self.sign.text = "Swipe to slice!"
+            }]))
+        }
+        split(hit.node, angle: angle)
+        splash(for: hit)
         hit.node.removeFromParent()
     }
 
@@ -715,19 +861,21 @@ private final class FruitSliceScene: SKScene {
         onFinish?()
     }
 
-    private func markFinaleCut(on node: SKSpriteNode, number: Int) {
-        let width = node.size.width * 0.62
-        let y = node.size.height * (CGFloat(number) - 2.5) * 0.12
+    private func markFinaleCut(on node: SKSpriteNode, number: Int, angle: CGFloat) {
+        let width = node.size.width * 0.58
+        let offset = (CGFloat(number) / CGFloat(progress.giantGoal) - 0.5) * node.size.height * 0.5
         let path = CGMutablePath()
-        path.move(to: CGPoint(x: -width * 0.5, y: y - 9))
-        path.addLine(to: CGPoint(x: width * 0.5, y: y + 9))
-        let mark = SKShapeNode(path: path)
-        mark.strokeColor = .white
-        mark.lineWidth = 4
-        mark.lineCap = .round
-        mark.alpha = 0.85
-        mark.zPosition = 2
-        node.addChild(mark)
+        path.move(to: CGPoint(x: -width / 2, y: offset))
+        path.addLine(to: CGPoint(x: width / 2, y: offset))
+        for thickness: CGFloat in [10, 3] {
+            let mark = SKShapeNode(path: path)
+            mark.strokeColor = thickness == 10 ? SKColor(red: 1, green: 0.29, blue: 0.39, alpha: 1) : .white
+            mark.lineWidth = thickness
+            mark.lineCap = .round
+            mark.zRotation = angle
+            mark.zPosition = thickness == 10 ? 2 : 3
+            node.addChild(mark)
+        }
         if !reduceMotion {
             node.run(.sequence([.scale(to: 1.04, duration: 0.06), .scale(to: 1, duration: 0.08)]), withKey: "cut")
         }
@@ -758,7 +906,7 @@ private final class FruitSliceScene: SKScene {
         trail.run(.sequence([.fadeOut(withDuration: 0.18), .removeFromParent()]))
     }
 
-    private func split(_ original: SKSpriteNode) {
+    private func split(_ original: SKSpriteNode, angle: CGFloat) {
         guard let texture = original.texture else { return }
         if reduceMotion {
             let flash = SKSpriteNode(texture: texture)
@@ -769,30 +917,47 @@ private final class FruitSliceScene: SKScene {
             flash.run(.sequence([.fadeOut(withDuration: 0.16), .removeFromParent()]))
             return
         }
-        for side in 0..<2 {
-            let direction: CGFloat = side == 0 ? -1 : 1
-            let halfTexture = SKTexture(rect: CGRect(x: CGFloat(side) * 0.5, y: 0, width: 0.5, height: 1), in: texture)
-            let half = SKSpriteNode(texture: halfTexture)
-            half.size = CGSize(width: original.size.width / 2, height: original.size.height)
-            half.position = CGPoint(x: original.position.x + direction * original.size.width / 4, y: original.position.y)
-            half.zRotation = original.zRotation
+        // Clip the full image in swipe space. The cut follows the child's
+        // diagonal even if the fruit itself was spinning at contact.
+        for direction: CGFloat in [-1, 1] {
+            let half = SKCropNode()
+            let mask = SKSpriteNode(color: .white, size: CGSize(width: original.size.width * 2, height: original.size.height))
+            mask.anchorPoint = CGPoint(x: 0.5, y: direction < 0 ? 1 : 0)
+            half.maskNode = mask
+            let paint = SKSpriteNode(texture: texture)
+            paint.name = original.name
+            paint.size = original.size
+            paint.zRotation = original.zRotation - angle
+            half.addChild(paint)
+            half.position = original.position
+            half.zRotation = angle
             half.zPosition = 8
             addChild(half)
+            let dx = -sin(angle) * direction * 65
+            let dy = cos(angle) * direction * 65
             half.run(.sequence([
                 .group([
-                    .moveBy(x: direction * 55, y: -100, duration: 0.48),
+                    .sequence([.moveBy(x: dx * 0.35, y: dy * 0.35 + 16, duration: 0.16),
+                               .moveBy(x: dx * 0.65, y: dy * 0.65 - 95, duration: 0.32)]),
                     .rotate(byAngle: direction * 0.8, duration: 0.48),
-                    .fadeOut(withDuration: 0.48)
+                    .sequence([.wait(forDuration: 0.16), .fadeOut(withDuration: 0.32)])
                 ]),
                 .removeFromParent()
             ]))
         }
     }
 
-    private func splash(at point: CGPoint) {
+    private func splash(for hit: Fruit) {
+        let point = hit.node.position
+        let juice: SKColor
+        switch hit.node.userData?["kind"] as? String {
+        case "fruit-kiwi": juice = .init(red: 0.48, green: 0.77, blue: 0.12, alpha: 1)
+        case "fruit-orange": juice = .init(red: 1, green: 0.57, blue: 0.08, alpha: 1)
+        default: juice = .init(red: 1, green: 0.26, blue: 0.36, alpha: 1)
+        }
         let burst = SKShapeNode(circleOfRadius: 12)
         burst.position = point
-        burst.fillColor = .white
+        burst.fillColor = juice
         burst.strokeColor = .clear
         burst.alpha = 0.7
         burst.zPosition = 10
@@ -802,16 +967,17 @@ private final class FruitSliceScene: SKScene {
             : [.scale(to: 3.5, duration: 0.20), .fadeOut(withDuration: 0.20)]
         burst.run(.sequence([.group(actions), .removeFromParent()]))
         guard !reduceMotion else { return }
-        for index in 0..<6 {
-            let angle = CGFloat(index) * .pi / 3
-            let drop = SKShapeNode(circleOfRadius: 3.5)
+        let count = hit.gold ? 16 : 10
+        for index in 0..<count {
+            let angle = CGFloat(index) * 2 * .pi / CGFloat(count)
+            let drop = SKShapeNode(circleOfRadius: CGFloat.random(in: 3...6))
             drop.position = point
-            drop.fillColor = SKColor(red: 0.86, green: 1, blue: 0.97, alpha: 1)
+            drop.fillColor = hit.gold && index.isMultiple(of: 2) ? .yellow : juice
             drop.strokeColor = .clear
             drop.zPosition = 9
             addChild(drop)
             drop.run(.sequence([.group([
-                .moveBy(x: cos(angle) * 48, y: sin(angle) * 48 - 18, duration: 0.32),
+                .moveBy(x: cos(angle) * 70, y: sin(angle) * 70 + 8, duration: 0.32),
                 .fadeOut(withDuration: 0.32)
             ]), .removeFromParent()]))
         }

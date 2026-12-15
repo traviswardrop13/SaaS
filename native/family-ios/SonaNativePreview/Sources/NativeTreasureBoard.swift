@@ -59,7 +59,7 @@ struct NativeTreasureBoard: View {
     }
     private var harborMagnet: Bool { playing && progress?.hasVoicePower == true }
     var body: some View {
-        VStack(spacing: 12) {
+        VStack(spacing: 8) {
             if failed {
                 Text("The map couldn’t open. Try again.")
                 if motion == nil { Button("Try again", action: open).buttonStyle(RoundActionStyle()) }
@@ -67,6 +67,8 @@ struct NativeTreasureBoard: View {
             } else if let state {
                 Text(state.banner).font(.system(.headline, design: .rounded).weight(.bold))
                     .multilineTextAlignment(.center).accessibilityIdentifier("treasure-banner")
+                    .frame(maxWidth: .infinity).padding(.vertical, 8).padding(.horizontal, 10)
+                    .background(.white.opacity(0.96), in: RoundedRectangle(cornerRadius: 15))
                 GeometryReader { geometry in
                     let width = min(geometry.size.width, geometry.size.height / 1.5)
                     let size = CGSize(width: width, height: width * 1.5)
@@ -79,7 +81,8 @@ struct NativeTreasureBoard: View {
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel("A treasure map. Draw a route from your boat to the glowing ring, around the islands.")
                 .accessibilityIdentifier("treasure-map")
-                controls(state)
+                controls(state).padding(.horizontal, 7).padding(.vertical, 4)
+                    .background(.white.opacity(0.96), in: RoundedRectangle(cornerRadius: 16))
             } else { ProgressView("Opening the map") }
         }
         .onAppear { visible = true; open() }
@@ -113,7 +116,7 @@ struct NativeTreasureBoard: View {
             NativeTreasureAsset(path: "/assets/crafted/game/treasure-map-play-v2.webp")
             ForEach(s.trailPoints.indices, id: \.self) { index in
                 if s.trailPoints[index].count > 1 && (index < s.trailPoints.count - 1 || !s.active) {
-                    path(s.trailPoints[index], size).stroke(Color(red: 0.59, green: 0.20, blue: 0.16).opacity(0.78),
+                    path(s.trailPoints[index], size).stroke(Color(red: 0.59, green: 0.20, blue: 0.16).opacity(0.94),
                         style: StrokeStyle(lineWidth: 4, lineCap: .round, dash: [2, 9]))
                 }
             }
@@ -125,6 +128,7 @@ struct NativeTreasureBoard: View {
             if !s.route.isEmpty {
                 path([s.boat] + s.route, size).stroke(SonaPalette.teal, style: StrokeStyle(lineWidth: 4, lineCap: .round, dash: [6, 5]))
             }
+            path(s.draft, size).stroke(SonaPalette.teal, style: StrokeStyle(lineWidth: 8, lineCap: .round))
             path(s.draft, size).stroke(Color(red: 0.97, green: 0.96, blue: 0.86), style: StrokeStyle(lineWidth: 5, lineCap: .round))
             if !s.finished {
                 if harborMagnet && s.active && !s.paused {
@@ -136,7 +140,10 @@ struct NativeTreasureBoard: View {
                     .position(point(s.goal, size))
                 Text(s.leg == 7 ? "X" : String(s.leg + 1)).font(.system(size: 17, weight: .heavy, design: .rounded))
                     .foregroundStyle(Color(red: 0.36, green: 0.18, blue: 0.02))
-                    .position(point(s.goal, size)).offset(y: -18)
+                    .frame(width: 24, height: 24).background(.yellow, in: Circle())
+                    .overlay(Circle().strokeBorder(.white, lineWidth: 2))
+                    .shadow(color: .black.opacity(0.26), radius: 2, y: 1)
+                    .position(point(s.goal, size)).offset(y: -23)
             }
             NativeTreasureAsset(path: "/assets/crafted/game/treasure-boat.webp", fallback: "sailboat.fill")
             .frame(width: boatWidth, height: boatWidth * 1.13)

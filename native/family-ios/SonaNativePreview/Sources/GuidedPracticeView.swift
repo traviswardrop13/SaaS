@@ -16,6 +16,28 @@ import SonaSpeechCore
     }
 
     var body: some View {
+        Group {
+            if let game, model.presentation != .unavailable {
+                ArcadeChargeScene(game: game, target: model.targetText, reps: model.reps, total: model.requiredReps,
+                    phase: model.presentation, status: model.status, echo: echoArt, canReplay: model.canReplay,
+                    close: { Task { await model.close(); dismiss() } }, pause: { model.pause() },
+                    replay: { model.replay(slow: $0) }) { controls }
+            } else { standardPractice }
+        }
+        .onAppear {
+            if scenePhase == .active && model.presentation == .ready { model.startAfterConsent() }
+        }
+        .preferredColorScheme(.light)
+        .onChange(of: scenePhase) { phase in
+            model.setForeground(phase == .active)
+            if phase == .active && model.presentation == .ready { model.startAfterConsent() }
+        }
+        .nativeReminderAudioOwner(model) { await $0.close() }
+        .onDisappear { Task { await model.close() } }
+        .accessibilityIdentifier("guided-practice")
+    }
+
+    private var standardPractice: some View {
         ScrollView {
             VStack(spacing: 22) {
                 HStack {
@@ -40,12 +62,8 @@ import SonaSpeechCore
                 }
 
                 if model.presentation != .unavailable {
-                    if let game {
-                        GamePracticeArtwork(game: game, echoArt: echoArt, height: 150)
-                    } else {
-                        Image(echoArt).resizable().scaledToFit().frame(height: 160)
-                            .accessibilityHidden(true)
-                    }
+                    NativeSetupArtworkImage(path: "/assets/crafted/\(echoArt).webp").frame(height: 160)
+                        .accessibilityHidden(true)
                     VStack(spacing: 10) {
                         Text("Say")
                             .font(.system(.title3, design: .rounded).weight(.semibold))
@@ -79,20 +97,12 @@ import SonaSpeechCore
         }
         .foregroundStyle(Color(red: 0.153, green: 0.137, blue: 0.216))
         .background(Color(red: 1, green: 0.961, blue: 0.914).ignoresSafeArea())
-        .preferredColorScheme(.light)
-        .onChange(of: scenePhase) { model.setForeground($0 == .active) }
-        .nativeReminderAudioOwner(model) { await $0.close() }
-        .onDisappear { Task { await model.close() } }
-        .accessibilityIdentifier("guided-practice")
     }
 
     @ViewBuilder private var controls: some View {
         switch model.presentation {
         case .ready:
-            Text("Grown-ups: audio is never uploaded or saved.")
-                .font(.footnote).multilineTextAlignment(.center)
-            action("Start practice", icon: "mic.fill") { model.startAfterConsent() }
-                .accessibilityIdentifier("guided-start")
+            EmptyView()
         case .paused:
             action("Resume", icon: "play.fill") { model.resumeAfterTap() }
                 .accessibilityIdentifier("guided-resume")
@@ -156,7 +166,7 @@ struct GamePracticeArtwork: View {
                 .overlay(Image(game.cover).resizable().scaledToFill())
                 .clipped().accessibilityHidden(true)
             HStack(spacing: 8) {
-                Image(echoArt).resizable().scaledToFit().frame(width: 34, height: 34)
+                NativeSetupArtworkImage(path: "/assets/crafted/\(echoArt).webp").frame(width: 34, height: 34)
                     .accessibilityHidden(true)
                 Text(game.title).font(.system(.headline, design: .rounded).weight(.bold))
                     .accessibilityIdentifier("practice-game-title")

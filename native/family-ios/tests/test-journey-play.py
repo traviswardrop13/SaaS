@@ -11,10 +11,23 @@ assert ".studioPlayCasting(activity, at: index)" in turn
 assert ".studioPlayCasting(activity, at: index)" in play
 assert ".studioPlayCasting(activity, at: active)" in play
 assert ".studioPlayCasting(activity, at: i)" in play
+# Run the first-open gate for a book, a normal game and a journey game.
+# Substitute strings for views while retaining the actual switch patterns.
+opening = play.split("switch phase {", 1)[1].split("VStack(spacing: 18)", 1)[0]
+opening = opening.replace("cover(done: false)", 'return "cover"')
 casting = play.split("// MARK: - Child play casting\n", 1)[1].split("// MARK: - Child play screens\n", 1)[0]
 # Real StudioActivity.reading(alternate:) removes the fork from the selected branch.
 fixture = """
 import SwiftUI
+enum InitialPhase { case cover, opening }
+struct ActivityRoute { let kind: String, hasJourney: Bool }
+func firstScreen(_ activity: ActivityRoute) -> String {
+    let phase = InitialPhase.cover
+    switch phase {
+    """ + opening + """
+        return "opening"
+    }
+}
 struct StudioStep: Equatable { let script: String? }
 struct StudioActivity: Equatable {
     var title: String
@@ -48,6 +61,11 @@ extension View { func studioScriptDrawing(png:Data?,actorID:String?) -> some Vie
 checks = """
 @main enum Checks {
     @MainActor static func main() {
+        precondition(firstScreen(ActivityRoute(kind:"book",hasJourney:false)) == "cover")
+        for map in [false,true] {
+            precondition(firstScreen(ActivityRoute(kind:"game",hasJourney:map)) == "opening",
+                         "Opening a Studio game should not require a second start tap")
+        }
         let game = StudioActivity(title:"Game", steps:[.init(script:"pilot"),.init(script:"driver")])
         _ = Text("Scene").studioPlayCasting(game, at:0)
 #if (DEBUG && !SONA_STUDIO_SALES) || (SONA_STUDIO && SONA_STUDIO_SALES && SONA_STUDIO_JOURNEYS)

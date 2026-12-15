@@ -251,7 +251,7 @@
                 pieces.push({ text: caption.slice(token.index + token[0].length), marked: false });
             }
         }
-        return { word, sound: p.sound || "", position: "", sayings: book ? 1 : Sona.STORY_SAY_TIMES,
+        return { word, sound: p.sound || "", position: "", sayings: book ? 2 : Sona.STORY_SAY_TIMES,
             promptPieces: word ? soundSegments(word, p.sound, "i") : [], captionPieces: pieces,
             voiceID: profile.voiceId || "", voiceOn: profile.voiceOn !== false && profile.soundOn !== false,
             volume: profile.volume == null ? 0.8 : Number(profile.volume) };

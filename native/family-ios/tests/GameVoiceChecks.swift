@@ -1,12 +1,49 @@
 import Foundation
 import SonaSpeechCore
 
+// Intercept every request on this test session, including unexpected URLs.
+// A held response lets the reader turn a page while its clip is in flight.
+private final class ReaderTransport: URLProtocol, @unchecked Sendable {
+    @MainActor static var requests: [URLRequest] = []
+    @MainActor static var holdNext = false
+    @MainActor static var held: ReaderTransport?
+
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func startLoading() {
+        Task { @MainActor in
+            Self.requests.append(request)
+            if Self.holdNext {
+                Self.holdNext = false
+                Self.held = self
+            } else { reply() }
+        }
+    }
+    override func stopLoading() {
+        Task { @MainActor in if Self.held === self { Self.held = nil } }
+    }
+
+    @MainActor func reply(keep: Bool = true, timeout: Bool = false) {
+        if Self.held === self { Self.held = nil }
+        if timeout {
+            client?.urlProtocol(self, didFailWithError: URLError(.timedOut))
+            return
+        }
+        let response = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil,
+                                       headerFields: ["X-Sona-Voice-Keep": keep ? "1" : "0"])!
+        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: Data([UInt8(Self.requests.count), 0]))
+        client?.urlProtocolDidFinishLoading(self)
+    }
+}
+
 // The Swift controllers, burst detectors and word checks are the app's.
 // This fake replaces the audio hardware, system recognizer and model playback.
 @MainActor private final class Audio: PracticeAudioDriver, NativeFeedPromptProviding, GameSpeechPromptProviding {
     enum Failure: Error { case busy }
     var permission = true, available = true, busy = false, opened = false
     var transcript = ""
+    var spoken: [String] = []
     var now = 0.0, timestamp = 0.0
     var checks = 0, requests = 0, opens = 0
     var frame: (@MainActor (PracticeAcousticFrame) -> Void)?
@@ -38,7 +75,7 @@ import SonaSpeechCore
 
     func setInterruptionHandler(_ handler: (@MainActor () -> Void)?) { interrupt = handler }
     func requestPermissions() async -> Bool { requests += 1; return permission }
-    func playPrompt(_ prompt: PracticePrompt) async throws { precondition(!opened) }
+    func playPrompt(_ prompt: PracticePrompt) async throws { precondition(!opened); spoken.append(prompt.text) }
     func stopPlayback() {}
     func openMicrophone(onFrame: @escaping @MainActor (PracticeAcousticFrame) -> Void,
                         onInterruption: @escaping @MainActor () -> Void) async throws {
@@ -167,6 +204,65 @@ private struct Fixture: Decodable {
         }
         expect(audio.receipts.count == round.targets.count * round.sayings, label + " sayings")
         print("CHECK  \(label) · \(audio.receipts.count) accepted · \(audio.moves) moves")
+    }
+
+    private static func bookTests() async {
+        let page = ReadingSpeechMomentPlan(kind: .book, sound: "R", word: "rocket", sayTimes: 2,
+                                          consent: .allowed, replayCaption: "The rocket is stuck in mud.")
+        guard page.isSupported else { expect(false, "Books accept the two-saying page plan"); return }
+        let story = ReadingSpeechMomentPlan(kind: .talkingStory, sound: "R", word: "rabbit", sayTimes: 3)
+        expect(story.ask(again: false) == "Can you say... rabbit.", "Talking-story prompt unchanged")
+        let audio = Audio()
+        var turns = 0, readOnly = 0
+        func reader(_ plan: ReadingSpeechMomentPlan) -> ReadingSpeechMomentController {
+            ReadingSpeechMomentController(plan: plan, isCurrent: { true },
+                creditPlayRep: { try await audio.credit($0) }, onAdvance: { _ in turns += 1 },
+                onReadOnly: { _ in readOnly += 1 }, driver: audio,
+                modelPrompt: { .init(text: $0, systemSpeech: .init(text: $0)) },
+                automaticallyAdvance: false, nowMilliseconds: { audio.now })
+        }
+        let primer = reader(.init(kind: .book, sound: "R", word: "rocket", sayTimes: 2))
+        primer.beginAfterNarration()
+        expect(primer.phase == .primer && audio.requests == 0, "Book waits for a grown-up on first use")
+        expect(primer.status.lowercased().contains("microphone") && primer.status.contains("?"),
+               "The first-use Yes and Not now buttons need an explicit microphone question")
+        primer.decline()
+        await waitFor("Not now keeps the book read-only") { readOnly == 1 }
+        await primer.close()
+        expect(audio.opens == 0 && audio.spoken.isEmpty, "Declined: no capture or word prompt")
+
+        let book = reader(page)
+        book.beginAfterNarration()
+        await waitFor("Book automatically asks after narration") { book.phase == .listening }
+        expect(audio.spoken == ["Say rocket two times."] && audio.requests == 1, "Voice uses the page word and count")
+        audio.quiet()
+        audio.now += 12_001
+        book.advance()
+        expect(book.phase == .nudge && audio.receipts.isEmpty && turns == 0, "Silence earns nothing")
+        book.retryAfterTap()
+        await waitFor("Book can listen again") { book.phase == .listening }
+        audio.say("banana")
+        await waitFor("A different word leaves the requested page in place") { book.phase == .nudge }
+        expect(audio.receipts.isEmpty && turns == 0, "A different word earns nothing")
+        book.retryAfterTap()
+        await waitFor("Book resets after the different word") { book.phase == .gap }
+        audio.quiet()
+        await waitFor("First saying ready") { book.phase == .listening }
+        audio.say("rocket")
+        await waitFor("One saying earns one receipt and the page stays open") { book.phase == .gap && book.sayings == 1 }
+        expect(audio.receipts.map(\.sequence) == [1] && turns == 0, "One saying never completes the page")
+        book.hearAgain()
+        await waitFor("Replay reopens after the caption and the remaining request") { book.phase == .gap }
+        expect(Array(audio.spoken.suffix(2)) == [page.replayCaption!, "One more time... rocket."],
+               "Replay asks for only the remaining saying")
+        expect(audio.receipts.count == 1 && turns == 0, "No credit from replay")
+        audio.quiet()
+        await waitFor("Second saying ready") { book.phase == .listening }
+        audio.say("rocket")
+        await waitFor("Two independently verified sayings turn one page") { turns == 1 && !audio.opened }
+        expect(audio.receipts == [1, 2].map { GameSayingCredit(gateID: page.id, sequence: $0,
+                  gameID: "book", sound: "R", word: "rocket", position: "") }, "One unique play receipt per saying")
+        await book.close()
     }
 
     private static func feedTests(_ selection: NativeFeedSelection) async {
@@ -340,8 +436,77 @@ private struct Fixture: Decodable {
         }
     }
 
+    private static func narrationTests() async throws {
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [ReaderTransport.self]
+        config.urlCache = nil
+        let session = URLSession(configuration: config)
+        let narrator = GameSpeechNarration(session: session)
+        defer { narrator.cancelPreloads(); session.invalidateAndCancel() }
+        typealias Transport = ReaderTransport
+
+        func hold(_ line: String) async -> Bool {
+            Transport.holdNext = true
+            narrator.preload(line, voice: "pine")
+            return await waitFor("Lookahead starts before the turn for \(line)") { Transport.held != nil }
+        }
+
+        let page = "A rocket flies."
+        guard await hold(page) else { return }
+        // A second preload and a foreground request both join this download.
+        narrator.preload(page, voice: "pine")
+        Task { @MainActor in Transport.held?.reply() }
+        let first = try await narrator.authoredPrompt(page, voice: "pine", volume: 1)
+        let replay = try await narrator.authoredPrompt(page, voice: "pine", volume: 0.5)
+        expect(Transport.requests.count == 1 && first.encodedAudio != nil &&
+               replay.encodedAudio == first.encodedAudio && replay.volume == 0.5,
+               "In-flight and completed captions share the clip, not the volume")
+        let other = try await narrator.authoredPrompt(page, voice: "birch", volume: 1)
+        expect(Transport.requests.count == 2 && other.encodedAudio != nil && other.encodedAudio != first.encodedAudio,
+               "A different voice fetches a different clip")
+
+        let word = "Say rocket two times."
+        guard await hold(word) else { return }
+        Task { @MainActor in Transport.held?.reply(keep: false) }
+        let ephemeral = try await narrator.authoredPrompt(word, voice: "pine", volume: 1)
+        let fresh = try await narrator.authoredPrompt(word, voice: "pine", volume: 1)
+        expect(Transport.requests.count == 4 && ephemeral.encodedAudio != nil &&
+               fresh.encodedAudio != nil && ephemeral.encodedAudio != fresh.encodedAudio,
+               "The word prompt uses its preload once when Voice-Keep is zero")
+
+        let slow = "The sun is bright."
+        guard await hold(slow) else { return }
+        expect(Transport.held!.request.timeoutInterval < 3, "Lookahead has a short deadline")
+        Task { @MainActor in Transport.held?.reply(timeout: true) }
+        let fallback = try await narrator.authoredPrompt(slow, voice: "pine", volume: 1)
+        expect(fallback.systemSpeech?.text == slow && fallback.encodedAudio == nil,
+               "A timed-out preload falls back to the same authored line")
+        let retry = try await narrator.authoredPrompt(slow, voice: "pine", volume: 1)
+        expect(retry.encodedAudio != nil, "A timeout cannot poison later playback")
+
+        guard await hold("Good night.") else { return }
+        narrator.cancelPreloads()
+        await waitFor("Leaving the reader cancels unfinished requests") { Transport.held == nil }
+        let resumed = try await narrator.authoredPrompt("Good night.", voice: "pine", volume: 1)
+        expect(resumed.encodedAudio != nil && Transport.requests.count == 8, "A cancelled line can be requested again")
+        let ahead = "Rain taps on the roof."
+        guard await hold(ahead) else { return }
+        Transport.held?.reply(timeout: true)
+        // This page is opened well after its download already timed out.
+        try await Task.sleep(nanoseconds: 80_000_000)
+        let prior = Transport.requests.count
+        let ready = try await narrator.authoredPrompt(ahead, voice: "pine", volume: 1)
+        expect(ready.systemSpeech?.text == ahead && Transport.requests.count == prior,
+               "An already failed preload must not make the reader wait a second time")
+        let replayAfterFailure = try await narrator.authoredPrompt(ahead, voice: "pine", volume: 1)
+        expect(replayAfterFailure.encodedAudio != nil && Transport.requests.count == prior + 1,
+               "An explicit replay can try the voice again")
+    }
+
     static func main() async throws {
         let fixture = try JSONDecoder().decode(Fixture.self, from: Data(contentsOf: URL(fileURLWithPath: CommandLine.arguments[1])))
+        try await narrationTests()
+        await bookTests()
         await interruptedSaves(fixture.feed)
         let checks = fixture.gates.map { round in Task { @MainActor in await play(round) } }
         async let feed: Void = feedTests(fixture.feed)

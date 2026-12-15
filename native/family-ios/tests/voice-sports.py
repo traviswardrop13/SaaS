@@ -22,14 +22,12 @@ def block(game, marker):
     raise ValueError(marker)
 
 discovery = read('DiscoveryGamesView')
-board = read('ArcadeRoundView').split('private struct TargetBoard: View {')[1]
+if 'SportMatch(' not in read('ArcadeRoundView'):
+    sys.exit('FAIL Hoops and Soccer still skip the playable shot and celebration clock')
 dino = read('NativeDinoDig')
 pop = block(discovery, 'struct BubblePopRound: View')
 peek = block(discovery, 'struct PeekabooRound: View')
-shots = board[board.index('    private func movingTarget'):]
-shots = shots.replace('withAnimation(.easeOut(duration: flight)) {','do {')
-shots = shots.replace('try? await Task.sleep(nanoseconds: 430_000_000)','await Task.yield()')
-checks = r"""
+checks = read("SportMatch") + r"""
 import Foundation
 import CoreGraphics
 @MainActor var failures = Set<String>()
@@ -126,74 +124,72 @@ checks += r"""
         check(wins == 1, "Peekaboo ends exactly once")
     }
 }
-@MainActor final class Shots {
-    let isSoccer: Bool, level: Int
-    var goals = 0, started = Date(), ballPosition: CGPoint?, feedback = ""
-    var shotTask: Task<Void, Never>?, missedShots = 0, stoppedTarget: CGFloat?
-    var speechGameProgress: Progress? = Progress(), scenePhase = Phase.active
-    var launchTime: Date?, launchAim: CGFloat = 0.5, reduceMotion = false
-    init(_ soccer: Bool, _ stage: Int) { isSoccer = soccer; level = stage }
-    func advance() { goals += 1 }
-    func attempt(_ x: CGFloat, target: CGFloat = 0.5) async -> (Bool, CGFloat?) {
-        let previous = goals
-        stoppedTarget = target; missedShots = 0
-        fire(at:x, width:300, height:460)
-        let landing: CGFloat? = ballPosition.map { $0.x / 300 }
-        await shotTask?.value
-        return (goals == previous + 1, landing)
+@MainActor func voiceShots(_ soccer: Bool, _ level: Int) {
+    let home = SportCamera(size:.zero,soccer:soccer).home
+    func ready(_ goals: Int) -> SportMatch {
+        var game = SportMatch(soccer:soccer,level:level,goals:goals)
+        for _ in 0..<48 { _ = game.tick(1.0/60,active:true) }
+        return game
     }
-    func run() async {
-        let speech = speechGameProgress!
-        let good: CGFloat = isSoccer ? 0.74 : 0.5
-        speech.isMoveActive = false
-        let locked = await attempt(good)
-        check(!locked.0 && locked.1 == nil, "A locked board rejects shots")
-        speech.isMoveActive = true
-        scenePhase = .inactive
-        let paused = await attempt(good)
-        check(!paused.0 && paused.1 == nil, "No shots when paused")
-        scenePhase = .active
-        let before = goals
-        missedShots = 0
-        fire(at:good,width:300,height:460)
-        speech.isMoveActive = false
-        await shotTask?.value
-        check(goals == before && ballPosition == nil, "No scoring a stale shot")
-        speech.isMoveActive = true
-        for direction: CGFloat in [-1,1] {
-            let near: CGFloat = 0.5 + direction * (isSoccer ? 0.105 : 0.165)
-            speech.power = false
-            let close = await attempt(near)
-            check(!close.0, "Near miss has no assist in preview")
-            speech.power = true
-            let saved = await attempt(near)
-            check(saved.0, isSoccer ? "Curve kick saves a close kick" : "Magnet rim saves a close shot")
-            if let x = saved.1 {
-                if isSoccer {
-                    check((x - 0.5) * direction > 0.142 && (0.16...0.84).contains(x), "Bent kick avoids keeper and posts")
-                } else { check(abs(x - 0.5) < 0.001, "Magnet pulls near shots to the rim") }
-            }
-            let wild = await attempt(isSoccer ? 0.5 : 0.5 + direction * 0.3)
-            check(!wild.0, "A wide miss or direct block still needs another try")
-            let clean = await attempt(good)
-            check(clean.0 && abs((clean.1 ?? -1) - good) < 0.001, "A successful shot keeps its aim")
-        }
-        if isSoccer {
-            let side = await attempt(0.17, target:0.26)
-            check(!side.0, "No bending outside the posts")
-            stoppedTarget = nil
-            for n in 0..<280 {
-                goals = n % 8; missedShots = n % 3
-                let date = started.addingTimeInterval(Double(n) * 0.037)
-                let left = openCorner(-1, at:date), right = openCorner(1, at:date)
-                check(left || right, "Leave at least one corner open")
-                if left { check(projectedShot(at:0.22, now:date, powered:true).hit, "Left arrow shows a makeable shot") }
-                if right { check(projectedShot(at:0.78, now:date, powered:true).hit, "Right arrow shows a makeable shot") }
-            }
-        }
+    var game = ready(0)
+    let speech = Progress()
+    speech.isMoveActive = false
+    check(!game.fire(aim:0,power:1,from:home,powered:false,active:speech.isMoveActive), "A locked board rejects shots")
+    speech.isMoveActive = true
+    let clean = soccer ? game.openSide : game.target
+    check(!game.fire(aim:clean,power:1,from:home,powered:true,active:false), "No shots when paused")
+    check(game.fire(aim:clean,power:1,from:home,powered:true,active:true), "Earned shot accepted")
+    for _ in 0..<30 { _ = game.tick(1.0/60,active:true) }
+    let paused = game.ball
+    speech.isMoveActive = false
+    for _ in 0..<180 { check(!game.tick(1.0/60,active:speech.isMoveActive), "No scoring a stale shot") }
+    check(game.ball == paused && game.phase == .flying, "Paused shot remains frozen")
+    speech.isMoveActive = true
+    for _ in 0..<180 { if game.tick(1.0/60,active:speech.isMoveActive) { speech.advance() } }
+    check(speech.moves == 1, "Resume delivered exactly one point")
+    func attempt(_ waiting: SportMatch, _ aim: Double, _ powered: Bool) -> (Bool,Double) {
+        var shot = waiting
+        _ = shot.fire(aim:aim,power:1,from:home,powered:powered,active:true)
+        let x = shot.destination.x
+        for _ in 0..<230 { if shot.tick(1.0/60,active:true) { return (true,x) } }
+        return (false,x)
     }
-""" + shots
-checks += r"""
+    for direction in [-1.0,1.0] {
+        var waiting = ready(5)
+        for _ in 0..<300 {
+            if soccer ? abs(waiting.predicted) < 0.05 : (waiting.predicted - waiting.target) * direction < 0 { break }
+            _ = waiting.tick(1.0/60,active:true)
+        }
+        let target = soccer ? waiting.predicted : waiting.target
+        let close = target + direction * 0.67
+        check(!attempt(waiting,close,false).0, "Near miss earns no assist in preview")
+        let assisted = attempt(waiting,close,true)
+        check(assisted.0, "Voice bends a near save or pulls a near shot to the rim")
+        if soccer {
+            check(abs(assisted.1-target) > 0.85 && abs(assisted.1) < 1.95, "Bent kick avoids keeper and posts")
+        } else { check(abs(assisted.1-waiting.predicted) < 0.001, "Magnet tracks a moving rim") }
+        check(!attempt(waiting,soccer ? target : direction * 4,true).0, "A wide miss or direct block still needs a retry")
+        let good = soccer ? direction * 1.6 : waiting.target
+        let made = attempt(waiting,good,true)
+        check(made.0 && abs(made.1 - (soccer ? good : waiting.predicted)) < 0.001, "Clean shot kept its aim")
+    }
+    if soccer {
+        var moving = ready(5)
+        var checkedPost = false
+        for _ in 0..<280 {
+            let aimed = moving.openSide
+            var shot = moving
+            _ = shot.fire(aim:aimed,power:1,from:home,powered:true,active:true)
+            check(abs(aimed-moving.predicted) > 0.85 && shot.destination.z > 6.3, "Gold guide points to a makeable shot")
+            if !checkedPost && abs(moving.predicted) > 1.1 && abs(moving.predicted) < 1.25 {
+                check(!attempt(moving,moving.predicted + (moving.predicted < 0 ? -0.64 : 0.64),true).0, "Bend cannot go outside the post")
+                checkedPost = true
+            }
+            _ = moving.tick(0.037,active:true)
+        }
+        check(checkedPost, "Did not reach post")
+    }
+}
 @main struct Tests {
     @MainActor static func main() async throws {
         Peek().run()
@@ -201,7 +197,7 @@ checks += r"""
         let catalog = try JSONDecoder().decode(NativeDinoCatalog.self, from: Data(contentsOf:url))
         for level in 1...3 {
             Pop().run(level)
-            for soccer in [false,true] { await Shots(soccer, level).run() }
+            for soccer in [false,true] { voiceShots(soccer, level) }
             for width: CGFloat in [195, 320, 450] {
                 var plain = NativeDinoDig(catalog:catalog,level:level)
                 plain.resize(.init(width:width,height:width*1.3))
@@ -225,11 +221,6 @@ checks += r"""
 """
 if 'powered: Bool' not in dino:
     checks = checks.replace('rub(at:point, powered:true)', 'rub(at:point)')
-if 'private func openCorner' not in shots:
-    # The original board shows no corner guides.
-    checks = checks[:checks.index('            stoppedTarget = nil\n            for n in 0..<280')] + '''
-            check(false, "No projected soccer guides")
-''' + checks[checks.index('        }\n    }\n    private func movingTarget'):]
 with tempfile.TemporaryDirectory(prefix='sona-sport-') as folder:
     file = Path(folder)/'Checks.swift'
     file.write_text(dino + '\n' + read('NativeArcadeDifficulty') + '\n' + checks)

@@ -80,3 +80,20 @@ struct NativeArcadeHearts: View {
         .accessibilityIdentifier("guided-arcade-hearts")
     }
 }
+
+private enum ArcadeBuddyKey: EnvironmentKey {
+    static let defaultValue = "fox"
+}
+
+extension EnvironmentValues {
+    var arcadeBuddy: String {
+        get { self[ArcadeBuddyKey.self] }
+        set {
+            switch newValue {
+            case "fox", "bee", "bunny", "cat", "dino", "dragon", "frog", "lion",
+                 "octopus", "panda", "penguin", "unicorn": self[ArcadeBuddyKey.self] = newValue
+            default: self[ArcadeBuddyKey.self] = "fox"
+            }
+        }
+    }
+}

@@ -64,6 +64,7 @@ struct MakerGamesView: View {
     @State private var finished = false
     @State private var circuits = 0
     @State private var previousRobotRoute: [Int] = []
+    @State private var sillyWord: String?
     @State private var robotCoat = RobotCoat.blue
     @State private var makerArt: [String: UIImage] = [:]
 
@@ -82,7 +83,15 @@ struct MakerGamesView: View {
             .frame(maxWidth: 640)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         }
-        .background(MakerPalette.paper.ignoresSafeArea())
+        .background {
+            MakerPalette.paper.overlay {
+                let name = game == .robot ? "robot-workshop-v1" : game == .castle ? "castle-beach-v1" : "pizza-kitchen-v1"
+                if let backdrop = makerArt[name] {
+                    Image(uiImage: backdrop).resizable().scaledToFill()
+                        .blur(radius: game == .robot ? 1 : 7).opacity(game == .robot ? 1 : 0.78)
+                }
+            }.clipped().ignoresSafeArea()
+        }
         .foregroundStyle(MakerPalette.ink)
         .preferredColorScheme(.light)
         .overlay { if finished { finishCard } }
@@ -123,18 +132,13 @@ struct MakerGamesView: View {
     }
 
     private func content(height: CGFloat?, compact: Bool = false) -> some View {
-        VStack(spacing: compact ? 6 : 14) {
-            if compact {
-                HStack(spacing: 6) {
-                    closeControl
-                    heading(compact: true).frame(maxWidth: .infinity)
-                }
-            } else {
-                HStack {
-                    closeControl
-                    Spacer()
-                }
-                heading(compact: false)
+        VStack(spacing: compact ? 5 : 9) {
+            HStack(spacing: 7) {
+                closeControl
+                heading(compact: true)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 7).padding(.horizontal, 6)
+                    .background(.white.opacity(0.95), in: RoundedRectangle(cornerRadius: 19))
             }
             if game == .robot && circuits == 0 {
                 HStack(spacing: 10) {
@@ -150,6 +154,7 @@ struct MakerGamesView: View {
                         .accessibilityAddTraits(robotCoat == coat ? .isSelected : [])
                     }
                 }
+                .padding(.horizontal, 8).background(.white.opacity(0.94), in: Capsule())
                 .accessibilityLabel("Paint your robot")
             }
             Group {
@@ -160,7 +165,7 @@ struct MakerGamesView: View {
                                       coat: $robotCoat, onComplete: finishCircuit)
                         .id(circuits)
                 case .castle: CastleCraneRound(onComplete: complete)
-                case .pizza: PizzaKitchenRound(onComplete: complete)
+                case .pizza: PizzaKitchenRound(sillyWord: $sillyWord, onComplete: complete)
                 }
             }
             .id(roundID)
@@ -168,9 +173,9 @@ struct MakerGamesView: View {
             .disabled(finished)
             .accessibilityHidden(finished)
         }
-        .padding(.horizontal, 20)
+        .padding(.horizontal, 10)
         .padding(.top, 8)
-        .padding(.bottom, 14)
+        .padding(.bottom, 8)
     }
 
     private var finishCard: some View {
@@ -189,13 +194,16 @@ struct MakerGamesView: View {
             VStack(spacing: 18) {
                 if game == .robot {
                     RobotAssembly(assembled: 8, coat: robotCoat).frame(width: 127, height: 160)
+                } else if game == .pizza, let sillyWord {
+                    DiscoveryWordPicture(word: sillyWord, emoji: "", size: 112)
                 } else {
                     Image(systemName: game == .pizza ? "flame.fill" : "star.fill")
                         .font(.system(size: 46))
                         .foregroundStyle(MakerPalette.orange)
                         .accessibilityHidden(true)
                 }
-                Text(game == .pizza ? "Pizza’s ready!" : "Look what you made!")
+                Text(sillyWord.map { "aeiou".contains($0.prefix(1)) ? "An \($0) pizza!" : "A \($0) pizza!" }
+                    ?? (game == .pizza ? "Pizza’s ready!" : "Look what you made!"))
                     .font(.system(.title, design: .rounded).weight(.heavy))
                     .multilineTextAlignment(.center)
                 Text("\(game.title) round finished.")
@@ -203,7 +211,7 @@ struct MakerGamesView: View {
                     .multilineTextAlignment(.center)
                 MakerAction("Make another", icon: "arrow.clockwise") {
                     if let guidedReplay { guidedReplay() }
-                    else { roundID = UUID(); circuits = 0; finished = false }
+                    else { roundID = UUID(); circuits = 0; finished = false; sillyWord = nil }
                 }
                 .accessibilityIdentifier("maker-replay")
                 Button("Back to games") { dismiss() }
@@ -300,8 +308,9 @@ private struct RobotCircuitRound: View {
                 }
                 Spacer()
                 RobotAssembly(assembled: part + (circuit.solved ? 1 : 0), coat: coat)
-                    .frame(width: 82, height: 104)
+                    .frame(width: 108, height: 118)
             }
+            .padding(.leading, 14).background(.white.opacity(0.94), in: RoundedRectangle(cornerRadius: 20))
             GeometryReader { geometry in
                 let edge = min(geometry.size.width - 52, geometry.size.height)
                 let side = max(65, edge)
@@ -311,14 +320,20 @@ private struct RobotCircuitRound: View {
                         ForEach(circuit.tiles.indices, id: \.self) { index in tile(index, size: cell) }
                     }
                     .frame(width: side, height: side)
+                    .background(MakerPalette.ink.opacity(0.90), in: RoundedRectangle(cornerRadius: 15))
+                    .shadow(color: .black.opacity(0.22), radius: 4, y: 3)
                     .position(x: geometry.size.width / 2, y: geometry.size.height / 2)
                     Image(systemName: "battery.100")
                         .foregroundStyle(MakerPalette.teal)
+                        .font(.system(size: 15, weight: .bold))
+                        .frame(width: 26, height: 28).background(.white, in: Capsule())
                         .position(x: (geometry.size.width - side) / 2 - 13,
                                   y: (geometry.size.height - side) / 2 + CGFloat(circuit.sourceRow) * (cell + 6) + cell / 2)
                         .accessibilityLabel("Battery, row \(circuit.sourceRow + 1)")
                     Image(systemName: circuit.connected ? "lightbulb.fill" : "lightbulb")
                         .foregroundStyle(circuit.connected ? Color.yellow : MakerPalette.ink)
+                        .font(.system(size: 15, weight: .bold))
+                        .frame(width: 26, height: 28).background(.white, in: Capsule())
                         .position(x: (geometry.size.width + side) / 2 + 13,
                                   y: (geometry.size.height - side) / 2 + CGFloat(circuit.socketRow) * (cell + 6) + cell / 2)
                         .accessibilityLabel("Bulb, row \(circuit.socketRow + 1)")
@@ -340,6 +355,7 @@ private struct RobotCircuitRound: View {
                     }
                     .frame(minHeight: 48)
                     .disabled(!inPlay || circuit.solved)
+                    .padding(.horizontal, 12).background(.white, in: Capsule())
                     .accessibilityIdentifier("robot-help")
                 }
             }
@@ -367,14 +383,24 @@ private struct RobotCircuitRound: View {
                     CircuitPipe(mask: tile.correctMask)
                         .stroke(MakerPalette.teal.opacity(0.28), style: StrokeStyle(lineWidth: 15, lineCap: .round, dash: [4, 4]))
                 }
-                CircuitPipe(mask: tile.wire)
-                    .stroke(hasPower ? MakerPalette.teal : MakerPalette.muted,
-                            style: StrokeStyle(lineWidth: 9, lineCap: .round, lineJoin: .round))
+                ZStack {
+                    CircuitPipe(mask: tile.wire)
+                        .stroke(MakerPalette.ink, style: StrokeStyle(lineWidth: 14, lineCap: .round, lineJoin: .round))
+                    CircuitPipe(mask: tile.wire)
+                        .stroke(hasPower ? Color.mint : Color.orange,
+                                style: StrokeStyle(lineWidth: 8, lineCap: .round, lineJoin: .round))
+                    if tile.wire != 0 {
+                        Circle().fill(hasPower ? .white : .yellow)
+                            .frame(width: 11, height: 11)
+                            .overlay(Circle().strokeBorder(MakerPalette.ink, lineWidth: 2))
+                    }
+                }
                     .rotationEffect(.degrees(Double(tile.rotation) * 90))
                     .animation(reduceMotion ? nil : .easeInOut(duration: 0.15), value: tile.rotation)
             }
             .frame(width: size, height: size)
-            .background(hasPower ? MakerPalette.mint : .white, in: RoundedRectangle(cornerRadius: 12))
+            .background(LinearGradient(colors: [.white, hasPower ? MakerPalette.mint : Color(red: 0.74, green: 0.85, blue: 0.89)],
+                                       startPoint: .top, endPoint: .bottom), in: RoundedRectangle(cornerRadius: 12))
             .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(
                 spark || circuit.hint == index ? Color.yellow : MakerPalette.teal.opacity(0.18),
                 lineWidth: spark || circuit.hint == index ? 4 : 1.5))
@@ -416,13 +442,7 @@ private struct RobotAssembly: View {
     var body: some View {
         GeometryReader { geo in
             ZStack {
-                RoundedRectangle(cornerRadius: 18).fill(MakerPalette.mint)
-                    .overlay {
-                        if let workshop = pictures["robot-workshop-v1"] {
-                            Image(uiImage: workshop).resizable().scaledToFill().opacity(0.66)
-                        }
-                    }
-                    .clipShape(RoundedRectangle(cornerRadius: 18))
+                Circle().fill(coat.color.opacity(0.15))
                 if pictures["robot-head-v1"] == nil {
                     Image(systemName: "cpu.fill").font(.title).foregroundStyle(coat.color)
                 }
@@ -434,8 +454,8 @@ private struct RobotAssembly: View {
                     if let picture = pictures["robot-\(part)-v1"] {
                         Image(uiImage: picture).resizable().scaledToFit()
                             .hueRotation(.degrees(coat.hue))
-                            .saturation(index > assembled ? 0.24 : 1)
-                            .opacity(index > assembled ? 0.67 : 1)
+                            .saturation(index > assembled ? 0.67 : 1)
+                            .opacity(index > assembled ? 0.80 : 1)
                             .frame(width: center.scale * geo.size.width)
                             .shadow(color: index == assembled ? .yellow : .clear, radius: 4)
                             .position(x: center.x * geo.size.width, y: center.y * geo.size.height)
@@ -470,7 +490,7 @@ private struct CastleCraneRound: View {
     @State private var craneX = 0.5
     @GestureState private var craneDragging = false
     @State private var craneSliding = false
-    @State private var pieceY = 0.16
+    @State private var pieceY = 0.21
     @State private var placed = 0
     @State private var dropping = false
     @State private var steadySeconds = 0.0
@@ -494,7 +514,7 @@ private struct CastleCraneRound: View {
                           Color(red: 0.78, green: 0.66, blue: 0.86)]
 
     var body: some View {
-        VStack(spacing: 12) {
+        VStack(spacing: 7) {
             MakerProgress(value: placed, total: slots.count, label: "castle pieces")
                 .accessibilityIdentifier("castle-progress")
             GeometryReader { geometry in
@@ -539,14 +559,16 @@ private struct CastleCraneRound: View {
                 .accessibilityHint("Move the crane with the slider, then drop the block")
                 .accessibilityIdentifier("castle-site")
             }
-            Text(voice.active && !dropping && aligned ? "Lined up! Drop the block." : message)
+            Text(!dropping && aligned ? "Lined up! Drop the block." : message)
                 .font(.subheadline.weight(.medium))
                 .foregroundStyle(MakerPalette.muted)
                 .multilineTextAlignment(.center)
-                .frame(minHeight: 38)
+                .frame(minHeight: 35).padding(.horizontal, 12)
+                .background(.white.opacity(0.95), in: Capsule())
             Slider(value: $craneX, in: 0.14...0.86, onEditingChanged: { craneSliding = $0 })
                 .tint(MakerPalette.teal)
                 .disabled(dropping)
+                .padding(.horizontal, 12).padding(.vertical, 3).background(.white.opacity(0.94), in: Capsule())
                 .accessibilityLabel("Crane position")
                 .accessibilityValue(craneDescription)
                 .accessibilityIdentifier("castle-crane")
@@ -563,6 +585,7 @@ private struct CastleCraneRound: View {
                 }
                 .frame(maxWidth: .infinity, minHeight: 48)
                 .disabled(dropping || craneDragging || craneSliding || placed >= slots.count)
+                .background(.white.opacity(0.95), in: RoundedRectangle(cornerRadius: 17))
                 .accessibilityLabel("Extra help: say your word for a steady rope")
                 .accessibilityIdentifier("castle-help")
             }
@@ -590,12 +613,12 @@ private struct CastleCraneRound: View {
                 misses += 1
                 message = craneX < slots[placed].x ? "A little to the right." : "A little to the left."
             }
-            pieceY = 0.16
+            pieceY = 0.21
             dropping = false
             if placed == slots.count { onComplete() }
         }
         .onChange(of: scenePhase) { state in
-            if state != .active && dropping { dropping = false; pieceY = 0.16 }
+            if state != .active && dropping { dropping = false; pieceY = 0.21 }
         }
     }
 
@@ -647,14 +670,31 @@ private struct CastleCraneRound: View {
     }
 
     private func crane(in size: CGSize) -> some View {
-        Path { path in
-            path.move(to: CGPoint(x: 15, y: size.height))
-            path.addLine(to: CGPoint(x: 15, y: 12))
-            path.addLine(to: CGPoint(x: size.width - 15, y: 12))
-            path.move(to: CGPoint(x: craneX * size.width, y: 12))
-            path.addLine(to: CGPoint(x: craneX * size.width, y: pieceY * size.height))
+        let x = craneX * size.width
+        let rail = Path { path in
+            path.move(to: CGPoint(x: 14, y: size.height))
+            path.addLine(to: CGPoint(x: 14, y: 15))
+            path.addLine(to: CGPoint(x: size.width - 16, y: 15))
         }
-        .stroke(Color(red: 0.60, green: 0.49, blue: 0.36), style: StrokeStyle(lineWidth: 4, lineCap: .round))
+        return ZStack {
+            rail.stroke(MakerPalette.ink, style: StrokeStyle(lineWidth: 16, lineCap: .round, lineJoin: .round))
+            rail.stroke(Color.orange, style: StrokeStyle(lineWidth: 12, lineCap: .round, lineJoin: .round))
+            rail.stroke(Color.yellow, style: StrokeStyle(lineWidth: 9, dash: [8, 6]))
+            Path { rope in
+                rope.move(to: CGPoint(x: x, y: 15))
+                rope.addLine(to: CGPoint(x: x, y: max(15, pieceY * size.height)))
+            }.stroke(MakerPalette.ink, lineWidth: 4)
+            Capsule().fill(MakerPalette.ink)
+                .frame(width: 44, height: 25)
+                .overlay {
+                    HStack(spacing: 7) {
+                        ForEach(0..<2, id: \.self) { _ in
+                            Circle().fill(.yellow).frame(width: 14, height: 14)
+                                .overlay(Circle().fill(MakerPalette.ink).frame(width: 6, height: 6))
+                        }
+                    }
+                }.position(x: x, y: 15)
+        }.allowsHitTesting(false)
     }
 
     @ViewBuilder private func castleBlock(_ index: Int) -> some View {
@@ -698,7 +738,44 @@ private struct CastleCraneRound: View {
     }
 }
 
+// The web kitchen's nine spots, normalized to a square. Each batch
+// rotates and mirrors them together, so ingredients never overlap.
+enum PizzaTray {
+    static func spots(rotation: Double, flip: Double) -> [CGPoint] {
+        let points: [(Double, Double)] = [
+            (-0.42,-0.30), (0.4,-0.29), (0,0.43), (-0.42,0.29), (0.44,0.25),
+            (0,-0.48), (-0.5,-0.02), (0.48,0.01), (0,-0.03)
+        ]
+        let c = cos(rotation), s = sin(rotation)
+        return points.map { dx, y in
+            let x = dx * flip
+            return CGPoint(x: 0.5 + 0.5 * (x*c - y*s), y: 0.5 + 0.5 * (x*s + y*c))
+        }
+    }
+
+    static func nearest(_ location: CGPoint, side: CGFloat, group: Int, spots: [CGPoint],
+                        used: Set<Int>, misses: Int, powered: Bool = false) -> Int? {
+        guard side > 0 else { return nil }
+        let x = location.x / side, y = location.y / side
+        let reach: CGFloat = max(powered ? 0.14 : 0.08, [0.08, 0.12, 0.18, 0.18][min(misses, 3)])
+        let assist = misses >= 3 && hypot(x - 0.5, y - 0.5) <= 0.75
+        var found: Int?
+        var nearest = CGFloat.infinity
+        for i in spots.indices where i / 3 == group && !used.contains(i) {
+            let distance = hypot(spots[i].x - x, spots[i].y - y)
+            if distance < nearest && (assist || distance <= reach) { nearest = distance; found = i }
+        }
+        return found
+    }
+}
+
 private struct PizzaKitchenRound: View {
+    @Binding var sillyWord: String?
+    @Environment(\.discoveryTarget) private var target
+    @GestureState private var ingredient: (index: Int, point: CGPoint)?
+    @State private var toppingMisses = 0
+    @Namespace private var workspace
+
     @Environment(\.makerVoice) private var voice
     @Environment(\.makerPictures) private var pictures
     private enum Step: Int {
@@ -747,12 +824,9 @@ private struct PizzaKitchenRound: View {
     @State private var sauce: Set<Int> = []
     @State private var cheese: Set<Int> = []
     @State private var toppings: [Int: Topping] = [:]
+    @State private var emptyWells: Set<Int> = []
     @State private var order = Topping.allCases.shuffled()
-    @State private var spots = [
-        CGPoint(x: 0.32, y: 0.27), CGPoint(x: 0.66, y: 0.28), CGPoint(x: 0.49, y: 0.67),
-        CGPoint(x: 0.28, y: 0.58), CGPoint(x: 0.68, y: 0.62), CGPoint(x: 0.49, y: 0.25),
-        CGPoint(x: 0.22, y: 0.43), CGPoint(x: 0.77, y: 0.49), CGPoint(x: 0.48, y: 0.45)
-    ].shuffled()
+    @State private var spots = PizzaTray.spots(rotation: .random(in: 0..<(2 * .pi)), flip: Bool.random() ? 1 : -1).shuffled()
     @State private var heat = 0
     @GestureState private var heating = false
     @GestureState private var draggingPizza = false
@@ -784,10 +858,14 @@ private struct PizzaKitchenRound: View {
         VStack(spacing: 12) {
             Text("Step \(step.rawValue + 1) of 8 · \(step.instruction)")
                 .font(.subheadline.bold())
+                .padding(.vertical, 6).padding(.horizontal, 11)
+                .background(.white.opacity(0.96), in: RoundedRectangle(cornerRadius: 14))
                 .accessibilityIdentifier("pizza-step")
             GeometryReader { geometry in
-                let edge = min(geometry.size.width, geometry.size.height) * 0.89
-                let origin = CGPoint(x: (geometry.size.width - edge) / 2, y: (geometry.size.height - edge) / 2)
+                let tray: CGFloat = step.toppingGroup == nil ? 0 : 66
+                let height = max(1, geometry.size.height - tray)
+                let edge = min(geometry.size.width, height) * 0.92
+                let origin = CGPoint(x: (geometry.size.width - edge) / 2, y: (height - edge) / 2)
                 ZStack {
                     RoundedRectangle(cornerRadius: 26)
                         .fill(step == .bake ? Color(red: 0.29, green: 0.24, blue: 0.23) : Color(red: 0.91, green: 0.81, blue: 0.64))
@@ -801,7 +879,10 @@ private struct PizzaKitchenRound: View {
                     pizza(edge: edge)
                         .scaleEffect(step == .roll ? 0.43 + min(1, rolled / 1000) * 0.57 : (step == .bake ? 0.84 : 1))
                         .animation(reduceMotion ? nil : .easeInOut(duration: 0.25), value: step)
-                    if let picture = pictures[tool] {
+                        .offset(y: -tray / 2)
+                    if let group = step.toppingGroup {
+                        toppingTray(group, width: geometry.size.width, y: height + tray/2, origin: origin, edge: edge)
+                    } else if let picture = pictures[tool] {
                         let rolling = step == .roll && rolled < 1000
                         Image(uiImage: picture).resizable().scaledToFit()
                             .frame(width: rolling ? edge * 0.66 : edge * 0.19)
@@ -821,6 +902,7 @@ private struct PizzaKitchenRound: View {
                     }
                 }
                 .clipShape(RoundedRectangle(cornerRadius: 26))
+                .coordinateSpace(name: workspace)
                 .contentShape(Rectangle())
                 .gesture(DragGesture(minimumDistance: 0)
                     .updating($draggingPizza) { _, held, _ in held = true }
@@ -839,15 +921,17 @@ private struct PizzaKitchenRound: View {
             controls
             if let request = speechGameProgress?.requestHelp {
                 Button("Chef power") {
-                    guard !draggingPizza, !heating else { return }
+                    guard !draggingPizza, !heating, ingredient == nil else { return }
                     _ = request { earned in if earned { chefSeconds = 10 } }
                 }
                 .frame(maxWidth: .infinity, minHeight: 48)
-                .disabled(draggingPizza || heating)
+                .disabled(draggingPizza || heating || ingredient != nil)
+                .background(.white.opacity(0.95), in: RoundedRectangle(cornerRadius: 17))
                 .accessibilityLabel("Extra help: say your word for chef power")
                 .accessibilityIdentifier("pizza-help")
                 if chefPowered {
                     Text("Chef power").font(.subheadline.bold()).foregroundStyle(MakerPalette.teal)
+                        .padding(6).background(.white, in: Capsule())
                         .accessibilityIdentifier("pizza-power")
                 }
             }
@@ -871,7 +955,55 @@ private struct PizzaKitchenRound: View {
         }
         .onChange(of: draggingPizza) { held in if !held { previousPoint = nil } }
         .onChange(of: scenePhase) { if $0 != .active { previousPoint = nil } }
-        .onChange(of: speechGameProgress?.isMoveActive) { if $0 != true { previousPoint = nil } }
+        .onChange(of: speechGameProgress?.isMoveActive) { active in
+            if active != true { previousPoint = nil }
+            else if step == .topThird, let word = target?.word, DiscoveryWordPicture.hasIllustration(word) {
+                sillyWord = word.lowercased()
+            }
+        }
+        .onChange(of: step) { _ in
+            toppingMisses = 0
+            emptyWells.removeAll()
+        }
+    }
+
+    private func toppingTray(_ group: Int, width: CGFloat, y: CGFloat, origin: CGPoint, edge: CGFloat) -> some View {
+        let kind = order[group]
+        let diameter = min(57, width * 0.22)
+        return ZStack {
+            Capsule().fill(Color.brown.opacity(0.4)).frame(width: width * 0.8, height: 62)
+                .position(x: width * 0.5, y: y).allowsHitTesting(false)
+            ForEach(0..<3, id: \.self) { index in
+                let home = CGPoint(x: width * CGFloat(index + 1) / 4, y: y)
+                let dragging = ingredient?.index == index
+                Circle().fill(.white.opacity(emptyWells.contains(index) ? 0.20 : 0.90))
+                    .frame(width: diameter, height: diameter)
+                    .position(home).allowsHitTesting(false)
+                if !emptyWells.contains(index) {
+                    topping(kind)
+                        .frame(width: diameter * 0.85, height: diameter * 0.85)
+                        .scaleEffect(dragging ? 1.2 : 1)
+                        .frame(width: diameter, height: diameter)
+                        .contentShape(Circle())
+                        .gesture(DragGesture(minimumDistance: 1, coordinateSpace: .named(workspace))
+                            .updating($ingredient) { drag, state, _ in state = (index, drag.location) }
+                            .onEnded { drag in
+                                guard scenePhase == .active, speechGameProgress?.isMoveActive != false,
+                                      step.toppingGroup == group else { return }
+                                let at = CGPoint(x: drag.location.x - origin.x, y: drag.location.y - origin.y)
+                                if let slot = PizzaTray.nearest(at, side: edge, group: group, spots: spots,
+                                        used: Set(toppings.keys), misses: toppingMisses, powered: chefPowered || voice.active) {
+                                    addIngredient(at: slot, group: group, from: index)
+                                } else if hypot(drag.translation.width, drag.translation.height) > diameter / 2 {
+                                    toppingMisses += 1
+                                }
+                            })
+                        .position(dragging ? ingredient?.point ?? home : home)
+                        .zIndex(dragging ? 2 : 1)
+                        .accessibilityHidden(true)
+                }
+            }
+        }
     }
 
     private func pizza(edge: CGFloat) -> some View {
@@ -910,15 +1042,15 @@ private struct PizzaKitchenRound: View {
                 let point = CGPoint(x: spots[index].x * edge, y: spots[index].y * edge)
                 if let kind = toppings[index] {
                     topping(kind).frame(width: edge * 0.14, height: edge * 0.14)
-                        .position(point).accessibilityHidden(true)
+                        .position(point).allowsHitTesting(false).accessibilityHidden(true)
                 } else if let group = step.toppingGroup, index / 3 == group {
-                    Button { placeTopping(at: index, group: group) } label: {
+                    Button { addIngredient(at: index, group: group) } label: {
                         Circle().strokeBorder(.white, style: StrokeStyle(lineWidth: 2, dash: [4, 4]))
                             .background(MakerPalette.ink.opacity(0.32), in: Circle())
                             .shadow(color: .yellow.opacity(0.8), radius: 5)
                             .frame(width: max(44, edge * 0.14), height: max(44, edge * 0.14))
                             .overlay {
-                                if voice.active {
+                                if voice.active || toppingMisses >= 2 {
                                     topping(order[group])
                                         .frame(width: edge * 0.11, height: edge * 0.11)
                                         .opacity(0.74).allowsHitTesting(false).accessibilityHidden(true)
@@ -926,7 +1058,7 @@ private struct PizzaKitchenRound: View {
                             }
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel("Add \(order[group].rawValue.lowercased()) at spot \(index % 3 + 1)")
+                    .accessibilityLabel("Add \(group == 2 ? sillyWord ?? order[group].rawValue.lowercased() : order[group].rawValue.lowercased()) at spot \(index % 3 + 1)")
                     .accessibilityIdentifier("pizza-top-\(index)")
                     .position(point)
                 }
@@ -964,8 +1096,11 @@ private struct PizzaKitchenRound: View {
             brushControls(covered: cheese.count, display: "cheese sprinkled", label: "Start toppings", next: .topFirst)
         case .topFirst, .topSecond, .topThird:
             if let group = step.toppingGroup {
-                Text("Tap three glowing spots for \(order[group].rawValue.lowercased()).")
-                    .font(.headline).multilineTextAlignment(.center)
+                let name = group == 2 ? sillyWord ?? order[group].rawValue.lowercased() : order[group].rawValue.lowercased()
+                Text("Drag the \(name) to the glowing spots, or tap each spot.")
+                    .font(.subheadline.bold()).multilineTextAlignment(.center)
+                    .padding(.vertical, 6).padding(.horizontal, 12)
+                    .background(.white.opacity(0.96), in: RoundedRectangle(cornerRadius: 16))
             }
         case .bake:
             MakerProgress(value: heat, total: 6, label: "oven heat")
@@ -975,7 +1110,7 @@ private struct PizzaKitchenRound: View {
                 Text("Hold to bake")
                     .font(.headline).frame(maxWidth: .infinity, minHeight: 48)
                     .contentShape(Rectangle())
-                    .background(.orange.opacity(0.22), in: RoundedRectangle(cornerRadius: 16))
+                    .background(Color.yellow, in: RoundedRectangle(cornerRadius: 16))
                     .gesture(DragGesture(minimumDistance: 0).updating($heating) { _, held, _ in held = true })
                     .accessibilityAddTraits(.isButton)
                     .accessibilityAction { heat = min(6, heat + 1) }
@@ -1003,10 +1138,13 @@ private struct PizzaKitchenRound: View {
     }
 
     @ViewBuilder private func topping(_ kind: Topping) -> some View {
-        if let picture = pictures[kind.picture] {
+        if let sillyWord, kind == order[2] {
+            GeometryReader { geometry in
+                DiscoveryWordPicture(word: sillyWord, emoji: "", size: min(geometry.size.width, geometry.size.height))
+            }
+        } else if let picture = pictures[kind.picture] {
             Image(uiImage: picture).resizable().scaledToFit()
                 .shadow(color: .black.opacity(0.22), radius: 2, y: 1)
-                .allowsHitTesting(false)
         } else {
             fallbackTopping(kind)
         }
@@ -1051,8 +1189,16 @@ private struct PizzaKitchenRound: View {
         }
     }
 
+    private func addIngredient(at index: Int, group: Int, from source: Int? = nil) {
+        guard let well = source ?? (0..<3).first(where: { !emptyWells.contains($0) }),
+              !emptyWells.contains(well), toppings[index] == nil, step.toppingGroup == group,
+              speechGameProgress?.isMoveActive != false else { return }
+        emptyWells.insert(well)
+        placeTopping(at: index, group: group)
+    }
+
     private func placeTopping(at index: Int, group: Int) {
-        guard step.toppingGroup == group, toppings[index] == nil else { return }
+        guard speechGameProgress?.isMoveActive != false, step.toppingGroup == group, toppings[index] == nil else { return }
         toppings[index] = order[group]
         if ((group * 3)..<(group * 3 + 3)).allSatisfy({ toppings[$0] != nil }),
            let next = Step(rawValue: step.rawValue + 1) {
@@ -1123,6 +1269,7 @@ private struct MakerAction: View {
                 .padding(.horizontal, 10)
                 .foregroundStyle(.white)
                 .background(MakerPalette.teal, in: RoundedRectangle(cornerRadius: 17))
+                .shadow(color: MakerPalette.ink.opacity(0.24), radius: 2, y: 3)
         }
         .buttonStyle(.plain)
     }

@@ -4,6 +4,7 @@ import SonaSpeechCore
 /// Inline overlay: the host retains its gameplay scene and controls dismissal.
 /// This gate cannot give a move or a saying through a tap or elapsed time.
 @MainActor struct GameSpeechGateView: View {
+    @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.scenePhase) private var scenePhase
     @StateObject private var model: GameSpeechGateController
     private let markedWord: AttributedString
@@ -25,6 +26,35 @@ import SonaSpeechCore
     }
 
     var body: some View {
+        GeometryReader { geometry in
+            if let plan = model.plan, plan.isSupported, !isOptionalHelp,
+               ![.retry, .paused, .unavailable].contains(model.phase),
+               !typeSize.isAccessibilitySize, geometry.size.height >= 455 {
+                WordTurnPanel(word: plan.word, marked: markedWord, emoji: plan.emoji ?? "",
+                    echo: echoArt, status: model.status, heard: model.sayings, required: plan.sayTimes,
+                    listening: model.listeningReady && model.phase == .listening,
+                    canReplay: ![.ready, .permission, .preparing, .saving, .earned, .closed].contains(model.phase),
+                    canPause: ![.ready, .earned, .closed].contains(model.phase),
+                    reward: VoicePower.guide[plan.gameID]?.name,
+                    close: { Task { await model.close(); onExit() } },
+                    pause: { model.pause() }, replay: { model.hearAgain() })
+            } else {
+                expandedGate
+            }
+        }
+        .preferredColorScheme(.light)
+        .onAppear { if scenePhase == .active && model.phase == .ready { model.startAfterConsent() } }
+        .onChange(of: scenePhase) { phase in
+            model.setForeground(phase == .active)
+            if phase == .active && model.phase == .ready { model.startAfterConsent() }
+        }
+        .nativeReminderAudioOwner(model) { await $0.close() }
+        .onDisappear { Task { await model.close() } }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("game-speech-gate")
+    }
+
+    private var expandedGate: some View {
         GeometryReader { geometry in
             ScrollView {
                 VStack(spacing: 16) {
@@ -60,13 +90,13 @@ import SonaSpeechCore
                     if let id = model.plan?.gameID, let game = NativeGame(rawValue: id == "run" ? "sprint" : id) {
                         GamePracticeArtwork(game: game, echoArt: echoArt, height: geometry.size.height < 600 ? 76 : 110)
                     } else {
-                        Image(echoArt).resizable().scaledToFit()
+                        NativeSetupArtworkImage(path: "/assets/crafted/\(echoArt).webp")
                             .frame(height: geometry.size.height < 600 ? 92 : 134).accessibilityHidden(true)
                     }
                     if let plan = model.plan, plan.isSupported, model.phase != .unavailable {
                         VStack(spacing: 12) {
                             if let emoji = plan.emoji, !emoji.isEmpty {
-                                Text(emoji).font(.system(size: 54)).accessibilityHidden(true)
+                                DiscoveryWordPicture(word: plan.word, emoji: emoji, size: 66).accessibilityHidden(true)
                             }
                             Text(markedWord)
                                 .font(.system(size: plan.word.count > 14 ? 32 : 44, weight: .heavy, design: .rounded))
@@ -105,22 +135,12 @@ import SonaSpeechCore
         }
         .foregroundStyle(Color(red: 0.15, green: 0.14, blue: 0.22))
         .background(Color(red: 1, green: 0.96, blue: 0.91).ignoresSafeArea())
-        .preferredColorScheme(.light)
-        .onAppear { if isOptionalHelp { model.startAfterConsent() } }
-        .onChange(of: scenePhase) { model.setForeground($0 == .active) }
-        .nativeReminderAudioOwner(model) { await $0.close() }
-        .onDisappear { Task { await model.close() } }
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("game-speech-gate")
     }
 
     @ViewBuilder private var controls: some View {
         switch model.phase {
         case .ready:
-            Text("Grown-ups: audio is never uploaded or saved.")
-                .font(.footnote).multilineTextAlignment(.center)
-            action("Let's play", symbol: "mic.fill") { model.startAfterConsent() }
-                .accessibilityIdentifier("game-speech-start")
+            EmptyView()
         case .paused:
             action("Resume", symbol: "play.fill") { model.startAfterConsent() }
                 .accessibilityIdentifier("game-speech-resume")

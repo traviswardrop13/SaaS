@@ -79,7 +79,7 @@ import SonaSpeechCore
         guard !began, let plan, plan.isSupported, current() else { return }
         began = true
         guard plan.eligible else { readOnly(.page); return }
-        if plan.consent == .ask { phase = .primer; status = "Let's get a grown-up" }
+        if plan.consent == .ask { phase = .primer; status = "Ask a grown-up. Can Echo use the microphone?" }
         else { allowMicrophone() }
     }
 
@@ -175,13 +175,13 @@ import SonaSpeechCore
                 try await driver.playPrompt(prompt)
             }
             guard live(token) else { return }
-            await ask(token, again: false, closedForCaption: true)
+            await ask(token, again: plan.kind == .book && sayings == 1, closedForCaption: true)
         } catch { if live(token) { nudge("quiet") } }
     }
 
     private func authoredPrompt(_ text: String, plan: ReadingSpeechMomentPlan) async throws -> PracticePrompt {
         if let modelPrompt { return try await modelPrompt(text) }
-        return try await voice.authoredPrompt(text, voice: plan.voiceID, volume: plan.volume)
+        return try await voice.authoredPrompt(text, voice: plan.voiceID, volume: plan.volume, timeout: 2.4)
     }
 
     private func ask(_ token: UInt64, again: Bool, closedForCaption: Bool = false) async {
@@ -211,7 +211,7 @@ import SonaSpeechCore
         do {
             try await wait(max(0, lastClosed + 200 - now()))
             guard live(token) else { return }
-            phase = .opening; status = ""
+            phase = .opening; status = sayings > 0 ? leftNote : ""
             try await driver.openMicrophone(onFrame: { [weak self] frame in self?.frame(frame, token) },
                                             onInterruption: { [weak self] in self?.pause() })
             guard live(token) else { await closeInput(); return }

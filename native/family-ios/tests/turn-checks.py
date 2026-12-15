@@ -12,19 +12,9 @@ part = part.replace('callback in requestHelp(', 'callback in self.requestHelp(')
 app = read('SonaNativePreviewApp')
 player = app[app.index('    private var player:'):app.index('    private var assignedHomework:')]
 games = read('GamesView').split('struct GamesView:')[0].replace('import SwiftUI','')
-board = read('ArcadeRoundView').split('private struct TargetBoard: View {')[1]
-shots = board[board.index('    private func movingTarget'):]
-shots = shots.replace('withAnimation(.easeOut(duration: flight)) {','do {').replace('try? await Task.sleep(nanoseconds: 430_000_000)','await Task.yield()')
-if "private func aimX" in board:
-    start = board.index("    private func aimX")
-    aim = board[start:board.index("\n    }", start) + 6].replace("DragGesture.Value","Drag") + "\n"
-else:
-    # Check the inline swipe handler on the older build as well.
-    aim = "private func aimX(_ value: Drag, width: CGFloat, height: CGFloat) -> CGFloat? {\n"
-    aim += "let ballHome = CGPoint(x:width * 0.5,y:height * 0.82), targetY = height * 0.27\n"
-    aim += board[board.index("guard value.startLocation"):board.index("fire(at: x / width")].replace("else { return }","else { return nil }")
-    aim += "return x\n}\n"
-swift = gate + games + '''
+if 'SportMatch(' not in read('ArcadeRoundView'):
+    sys.exit('FAIL Hoops and Soccer still resolve shots without simulating the ball')
+swift = gate + games + read("SportMatch") + '''
 @MainActor var failures = Set<String>()
 @MainActor func expect(_ ok: Bool, _ message: String) { if !ok { failures.insert(message) } }
 struct PreviewPlayer { var id = 1; var completedGames = Set<String>() }
@@ -80,60 +70,71 @@ struct Plan { var isSimple: Bool? = false; var soundOn: Bool? = true; var volume
         expect(done == 1 && !boardProgress.isMoveActive, "Round did not finish exactly once")
     }
 ''' + part + '''
-@MainActor final class Shots {
-    enum Phase { case active, inactive }
-    var launchTime: Date?, launchAim: CGFloat = 0.5
-    var speechGameProgress: NativeSpeechGameProgress?, scenePhase = Phase.active
-    private struct Drag { var startLocation: CGPoint, translation: CGSize }
-    let isSoccer: Bool, level: Int
-    var goals = 0, started = Date(), ballPosition: CGPoint?, feedback = ""
-    var shotTask: Task<Void, Never>?, missedShots = 0, stoppedTarget: CGFloat?
-    init(_ soccer: Bool, _ level: Int) { self.isSoccer = soccer; self.level = level }
-    func advance() { goals += 1 }
-    func run() async {
-        let sizes: [(CGFloat, CGFloat)] = [(284, 336), (354, 551), (564, 925)]
-        for (w, h) in sizes {
-            let origin = CGPoint(x: w/2, y: h * 0.82)
-            for sign: CGFloat in [-1, 0, 1] {
-                let swipe = Drag(startLocation: origin, translation: CGSize(width: sign * 0.25 * w, height: -h * 0.55))
-                let projected = aimX(swipe, width: w, height: h) ?? -1
-                expect(abs(projected - (w/2 + sign * 0.25 * w)) < 0.001, "Swipes project to the wrong spot")
+@MainActor func exerciseShots(_ soccer: Bool, _ level: Int) {
+    let sizes: [CGSize] = [.init(width:284, height:336), .init(width:354, height:551), .init(width:564, height:925)]
+    let empty = SportCamera(size:.zero, soccer:soccer)
+    expect(empty.aim(from:.zero, delta:.init(width:0,height:-100)) == nil, "Shot on unmeasured board")
+    for size in sizes {
+        let camera = SportCamera(size:size, soccer:soccer)
+        let spot = camera.project(0,camera.home.y,camera.home.z).point
+        let center = soccer ? camera.project(0,0.5,6.3).point : camera.project(0,3.05,2.7).point
+        expect(CGRect(origin:.zero,size:size).contains(spot) && center.y < spot.y, "Camera clips a resting ball")
+        expect(camera.aim(from:spot,delta:.zero) == nil, "Tap accepted")
+        expect(camera.aim(from:.zero,delta:.init(width:0,height:-180)) == nil, "Swipe starting above the ball accepted")
+        for side: Double in [-1,0,1] {
+            let dx = side * size.width * 0.25
+            let aimed = camera.aim(from:spot,delta:.init(width:dx,height:center.y - spot.y))!
+            let expected = soccer ? dx / camera.project(0,0.5,6.3).scale : 2.4 * dx / (spot.y - center.y)
+            expect(abs(aimed - expected) < 0.001, "Wrong swipe projection")
+        }
+        expect(camera.power(up:240,speed:0,screenHeight:800) == 1, "Long gentle swipe")
+        expect(camera.power(up:45,speed:1.4,screenHeight:800) == 1, "Short flick")
+        for goals in 0..<8 {
+            var match = SportMatch(soccer:soccer, level:level, goals:goals)
+            let step = [1.0/30,1.0/60,1.0/45][goals % 3]
+            for _ in 0..<(60 + goals * 7) {
+                expect(!match.tick(step,active:true), "Waiting scored a point")
+                let target = soccer ? camera.project(match.target,1,5.85) : camera.project(match.target,3.05,2.7)
+                expect((0...size.width).contains(target.point.x), "Target escaped scene")
             }
-            let tap = Drag(startLocation: origin, translation: CGSize(width: 0,height: 0))
-            let wrong = Drag(startLocation: CGPoint(x: 0,y: 0), translation: CGSize(width: 0, height: -100))
-            expect(aimX(tap, width: w, height: h) == nil && aimX(wrong, width: w, height: h) == nil, "Unexpected shot from a tap or swipe outside the launch zone")
+            let x = soccer ? match.openSide : match.target
+            let from = camera.held(CGSize(width:x*22,height:-110))
+            expect(match.fire(aim:x,power:1,from:from,powered:false,active:true), "Clean shot rejected")
+            expect(!match.fire(aim:7,power:1,from:from,powered:false,active:true), "Second simultaneous shot")
+            if soccer { expect(abs(match.destination.x-x)<0.001, "Kick moved away from aim") }
+            var awards = 0, celebration = 0.0, duration = 0.0, top = match.ball.y
+            for _ in 0..<320 {
+                let before = match.phase
+                if match.tick(step,active:true) { awards += 1 }
+                if before == .celebrating { celebration += step }
+                if before == .flying { duration += step }
+                top = max(top, match.ball.y)
+            }
+            expect(awards == 1 && match.phase == .done, "Clean shot failed or scored twice")
+            expect(celebration >= (soccer ? 1.29 : 1.14) && duration > (soccer ? 0.83 : 1), "Speech interrupted flight or celebration")
+            expect(top > (soccer ? 0.65 : 3.1), "Missing loft")
         }
-        for i in 0..<8 {
-            let edge: CGFloat = i.isMultiple(of:2) ? 0.79 : 0.21
-            stoppedTarget = 0.5
-            let position: CGFloat = isSoccer ? edge : 0.5
-            fire(at: position, width:300, height:400)
-            fire(at: 0, width:300, height:400)
-            expect(abs((ballPosition?.x ?? 0)-position*300)<0.01, "Soccer kick moved away from its aimed spot")
-            await shotTask?.value
-            expect(goals == i+1 && shotTask == nil && ballPosition == nil,"Double shot or missed goal")
-        }
-        goals = 0
-        for i in 1...4 {
-            fire(at:0,width:320,height:565)
-            await shotTask?.value
-            expect(goals == (i == 4 ? 1 : 0), "Repeated missed shots did not recover")
-        }
-        for n in 0..<120 {
-            let x = movingTarget(at:started.addingTimeInterval(Double(n)/10))
-            expect((0.2...0.8).contains(x), "Keeper/hoop moved beyond the board")
-        }
-        fire(at:0.5,width:0,height:0)
-        expect(shotTask == nil, "Accepted a shot on an unmeasured board")
-        shotTask?.cancel()
     }
-''' + aim + shots + '''
+    var match = SportMatch(soccer:soccer, level:level, goals:3)
+    for _ in 0..<60 { _ = match.tick(1.0/60,active:true) }
+    for attempt in 1...4 {
+        expect(match.fire(aim:5,power:1,from:empty.home,powered:false,active:true), "Lost a retry")
+        var awards = 0
+        for _ in 0..<300 { if match.tick(1.0/60,active:true) { awards += 1 } }
+        expect(awards == (attempt == 4 ? 1 : 0), "Repeated misses did not recover")
+        if attempt == 2 {
+            let held = match.target
+            for _ in 0..<90 { _ = match.tick(1.0/60,active:true) }
+            expect(abs(held-match.target) < 0.01, "Target did not stop after two misses")
+        }
+    }
+}
 @main struct Run {
     @MainActor static func main() async {
         expect(Home().stars == ["feed"], "One point shown as a completed game")
         expect(!NativeGame.tiles.gentle, "Timed game in No rush")
         Round().run()
-        for level in 1...3 { for soccer in [false,true] { await Shots(soccer,level).run() } }
+        for level in 1...3 { for soccer in [false,true] { exerciseShots(soccer,level) } }
         print("Checked turn ownership, help, replay boundaries, stars, and all three levels of Hoops and Soccer.")
         for error in failures.sorted() { print("FAIL",error) }
         if !failures.isEmpty { exit(1) }

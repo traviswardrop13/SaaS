@@ -41,6 +41,29 @@ function* profiles() {
     }
 }
 
+// Use each shipped page's own key. The two-saying book request leaves the
+// age gate, unkeyed pages and talking-story policy intact.
+const { books } = JSON.parse(readFileSync(resolve(project, 'SonaNativePreview/Content/Books.json'), 'utf8'));
+S.saveProfile({ childAge: '9' });
+let requests = 0;
+for (const { title, sound, pages } of books) {
+    const captions = pages.map(p => p.text);
+    for (const { text: caption, key: word } of pages) {
+        const selected = read('bookWord', { title, sound, caption, captions, word });
+        if (!word) { assert.equal(selected.word, null); continue; }
+        assert.equal(selected.word.toLowerCase(), word.toLowerCase(), title);
+        assert.equal(selected.sayings, 2, title);
+        assert.equal(selected.promptPieces.map(p => p.text).join(''), selected.word, title);
+        requests++;
+    }
+}
+const rocket = { sound: 'R', word: 'rocket', caption: 'The rocket is stuck in mud.' };
+assert.equal(read('bookWord', { ...rocket, word: null }).word, null);
+assert.equal(read('storyWord', rocket).sayings, S.STORY_SAY_TIMES);
+S.saveProfile({ childAge: '3' });
+assert.equal(read('bookWord', rocket).word, null);
+console.log(`PASS   ${books.length} books, ${requests} page-specific requests, age gate and story counts`);
+
 let selections = 0, prompts = 0, checkpoints = 0;
 const fixture = { gates: [], feed: null };
 seed();

@@ -17,19 +17,25 @@ import SonaSpeechCore
          onMicrophoneAllowed: @escaping @MainActor () -> Void = {},
          onSkip: (@MainActor () -> Void)? = nil,
          acousticCarry: ReadingSpeechAcousticCarry? = nil,
+         voice: GameSpeechNarration? = nil,
          emphasizedWord: AttributedString? = nil) {
         _model = StateObject(wrappedValue: ReadingSpeechMomentController(plan: plan,
             isCurrent: isCurrent, creditPlayRep: creditPlayRep, onAdvance: onAdvance,
-            onReadOnly: onReadOnly, onMicrophoneAllowed: onMicrophoneAllowed, acousticCarry: acousticCarry))
+            onReadOnly: onReadOnly, onMicrophoneAllowed: onMicrophoneAllowed, acousticCarry: acousticCarry, voice: voice))
         self.onExit = onExit; self.onSkip = onSkip; self.emphasizedWord = emphasizedWord
     }
     var body: some View {
         VStack(spacing: 12) {
             if let plan = model.plan, model.phase != .unavailable {
-                (Text("Can you say ") + Text(emphasizedWord ?? AttributedString(plan.word)) + Text("?"))
+                let word = Text(emphasizedWord ?? AttributedString(plan.word))
+                let book = plan.kind == .book
+                let remaining = plan.sayTimes - model.sayings
+                let prefix = book ? (remaining > 0 ? "Say " : "") : "Can you say "
+                let suffix = book ? (remaining == 2 ? " 2 times." : remaining == 1 ? " one more time." : "") : "?"
+                (Text(prefix) + word + Text(suffix))
                     .font(.system(.title3, design: .rounded).weight(.bold))
                     .multilineTextAlignment(.center)
-                    .accessibilityLabel("Can you say \(plan.word)?")
+                    .accessibilityLabel(prefix + plan.word + suffix)
                     .accessibilityIdentifier("reading-speech-word")
                 if plan.sayTimes > 1 {
                     HStack(spacing: 9) {
@@ -49,7 +55,7 @@ import SonaSpeechCore
             HStack(spacing: 20) {
                 if let onSkip, model.phase != .unavailable {
                     Button { Task { await model.close(); onSkip() } } label: {
-                        Text("Grown-ups: Skip").frame(minHeight: 44).contentShape(Rectangle())
+                        Text("Skip this word").frame(minHeight: 44).contentShape(Rectangle())
                     }.accessibilityIdentifier("reading-speech-skip")
                 }
                 Button { Task { await model.close(); onExit() } } label: {
@@ -71,8 +77,6 @@ import SonaSpeechCore
     @ViewBuilder private var controls: some View {
         switch model.phase {
         case .primer:
-            Text("Grown-ups: audio is never uploaded or saved.")
-                .font(.footnote).multilineTextAlignment(.center)
             HStack {
                 Button { model.decline() } label: {
                     Text("Not now").frame(maxWidth: .infinity, minHeight: 48).contentShape(Rectangle())

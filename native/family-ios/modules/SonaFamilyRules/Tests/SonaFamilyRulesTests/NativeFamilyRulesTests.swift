@@ -164,7 +164,7 @@ final class NativeFamilyRulesTests: XCTestCase {
         }
         let chosen = try value(NativeFamilyRules.evaluate(.bookWord, input: Input(), storage: family))
         XCTAssertEqual(chosen["word"] as? String, "Rory")
-        XCTAssertEqual(chosen["sayings"] as? Int, 1)
+        XCTAssertEqual(chosen["sayings"] as? Int, 2)
         let marked = try XCTUnwrap(chosen["promptPieces"] as? [[String: Any]])
         XCTAssertEqual(marked.compactMap { $0["text"] as? String }.joined(), "Rory")
         XCTAssertEqual(marked.first?["marked"] as? Bool, true)

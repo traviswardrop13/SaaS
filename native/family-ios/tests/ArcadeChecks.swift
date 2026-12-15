@@ -3,7 +3,6 @@ import Foundation
 import SpriteKit
 
 enum Phase { case active, inactive }
-enum PianoVoice { static let noteDuration = 0.55 }
 final class NativeArcadeRoundRecord {
     var currentCount = 0
     func recordMove(qualifies: Bool) { currentCount = qualifies ? currentCount + 1 : 0 }
@@ -27,51 +26,88 @@ func sprite(named: String) -> SKSpriteNode { SKSpriteNode(color: .white, size: .
     }
 
     static func testPiano() {
-        let fourth = Piano()
-        fourth.move = 3
-        fourth.clock.restart(at: 0, speed: 1)
-        fourth.now = 0.1
-        fourth.tick()
-        fourth.tap(fourth.song.notes[3])
-        check(fourth.errors == 0 && fourth.move == 3, "Piano Tiles: early correct key cost a heart")
-        fourth.reduceMotion = true
-        fourth.tick()
-        fourth.tap(fourth.song.notes[3])
-        check(fourth.move == 4, "Piano Tiles: stationary note at keys refuses a correct tap")
-        let bounce = Piano()
-        bounce.tap(0)
-        bounce.now = 0.05
-        bounce.tap(0)
-        check(bounce.move == 1 && bounce.played == 1, "Piano Tiles: double tap played two consecutive Cs")
-        let late = Piano()
-        late.move = 4
-        late.clock.restart(at: 0, speed: 1)
-        late.now = 3.2
-        late.tick()
-        check(late.move == 5 && late.errors == 1 && late.skipped == 1, "Piano Tiles: late tile must use one miss")
-        let audio = AudioGate()
-        audio.selection?.volume = 0
-        check(!audio.willPlayGameAudio(duration: 0.55), "Piano Tiles: muted profile played a note")
-        audio.selection?.volume = 0.8
-        audio.suppressesGameAudio = true
-        check(!audio.willPlayGameAudio(duration: 0.55), "Piano Tiles: note over listening")
-        audio.suppressesGameAudio = false
-        check(audio.willPlayGameAudio(duration: 0.55) && audio.gameplayAudioEnd == 550, "Piano Tiles: note tail")
-        for level in 1...3 {
-            for (stage, song) in NativeArcadeDifficulty.songs(level: level).enumerated() {
-                let hand = Piano()
-                hand.level = level; hand.stage = stage; hand.song = song
-                for note in song.notes {
-                    hand.clock.restart(at: hand.now, speed: 1)
-                    hand.now += song.fall
-                    hand.tick()
-                    guard hand.move < song.notes.count else { break }
-                    hand.tap(note)
+        let third = Piano()
+        third.wait(420)
+        check(third.move == 0 && third.roll.notes.count == 1 && third.roll.notes.first?.atRest == true,
+              "Piano Tiles: first key must wait for a tap")
+        third.tap(3)
+        check(third.errors == 0 && third.move == 0 && third.pitches == [PianoSound.thud],
+              "Piano Tiles: wrong lane costs no heart")
+        third.tap(0)
+        third.wait(3)
+        third.tap(0)
+        check(third.move == 1 && third.pitches == [PianoSound.thud, 0], "Piano Tiles: double tap played two consecutive Cs")
+        third.wait(240); third.tap(0); third.wait(240); third.tap(2)
+        check(third.move == 3 && third.pitches.last == 4, "Piano Tiles: lane 2 plays G in Twinkle Twinkle")
+        third.wait(6); third.tap(2)
+        check(third.errors == 0 && third.move == 3, "Piano Tiles: early correct key cost a heart")
+        third.reduceMotion = true
+        third.wait(20); third.tap(2)
+        check(third.move == 4 && third.pitches.last == 4, "Piano Tiles: stationary note at keys refuses a correct tap")
+
+        let late = Piano(level: 3, stage: 1)
+        late.wait(156)
+        check(late.roll.notes.count >= 3, "Piano Tiles: the beat should leave multiple notes in flight")
+        late.scenePhase = .inactive
+        let paused = late.roll.elapsed
+        late.wait(180)
+        check(paused == late.roll.elapsed && late.skipped == 0, "Piano Tiles: inactive board advanced")
+        late.scenePhase = .active
+        late.wait(60)
+        check(late.skipped == 1 && late.errors == 1 && late.roll.helped, "Piano Tiles: slip must cost a single heart and ease tempo")
+        late.wait(90)
+        check(late.skipped >= 2 && late.errors == 1, "Piano Tiles: adjacent flying notes drained multiple hearts")
+        let revive = Piano(stage: 1)
+        revive.outOnMiss = true
+        revive.wait(360)
+        check(revive.move == 0 && !revive.running && revive.roll.notes.first?.atRest == true, "Piano Tiles: lost last heart must hold key")
+        revive.running = true
+        revive.tap(1)
+        check(revive.move == 1 && revive.pitches == [2], "Piano Tiles: held note not playable after revive")
+
+        let muted = Piano()
+        muted.voiceOver = true
+        muted.audio.selection?.volume = 0
+        muted.wait(3); muted.tap(0)
+        check(muted.move == 1 && muted.pitches.isEmpty, "Piano Tiles: muted profile played a note")
+        muted.audio.selection?.volume = 0.8
+        muted.audio.suppressesGameAudio = true
+        muted.wait(30); muted.tap(0)
+        check(muted.move == 2 && muted.pitches.isEmpty, "Piano Tiles: note over listening")
+        muted.audio.suppressesGameAudio = false
+        muted.wait(30); muted.tap(2)
+        check(muted.pitches == [4] && muted.audio.gameplayAudioEnd == 550, "Piano Tiles: note tail")
+        for key in PianoSound.notes.indices {
+            let wave = PianoSound.wave(key)
+            let samples = wave.dropFirst(44).withUnsafeBytes { Array($0.bindMemory(to: Int16.self)) }
+            let peak = samples.map { abs(Int($0)) }.max() ?? 0
+            let thud = key == PianoSound.thud
+            check(samples.count == (thud ? 4320 : 13200) && samples.first == 0 && abs(Int(samples.last ?? 0)) < 25,
+                  "Piano Tiles: waveform length and envelope for \(key)")
+            check(abs(peak - (thud ? 3277 : 13107)) <= 1, "Piano Tiles: peak level for \(key)")
+        }
+
+        for size in [CGSize(width: 320, height: 480), CGSize(width: 390, height: 743), CGSize(width: 820, height: 1130)] {
+            for level in 1...3 {
+                for (stage, song) in NativeArcadeDifficulty.songs(level: level).enumerated() {
+                    let hand = Piano(level: level, stage: stage, size: size)
+                    let pitches = song.notes
+                    for _ in 0..<3600 {
+                        hand.wait(1)
+                        guard hand.move < pitches.count else { break }
+                        let lane = [0, 0, 1, 1, 2, 3, 3][pitches[hand.move]]
+                        if let first = hand.roll.notes.first, hand.layout.rect(first).maxY >= hand.layout.keysY {
+                            hand.tap(lane)
+                        }
+                    }
+                    check(hand.move == pitches.count && hand.pitches == pitches && hand.errors == 0 && hand.roll.longest == pitches.count,
+                          "Piano Tiles: \(song.title) at \(size.width)pt")
+                    hand.wait(120); hand.tap(1)
+                    check(hand.move == pitches.count && hand.roll.notes.isEmpty, "Piano Tiles: note after \(song.title) ended")
                 }
-                check(hand.move == song.notes.count && hand.played == hand.move && hand.errors == 0, "Piano Tiles: \(song.title)")
             }
         }
-        print("Piano Tiles · 12 songs, timing, mute and repeat taps")
+        print("Piano Tiles · 12 songs × 3 screen sizes, 8 waveforms, four lanes, timing, pause, revive, mute and repeat taps")
     }
 
     static func testStacker() {
@@ -97,6 +133,20 @@ func sprite(named: String) -> SKSpriteNode { SKSpriteNode(color: .white, size: .
     }
 
     static func testSprint() {
+        for lane in 0..<3 {
+            let first = Sprint()
+            first.prepare()
+            first.now = 60
+            first.advance()
+            check(!first.running && first.progress == 0 && first.lives.hearts == 3,
+                  "Sound Sprint: hazards must wait for the first touch")
+            first.tapLane(lane)
+            check(first.running && first.lane == lane, "Sound Sprint: first lane tap starts the run")
+            first.pause()
+            first.scenePhase = .inactive
+            first.tapLane(2)
+            check(!first.running && first.lane == lane, "Sound Sprint: no restart while inactive")
+        }
         for level in 1...3 {
             let shared = Round(level: level)
             for stage in 0..<3 {
@@ -251,25 +301,23 @@ func sprite(named: String) -> SKSpriteNode { SKSpriteNode(color: .white, size: .
         for (effect, earned) in [(boost, true), (.init(suppressesAudio: true), false),
                                  (.init(speed: 0.55), false), (.init(revision: 1), false),
                                  (.init(speed: 0.55, suppressesAudio: true, revision: 1), false)] {
-            let keys = Piano()
-            keys.power = effect; keys.move = 3
-            keys.clock.restart(at: 0, speed: effect.speed)
-            keys.now = 0.1; keys.tick()
-            keys.tap(keys.song.notes[3])
-            check(keys.move == (earned ? 4 : 3), "Star keys: only an earned power lights the next key early")
-            let hold = Piano()
-            hold.power = effect; hold.move = 3
-            hold.clock.restart(at: 0, speed: effect.speed)
-            hold.now = 7.9; hold.tick()
+            let keys = Piano(stage: 1)
+            keys.power = effect
+            keys.wait(6); keys.tap(1)
+            check(keys.move == (earned ? 1 : 0), "Star keys: only an earned power lights the next key early")
+            let hold = Piano(stage: 1)
+            hold.power = effect
+            hold.wait(470)
             if earned {
-                hold.tap((hold.song.notes[3] + 1) % 7)
+                hold.tap(2)
                 hold.power = .init(revision: 1)
-                hold.now = 8.1; hold.tick()
-                check(hold.move == 3 && hold.errors == 0, "Star keys: timeout or a wrong tap consumed the held key")
-                if hold.move == 3 { hold.tap(hold.song.notes[3]) }
-                check(hold.move == 4 && hold.played == 1, "Star keys: the held key must still need its tap")
+                hold.wait(120)
+                check(hold.move == 0 && hold.errors == 0 && hold.roll.notes.first?.star == true,
+                      "Star keys: timeout or a wrong tap consumed the held key")
+                hold.tap(1)
+                check(hold.move == 1 && hold.pitches.last == 2, "Star keys: the held key must still need its tap")
             } else {
-                check(hold.skipped == 1, "Star keys: waiting state leaked into a regular note")
+                check(hold.skipped >= 1, "Star keys: waiting state leaked into a regular note")
             }
 
             let stack = Stacker()

@@ -31,9 +31,14 @@ struct NativeRaceBoard: View {
                 Text(course.message).font(.headline).accessibilityIdentifier("race-status")
                 Spacer()
                 Label(String(course.stars), systemImage: "star.fill")
+                    .font(.headline.bold())
+                    .padding(.vertical, 5).padding(.horizontal, 9)
+                    .background(Color.yellow.opacity(0.85), in: Capsule())
                     .accessibilityLabel("\(course.stars) stars caught")
                     .accessibilityIdentifier("race-stars")
             }
+            .padding(.vertical, 5).padding(.horizontal, 10)
+            .background(.white.opacity(0.96), in: RoundedRectangle(cornerRadius: 15))
             GeometryReader { geo in
                 Canvas { context, size in paint(context, size: size) }
                     .clipShape(RoundedRectangle(cornerRadius: 23))
@@ -56,7 +61,8 @@ struct NativeRaceBoard: View {
                 Text("Brake")
                     .font(.headline).foregroundStyle(.white)
                     .frame(maxWidth: .infinity, minHeight: 52)
-                    .background(SonaPalette.teal, in: Capsule())
+                    .background(braking ? Color.red : Color(red: 0.73, green: 0.19, blue: 0.13), in: Capsule())
+                    .scaleEffect(braking && !reduceMotion ? 0.96 : 1)
                     .gesture(DragGesture(minimumDistance: 0).updating($braking) { _, held, _ in held = true })
                     .accessibilityAddTraits(.isButton)
                     .accessibilityAction { if active { brakeUntil = now + 0.7 } }
@@ -71,7 +77,7 @@ struct NativeRaceBoard: View {
                     _ = help { if $0 && startedLeg == leg { course.grantHelp() } }
                 }
                     .buttonStyle(.bordered)
-                    .frame(minHeight: 44)
+                    .frame(minHeight: 44).padding(.horizontal, 6).background(.white, in: RoundedRectangle(cornerRadius: 14))
                     .disabled(!active || !course.driving || course.slow > 6)
                     .accessibilityIdentifier("race-help")
             }
@@ -143,7 +149,10 @@ struct NativeRaceBoard: View {
         for depth in stride(from: 100, to: 0, by: -4) {
             let front = Double(depth), near = front - 4
             let band = Int((course.travel + front) / 5).isMultiple(of: 2)
-            strip(-1, 1, front, near, Color(red: 0.61, green: 0.57, blue: 0.52))
+            strip(-1, 1, front, near, band ? Color(red: 0.32, green: 0.35, blue: 0.41)
+                                          : Color(red: 0.35, green: 0.38, blue: 0.44))
+            strip(-1, -0.91, front, near, .black.opacity(0.16))
+            strip(0.91, 1, front, near, .black.opacity(0.16))
             strip(-1.08, -1, front, near, band ? .white : .red)
             strip(1, 1.08, front, near, band ? .white : .red)
             if band {

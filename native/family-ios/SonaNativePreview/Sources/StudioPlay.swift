@@ -68,8 +68,11 @@ extension View {
         Group {
             if let reading, reading.isCurrent(), activity.isValid {
                 switch phase {
-                case .cover: cover(done: false)
-                case .opening:
+                // Games start from the shelf tap. The map and saved
+                // drawings are still available at the end of a journey.
+                case .cover where activity.kind != "game":
+                    cover(done: false)
+                case .cover, .opening:
                     VStack(spacing: 18) {
                         ProgressView("Getting ready…")
                         Button("Go back", action: onExit).frame(minHeight: 44)
@@ -181,18 +184,13 @@ extension View {
                         .font(.system(done ? .headline : .largeTitle, design: .rounded).weight(.heavy))
                         .multilineTextAlignment(.center)
                         .accessibilityAddTraits(.isHeader)
-                    if !done && game {
-                        Text(activity.isOriginal ? "Say a word to unlock each round." : "Say a word to open each puzzle. Collect all \(activity.steps.count) treasures!")
-                            .font(.system(.body, design: .rounded).weight(.medium))
-                            .foregroundStyle(SonaPalette.muted).multilineTextAlignment(.center)
-                    }
                     Button {
                         gallery.removeAll()
                         selectedFrame = 0
                         attempt = UUID()
                         phase = .opening
                     } label: {
-                        Label(game ? (done ? "Play again" : "Let’s play") : (done ? "Read again" : "Open story"),
+                        Label(game ? "Play again" : (done ? "Read again" : "Open story"),
                               systemImage: game ? "play.fill" : "book.fill").studioPrimary()
                     }
                     .accessibilityIdentifier("studio-begin")
@@ -487,9 +485,9 @@ private extension StudioActivity {
                     Button { go(to: page + 1) } label: {
                         Text(page + 1 == activity.steps.count ? "Finish" : "Turn page").studioPrimary()
                     }
-                } else { ProgressView().frame(maxWidth: .infinity).accessibilityLabel("Reading") }
+                } else { ReadingEchoTurn(speaking: voice.speaking).frame(maxWidth: .infinity) }
             }.buttonStyle(SonaPressStyle())
-        } else { ProgressView().accessibilityLabel("Opening page") }
+        } else { ReadingEchoTurn(speaking: false) }
     }
 }
 

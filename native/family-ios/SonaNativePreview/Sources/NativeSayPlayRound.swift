@@ -79,6 +79,7 @@ struct NativeSpeechGameSelection: Decodable {
         ZStack {
             board()
                 .environment(\.speechGameProgress, boardProgress)
+                .environment(\.discoveryTarget, selection.targets.indices.contains(step) ? selection.targets[step] : nil)
                 .environment(\.guidedReplay, onReplay)
                 .allowsHitTesting(boardEnabled)
                 .accessibilityHidden(!boardEnabled)

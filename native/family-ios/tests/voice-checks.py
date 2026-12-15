@@ -17,6 +17,7 @@ SOURCES = [
     "GameSpeechGateController", "GameSpeechGatePlan", "GameSpeechNarration",
     "GuidedPracticePlan", "GuidedPracticeNarration", "PracticeDialogueCatalog",
     "NativeFeedController", "NativeFeedSelection", "NativePracticeOccurrence",
+    "ReadingSpeechMomentController", "ReadingSpeechMomentPlan",
 ]
 
 

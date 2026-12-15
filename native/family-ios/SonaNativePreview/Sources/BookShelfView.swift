@@ -406,8 +406,14 @@ private struct NativeBookReader: View {
             bookmark = BookBookmark(page: min(value, book.pages.count), finished: bookmark.finished || value >= book.pages.count)
         }
         .task(id: page) { await preparePage() }
-        .nativeReminderAudioOwner(playback) { $0.stop() }
-        .onDisappear { playback.stop() }
+        .task(id: page + 1) {
+            let next = page + 1
+            guard book.pages.indices.contains(next) else { return }
+            let line = book.pages[next]
+            _ = try? await NativeArtworkLoader.shared.image(path: line.art, crop: line.crop)
+        }
+        .nativeReminderAudioOwner(playback) { $0.leaveReader() }
+        .onDisappear { playback.leaveReader() }
         .onChange(of: scenePhase) { if $0 != .active { playback.pauseNarration() } }
     }
 
@@ -421,14 +427,14 @@ private struct NativeBookReader: View {
                 playback.stop(keepCaptionReplay: true)
                 processedPage = page
             }, onExit: { dismiss() }, onMicrophoneAllowed: spokenReading.rememberPermission,
-               onSkip: finishMoment, acousticCarry: playback.acousticCarry,
+               onSkip: finishMoment, acousticCarry: playback.acousticCarry, voice: playback.narration,
                emphasizedWord: NativeSpeechEmphasis.formatted(playback.promptPieces, fallback: moment.word))
             .id(moment.id)
         } else if playback.needsResume {
             Button("Resume reading") { Task { await preparePage() } }
                 .buttonStyle(.borderedProminent).frame(minHeight: 44)
         } else if waitingForWord {
-            ProgressView("Opening the page").padding(12)
+            ReadingEchoTurn(speaking: playback.narrating)
         } else {
             readerControls
         }
@@ -436,13 +442,18 @@ private struct NativeBookReader: View {
 
     private func preparePage(asCaptionOnly: Bool = false) async {
         playback.stop()
-        guard let spokenReading, !isCover, !isEnd else { return }
+        guard let spokenReading, !isEnd else { return }
         let current = page
         let line = currentPage
         let input = NativeReadingPageInput(title: book.title, sound: book.sound, caption: line.text,
                                            word: line.key, captions: book.pages.map(\.text))
+        if isCover {
+            if scenePhase == .active { await playback.prepareCover(input, using: spokenReading) }
+            return
+        }
         await playback.prepare(input, using: spokenReading, mode: .book,
-                               readOnly: readOnly || unavailableMicrophonePage == current || asCaptionOnly)
+                               readOnly: readOnly || unavailableMicrophonePage == current || asCaptionOnly,
+                               nextCaption: book.pages.indices.contains(current + 1) ? book.pages[current + 1].text : nil)
         if page == current && !Task.isCancelled { processedPage = current }
     }
 
@@ -744,7 +755,6 @@ private struct BookArtwork: View {
             }
         }
         .task(id: requestID) {
-            image = nil
             failed = false
             do {
                 let loaded = try await NativeArtworkLoader.shared.image(path: path, crop: crop)
@@ -752,6 +762,7 @@ private struct BookArtwork: View {
                 image = loaded
             } catch {
                 guard !Task.isCancelled else { return }
+                image = nil
                 failed = true
             }
         }

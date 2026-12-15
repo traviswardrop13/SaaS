@@ -85,6 +85,7 @@ import CoreGraphics
 enum Scene { case active, inactive }
 final class StoryMovePower { var active = true }
 enum VillageStyle { static func tick() {} }
+final class PondNotes { var played = 0; func play(_ key: Int, volume: Float) { played += 1 } }
 final class PianoVoice { var played = 0; func play(_ key: Int) { played += 1 } }
 var failures = 0
 func check(_ ok: Bool, _ why: String) {
@@ -163,9 +164,7 @@ swift += extract(workshop, "RailwayRound", lambda s:
     "func stop() {" + block(s, 'Button("Stop at ') + "}")
 swift += extract(workshop, "KiteRound", lambda s:
     "func fly() {" + block(s, 'Button("Fly the kite")') + "}")
-swift += extract(workshop, "NestLiftRound", lambda s:
-    "func unload() {\n" + s[s.index("let bundle ="):s.index("return WorkshopCard")]
-    + "_ = young\n" + block(s, 'Button("Unload bundle")') + "}")
+swift += extract(workshop, "NestLiftRound")
 swift += extract(workshop, "ConcertRound")
 swift += extract(workshop, "RooftopRound", lambda s:
     "func launch() {" + block(s, 'Button("Launch seed")') + "}")
@@ -348,12 +347,25 @@ for age in [3, 8] {
     check(kite.seam == kite.knots.count, "extra stitch")
     kite.earn(); kite.weight = 2; kite.fly(); kite.done("Patchwork Kite")
     let nest = NestLiftRound()
+    check(Set(nest.bundleWeights).isSuperset(of: Set(1...6)), "Lost heavy loads")
     nest.bind(turns("nestlift"))
     for i in 0..<turns("nestlift") {
-        nest.earn(); nest.unload()
-        check(nest.speechGameProgress!.isMoveActive, "unbalanced delivery")
-        nest.weights = nest.bundleWeights[i % 3]; nest.lift = Double(nest.levels[i % 3]); nest.unload()
+        nest.earn()
+        for _ in 0..<3 where nest.speechGameProgress!.isMoveActive {
+            if !nest.balanced {
+                nest.unload()
+                check(nest.speechGameProgress!.isMoveActive, "unbalanced delivery")
+                for stone in [3, 2, 1] where stone <= nest.bundleWeights[nest.delivery] - nest.weights {
+                    nest.toggle(stone)
+                }
+            }
+            check(nest.balanced, "unreachable bundle weight")
+            nest.setHeight(Double(nest.levels[nest.delivery]))
+            nest.unload()
+        }
+        check(nest.turn == i + 1, "bundle transition")
     }
+    check(nest.delivery == 5 && nest.weights == 6, "final quilt missing")
     nest.done("Nest Lift")
     let band = ConcertRound()
     band.bind(turns("concert"))
@@ -361,8 +373,22 @@ for age in [3, 8] {
         band.earn()
         band.beatPhase = 0; band.play(band.pattern[0]); check(band.beat == 0, "offbeat counted")
         band.beatPhase = 0.5
-        for n in band.pattern { band.play(n) }
+        if band.arranging {
+            band.select(2); band.select(2)
+            check(band.seats == [2], "duplicate musician seated")
+            band.select(0); band.select(1)
+        } else if band.conducting {
+            band.conduct(up: false)
+            check(band.beat == 0, "downbeat without raising baton")
+            for _ in band.pattern { band.conduct(up: true); band.conduct(up: false) }
+        } else {
+            for n in band.pattern { band.play(n) }
+        }
     }
+    check(Set((0..<turns("concert")).flatMap { i -> [Int] in
+        let instrument = ConcertRound(); instrument.bind(turns("concert")); instrument.verse = i
+        return instrument.pattern
+    }).isSuperset(of: Set(0...5)), "Missing pitched reeds and chimes")
     check(band.notes.played == 0, "muted concert played audio")
     let audible = ConcertRound()
     audible.bind(turns("concert")); audible.earn(); audible.speechGameProgress!.effectsVolume = 0.8
@@ -374,8 +400,21 @@ for age in [3, 8] {
     for i in 0..<turns("rooftops") {
         seed.earn(); seed.power.active = i % 2 == 0
         seed.strength = 0.10; seed.launch()
+        check(seed.flight != nil && seed.speechGameProgress!.isMoveActive, "seed consumed move before landing")
+        seed.landSeed()
         check(seed.missed && seed.speechGameProgress!.isMoveActive, "missed seed")
-        seed.strength = seed.target - seed.breeze; seed.launch()
+        seed.aimSeed(x: (0.07 + 0.86 * seed.target) * 320, width: 320)
+        check(seed.aimed, "dragging to planter did not aim seed")
+        seed.reduceMotion = i % 2 != 0
+        let preview = seed.landing
+        seed.launch()
+        if !seed.reduceMotion {
+            seed.power.active = false
+            check(seed.landing == preview, "wind changed during a shot")
+        }
+        seed.landSeed()
+        check(seed.launchWind == nil, "wind carried into next launch")
+        seed.reduceMotion = false
     }
     seed.done("Seed Launcher")
     let sky = ObservatoryRound()

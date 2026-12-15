@@ -3,7 +3,7 @@
 
 Run on macOS with Xcode and Pillow installed. This uses SwiftUI ImageRenderer on
 macOS. It will catch layout and missing-art issues, but does not run iOS gestures,
-audio, the speech overlays, navigation, timers, permissions or the save flow.
+audio, live speech recognition, navigation, permissions or the save flow.
 The harness never changes app files. It renders locally loaded artwork, mirrors
 the first SpriteKit frame, supplies a sample Feed Echo turn, and prepares state
 normally created on appearance. AppKit progress bars, sliders, pickers and
@@ -22,11 +22,16 @@ from PIL import Image, ImageDraw, ImageFont, ImageStat
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument('--project', type=Path, default=Path(__file__).resolve().parents[1])
 parser.add_argument('--out', type=Path)
+parser.add_argument('--turn', action='store_true', help='Show the live Say & Play panel over each game with one accepted saying')
+parser.add_argument('--charge', type=int, choices=range(6), help='Render the six speech loading scenes after this many reps')
 parser.add_argument('--powered', action='store_true', help='Show a speech-earned move and the active arcade effects')
 parser.add_argument('--simple', action='store_true', help='Use the younger story paths and motor settings')
 parser.add_argument('--only', nargs='+', help='Render only these board IDs, for example --only hoops soccer')
+parser.add_argument('--piano-seconds', type=float, default=0, help='Simulate the first few seconds of falling keys at 60 fps')
 parser.add_argument('--stage', type=int, choices=(1,2,3), default=1, help='Stage number for Sprint, Tiles and Stack')
 args = parser.parse_args()
+if not 0 <= args.piano_seconds <= 3:
+    parser.error('--piano-seconds must be from 0 to 3, before any tile can expire')
 out = (args.out or Path(tempfile.mkdtemp(prefix='sona-boards-'))).resolve()
 out.mkdir(parents=True, exist_ok=True)
 root = args.project.resolve()
@@ -62,12 +67,29 @@ func loadArt(_ name: String) -> NSImage? {
     let image = files?.first { ["png","jpg","jpeg","webp"].contains($0.pathExtension) }.flatMap { NSImage(contentsOf:$0) }
     if let image { return image }
     return NSImage(contentsOf:project.appendingPathComponent("SonaNativePreview/Resources/ArcadeDino/" + name + ".webp"))
+        ?? NSImage(contentsOf:project.appendingPathComponent("Artwork/crafted/daily/" + name + ".webp"))
         ?? NSImage(contentsOf:project.appendingPathComponent("Artwork/crafted/game/" + name + ".webp"))
         ?? NSImage(contentsOf:project.appendingPathComponent("Artwork/crafted/" + name + ".webp"))
 }
 func art(_ name: String) -> Image {
     guard let im = loadArt(name) else { fatalError("Missing artwork \(name)") }
     return Image(nsImage: im)
+}
+enum GuidedPracticeController {
+    enum Presentation { case unavailable, ready, preparing, speaking, listening, checking, paused, quiet, failure, launching, finished, closed }
+}
+struct NativeSpeechGameSelection {
+    struct Target { let word, emoji: String }
+}
+enum NativeSetupArtworkLoader {
+    static func image(path: String) -> NSImage? {
+        loadArt(URL(fileURLWithPath: path).deletingPathExtension().lastPathComponent)
+    }
+}
+enum NativeSetupArtworkStyle {
+    static func color(_ hex: UInt32) -> Color {
+        Color(red: Double((hex >> 16) & 255) / 255, green: Double((hex >> 8) & 255) / 255, blue: Double(hex & 255) / 255)
+    }
 }
 class NativeArtworkLoader {
     static let shared = NativeArtworkLoader()
@@ -179,7 +201,7 @@ struct NativeDinoEffects {
     func stop() {}
 }
 struct NativeArcadeRoundRecord {
-    let currentCount = 0
+    let currentCount = 0, roundBest = 0
     func recordMove(qualifies: Bool) -> Bool { false }
     func recordPushedBlock() -> Bool { false }
     func recordStars() -> Bool { false }
@@ -199,20 +221,46 @@ func sprite(named name: String) -> SKSpriteNode {
     n.name = name
     return n
 }
-// ImageRenderer cannot snapshot an SKView. Draw its initial, stationary sprite
-// nodes using the actual scene's size, z-order, anchors, positions and artwork.
+// ImageRenderer cannot snapshot an SKView. Traverse the real scene graph
+// (the stand stocks its own fruit, and stars and timber belong to gates).
+// SwiftUI points down, so invert y and rotation at each SpriteKit node.
 struct SceneFrame: View {
     let scene: SKScene
     let prepare: () -> Void
+
+    private func paint(_ node: SKNode, into parent: GraphicsContext) {
+        guard !node.isHidden, node.alpha > 0 else { return }
+        var g = parent
+        g.translateBy(x: node.position.x, y: -node.position.y)
+        g.rotate(by: .radians(-Double(node.zRotation)))
+        g.scaleBy(x: node.xScale, y: node.yScale)
+        g.opacity *= Double(node.alpha)
+        if let crop = node as? SKCropNode, let mask = crop.maskNode as? SKShapeNode, let path = mask.path {
+            g.clip(to: Path(path))
+        }
+        let children = node.children.sorted(by: { $0.zPosition < $1.zPosition })
+        for child in children where child.zPosition < 0 { paint(child, into: g) }
+        if let sprite = node as? SKSpriteNode, let name = sprite.name {
+            let rect = CGRect(x: -sprite.size.width * sprite.anchorPoint.x,
+                              y: -sprite.size.height * (1 - sprite.anchorPoint.y),
+                              width: sprite.size.width, height: sprite.size.height)
+            g.draw(art(name), in: rect)
+        } else if let label = node as? SKLabelNode, let title = label.text {
+            let text = Text(title).font(.system(size: label.fontSize, weight: .heavy, design: .rounded))
+                .foregroundColor(Color(nsColor: label.fontColor ?? .white))
+            g.draw(text, at: .zero)
+        }
+        for child in children where child.zPosition >= 0 { paint(child, into: g) }
+    }
+
     var body: some View {
         Canvas { context, size in
             scene.size = size
             prepare()
             context.fill(Path(CGRect(origin: .zero, size: size)), with: .color(Color(nsColor:scene.backgroundColor)))
+            context.translateBy(x: 0, y: size.height)
             for node in scene.children.sorted(by: { $0.zPosition < $1.zPosition }) {
-                guard let sprite = node as? SKSpriteNode, let name = sprite.name else { continue }
-                let r = sprite.frame
-                context.draw(art(name), in:CGRect(x:r.minX, y:size.height-r.maxY, width:r.width, height:r.height))
+                paint(node, into: context)
             }
         }
     }
@@ -221,7 +269,10 @@ struct SceneFrame: View {
       src('GamesView').split('struct GamesView:')[0] +
       src('NativeDinoCollectionAccess').split('struct NativeDinoCollectionAccess')[1].split('@MainActor extension')[0].replace(' {', '\nstruct NativeDinoCollectionAccess {', 1))
 
-boards = [
+arcade = ['ArcadeStage','PianoRoll','PianoSound','PianoKeyboard','SportMatch','SportScene','SportEffects']
+discovery = ['DiscoveryMotion','DiscoveryWordPicture','DiscoveryEffects']
+boards = arcade + discovery + [
+    'ArcadeChargeScene', 'WordTurnPanel',
     'NativeSpeechGameProgress', 'NativeArcadePowerBoard', 'NativeArcadeDifficulty',
     'NativeArcadeMotionClock', 'StoryMovePower', 'NativeRobotCircuit', 'NativeChefPower',
     'NativeRaceCourse', 'NativeSpaceFlight', 'NativeDinoDig', 'NativeDinoBoard',
@@ -239,14 +290,18 @@ write('NativeTreasureMotion', treasure)
 # ImageRenderer doesn't execute the views' artwork-loading tasks.
 preload = {
     'ArcadeRoundView': {
-        'sportArt': ['hoops-gym','hoops-floor','hoops-board','ball','soccer-stadium','soccer-ball','soccer-keeper'],
+        'sportArt': ['hoops-gym','hoops-floor','hoops-board','ball','soccer-stadium','soccer-ball','soccer-keeper','echo-welcome','echo-cheer','buddy-fox-rest','buddy-fox-cheer'],
+        'stackArt': sorted(p.stem for p in (root / 'Artwork/crafted').glob('stack-*.webp')),
         'tileArt': ['tile-blue','tile-coral','tile-purple','tile-gold','tile-green'],
     },
     'SprintView': {
-        'sprintArt': ['fox-runner','run-rock-v2','run-tree-v2','run-palm-v2','run-pine-v2','star','sprint-lane'],
+        'sprintArt': ['fox-runner','run-rock-v2','run-tree-v2','run-palm-v2','run-pine-v2','star','sprint-lane','run-log-v2','run-cactus-v2','run-cone-v2','run-coin-v2','finish-banner'],
     },
     'DiscoveryGamesView': {
-        'discoveryArt': ['bubbles-sky','bubble','bubbles-wand','peekaboo-bg','peekaboo-door','peekaboo-door-open','dino-site'],
+        'discoveryArt': ['bubbles-sky','bubble','bubbles-wand','peekaboo-bg','peekaboo-door','peekaboo-door-open','dino-site','echo-wave','bubbles-basket','monster-salon-v1'],
+    },
+    'NativeFeedRound': {
+        'feedArt': ['picnic-game','echo-listen','echo-think','echo-wave','buddy-fox-rest','buddy-fox-cheer'],
     },
     'MakerGamesView': {
         'makerArt': sorted(p.stem for p in (root / 'Artwork/crafted/game').glob('*-v1.webp')
@@ -256,12 +311,25 @@ preload = {
 
 for name in boards:
     code = src(name).replace('import UIKit', 'import AppKit').replace('import SonaFamilyRules', '')
-    code = re.sub(r'\bImage\((?!systemName:|uiImage:)', 'art(', code)
+    code = re.sub(r'\bImage\((?!systemName:|uiImage:|decorative:)', 'art(', code)
     code = code.replace('Image(uiImage:', 'Image(nsImage:').replace('UIImage(named: ', 'loadArt(').replace('UIImage', 'NSImage')
     code = re.sub(r'(?m)^.*try AVAudioSession.*\n', '', code)
+    code = code.replace('Bundle.main.resourceURL?.appendingPathComponent("crafted/words/"', 'Optional(project)?.appendingPathComponent("Artwork/crafted/words/"')
+    code = code.replace('ScrollView(showsIndicators: false) {', 'VerticalViewport {')
     code = code.replace('ScrollView {', 'VerticalViewport {')
     code = code.replace('Slider(value:', 'SliderFrame(value:').replace('Stepper("Counterweights:', 'StepperFrame("Counterweights:')
     code = re.sub(r'Picker\("[^"]+", selection: \$(\w+)\) \{\s+ForEach\(names\.indices[^\n]+\s+\}\s+\.pickerStyle\(\.segmented\)', r'PickerFrame(names:names, selected:\1)', code)
+    if name == 'ArcadeRoundView' and args.piano_seconds:
+        code = code.replace('_roll = State(initialValue: PianoRoll(song: song, stage: stage))', """
+        var preview = PianoRoll(song: song, stage: stage)
+        let layout = PianoRoll.Layout(CGSize(width: 320, height: 540))
+        for _ in 0..<""" + str(round(args.piano_seconds * 60)) + """ {
+            precondition(preview.tick(1.0/60, layout: layout, power: .init(), accessible: false) == nil)
+        }
+        _roll = State(initialValue: preview)
+        """)
+    if name == 'DiscoveryGamesView':
+        code = code.replace('let age = started ? clock.position(at: frame.date.timeIntervalSinceReferenceDate) : 3', 'let age = 3.0')
     if name == 'MakerGamesView':
         # A second render paints only the actual Test power frame so we
         # can verify it is visible without scrolling at normal text sizes.
@@ -275,8 +343,21 @@ for name in boards:
         code = code.replace('override func didMove(to view: SKView)', 'func prepareFrame()')
         code = code.replace('override func touches', 'func touches').replace('SKSpriteNode(imageNamed:', 'sprite(named:')
         code = code.replace(f'SpriteView(scene: {scene})', f'SceneFrame(scene: {scene}, prepare: {scene}.prepareFrame)')
-        code = code.replace('var phase: FlyingPhase = .ready', 'var phase: FlyingPhase = .playing')
-    if name == 'StoryWorkshopGamesView':
+        if name == 'FlyingGamesView':
+            # Mirror the onAppear configuration. A hovering balloon should be
+            # able to see its first collectible before the first actual tap.
+            code = code.replace('func prepareFrame() {', r"""
+    func prepareFrame() {
+        defer {
+            configureBuddy("fox")
+            prepareLaunch(hearts: 3)
+        }
+    """)
+        else:
+            code = code.replace('        stand.addChild(buddy)', """
+        stand.addChild(buddy)
+        buddy.name = "buddy-fox-peek"\n    """)
+    if name == 'StoryWorkshopGamesView' and 'SonaNavigation {' in code:
         code = between(code.replace('SonaNavigation {', 'Group {'), '.navigationTitle(game.title)', '    @ViewBuilder private var board', '\n        }\n    }\n')
     if name in ('NativeSpaceFlightBoard', 'NativeRaceBoard'):
         names = 'NativeSpaceFlightBoard.assetNames' if name == 'NativeSpaceFlightBoard' else '["racecar-bg", "racecar-car", "racecar-cone", "racecar-finish", "star"]'
@@ -385,14 +466,29 @@ if args.only:
     entries = {key:entries[key] for key in args.only}
     keep = {'NativeSpeechGameProgress','NativeArcadePowerBoard','NativeArcadeDifficulty',
             'NativeArcadeMotionClock','StoryMovePower','NativeDinoDig','ArcadeRoundView'}
+    keep.update(arcade)
+    if args.turn: keep.update(['DiscoveryWordPicture','WordTurnPanel'])
+    if 'feed' in entries: keep.add('DiscoveryWordPicture')
     keep.update(board.split('(')[0] for board in entries.values())
     if 'JourneyGamesView' in keep:
         keep.update(['NativeTreasureBoard','NativeRaceBoard','NativeRaceCourse','NativeSpaceFlight','NativeSpaceFlightBoard'])
     if 'DiscoveryGamesView' in keep:
         keep.add('NativeDinoBoard')
+        keep.update(discovery)
     if 'MakerGamesView' in keep:
-        keep.update(['NativeRobotCircuit','NativeChefPower'])
+        keep.update(['NativeRobotCircuit','NativeChefPower','DiscoveryGamesView','NativeDinoBoard'])
+        keep.update(discovery)
     boards = [b for b in boards if b in keep]
+if args.charge is not None:
+    boards = ['ArcadeChargeScene', 'NativeArcadePowerBoard', 'NativeDinoDig']
+    entries = {}
+    phase = '.launching' if args.charge == 5 else '.listening'
+    for key in ('tiles', 'stack', 'slice', 'sprint', 'rise', 'glide'):
+        entries[key] = ('ArcadeChargeScene(game:.' + key + ',target:"rrrr",reps:' + str(args.charge)
+            + ',total:5,phase:' + phase + ',status:"' + ('Game ready!' if args.charge == 5 else 'Your turn')
+            + '",echo:"' + ('echo-cheer' if args.charge == 5 else 'echo-listen') + '",canReplay:'
+            + ('false' if args.charge == 5 else 'true') + ',close:{},pause:{},replay:{_ in}) { EmptyView() }')
+power_names = dict(re.findall(r'"(\w+)": \.init\("([^"]+)"', src('VoicePowers')))
 calls = []
 for key, view in entries.items():
     if key not in ('slice','tiles','stack','sprint','rise','glide','feed'):
@@ -401,10 +497,15 @@ for key, view in entries.items():
         simple = 'true' if args.simple else 'false'
         help_request = '{ _ in false }' if key in supports_help else 'nil'
         view += rf'.environment(\.speechGameProgress, NativeSpeechGameProgress(count:{count},advance:{{}},wordIndex:0,isSimple:{simple},requestHelp:{help_request}))'
+    if key in ('bubbles','peekaboo','dino'):
+        picture = 'word:"rocket", emoji:"🚀"' if args.turn else 'word:"ball", emoji:"⚽️"'
+        view += r'.environment(\.discoveryTarget, .init(' + picture + '))'
     if args.powered:
         view = view.replace('requestHelp:', 'voicePower:{true},requestHelp:')
         if key in ('slice','tiles','stack','sprint','rise','glide'):
             view += r'.environment(\.arcadePowerEffect, NativeArcadePowerEffect(speed:0.55,revision:1))'
+    if args.turn and key not in ('slice','tiles','stack','sprint','rise','glide','feed'):
+        view += '.overlay { WordTurnPanel(word:"rocket", marked:AttributedString("rocket"), emoji:"🚀", echo:"echo-listen", status:"Your turn", heard:1, required:2, listening:true, canReplay:true, canPause:true, reward:' + json.dumps(power_names[key], ensure_ascii=False) + ',close:{}, pause:{}, replay:{}) }'
     calls.append(f'try capture("{key}", {view})')
     if key == 'robot':
         calls.append(rf'try capture("robot-probe", {view}.environment(\.probeButton, true))')

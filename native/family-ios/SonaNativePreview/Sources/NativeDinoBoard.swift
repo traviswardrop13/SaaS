@@ -20,6 +20,9 @@ struct NativeDinoDigRound: View {
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var motor: NativeDinoDig?
+    @Environment(\.arcadeBuddy) private var buddy
+    @State private var buddyArt: [String: UIImage] = [:]
+    @State private var lastRub = -1.0
     @State private var failed = false
     @State private var lastTick: TimeInterval?
     @State private var roundID = UUID()
@@ -29,20 +32,37 @@ struct NativeDinoDigRound: View {
         Group {
             if let motor {
                 VStack(spacing: 8) {
-                    Text("Today: \(motor.dino.name)").font(.headline).accessibilityIdentifier("dino-name")
-                    NativeDinoCollectionRow(catalog: motor.catalog, collection: motor.collection)
-                        .frame(height: 55)
+                    HStack(spacing: 6) {
+                        Text(motor.dino.name)
+                            .font(.system(.headline, design: .rounded).weight(.heavy))
+                            .accessibilityIdentifier("dino-name")
+                        Spacer(minLength: 2)
+                        Label("\(motor.found) / \(motor.dino.bones.count)", systemImage: "pawprint.fill")
+                            .font(.system(.headline, design: .rounded).weight(.heavy))
+                            .accessibilityLabel("\(motor.found) bones found")
+                    }
+                    .padding(.horizontal, 16).padding(.vertical, 9)
+                    .background(.white.opacity(0.9), in: Capsule())
                     GeometryReader { geometry in
-                        let drawSize = CGSize(width: min(geometry.size.width, geometry.size.height * 440 / 560), height: geometry.size.height)
+                        let width = min(geometry.size.width, geometry.size.height * 440 / 560)
+                        let drawSize = CGSize(width: width, height: min(geometry.size.height, width * 1.48))
                         let powered = scenePhase == .active && progress?.hasVoicePower == true
                         Canvas { context, size in
                             NativeDinoDrawing.scene(motor, context: context, size: size, reduceMotion: reduceMotion, powered: powered)
                         }
+                            .overlay { partners(motor, size: drawSize) }
                             .clipShape(RoundedRectangle(cornerRadius: 22))
+                            .overlay { RoundedRectangle(cornerRadius: 22).strokeBorder(.white.opacity(0.9), lineWidth: 4) }
+                            .shadow(color: .brown.opacity(0.32), radius: 5, y: 5)
                             .contentShape(Rectangle())
                             .gesture(DragGesture(minimumDistance: 0).onChanged { value in
                                 guard progress?.isMoveActive != false, scenePhase == .active else { return }
+                                guard motor.phase == .ready, motor.pit.contains(value.location) else { return }
                                 self.motor?.rub(at: value.location, powered: progress?.hasVoicePower == true)
+                                if motor.clock - lastRub >= 0.18 {
+                                    lastRub = motor.clock
+                                    audio.play("brush", volume: progress?.effectsVolume)
+                                }
                             }.onEnded { _ in self.motor?.endStroke() })
                             .frame(width: drawSize.width, height: drawSize.height)
                             .position(x: geometry.size.width / 2, y: geometry.size.height / 2)
@@ -54,18 +74,32 @@ struct NativeDinoDigRound: View {
                             .accessibilityAction(named: "Brush next patch", brush)
                             .accessibilityIdentifier("dino-sand")
                     }
+                    NativeDinoCollectionRow(catalog: motor.catalog, collection: motor.collection)
+                        .frame(height: 48)
+                        .padding(.horizontal, 8).padding(.vertical, 3)
+                        .background(.white.opacity(0.68), in: RoundedRectangle(cornerRadius: 16))
                     HStack {
                         Text(status(motor)).font(.subheadline.weight(.semibold)).frame(maxWidth: .infinity, alignment: .leading)
-                        Button("Brush next patch", action: brush).buttonStyle(.bordered)
+                        Button("Brush next patch", action: brush).buttonStyle(.borderedProminent)
                             .disabled(motor.phase != .ready || progress?.isMoveActive == false)
                             .accessibilityIdentifier("dino-brush")
                     }
+                    .padding(.horizontal, 10).padding(.vertical, 6)
+                    .background(.white.opacity(0.92), in: RoundedRectangle(cornerRadius: 16))
                 }
             } else if failed {
                 VStack(spacing: 12) { Text("Sona couldn’t open the dig."); Button("Try again") { roundID = UUID() } }
             } else { ProgressView("Opening the dig") }
         }
         .task(id: roundID) { await load() }
+        .task(id: buddy) {
+            var art: [String: UIImage] = [:]
+            for pose in ["rest", "cheer"] {
+                art[pose] = try? await NativeArtworkLoader.shared.image(path: "/assets/crafted/buddy-\(buddy)-\(pose).webp")
+                guard !Task.isCancelled else { return }
+            }
+            buddyArt = art
+        }
         .onReceive(clock) { _ in tick() }
         .onChange(of: progress?.isMoveActive) { active in
             if active != false { earnBrush() }
@@ -78,8 +112,33 @@ struct NativeDinoDigRound: View {
         }
         .onDisappear { lastTick = nil; audio.stop() }
     }
+    private func partners(_ motor: NativeDinoDig, size: CGSize) -> some View {
+        let excited = motor.phase == .placed || motor.phase == .awake
+        let side = min(82, size.width * 0.155)
+        let jump = excited && !reduceMotion ? sin(motor.phaseProgress * .pi) * side * 0.32 : 0
+        return HStack {
+            Group {
+                if let friend = buddyArt[excited ? "cheer" : "rest"] {
+                    Image(uiImage: friend).resizable().scaledToFit()
+                } else {
+                    Image("buddy-\(buddy)").resizable().scaledToFit().clipShape(Circle())
+                }
+            }
+            .frame(width: side, height: side)
+            .rotationEffect(.degrees(jump / 2))
+            Spacer()
+            Image(excited ? "echo-cheer" : "echo-welcome").resizable().scaledToFit()
+                .frame(width: side, height: side)
+                .rotationEffect(.degrees(-jump / 2))
+        }
+        .padding(.horizontal, size.width * 0.03)
+        .shadow(color: .brown.opacity(0.38), radius: 3, y: 4)
+        .offset(y: size.height * 0.015 - jump)
+        .allowsHitTesting(false).accessibilityHidden(true)
+    }
+
     private func load() async {
-        failed = false; motor = nil; lastTick = nil
+        failed = false; motor = nil; lastTick = nil; lastRub = -1
         do {
             let catalog = try NativeDinoCatalog.load()
             let collection = try await access?.load() ?? .empty
@@ -241,10 +300,32 @@ private enum NativeDinoDrawing {
         if let soil=image("dino-soil") { dig.draw(Image(uiImage:soil),in:pit) }
         if let b=m.currentBone, m.phase == .ready || m.phase == .found { bone(b,context:dig,origin:m.boneOrigin,scale:m.boneScale,ghost:false) }
         if m.phase == .ready || m.phase == .found {
-            for row in 0..<NativeDinoDig.rows { for col in 0..<NativeDinoDig.columns where !m.cleared.contains(row*NativeDinoDig.columns+col) {
-                let r=CGRect(x:pit.minX+Double(col)/28*pit.width,y:pit.minY+Double(row)/14*pit.height,width:pit.width/28+1,height:pit.height/14+1)
-                dig.fill(Path(r),with:.color(color((row+col)%3==0 ? "#F6DCA8":"#EBC48A")))
-            } }
+            // Paint a single sand surface. Overlapping round cutouts feather
+            // the edge of a stroke while the original motor owns coverage.
+            var sand = dig
+            let dx = pit.width / Double(NativeDinoDig.columns)
+            let dy = pit.height / Double(NativeDinoDig.rows)
+            var holes = Path()
+            for cell in m.cleared {
+                let x = pit.minX + Double(cell % NativeDinoDig.columns) * dx
+                let y = pit.minY + Double(cell / NativeDinoDig.columns) * dy
+                holes.addEllipse(in: CGRect(x: x - dx * 0.22, y: y - dy * 0.22, width: dx * 1.44, height: dy * 1.44))
+            }
+            if !holes.isEmpty { sand.clip(to: holes, options: .inverse) }
+            if m.phase == .found { sand.opacity = 1 - m.phaseProgress }
+            if let texture = image("dino-sand") { sand.draw(Image(uiImage: texture), in: pit) }
+            else { sand.fill(Path(pit), with: .color(color("#EBC48A"))) }
+            if !reduceMotion, let tip = m.brushCenter, m.phase == .ready {
+                for i in 0..<14 {
+                    let angle = Double(i) * 2.4
+                    let age = (m.clock * 3.8 + Double(i) * 0.618).truncatingRemainder(dividingBy: 1)
+                    let radius = m.brushRadius(powered: powered) + age * 18
+                    let x = tip.x + cos(angle) * radius
+                    let y = tip.y + sin(angle) * radius - 9 * sin(age * .pi)
+                    let grain = Path(ellipseIn: CGRect(x: x, y: y, width: 3.5, height: 3.5))
+                    dig.fill(grain, with: .color(color("#FFF1BD").opacity(1 - age)))
+                }
+            }
             if powered, m.phase == .ready {
                 // Match the actual eraser footprint. Before the first stroke
                 // park it on the sand, without giving away the hidden bone.
@@ -267,6 +348,20 @@ private enum NativeDinoDrawing {
         }
         context.stroke(Path(roundedRect:pit,cornerRadius:22),with:.color(color("#A8693A")),lineWidth:4)
         if m.glow { context.stroke(Path(ellipseIn:m.digRect.insetBy(dx:-6,dy:-8)),with:.color(.yellow),lineWidth:4) }
+        if m.phase == .placed, m.found > 0, !reduceMotion {
+            let bone = m.dino.bones[m.found - 1]
+            let x = m.boardOrigin.x + bone.at[0] * m.boardScale
+            let y = m.boardOrigin.y + bone.at[1] * m.boardScale
+            let t = m.phaseProgress
+            for i in 0..<12 {
+                let angle = Double(i) * .pi / 6
+                let radius = size.width * (0.07 + 0.15 * t)
+                let center = CGPoint(x: x + radius * cos(angle), y: y + radius * sin(angle))
+                var star = context.resolve(Image(systemName: "sparkle"))
+                star.shading = .color(color("#FFF9AE").opacity(1 - t))
+                context.draw(star, in: CGRect(x: center.x - 5, y: center.y - 5, width: 10, height: 10))
+            }
+        }
         if m.phase == .flying, let b=m.currentBone {
             let k=m.phaseProgress,e=reduceMotion ? 1:1-pow(1-k,3),target=CGPoint(x:m.boardOrigin.x+b.at[0]*m.boardScale,y:m.boardOrigin.y+b.at[1]*m.boardScale)
             let point=CGPoint(x:m.boneOrigin.x+(target.x-m.boneOrigin.x)*e,y:m.boneOrigin.y+(target.y-m.boneOrigin.y)*e-(reduceMotion ? 0:sin(k*Double.pi)*size.height*0.12))

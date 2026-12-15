@@ -20,6 +20,7 @@ import SwiftUI
     @State private var lastPlayTick: TimeInterval?
     @State private var startingHearts = 3
     @State private var leavingBoard = false
+    @StateObject private var stackTower = StackTowerCarry()
     @StateObject private var power: NativeArcadePowerController
     @Environment(\.scenePhase) private var scenePhase
     private let timer = Timer.publish(every: 0.2, on: .main, in: .common).autoconnect()
@@ -85,6 +86,7 @@ import SwiftUI
             finishBoard(segment, lost: true)
         })
         .id(segment)
+        .environment(\.stackTowerCarry, stackTower)
         .environment(\.guidedReplay, { depart(to: onReplay) })
         .environment(\.guidedArcadeExit, { depart(to: onExit) })
         .environment(\.guidedArcadeRestoredLives, run.restoredLives)
@@ -92,7 +94,7 @@ import SwiftUI
         .environment(\.arcadePowerEffect, NativeArcadePowerEffect(
             speed: power.speedFactor, suppressesAudio: power.suppressesGameAudio, revision: power.powerRevision))
         .environment(\.willPlayArcadeGameAudio, { power.willPlayGameAudio(duration: $0) })
-        .safeAreaInset(edge: .bottom) {
+        .safeAreaInset(edge: .bottom, spacing: 0) {
             if !run.didFinish {
                 powerBar(segment.stage)
             }
@@ -166,7 +168,7 @@ import SwiftUI
                 } label: {
                     HStack(spacing: 6) {
                         if power.isAsking {
-                            Image("echo-listen").resizable().scaledToFit().frame(width: 34, height: 34)
+                            NativeSetupArtworkImage(path: "/assets/crafted/echo-listen.webp").frame(width: 34, height: 34)
                                 .accessibilityHidden(true)
                         } else {
                             VoicePowerSeal(symbol: "bolt.fill", size: 28)
@@ -185,10 +187,13 @@ import SwiftUI
                 .accessibilityIdentifier("guided-arcade-sound-power")
             }
         }
-        .padding(.horizontal, 18)
-        .padding(.vertical, 2)
+        .padding(.horizontal, 14)
+        .frame(minHeight: 46)
         .foregroundStyle(SonaPalette.ink)
-        .background(SonaPalette.paper)
+        .background(Color(red: 1, green: 0.98, blue: 0.92), in: Capsule())
+        .shadow(color: .black.opacity(0.16), radius: 4, y: 3)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 4)
     }
 
     @ViewBuilder private var overlay: some View {

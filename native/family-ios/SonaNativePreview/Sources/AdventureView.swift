@@ -45,6 +45,17 @@ struct AdventureView: View {
     private var pages: [NativeAdventurePage] { phase == .ending ? ending : intro }
     private var current: NativeAdventurePage? { pages.indices.contains(page) ? pages[page] : nil }
     private var pageToken: String { "\(phase)-\(page)-\(story?.id ?? "")" }
+    private var followingPage: NativeAdventurePage? {
+        switch phase {
+        case .cover: return intro.first
+        case .intro, .ending:
+            if pages.indices.contains(page + 1) { return pages[page + 1] }
+            return phase == .intro && story?.talk == true ? ending.first : nil
+        case .gameBoundary: return ending.first
+        case .complete: return nil
+        }
+    }
+
     private var waitingForWord: Bool {
         spokenReading != nil && story?.talk == true && !readOnly && (phase == .intro || phase == .ending) && current?.key != nil &&
             (processedPage != pageToken || playback.moment != nil)
@@ -149,8 +160,12 @@ struct AdventureView: View {
         .preferredColorScheme(.light)
         .task { load() }
         .task(id: pageToken) { await preparePage() }
-        .nativeReminderAudioOwner(playback) { $0.stop() }
-        .onDisappear { playback.stop() }
+        .task(id: followingPage?.art) {
+            guard let next = followingPage else { return }
+            _ = try? await NativeArtworkLoader.shared.image(path: next.art)
+        }
+        .nativeReminderAudioOwner(playback) { $0.leaveReader() }
+        .onDisappear { playback.leaveReader() }
         .onChange(of: scenePhase) { if $0 != .active { playback.pauseNarration() } }
         .onChange(of: targetSound) { _ in reset() }
         .onChange(of: day) { _ in reset() }
@@ -168,14 +183,14 @@ struct AdventureView: View {
                     playback.stop(keepCaptionReplay: true)
                     processedPage = pageToken
                 }, onExit: { dismiss() }, onMicrophoneAllowed: spokenReading.rememberPermission,
-                onSkip: { finishWord(story) }, acousticCarry: playback.acousticCarry,
+                onSkip: { finishWord(story) }, acousticCarry: playback.acousticCarry, voice: playback.narration,
                 emphasizedWord: NativeSpeechEmphasis.formatted(playback.promptPieces, fallback: moment.word))
             .id(moment.id)
         } else if playback.needsResume {
             Button("Resume reading") { Task { await preparePage() } }
                 .buttonStyle(.borderedProminent).frame(minHeight: 44)
         } else if waitingForWord {
-            ProgressView("Opening the page").padding(12)
+            ReadingEchoTurn(speaking: playback.narrating)
         } else {
             controls(story)
         }
@@ -183,12 +198,20 @@ struct AdventureView: View {
 
     private func preparePage(asCaptionOnly: Bool = false) async {
         playback.stop()
-        guard let story, let spokenReading, let page = current, phase == .intro || phase == .ending else { return }
+        guard let story, let spokenReading else { return }
+        if phase == .cover, let first = intro.first, scenePhase == .active {
+            let input = NativeReadingPageInput(title: story.title, sound: story.sound ?? "",
+                caption: first.caption(simple: isSimple), word: nil)
+            await playback.prepareCover(input, using: spokenReading)
+            return
+        }
+        guard let page = current, phase == .intro || phase == .ending else { return }
         let current = pageToken
         let input = NativeReadingPageInput(title: story.title, sound: story.sound ?? "",
             caption: page.caption(simple: isSimple), word: story.talk ? page.key : nil)
         await playback.prepare(input, using: spokenReading, mode: .talkingStory,
-                               readOnly: readOnly || unavailableMicrophonePage == current || asCaptionOnly)
+                               readOnly: readOnly || unavailableMicrophonePage == current || asCaptionOnly,
+                               nextCaption: followingPage?.caption(simple: isSimple))
         if current == pageToken && !Task.isCancelled { processedPage = current }
     }
 
@@ -535,7 +558,6 @@ private struct AdventureIllustration: View {
         .background(AdventureColors.teal.opacity(0.05))
         .task(id: path + "|\(retry)") {
             guard localName == nil else { return }
-            image = nil
             failed = false
             do {
                 let ready = try await NativeArtworkLoader.shared.image(path: path)
@@ -543,6 +565,7 @@ private struct AdventureIllustration: View {
                 image = ready
             } catch {
                 guard !Task.isCancelled else { return }
+                image = nil
                 failed = true
             }
         }
