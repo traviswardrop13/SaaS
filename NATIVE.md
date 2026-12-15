@@ -129,21 +129,22 @@ Same config; Google Play is $25 once and reviews faster.
 The web sells one yearly plan at two tiers — $59.99 for the first 50 families,
 $99.99 after — and `/api/checkout` decides which at the moment of purchase
 from a live Stripe count (`lib/charter.ts`). None of that reaches the App
-Store build, and it must not try to: the native paywall's figure comes from
-App Store Connect through RevenueCat (`iapProduct` → `priceString`), and
-`subscribe.html`'s native card deliberately states no dollars and no
-comparison, because a number written in this repo would out-argue the one ASC
-actually charges.
+Store build, and it must not try to. The native card (`#iapCard`) shows the
+strings RevenueCat returns from App Store Connect. `$59.99/yr` and `$5.99/wk`
+in the markup are placeholders until that answer arrives. A per-week reading
+of the yearly price, and a "best value" tag, are painted only when those live
+numbers support them. Charter copy stays off this card: a "first 50 families"
+line over a price App Store Connect controls is the same untrue promise the
+web half was built to avoid.
 
 To mirror the charter tier on iOS, the work is in App Store Connect, not here:
 either an **introductory offer** on `com.speaksona.app.annual` (a discounted
 first year — but ASC applies it per Apple ID, not per "first 50", so the cap
 cannot be enforced there), or a **second product** at the standard price that
-the app switches to once the web count closes. Neither exists today. Until one
-does, iOS simply sells the annual product at whatever ASC lists, and the
-native card describes exactly that. Do not add charter copy to the native
-card ahead of the ASC change: a card that says "first 50 families" over a
-price ASC controls is the same untrue promise the web half was built to avoid.
+the app switches to once the web count closes. Neither exists today. The
+paywall below does not use an introductory offer. Do not add one to the
+yearly product to imitate the charter price — the card would not say so, and
+Apple would still grant it.
 
 ## Caseload Premium is web-only (24 Sep 2026)
 
@@ -158,8 +159,60 @@ caseload is covered gets Premium from the server's coverage answer, the way a
 web subscription is recognised. The clinician's link opens in Safari, and the
 app keeps separate storage, so the link state (the code and the enrolment
 ticket) travels into the app through the move-in code; the app then asks
-`/api/slp/covered` itself. The cached answer never travels. A parent's own Premium in the app stays the
-existing annual in-app purchase, priced in App Store Connect. Apple accepts
+`/api/slp/covered` itself. The cached answer never travels. A parent's own Premium in the app is the
+yearly or weekly in-app purchase below, priced in App Store Connect. Apple accepts
 access bought elsewhere only while the app also sells Premium itself and never
 points a parent at buying outside it — so no page inside the app may mention
 the clinician plan or a web price.
+
+## The iOS paywall — two plans, no free trial
+
+`#iapCard` in `public/subscribe.html` is the only paywall the iOS shell shows.
+The web Stripe card (`#pickCard`) is a separate decision and still describes
+the web yearly plan and its 3-day trial. This section is the iPhone card only.
+
+What a parent sees once family pricing is on:
+
+- **Yearly**, selected by default. `Sona.iapProduct("annual")` supplies the
+  price string. Until it arrives the row shows **$59.99/yr**.
+- **Weekly**, second. Product id `com.speaksona.app.weekly`, placeholder
+  **$5.99/wk**. If RevenueCat does not return that product, the weekly row
+  stays hidden and yearly still purchases. The card does not break.
+- No free-trial sentence, no "3 days free" tag, no trial timeline, and no
+  "no charge today". The button says "Continue with yearly" or "Continue
+  with weekly", then Apple's own sheet confirms the charge.
+- "Works out to under $X a week" is the next currency unit above price ÷ 52.
+  When the store sends a currency code, the phone formats it. Without one,
+  only a simple price such as `$59.99` or `59,99 €` is rewritten. A grouped
+  price (`1 299,00 €`, `¥12,000`) with no currency code hides the line rather
+  than printing a broken number. "Best value" is shown only when the weekly
+  product is actually for sale, both prices are the same currency, and a year
+  of weekly would cost more than yearly. No percentage-off and no dollar
+  amount "saved".
+
+`IAP_PRODUCTS` in `public/sona.js` is `annual`, `weekly`, and `monthly`.
+`iapProduct` and `iapPurchase` accept all three. Monthly is not on the card;
+the id stays so an existing monthly subscriber can restore.
+
+**This card is not on screen while `FREE_MODE` is true** (`public/sona.js` and
+`lib/pricing.ts`, kept in agreement by `tests/freetest.mjs`). Turning pricing
+on is a separate decision from this paywall. The iOS app loads
+`speaksona.com`, so a deploy of this site is what families see — there is no
+App Store review for the HTML.
+
+Before that deploy, in App Store Connect and RevenueCat:
+
+1. Create the auto-renewable product `com.speaksona.app.weekly` (the price
+   you intend, the card's placeholder is $5.99), in the same subscription
+   group as yearly, attached to the RevenueCat `full` entitlement. Until it
+   exists, the app hides weekly.
+2. Remove any introductory offer or free trial on `com.speaksona.app.annual`.
+   The card no longer tells a parent about free days. If the offer is still
+   configured, Apple grants it and the card is wrong.
+3. Confirm the yearly price App Store Connect will charge. The card prints
+   that live string. $59.99 is only the placeholder.
+
+Do not flip `FREE_MODE` in the same breath as creating the product unless
+both are ready. A deploy with the switch off and no weekly product is safe
+(weekly hides). A deploy that still describes a trial Apple no longer gives,
+or a trial the card stopped mentioning, is not.

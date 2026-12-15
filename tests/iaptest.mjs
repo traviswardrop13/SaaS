@@ -1,7 +1,8 @@
 // Apple IAP rail (native shell): with a mocked Capacitor+Purchases bridge,
-// subscribe.html must show the Apple paywall — $59.99/yr (3-day trial), the
-// only plan since monthly was retired — with no Stripe cards (3.1.1 hygiene), the required
-// Restore + Terms/Privacy links and full auto-renew terms; purchase →
+// subscribe.html must show the Apple paywall — yearly $59.99/yr selected by
+// default, weekly $5.99/wk beside it, no free trial — with no Stripe cards
+// (3.1.1 hygiene), the required Restore + Terms/Privacy links and full
+// auto-renew terms; purchase →
 // unlock on the "full" entitlement, restore → unlock, and today.html must
 // quiet-sync entitlements on load. Web (no bridge) keeps the Stripe picker.
 // The pricing switch has flipped eleven times in seven weeks, so every paid
@@ -54,10 +55,30 @@ await page.addInitScript(() => {
         configure: async () => { window.__iap.configured++; },
         getProducts: async ({ productIdentifiers }) => {
           const id = (productIdentifiers || [])[0] || "com.speaksona.app.annual";
-          const price = id.indexOf("monthly") > -1 ? "$9.99" : "$59.99";
-          return { products: [{ identifier: id, priceString: price }] };
+          window.__iap.asked = (window.__iap.asked || []).concat([id]);
+          // The weekly product does not exist in App Store Connect yet. The
+          // paywall must hide that row instead of offering a price Apple
+          // cannot charge. __iapNoWeekly is that store.
+          if (id.indexOf("weekly") > -1 && localStorage.getItem("__iapNoWeekly") === "1") return { products: [] };
+          // __iapPriceOverride is a {annual, weekly} map of store products, so
+          // a localized price can be painted without changing the USD default.
+          try {
+            const over = JSON.parse(localStorage.getItem("__iapPriceOverride") || "null");
+            const row = over && over[id.indexOf("weekly") > -1 ? "weekly" : id.indexOf("monthly") > -1 ? "monthly" : "annual"];
+            if (row) return { products: [Object.assign({ identifier: id }, row)] };
+          } catch (e) {}
+          const weekly = id.indexOf("weekly") > -1;
+          const monthly = id.indexOf("monthly") > -1;
+          const price = weekly ? "$5.99" : monthly ? "$9.99" : "$59.99";
+          const amount = weekly ? 5.99 : monthly ? 9.99 : 59.99;
+          return { products: [{ identifier: id, priceString: price, price: amount }] };
         },
-        purchaseStoreProduct: async () => { window.__iap.purchases++; setEnt(true); return info(); },
+        purchaseStoreProduct: async (args) => {
+          window.__iap.purchases++;
+          window.__iap.last = (args && args.product && args.product.identifier) || "";
+          setEnt(true);
+          return info();
+        },
         restorePurchases: async () => { window.__iap.restores++; setEnt(true); return info(); },
         // __iapFail lets a test make Apple UNREACHABLE, which is a different
         // answer from "not entitled" and must be treated differently.
@@ -77,6 +98,15 @@ let t = await page.evaluate(() => ({
   pick: document.getElementById("pickCard").style.display,
   founding: getComputedStyle(document.getElementById("foundingCard")).display,
   price: document.getElementById("iapPrice").textContent,
+  week: document.getElementById("iapWeekPrice").textContent,
+  weekHidden: document.getElementById("iapPlanWeekly").hidden,
+  annualOn: document.getElementById("iapPlanAnnual").getAttribute("aria-checked"),
+  weeklyOn: document.getElementById("iapPlanWeekly").getAttribute("aria-checked"),
+  buy: document.getElementById("iapBuy").textContent,
+  equiv: document.getElementById("iapAnnualEquiv").textContent,
+  tag: getComputedStyle(document.getElementById("iapAnnualTag")).display,
+  tl: !!document.getElementById("iapTL"),
+  line: document.getElementById("planLine").textContent,
   body: document.getElementById("iapCard").textContent,
   restore: !!document.getElementById("iapRestore"),
 }));
@@ -85,9 +115,23 @@ ok("Stripe cards never render in the shell", t.pick !== "block" && t.founding ==
 ok("the live App Store price is painted onto the card", /\$59\.99/.test(t.price), String(t.price));
 ok("required furniture: Restore + Terms + Privacy + auto-renew terms",
   t.restore && /Terms of Use/.test(t.body) && /Privacy/.test(t.body) && /renews unless canceled/.test(t.body));
-// Apple requires the price, period and cancellation terms on the paywall itself
-ok("yearly offer: price, trial and cancel terms all stated",
-  /\$59\.99/.test(t.body) && /3 days free/i.test(t.body) && /cancel/i.test(t.body));
+// Apple requires the price, period and cancellation terms on the paywall itself.
+// The free trial is gone from this card: yearly and weekly are charged when
+// the parent confirms with Apple. The web card still has its own 3-day trial.
+ok("yearly offer: price, period and cancel terms, and no free trial",
+  /\$59\.99/.test(t.body) && /year/i.test(t.body) && /cancel/i.test(t.body) &&
+  !/3 days free/i.test(t.body) && !/free trial/i.test(t.body) && !/no charge today/i.test(t.body) && !t.tl,
+  t.body.slice(0, 280));
+ok("weekly is the second option, at the live weekly price",
+  t.weekHidden === false && /\$5\.99/.test(t.week) && /week/i.test(t.body), JSON.stringify({ week: t.week, hidden: t.weekHidden }));
+ok("yearly is selected by default",
+  t.annualOn === "true" && t.weeklyOn === "false" && /yearly/i.test(t.buy), JSON.stringify({ annualOn: t.annualOn, weeklyOn: t.weeklyOn, buy: t.buy }));
+ok("the yearly per-week line is computed from the live price, not a rounded-down claim",
+  /under \$1\.16 a week/i.test(t.equiv), t.equiv);
+ok("best value shows only because the live weekly price costs more across a year",
+  t.tag !== "none", t.tag);
+ok("the header names both plans and does not promise free days",
+  /yearly or weekly/i.test(t.line) && !/3 days free/i.test(t.line) && !/\$/.test(t.line), t.line);
 // Monthly was retired 18 Sep 2026. Apple's paywall must not show a product a
 // tap cannot buy, and the retirement must not quietly drag the yearly price
 // down with it — so this pins the ABSENCE of the tier and the survival of the
@@ -101,15 +145,29 @@ ok("SLP proof strip on the native paywall", /Rachel/.test(t.body) && /speech-lan
 ok("the Apple card names the plan Sona Premium, never a bare 'Sona Yearly'",
   /Sona Premium — /.test(t.body) && !/Sona Yearly/.test(t.body) && !/keep Sona(?! Premium)/.test(t.body), t.body.slice(0, 200));
 
+// Choosing weekly must change what the button buys, and choosing yearly again
+// must put the default back — the purchase below is the yearly one.
+await page.evaluate(() => document.getElementById("iapPlanWeekly").click());
+t = await page.evaluate(() => ({
+  weekly: document.getElementById("iapPlanWeekly").getAttribute("aria-checked"),
+  annual: document.getElementById("iapPlanAnnual").getAttribute("aria-checked"),
+  buy: document.getElementById("iapBuy").textContent,
+}));
+ok("choosing weekly selects it and names it on the button",
+  t.weekly === "true" && t.annual === "false" && /weekly/i.test(t.buy), JSON.stringify(t));
+await page.evaluate(() => document.getElementById("iapPlanAnnual").click());
+
 // ── purchase → entitlement unlock → sub cached ──
 await page.evaluate(() => document.getElementById("iapBuy").click());
 await page.waitForTimeout(700);
 t = await page.evaluate(() => ({
   n: window.__iap.purchases,
+  last: window.__iap.last,
   sub: JSON.parse(localStorage.getItem("sona.sub.v1") || "{}"),
   card: document.getElementById("iapCard").style.display,
 }));
 ok("purchase drives Apple's sheet once", t.n === 1);
+ok("the default purchase is the yearly product", t.last === "com.speaksona.app.annual", t.last);
 ok("entitlement unlocks the app (source: apple)", t.sub.active === true && t.sub.source === "apple");
 ok("paywall dismisses on success", t.card === "none");
 
@@ -121,6 +179,8 @@ ok("paywall dismisses on success", t.card === "none");
   ok("the monthly product id survives for RESTORE, though nothing sells it",
     /monthly: "com\.speaksona\.app\.monthly"/.test(sona),
     "an existing monthly subscriber must still be recognised on a reinstall");
+  ok("the weekly product id is offered beside yearly",
+    /weekly: "com\.speaksona\.app\.weekly"/.test(sona));
   const sub = readFileSync(ROOT + "/subscribe.html", "utf8");
   ok("…and no surface offers it any more",
     !/iapBuyMo|buyMonth|planMonth|iapPlanMo/.test(sub),
@@ -134,6 +194,79 @@ await page.evaluate(() => document.getElementById("iapRestore").click());
 await page.waitForTimeout(600);
 t = await page.evaluate(() => ({ n: window.__iap.restores, sub: JSON.parse(localStorage.getItem("sona.sub.v1") || "{}"), msg: document.getElementById("iapMsg").textContent }));
 ok("restore unlocks + confirms", t.n === 1 && t.sub.active === true && /Restored/.test(t.msg));
+
+// ── weekly purchase, and a store that does not have weekly yet ──
+await page.evaluate(() => { localStorage.removeItem("sona.sub.v1"); localStorage.setItem("__iapEntitled", "0"); localStorage.removeItem("__iapNoWeekly"); });
+await page.goto("http://localhost:8147/subscribe.html"); await page.waitForTimeout(900);
+await page.evaluate(() => document.getElementById("iapPlanWeekly").click());
+await page.evaluate(() => document.getElementById("iapBuy").click());
+await page.waitForTimeout(700);
+t = await page.evaluate(() => ({ last: window.__iap.last, n: window.__iap.purchases, sub: JSON.parse(localStorage.getItem("sona.sub.v1") || "{}") }));
+ok("choosing weekly buys the weekly product", t.n === 1 && t.last === "com.speaksona.app.weekly" && t.sub.active === true, JSON.stringify(t));
+
+await page.evaluate(() => { localStorage.removeItem("sona.sub.v1"); localStorage.setItem("__iapEntitled", "0"); localStorage.setItem("__iapNoWeekly", "1"); });
+await page.goto("http://localhost:8147/subscribe.html"); await page.waitForTimeout(900);
+t = await page.evaluate(() => ({
+  hidden: document.getElementById("iapPlanWeekly").hidden,
+  visible: document.getElementById("iapCard").innerText,
+  tag: getComputedStyle(document.getElementById("iapAnnualTag")).display,
+  line: document.getElementById("planLine").textContent,
+  annualOn: document.getElementById("iapPlanAnnual").getAttribute("aria-checked"),
+  price: document.getElementById("iapPrice").textContent,
+}));
+ok("a missing weekly product hides that option and still sells yearly",
+  t.hidden === true && /\$59\.99/.test(t.price) && !/\$5\.99/.test(t.visible) && !/weekly/i.test(t.visible) &&
+  t.tag === "none" && t.annualOn === "true" && !/weekly/i.test(t.line),
+  JSON.stringify(t));
+await page.evaluate(() => document.getElementById("iapBuy").click());
+await page.waitForTimeout(700);
+t = await page.evaluate(() => ({ last: window.__iap.last, n: window.__iap.purchases }));
+ok("…and the button still buys yearly", t.n === 1 && t.last === "com.speaksona.app.annual", JSON.stringify(t));
+
+// Localized store prices. The per-week line is a claim, so a format we cannot
+// rewrite honestly is hidden rather than shown garbled. A currency code is
+// formatted by the browser; a simple "59,99 €" can be rewritten; a grouped
+// "1 299,00 €" cannot.
+{
+  const show = async (annual, weekly) => {
+    await page.evaluate((o) => {
+      localStorage.removeItem("sona.sub.v1");
+      localStorage.setItem("__iapEntitled", "0");
+      localStorage.removeItem("__iapNoWeekly");
+      localStorage.setItem("__iapPriceOverride", JSON.stringify({ annual: o.annual, weekly: o.weekly }));
+    }, { annual, weekly });
+    await page.goto("http://localhost:8147/subscribe.html"); await page.waitForTimeout(900);
+    return page.evaluate(() => ({
+      price: document.getElementById("iapPrice").textContent,
+      week: document.getElementById("iapWeekPrice").textContent,
+      equiv: document.getElementById("iapAnnualEquiv").textContent,
+      equivShown: document.getElementById("iapAnnualEquiv").style.display,
+      tag: getComputedStyle(document.getElementById("iapAnnualTag")).display,
+    }));
+  };
+  t = await show(
+    { priceString: "59,99 €", price: 59.99, currencyCode: "EUR" },
+    { priceString: "5,99 €", price: 5.99, currencyCode: "EUR" });
+  ok("a euro price from the store is painted as the store wrote it", /59,99 €/.test(t.price) && /5,99 €/.test(t.week), JSON.stringify(t));
+  ok("…and the per-week line is formatted as euros, not pasted into the old string",
+    /under €1\.16 a week/.test(t.equiv) && !/59,99/.test(t.equiv), t.equiv);
+  t = await show(
+    { priceString: "59,99 €", price: 59.99 },
+    { priceString: "5,99 €", price: 5.99 });
+  ok("a simple comma-decimal price still rewrites when the store sent no currency code",
+    /under 1,16 € a week/.test(t.equiv), t.equiv);
+  t = await show(
+    { priceString: "1\u202f299,00 €", price: 1299 },
+    { priceString: "24,98 €", price: 24.98 });
+  ok("a grouped price with no currency code hides the per-week line instead of garbling it",
+    t.equiv === "" && t.equivShown === "none" && !/24\.99/.test(t.price) && /1\u202f299,00 €/.test(t.price), JSON.stringify(t));
+  t = await show(
+    { priceString: "¥7,800", price: 7800, currencyCode: "JPY" },
+    { priceString: "¥230", price: 230, currencyCode: "JPY" });
+  ok("a zero-decimal currency is not read as if its grouping comma were cents",
+    /under ¥151 a week/.test(t.equiv) && !/7,800/.test(t.equiv) && !/150\.00/.test(t.equiv), t.equiv);
+  await page.evaluate(() => localStorage.removeItem("__iapPriceOverride"));
+}
 
 // ── web-purchase hand-off: paired Stripe sub in the shell = NO paywall ──
 await page.evaluate(() => { localStorage.setItem("__iapEntitled", "0"); localStorage.setItem("sona.sub.v1", JSON.stringify({ active: true, source: "stripe", since: Date.now() })); });

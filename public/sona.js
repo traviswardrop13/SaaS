@@ -3397,14 +3397,15 @@
   }
 
   // ── Apple in-app purchases (RevenueCat, native shell only) ───────────────
-  // The App Store build sells "Sona Yearly" ($79.99/yr, 7-day free trial —
-  // ONE offer) through Apple's sheet via the @revenuecat/purchases-capacitor
-  // plugin — reached over the same remote-page bridge SonaAudio already uses.
-  // Web visitors never touch this (Stripe stays the web rail). We purchase
-  // DIRECTLY by product id (no offerings dependency) and unlock on the "full"
-  // entitlement. The appl_ key is publishable by design.
-  // NOTE: this product id is already App Store-approved; the price lives in
-  // App Store Connect, and the paywall renders whatever ASC reports.
+  // The App Store build sells Sona Premium through Apple's sheet via the
+  // @revenuecat/purchases-capacitor plugin — reached over the same remote-page
+  // bridge SonaAudio already uses. Two products are offered: yearly (default)
+  // and weekly. Neither has a free trial on the paywall. Web visitors never
+  // touch this (Stripe stays the web rail, and that rail still has its own
+  // 3-day trial). We purchase DIRECTLY by product id (no offerings dependency)
+  // and unlock on the "full" entitlement. The appl_ key is publishable by design.
+  // The price lives in App Store Connect, and the paywall renders whatever ASC
+  // reports. Weekly is hidden when that product is not in the store yet.
   // ── FREE MODE ──────────────────────────────────────────────────────────
   // The switch, what "off" means since the free version shipped (24 Sep
   // 2026), and who keeps Premium regardless of it are all documented at
@@ -3711,10 +3712,10 @@
   // has a FREE VERSION — daily practice and released free-tier games —
   // and PREMIUM, which opens every released game:
   //   OFF — the free version for everyone; Premium for premium(): a
-  //     subscription (yearly, 3 days free; the web price comes from
-  //     lib/charter.ts via /api/charter, the iOS price from App Store
-  //     Connect), a covered clinician's caseload, a founder or founding
-  //     pilot, or any of the four free eras' promises;
+  //     subscription (iOS: yearly or weekly, no free trial, price from App
+  //     Store Connect; web: yearly with a 3-day trial, price from
+  //     lib/charter.ts via /api/charter), a covered clinician's caseload, a
+  //     founder or founding pilot, or any of the four free eras' promises;
   //   ON (now) — every released game for everyone, nothing sold.
   // Practice is never gated in either state; gated() says so before anything.
   //
@@ -3753,15 +3754,20 @@
   }
 
   const IAP_KEY = "appl_nONRfALUCMiZczeCggXKEusmVtl";
-  // Two auto-renewable products in the "full" entitlement. The annual id is
-  // the ORIGINAL one — its price changes in App Store Connect ($39.99 →
-  // $59.99, existing subscribers preserved), so early buyers keep their rate
-  // without any code caring.
-  // Monthly was retired from SALE on 18 Sep 2026 — no surface offers it — but
-  // its product id STAYS here. RevenueCat needs it to recognise an existing
-  // monthly subscriber on restore or reinstall, and dropping it would strand
-  // every one of them behind a paywall they are already paying for.
-  const IAP_PRODUCTS = { annual: "com.speaksona.app.annual", monthly: "com.speaksona.app.monthly" };
+  // Auto-renewable products in the "full" entitlement.
+  //   annual — offered on the iOS paywall, selected by default. The id is the
+  //     ORIGINAL one: its price changes in App Store Connect, and existing
+  //     subscribers keep the rate they bought. The card's placeholder is
+  //     $59.99/yr until RevenueCat reports the live string. No free trial.
+  //   weekly — offered beside annual (com.speaksona.app.weekly, placeholder
+  //     $5.99/wk). Until that product exists in App Store Connect and
+  //     RevenueCat, getProducts comes back empty and the paywall hides the
+  //     row instead of selling a price Apple cannot charge.
+  //   monthly — retired from SALE on 18 Sep 2026. No surface offers it, but
+  //     the id STAYS. RevenueCat needs it to recognise an existing monthly
+  //     subscriber on restore or reinstall; dropping it would strand them
+  //     behind a paywall they are already paying for.
+  const IAP_PRODUCTS = { annual: "com.speaksona.app.annual", weekly: "com.speaksona.app.weekly", monthly: "com.speaksona.app.monthly" };
   const IAP_PRODUCT = IAP_PRODUCTS.annual;
   const IAP_TYPE = "subs"; // auto-renewable subscription
   const IAP_ENTITLEMENT = "full";
@@ -3780,7 +3786,9 @@
   }
   function _iapUnlock() { saveSub({ active: true, source: "apple", since: Date.now() }); }
   // fetch the live product (price string comes from the App Store, locale-
-  // correct). kind: "annual" (default) | "monthly".
+  // correct). kind: "annual" (default) | "weekly" | "monthly".
+  // "monthly" is recognised, never offered. A missing product (weekly, until
+  // App Store Connect has it) resolves to null — callers hide that option.
   function iapProduct(kind) {
     const id = IAP_PRODUCTS[kind || "annual"] || IAP_PRODUCT;
     return iapConfigure().then((P) =>
@@ -3789,7 +3797,9 @@
         .then((r) => (r && r.products && r.products[0]) || null)
     );
   }
-  // buy: try the modern API first, fall back across plugin versions
+  // buy: try the modern API first, fall back across plugin versions.
+  // kind is the same set as iapProduct. Unknown kinds fall back to annual,
+  // which is the plan the card selects by default.
   function iapPurchase(kind) {
     const id = IAP_PRODUCTS[kind || "annual"] || IAP_PRODUCT;
     return iapConfigure().then((P) =>

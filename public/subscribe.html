@@ -103,6 +103,21 @@
       border-radius:12px;padding:9px 12px;font-family:"Baloo 2";font-weight:800;font-size:14px;
       color:#7a4a00;line-height:1.35;}
 
+    /* Native two-plan picker. The web card above stays a single plan; these
+       rules only touch #iapCard. A selected row is the orange one. The radio
+       dot is how a parent sees which plan the button will buy. */
+    #iapCard button.plan{display:block;width:100%;text-align:left;font:inherit;color:inherit;
+      appearance:none;-webkit-appearance:none;background:#fff;padding-left:46px;}
+    #iapCard button.plan::-moz-focus-inner{border:0;}
+    #iapCard .plan:before{content:"";position:absolute;left:16px;top:20px;width:18px;height:18px;border-radius:50%;
+      border:2px solid #d9c8b4;background:#fff;box-sizing:border-box;}
+    #iapCard .plan.on{border-color:var(--orange);box-shadow:0 6px 18px rgba(255,138,61,.15);}
+    #iapCard .plan.on:before{border-color:var(--orange);background:radial-gradient(circle at center, var(--orange) 0 5px, #fff 6px);}
+    #iapCard .plan:not(.on){border-color:var(--line);box-shadow:none;}
+    #iapCard .plan[hidden]{display:none;}
+    #iapCard .plan .tag{left:auto;right:14px;}
+    #iapBuy{margin-top:14px;}
+
     /* ── remind-me module ── */
     #remindDone{display:none;margin-top:14px;font-weight:800;font-size:15px;color:#2e7d32;
       background:linear-gradient(160deg,#eafaf0,#d6f3e2);border-radius:14px;padding:12px 16px;}
@@ -147,43 +162,53 @@
         <img src="/coach/echo/echo-avatar.svg" alt="Echo" />
         <div>
           <h1>Your plan</h1>
-          <p class="muted" style="font-weight:700;font-size:14px;margin-top:3px;">One plan, told plainly — for the grown-ups.</p>
+          <p class="muted" id="planIntro" style="font-weight:700;font-size:14px;margin-top:3px;">One plan, told plainly — for the grown-ups.</p>
         </div>
       </div>
       <span class="planline" id="planLine">Today's plan: <b>free</b> — you're a founding family.</span>
     </div>
 
-    <!-- native paywall (App Store build): ONE plan, Apple's sheet, required
-         restore + legal links. Stripe never shows inside the shell. -->
+    <!-- native paywall (App Store build): yearly and weekly, Apple's sheet,
+         required restore + legal links. No free trial. Stripe never shows
+         inside the shell. The weekly row stays hidden until RevenueCat
+         actually returns com.speaksona.app.weekly. -->
     <div class="card" id="iapCard" style="display:none;">
       <!-- The plan is SONA PREMIUM, named as such on every surface that sells
            it (24 Sep 2026): the "See the plan" button on the Premium page and
            the one-time offer after a first run both land here, and a card
            titled "Sona Yearly" beside "only if you keep Sona" read as buying
            Sona itself — which, with a free version, nobody has to. -->
-      <h2 id="iapTitle">Start your free days of Sona Premium</h2>
+      <h2 id="iapTitle">Choose Sona Premium</h2>
       <div class="proof">
         <span class="pem">🎓</span>
         <span><b>Built with Rachel — licensed pediatric speech-language pathologist</b> &amp; Sona co-founder. Real speech practice, disguised as games kids ask to play.</span>
       </div>
-      <!-- NATIVE CARD — state the saving as a RATIO, never as dollars.
-           RevenueCat overwrites #iapPrice from App Store Connect at runtime,
-           so the figure in the markup is only a placeholder and the card must
-           never state a saving in dollars — ASC owns that number, not this
-           repo. Monthly was retired on 18 Sep 2026; the product id stays in
-           sona.js so an existing monthly subscriber can still RESTORE, but it
-           is never offered for purchase again. -->
-      <div class="plan best" id="iapPlan">
-        <span class="tag">3 DAYS FREE · EVERYTHING INCLUDED</span>
-        <b>Sona Premium — <span id="iapPrice">$59.99/yr</span></b>
-        <span class="save">One plan, billed once a year.</span>
-        <span class="sub">Nothing is charged during your 3 free days. Sona Premium: every game in the library. Daily practice and free games stay free either way.</span>
-        <button class="btn go" id="iapBuy">Start 3 days free</button>
-        <span class="reassure" id="iapMath">No charge today — cancel anytime during your free days.</span>
-        <div class="tl trial" id="iapTL"></div>
+      <p class="muted" style="font-size:13.5px;font-weight:700;margin-top:12px;">Sona Premium opens every game in the library, for every child on this device. Daily practice and free games stay free either way.</p>
+      <!-- NATIVE CARD — two plans. The figures below are placeholders.
+           RevenueCat overwrites #iapPrice and #iapWeekPrice from App Store
+           Connect. A "best value" tag and a per-week reading of the yearly
+           price appear only after those live numbers support them — a saving
+           computed from the placeholder would out-argue the price Apple
+           actually charges. Monthly was retired on 18 Sep 2026; the product
+           id stays in sona.js so an existing monthly subscriber can still
+           RESTORE, but it is never offered for purchase again. There is no
+           free trial on this card. -->
+      <div id="iapPlans" role="radiogroup" aria-label="Choose a Sona Premium plan">
+        <button type="button" class="plan on" id="iapPlanAnnual" role="radio" aria-checked="true">
+          <span class="tag" id="iapAnnualTag" style="display:none;">BEST VALUE</span>
+          <b>Yearly · Sona Premium — <span id="iapPrice">$59.99/yr</span></b>
+          <span class="save" id="iapAnnualEquiv" style="display:none;"></span>
+          <span class="sub">Billed once a year. Renews until you cancel.</span>
+        </button>
+        <button type="button" class="plan" id="iapPlanWeekly" role="radio" aria-checked="false" hidden>
+          <b>Weekly · Sona Premium — <span id="iapWeekPrice">$5.99/wk</span></b>
+          <span class="sub">Billed every week. Renews until you cancel.</span>
+        </button>
       </div>
+      <button class="btn go" id="iapBuy">Continue with yearly</button>
+      <span class="reassure" id="iapMath">Charged when you confirm with Apple. Cancel anytime in Settings&nbsp;→&nbsp;Subscriptions.</span>
       <p class="muted" id="iapMsg" style="margin-top:10px;font-weight:800;font-size:12.5px;min-height:16px;"></p>
-      <p class="muted" style="margin-top:8px;font-size:11.5px;line-height:1.5;">Sona Premium (yearly) starts with a 3-day free trial, then renews at the yearly price shown above. Payment is charged to your Apple&nbsp;ID; the subscription renews unless canceled at least 24 hours before the period ends. Manage or cancel in Settings&nbsp;→&nbsp;Subscriptions.</p>
+      <p class="muted" id="iapLegal" style="margin-top:8px;font-size:11.5px;line-height:1.5;">Sona Premium renews at the price and length of the plan you choose. Payment is charged to your Apple&nbsp;ID at confirmation; the subscription renews unless canceled at least 24 hours before the period ends. Manage or cancel in Settings&nbsp;→&nbsp;Subscriptions.</p>
       <p style="margin-top:10px;font-weight:800;font-size:11px;">
         <button id="iapRestore" style="border:none;background:none;color:var(--blue-d);font-weight:800;font-size:12px;cursor:pointer;padding:4px 6px;text-decoration:underline;">Restore Purchases</button>
         · <a href="/terms" style="color:#8a6f52;">Terms of Use</a>
@@ -428,8 +453,10 @@
       }
     }
 
-    // Native shell (App Store build): ONE paywall — Apple's sheet via
-    // RevenueCat. Stripe cards never render in the shell (3.1.1 hygiene).
+    // Native shell (App Store build): Apple's sheet via RevenueCat. Two plans,
+    // yearly selected. Stripe cards never render in the shell (3.1.1 hygiene).
+    // There is no free trial on this card — the web picker still has one, and
+    // trialTimeline() below is that card's. Do not call it from here.
     (function () {
       try {
         if (FREE) return;
@@ -448,28 +475,170 @@
         // The offer is on screen NOW — this is the only place the one-shot is
         // spent. Deciding to come here is not the same as arriving.
         try { if (Sona.planShown) Sona.planShown("native"); } catch (e) {}
-        // NO dollars and NO comparison. The figure on this card arrives from
-        // App Store Connect a moment later, so a price written here would
-        // out-argue it. This line said "about half what monthly costs" until
-        // monthly was retired — a ratio against a plan nobody can buy is the
-        // same invented was-price a strike-through would be, and it sent a
-        // parent looking for a monthly button that is not on the card.
-        document.getElementById("planLine").innerHTML = "Today: the <b>free version</b>. Sona Premium: <b>3 days free</b>, then one charge a year — cancel any time before it.";
-        // greet the onboarding hand-off warmly
-        if (/[?&]welcome=1/.test(location.search)) document.getElementById("iapTitle").textContent = "One last thing — start your free days of Sona Premium";
-        try {
-          var d3 = new Date(Date.now() + 3 * 86400000);
-          var t3 = d3.toLocaleDateString("en-US", { month: "long", day: "numeric" });
-          document.getElementById("iapMath").innerHTML = "No charge today — first charge <b>" + t3 + "</b>, only if you keep Sona Premium. Cancel anytime before then.";
-        } catch (e) {}
-        trialTimeline("iapTL", true);
+        // No price and no trial in the header. The figures live on the rows,
+        // and they are replaced by App Store Connect's own strings. Weekly is
+        // named here only once that product has actually come back from the
+        // store — a header that offers a plan the button cannot buy is the
+        // same bug the retired monthly line was.
+        function planHeadline() {
+          var weeklyRow = document.getElementById("iapPlanWeekly");
+          var both = weeklyRow && !weeklyRow.hidden;
+          document.getElementById("planLine").innerHTML = both
+            ? "Today: the <b>free version</b>. Sona Premium adds every game — yearly or weekly, cancel any time."
+            : "Today: the <b>free version</b>. Sona Premium adds every game — one charge a year, cancel any time.";
+          // The subtitle above the card is shared with the web page, which
+          // still has one plan. Only the iPhone shell reaches this function,
+          // and it says "two plans" only once weekly is actually for sale.
+          var intro = document.getElementById("planIntro");
+          if (intro) intro.textContent = both
+            ? "Two plans, told plainly — for the grown-ups."
+            : "One plan, told plainly — for the grown-ups.";
+        }
+        planHeadline();
+        if (/[?&]welcome=1/.test(location.search)) document.getElementById("iapTitle").textContent = "One last thing — choose Sona Premium";
+
+        // Placeholders only. Live prices replace them; the per-week line and
+        // the best-value tag stay hidden until the store's own numbers back
+        // them. Comparing the placeholders to each other would advertise a
+        // saving Apple might not charge.
+        var picked = "annual";
+        var live = { annual: null, weekly: null };
+        var fallbackValue = { annual: 59.99, weekly: 5.99 };
+        function moneyShape(s) { return String(s || "").replace(/[\d][\d.,]*/, "#"); }
+        // Only a price with one number and exactly two decimal digits is safe
+        // to rewrite by hand. "1 299,00 €" and "¥12,000" are not: a space
+        // splits the number, and a grouping comma is not a decimal. Those
+        // wait for a currency code, below, or the line stays hidden.
+        function rewriteMoney(priceString, amount) {
+          var s = String(priceString || "");
+          var m = s.match(/^(\D*)(\d+)([.,]\d{2})(\D*)$/);
+          if (!m || typeof amount !== "number" || !(amount > 0)) return "";
+          var num = amount.toFixed(2);
+          if (m[3].charAt(0) === ",") num = num.replace(".", ",");
+          return m[1] + num + m[4];
+        }
+        // Next minor unit above `per`, in the store's currency. Hides itself
+        // when the currency code is one this browser cannot format.
+        function formatCeil(per, currency) {
+          var probe;
+          try { probe = new Intl.NumberFormat(undefined, { style: "currency", currency: currency }); }
+          catch (e) { return ""; }
+          var digits = probe.resolvedOptions().maximumFractionDigits;
+          if (typeof digits !== "number" || digits < 0 || digits > 6) return "";
+          var factor = Math.pow(10, digits);
+          var shown = (Math.floor(per * factor + 1e-6) + 1) / factor;
+          try {
+            return new Intl.NumberFormat(undefined, {
+              style: "currency", currency: currency,
+              minimumFractionDigits: digits, maximumFractionDigits: digits
+            }).format(shown);
+          } catch (e2) { return ""; }
+        }
+        function withPeriod(priceString, suffix) {
+          var s = priceString || "";
+          if (/\/\s*(yr|year|wk|week|mo)/i.test(s)) return s;
+          return s + suffix;
+        }
+        // The next unit above price/52, never a rounded-down figure. $59.99/52
+        // is $1.1536, so the line says "under $1.16", which is still true.
+        // A currency code is formatted by the browser. Without one, only a
+        // simple "$59.99" / "59,99 €" string is rewritten. Anything grouped
+        // ("1 299,00 €", "¥12,000") produces no line rather than a garbled one.
+        function underPerWeek(product) {
+          if (!product || typeof product.price !== "number" || !(product.price > 0)) return "";
+          var per = product.price / 52;
+          var text = "";
+          if (product.currencyCode) text = formatCeil(per, product.currencyCode);
+          if (!text && product.priceString) {
+            var shown = (Math.floor(per * 100 + 1e-6) + 1) / 100;
+            text = rewriteMoney(product.priceString, shown);
+          }
+          if (!text) return "";
+          return "Works out to under " + text + " a week.";
+        }
+        function yearlyIsLess(annual, weekly) {
+          if (!annual || !weekly) return false;
+          if (typeof annual.price !== "number" || typeof weekly.price !== "number") return false;
+          if (!(annual.price > 0) || !(weekly.price > 0)) return false;
+          if (annual.currencyCode || weekly.currencyCode) {
+            if (!annual.currencyCode || annual.currencyCode !== weekly.currencyCode) return false;
+          } else if (moneyShape(annual.priceString) !== moneyShape(weekly.priceString)) return false;
+          return annual.price < weekly.price * 52;
+        }
+        function paintCompare() {
+          var equiv = document.getElementById("iapAnnualEquiv");
+          var tag = document.getElementById("iapAnnualTag");
+          var line = underPerWeek(live.annual);
+          if (equiv) {
+            equiv.textContent = line;
+            equiv.style.display = line ? "block" : "none";
+          }
+          var weeklyRow = document.getElementById("iapPlanWeekly");
+          var weeklyOn = weeklyRow && !weeklyRow.hidden && yearlyIsLess(live.annual, live.weekly);
+          if (tag) tag.style.display = weeklyOn ? "" : "none";
+          planHeadline();
+        }
+        function paintPrice(kind, product) {
+          live[kind] = product && (product.priceString || product.price) ? product : null;
+          if (!live[kind]) return;
+          var suffix = kind === "weekly" ? "/wk" : "/yr";
+          var text = withPeriod(product.priceString || ("$" + product.price), suffix);
+          var id = kind === "weekly" ? "iapWeekPrice" : "iapPrice";
+          var el = document.getElementById(id);
+          if (el) el.textContent = text;
+        }
+        function hideWeekly() {
+          var row = document.getElementById("iapPlanWeekly");
+          if (row) row.hidden = true;
+          live.weekly = null;
+          if (picked === "weekly") selectKind("annual");
+          else paintCompare();
+        }
+        function selectKind(kind) {
+          var weeklyRow = document.getElementById("iapPlanWeekly");
+          if (kind === "weekly" && (!weeklyRow || weeklyRow.hidden)) kind = "annual";
+          picked = kind === "weekly" ? "weekly" : "annual";
+          var annual = document.getElementById("iapPlanAnnual");
+          if (annual) {
+            annual.classList.toggle("on", picked === "annual");
+            annual.setAttribute("aria-checked", picked === "annual" ? "true" : "false");
+          }
+          if (weeklyRow) {
+            weeklyRow.classList.toggle("on", picked === "weekly");
+            weeklyRow.setAttribute("aria-checked", picked === "weekly" ? "true" : "false");
+          }
+          var buy = document.getElementById("iapBuy");
+          if (buy) buy.textContent = picked === "weekly" ? "Continue with weekly" : "Continue with yearly";
+          var math = document.getElementById("iapMath");
+          if (math) math.textContent = picked === "weekly"
+            ? "Billed every week. Charged when you confirm with Apple. Cancel anytime in Settings → Subscriptions."
+            : "Billed once a year. Charged when you confirm with Apple. Cancel anytime in Settings → Subscriptions.";
+          paintCompare();
+        }
+        var annualBtn = document.getElementById("iapPlanAnnual");
+        var weeklyBtn = document.getElementById("iapPlanWeekly");
+        if (annualBtn) annualBtn.onclick = function () { selectKind("annual"); };
+        if (weeklyBtn) weeklyBtn.onclick = function () { selectKind("weekly"); };
+        selectKind("annual");
+
         Sona.iapProduct("annual").then(function (p) {
-          if (p && (p.priceString || p.price)) document.getElementById("iapPrice").textContent = (p.priceString || ("$" + p.price)) + "/yr";
+          paintPrice("annual", p);
+          paintCompare();
         }).catch(function () {});
+        Sona.iapProduct("weekly").then(function (p) {
+          if (!(p && (p.priceString || p.price))) { hideWeekly(); return; }
+          var row = document.getElementById("iapPlanWeekly");
+          if (row) row.hidden = false;
+          paintPrice("weekly", p);
+          paintCompare();
+        }).catch(function () { hideWeekly(); });
+
         var msg = document.getElementById("iapMsg");
-        function iapGo(kind, value, label) {
+        function iapGo(kind) {
           msg.textContent = "Opening the App Store…";
-          try { if (window.sonaTrack) sonaTrack("InitiateCheckout", { value: value, currency: "USD", content_name: label }); } catch (e) {}
+          var product = live[kind];
+          var value = product && typeof product.price === "number" ? product.price : fallbackValue[kind];
+          try { if (window.sonaTrack) sonaTrack("InitiateCheckout", { value: value, currency: "USD", content_name: kind === "weekly" ? "iap_weekly" : "iap_annual" }); } catch (e) {}
           Sona.iapPurchase(kind).then(function () {
             msg.textContent = "";
             // RevenueCat has confirmed the entitlement by the time this resolves
@@ -477,7 +646,7 @@
             // "trial started" when the in-app 3-day clock begins, and two
             // different funnel steps sharing one event name makes both numbers
             // meaningless. This one means money was committed.
-            try { if (window.SonaAnalytics) SonaAnalytics.track("purchase completed", { source: "apple", plan: "annual" }); } catch (e) {}
+            try { if (window.SonaAnalytics) SonaAnalytics.track("purchase completed", { source: "apple", plan: kind }); } catch (e) {}
             try { if (Sona.confetti) Sona.confetti({ count: 160 }); if (Sona.sfx && Sona.sfx.complete) Sona.sfx.complete(); } catch (e) {}
             document.getElementById("planLine").innerHTML = 'Your plan: <b style="color:var(--good);">Active ✓</b> — welcome to Sona!';
             document.getElementById("iapCard").style.display = "none";
@@ -486,7 +655,7 @@
             msg.textContent = (e && e.cancelled) ? "" : "That didn't go through — nothing was charged. Try again in a moment.";
           });
         }
-        document.getElementById("iapBuy").onclick = function () { iapGo("annual", 59.99, "iap_annual"); };
+        document.getElementById("iapBuy").onclick = function () { iapGo(picked); };
         document.getElementById("iapRestore").onclick = function () {
           msg.textContent = "Checking your purchases…";
           Sona.iapRestore().then(function (active) {
