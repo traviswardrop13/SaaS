@@ -1546,7 +1546,7 @@
           try { elMsg.scrollIntoView({ block: "nearest" }); } catch (e) {}
           if (ms) setTimeout(function () { location.replace(nextAfterBuy()); }, ms);
         }
-        function bought(kind, plan) {
+        function bought(kind, plan, result) {
           if (APPLE.done) return;
           // Ask to Buy calls bought(kind) with the plan still on APPLE.pendingPlan.
           if (!plan && APPLE.pendingKind === kind) plan = APPLE.pendingPlan;
@@ -1559,11 +1559,16 @@
           // The same moment, under the name the funnel asked for. annual and
           // weekly stay themselves; monthly and lifetime are "other". There
           // is no weekly product. price is the store's number when it gave
-          // one; trial is whether this purchase included free days.
+          // one. trial is Apple's own answer (period TRIAL). The card can
+          // say "free" when eligibility is only unknown, and a buyer Apple
+          // charges today must not be counted as a trial. With no period
+          // (an Ask to Buy approved later), only a card that was sure counts.
           try {
             if (window.SonaAnalytics) {
               var bucket = kind === "annual" || kind === "weekly" ? kind : "other";
-              var facts = { source: "apple", plan: bucket, trial: !!(plan && plan.state === "free") };
+              var period = String((result && result.period) || "");
+              var trial = period ? period === "TRIAL" : !!(plan && plan.state === "free" && plan.sure === true);
+              var facts = { source: "apple", plan: bucket, trial: trial };
               if (plan && plan.id) facts.product_id = String(plan.id);
               var raw = plan && plan._p && plan._p.price;
               if (typeof raw === "number" && isFinite(raw)) facts.price = raw;
@@ -1661,7 +1666,7 @@
             APPLE.busy = false; APPLE.msg = "";
             // Apple said "already purchased" and a restore found it: theirs
             // already, so the welcome-back line and no sale counted
-            if (r && r.restored) owned(); else bought(plan.kind, plan);
+            if (r && r.restored) owned(); else bought(plan.kind, plan, r);
           };
           var failed = function (e) {
             clearTimeout(slow);

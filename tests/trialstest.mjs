@@ -261,6 +261,7 @@ await scenario("the source", async () => {
     /track\("played today"\);/.test(played) && /if \(was === t\) return;/.test(played) && /function _goalCheck\(\) \{\s*try \{ _boardSendLeaves\(true\); \} catch \(e\) \{\}[^\n]*\n\s*try \{ _playedToday\(\); \} catch \(e\) \{\}/.test(src) && /function _playedToday\(\) \{\s*if \(_notifyHome\(\)\) return;/.test(src));
   const noExport = (src.match(/const NO_EXPORT = \[[^\]]*\]/) || [""])[0], noImport = (src.match(/const NO_IMPORT = \[[^\]]*\]/) || [""])[0];
   ok("sona.played.v1 is this phone's: on NO_EXPORT and NO_IMPORT", /"sona\.played\.v1"/.test(noExport) && /"sona\.played\.v1"/.test(noImport));
+  ok("sona.firstpractice.v1 stays on this phone too: a backup must not hide the new phone's first practice", /"sona\.firstpractice\.v1"/.test(noExport) && /"sona\.firstpractice\.v1"/.test(noImport));
   const leads = read("public/leads.html");
   ok("/leads.html shows the Free trials section from /api/founders/trials, behind the founder key",
     /<h2>Free trials<\/h2>/.test(leads) && /fetch\("\/api\/founders\/trials", \{ headers: \{ "x-founder-key": key \}/.test(leads) && /loadTrials\(key\);/.test(leads));

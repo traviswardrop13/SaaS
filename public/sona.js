@@ -2915,6 +2915,9 @@
     "sona.notify.v1",
     // TRIAL1: the day this phone last said "played today" (one beacon a day)
     "sona.played.v1",
+    // first_practice_done is once on THIS phone: a backup must not carry the
+    // mark onto a new phone and hide that phone's first practice
+    "sona.firstpractice.v1",
     // what this phone showed (the offer from Home, 13 Oct 2026), like freever
     "sona.offerseen.v1",
     // the weekly report's device id and last send (REPORT1): this phone's own
@@ -2979,7 +2982,7 @@
     "sona.nativemic",
     // the trial reminder (NOTIFY1): a backup never brings another phone's
     // iOS answer, or a reminder iOS does not hold here
-    "sona.notify.v1", "sona.played.v1",
+    "sona.notify.v1", "sona.played.v1", "sona.firstpractice.v1",
     // the offer from Home was shown on THIS phone (13 Oct 2026): a backup
     // never brings the mark, so it can never take that one showing away
     "sona.offerseen.v1",
@@ -10418,7 +10421,7 @@
     if (!p) return Promise.reject(_buyError("no-plan"));
     // Email and, when it is safe, the stable customer, before Apple's sheet,
     // so this purchase's own message names the parent. 2.5s at most.
-    return _rcWait(_rcPrepare(), 2500).then(() => _soon(() => iapPurchase(plan.kind, p))).then((r) => { _tellPlan(r && r.period, plan); _trialRemindBought(r, plan); _trialTold(r, plan); return { ok: true }; }, (e) => {
+    return _rcWait(_rcPrepare(), 2500).then(() => _soon(() => iapPurchase(plan.kind, p))).then((r) => { _tellPlan(r && r.period, plan); _trialRemindBought(r, plan); _trialTold(r, plan); return { ok: true, period: String((r && r.period) || "") }; }, (e) => {
       if (e && !e.cancelled && String(e.code) === "6") {
         // "already purchased": the sale is Apple's news that they own it
         return _soon(() => iapRestore()).then((active) => {
