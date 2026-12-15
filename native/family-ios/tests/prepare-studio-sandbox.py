@@ -37,6 +37,7 @@ def sandbox_files():
             ('let url = URL(string: "https://app.speaksona.com/api/studio")!',
              'guard try await StudioSandbox.isTestApp() else { return false }\n        let url = StudioSandbox.endpoint'),
             ('session.data(for: request)', 'session.data(for: request, delegate: StudioSandbox.NoRedirect())'),
+            ('let remoteAllowed = Self.isProduction(value)', 'let remoteAllowed = StudioSandbox.accepts(value)'),
             ('guard case .verified(let value) = evidence else',
              'guard case .verified(let value) = evidence, StudioSandbox.accepts(value) else'),
         ]),
@@ -58,7 +59,7 @@ def prepare():
     listing = subprocess.check_output([
         "git", "ls-files", "-z", "--", "Artwork", "SonaNativePreview", "SonaNativePreview.xcodeproj",
         "Vendor", "adapters", "modules", "Preview.xcconfig", "Release.xcconfig", "StageStoreInfo.plist",
-        "tests/Sona Live Pricing Verification.storekit",
+        "tests/Sona Live Pricing Verification.storekit", "tests/Sona Annual Weekly.storekit",
     ], cwd=ROOT)
     paths = {Path(name) for name in listing.decode().split("\0") if name}
     if set(changes) - paths != {SRC / "StudioSandbox.swift"}:

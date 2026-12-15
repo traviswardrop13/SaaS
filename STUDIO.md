@@ -1,6 +1,6 @@
 # Sona Studio · Adventure worlds
 
-Review candidate for the clinician dashboard, family API and iPhone creator. All server routes are off by default. No existing tiers change. Family access to a shared activity does not require a Studio purchase. Creating a new activity uses a separate permission.
+Sona Premium includes the parent creator on iPhone. Families can play a shared clinician activity for free. Clinician creation uses a separate permission. Server routes stay off until configured.
 
 ## Imagine
 
@@ -10,7 +10,7 @@ Review candidate for the clinician dashboard, family API and iPhone creator. All
 
 [Original activities](ORIGINALS-API.md) are the primary authoring workflow for entitled adults when configured. The model writes event rules, layered drawings and story scenes. Revisions carry the approved manuscript forward. Only the bundled interpreter runs. The selected practice sound and approved word list are shared with the app. A rejected project stays rejected. Switching to Guided is an explicit choice.
 
-The iOS Debug build includes direct editing of three authored projects. Live parent generation needs the subscription build, Apple verification, an enabled server and valid price and budget settings. The server withholds the new purchase offer when metered creation is unconfigured. Playing a saved clinician assignment never uses a creator entitlement or a generation call.
+The iOS Debug build includes direct editing of three authored projects. Hosted parent generation requires a current Apple Premium transaction and an enabled server with writer and budget settings. A writer outage leaves local Premium creation and saved activities available. Playing a saved clinician assignment never uses a creator entitlement or a generation call.
 
 ## Guided activities
 
@@ -24,7 +24,7 @@ Families can also make an independent coloring album, vehicle workshop, race, tr
 
 ## Personalize a therapist activity on iPhone
 
-In **Grown-ups → Sona Studio → Library**, a parent with Studio can choose **Make my own version** on a compatible activity. This starts a new project with the sound, format, length and an editable description of the game’s moves or story structure. Add an interest such as a dinosaur rescue. Review the request, then choose a writer. Sona keeps the original on the therapist’s shelf. It does not include that manuscript, title, artwork, login or assignment in the new request.
+In **Grown-ups → Sona Studio → Library**, a parent with Sona Premium can choose **Make my own version** on a compatible activity. This starts a new project with the sound, format, length and an editable description of the game’s moves or story structure. Add an interest such as a dinosaur rescue. Review the request, then choose a writer. Sona keeps the original on the therapist’s shelf. It does not include that manuscript, title, artwork, login or assignment in the new request.
 
 The parent’s saved version has its own ID. Choose **Revise a copy** on a saved original to change one round or page. A therapist can remove the shared activity independently. Free playback requires no creator subscription. A current practice plan can limit the available sounds and books.
 
@@ -57,9 +57,9 @@ Parent creations stay on the device, up to 16 per child. Shared activities are h
 1. Use an isolated roster and KV store, a private SLP_AUTH_SECRET, and SONA_STUDIO_ENABLED=1. Keep real child records out of testing. Use the existing KV_REST_API_URL and KV_REST_API_TOKEN or Upstash equivalents. The dashboard uses its existing authentication and ordinary plan checks.
 2. For a test clinician, grant the extra permission using SONA_STUDIO_CLINICIANS with comma-separated test account emails. Clear manual grants before launch. For subscriptions, STRIPE_PRICE_ID_SLP_STUDIO must identify a distinct recurring monthly item on the clinician's active Pro subscription. No SLP amount, purchase page, invoice or automatic upgrade is created. Decide pricing and configure checkout before selling it.
 3. Set ANTHROPIC_API_KEY and SONA_STUDIO_MODEL on the server only. Both generation and review share the attempt budget. Defaults are 12 attempts per creator per hour and 250 globally per day. SONA_STUDIO_HOURLY and SONA_STUDIO_DAILY override those counts. Check real drafts, provider retention settings, latency, costs, safety refusals and fallback behavior in staging.
-4. Parent pricing is intended to be USD 20 per month. Confirm the exact App Store price, subscription group 22245134, app ID 6785755867 and bundle com.speaksona.app before provisioning com.speaksona.app.studio.monthly as an upgrade. Configure the monthly RevenueCat package in the studio offering and include existing full family access. The client shows Apple's localized price. The server requires an active signed Apple transaction and current subscription status.
-5. Server-only Apple configuration uses SONA_STUDIO_APPLE_ROOTS (comma-separated base64 DER trust roots), SONA_STUDIO_APPLE_ISSUER_ID, SONA_STUDIO_APPLE_KEY_ID and SONA_STUDIO_APPLE_PRIVATE_KEY (PEM). Use SONA_STUDIO_APPLE_SANDBOX=1 only in isolated nonproduction. Do not commit any credentials.
-6. The iOS Debug review offers on-device AI where available and guided local creation elsewhere. The Release configuration includes `SONA_STUDIO`, `SONA_STUDIO_SALES` and `SONA_STUDIO_JOURNEYS`. A new parent offer also needs the server switch `SONA_STUDIO_PARENT_SALES=1` and must pass the [budget and service checks](ORIGINALS-API.md#before-selling-a-subscription). Both StudioAPI and StudioPurchase point to app.speaksona.com by default. Use a staging host consistently for the app and all login and sharing requests before integrated testing. Verify upgrade, cancellation, restore, refund, failed verification, parental approval and expired subscription behavior. Leave production off pending review.
+4. The family paywall defaults to annual Premium, with weekly below. The intended US prices are $59.99 per year and $5.99 per week with no trial. Check the actual App Store prices and offer settings. The app displays localized prices. Use the existing family offering and full entitlement. Apple subscriptions use bundle `com.speaksona.app`, app ID `6785755867`, group `22245134` and products `com.speaksona.app.annual`, `com.speaksona.app.weekly` and legacy `com.speaksona.app.monthly`. Existing Apple `com.speaksona.app.lifetime` purchases must be non-consumables.
+5. For parent cloud requests, configure `SONA_STUDIO_APPLE_ROOTS` (comma-separated base64 DER Apple trust roots), `SONA_STUDIO_APPLE_ISSUER_ID`, `SONA_STUDIO_APPLE_KEY_ID` and `SONA_STUDIO_APPLE_PRIVATE_KEY` (PEM) on the server. Use an In-App Purchase key for the App Store Server API. Set `SONA_STUDIO_APPLE_SANDBOX=1` only for isolated nonproduction verification. Production rejects sandbox transactions. Keep credentials out of the project.
+6. Release builds include `SONA_STUDIO`, `SONA_STUDIO_SALES` and `SONA_STUDIO_JOURNEYS`. The sales flag enables StoreKit entitlement verification. The family paywall owns purchase and restore. Check [cloud writer availability](ORIGINALS-API.md#cloud-writer-availability) separately. StudioAPI and StudioPurchase point to app.speaksona.com by default. Use a staging host consistently for the app and all login and sharing requests in integrated tests. Verify purchase, cancellation, restore, refund, failed verification, parental approval and expiration.
 
 ## Verification
 

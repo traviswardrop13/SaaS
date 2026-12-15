@@ -2,8 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { foreignOrigin } from "@/lib/origin";
 import { rateLimit } from "@/lib/rateLimit";
 import { readBrief, generateStudio, originals } from "@/lib/studio";
-import { parentStudioActor, parentStudioProduct } from "@/lib/studioAccess";
-import { jobsAvailableForSales } from "@/lib/studioJobs";
+import { parentStudioActor, parentStudioConfigured } from "@/lib/studioAccess";
+import { jobsAvailableForCreation } from "@/lib/studioJobsReadiness";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -13,20 +13,18 @@ const MAX_BODY = 64 * 1024; // signed transaction plus one optional prior manusc
 const headers = { "Cache-Control": "private, no-store" };
 const fail = (status: number, error: string) => NextResponse.json({ ok: false, error }, { status, headers });
 
-// A sales build asks before displaying the monthly offer and again before
-// buying. This grants no access, exposes no configuration and never charges.
+// Premium cloud availability only. Creating still requires fresh Apple proof.
 export async function GET(req: NextRequest) {
   if (process.env.SONA_STUDIO_ENABLED !== "1") return fail(404, "Studio is unavailable.");
   const paused = () => fail(503, "Studio is unavailable.");
   try {
-    const product = parentStudioProduct();
-    if (!product) return paused();
+    if (!parentStudioConfigured()) return paused();
     const limited = await rateLimit(req, { key: "studio-offer", limit: 60, windowSec: 60,
       v6prefix: true, hashKey: process.env.SLP_AUTH_SECRET });
     if (limited) return paused();
     if (!await originals().originalsAvailableForSales()) return paused();
-    if (process.env.SONA_STUDIO_JOBS === "1" && !await jobsAvailableForSales()) return paused();
-    return NextResponse.json({ ok: true, product }, { headers });
+    if (process.env.SONA_STUDIO_JOBS === "1" && !await jobsAvailableForCreation()) return paused();
+    return NextResponse.json({ ok: true, entitlement: "full" }, { headers });
   } catch { return paused(); }
 }
 
@@ -65,7 +63,7 @@ export async function POST(req: NextRequest) {
   if (!brief && !("original" in body)) return fail(400, "Choose a sound and a favorite theme.");
   try {
     const actor = await parentStudioActor(body.transaction);
-    if (!actor) return fail(401, "Please restore your Studio subscription and try again.");
+    if (!actor) return fail(401, "Please restore Sona Premium and try again.");
     if (!brief) {
       const result = await originals().generateOriginal(body.original, actor);
       if (!result.ok) return fail(result.status, result.error);

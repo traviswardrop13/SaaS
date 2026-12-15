@@ -13,6 +13,8 @@ books = (src / "BookShelfView.swift").read_text()
 games = (src / "GamesView.swift").read_text()
 grownups = (src / "GrownUpsView.swift").read_text()
 adventures = (src / "AdventureView.swift").read_text()
+shelf = (src / "StudioShelf.swift").read_text()
+editor = (src / "StudioEditor.swift").read_text()
 
 
 def between(code, first, last):
@@ -28,6 +30,17 @@ gate = between(grownups, "struct StudioCatalogGate:", "private struct GrownUpsCo
 assert "if unlocked {" in gate and "entry.editor()" in gate and "GrownUpsCodeCheck" in gate
 assert "StudioCatalogGate(entry: entry)" in app
 assert "catalogStart(request.source) == request" in app
+assert 'StudioCreateButton(kind: "game")' in games
+assert 'StudioCreateButton(kind: "book")' in books
+assert "StudioCatalogGate(entry: entry)" in between(app, "else if let request = newStudioRequest,", "Back to the shelf")
+assert r".environment(\.studioNewActivityKind, request.kind)" in app
+assert "storefront: storefront(allowsWebsiteRestore: true)" in between(app, "private var studioEntry:", "private var studioSeats:")
+assert "premiumAccess: records.studioPremiumAccess(for: owner)" in shelf
+assert "openPremium: openPremium, premiumVisit: premiumVisit" in shelf
+assert "onDismiss: { premiumVisit += 1 }" in shelf
+assert "SonaNavigation { storefront() }" in shelf
+assert "@State private var fromScratch = true" in editor
+assert "prepareShelfDraft()" in between(editor, ".task(id: premiumVisit)", ".onChange(of: premiumAccess)")
 
 # Keep controls for source availability local to this test. The product code
 # chooses which permission matters, when to recheck it and what to show next.
@@ -43,6 +56,19 @@ enum BookShelfView {
 enum FamilyHomework {
     static func localDay(_ date: Date) -> String { "2026-12-13" }
 }
+@MainActor final class NativeFamilyState {
+    enum Grant { case stripe, apple, parentLifetime }
+    struct Access { var grants: Set<Grant> = [] }
+    enum Origin: String { case app, website }
+    struct Child { var origin = Origin.app; var slot = "1" }
+    struct Family { var origin = Origin.app; var sourceFingerprint = "household" }
+    struct Document { var primaryFamily: Family? = Family() }
+    var activeID: Child? = Child()
+    var document: Document? = Document()
+    var entitlement = Access()
+    var isPreview = false
+}
+""" + between(shelf, "extension NativeFamilyState {", "/// Observe saves") + """
 @main @MainActor final class Route {
     struct Permissions {
         var allowsStory = true
@@ -62,13 +88,78 @@ enum FamilyHomework {
         fingerprint: "local", preview: true), connection: nil)
     lazy var studio = Shelf(context: studioContext)
     var catalogRequest: StudioCatalogStart?
+    private var newStudioRequest: StudioNewRequest?
     var sheet: Sheet?
     var experience: String?
     var reminderExiting = false
 
-""" + between(app, "private func catalogStart(", "    private func studioPlay(") + """
+    var preparedShelfToken: UUID?
+    var newActivityKind: String? { newStudioRequest?.kind }
+    var draft, remix: StudioActivity?
+    var maker = StudioMaker()
+    let original = StudioOriginalDocument()
+    var catalogSession: StudioCatalogStart? { catalogRequest }
+""" + between(editor, "private func prepareShelfDraft()", "    private func startCatalogDraft()") + """
+""" + between(app, "private struct StudioNewRequest:", "    private func studioPlay(") + """
     static func main() throws { try Route().exercise() }
     func exercise() throws {
+        let records = NativeFamilyState()
+        let owner = records.studioOwner!
+        precondition(!records.studioPremiumAccess(for: owner))
+        records.entitlement.grants = [.apple]
+        precondition(!records.studioPremiumAccess(for: owner))
+        records.entitlement.grants.insert(.stripe)
+        precondition(records.studioPremiumAccess(for: owner))
+        records.entitlement.grants = [.parentLifetime]
+        precondition(records.studioPremiumAccess(for: owner))
+        records.activeID?.slot = "2"
+        precondition(!records.studioPremiumAccess(for: owner))
+        records.activeID?.slot = "1"
+        records.document?.primaryFamily?.sourceFingerprint = "other"
+        precondition(!records.studioPremiumAccess(for: owner))
+        records.document?.primaryFamily?.sourceFingerprint = "household"
+        records.isPreview = true
+        precondition(!records.studioPremiumAccess(for: owner))
+        records.isPreview = false
+        records.activeID?.origin = .website
+        precondition(records.studioOwner == nil)
+        let makeBook = newStudioAction("book")!
+        let makeGame = newStudioAction("game")!
+        precondition(newStudioAction("unknown") == nil)
+        studioFocus = .init(sound: "R", position: "f", assignedWords: ["car"])
+        precondition(newStudioAction("book") == nil && newStudioAction("game") != nil)
+        studioFocus = .init(sound: "R", position: "i", assignedWords: [],
+            assignment: .init(id: "old", start: "2026-12-01", due: "2026-12-02"))
+        precondition(newStudioAction("book") == nil && newStudioAction("game") == nil)
+        studioFocus = .init(sound: "S", position: "i", assignedWords: [])
+        makeBook()
+        precondition(sheet == nil)
+        studioFocus = .init(sound: "R", position: "i", assignedWords: [])
+        studio.storageFailed = true
+        makeGame()
+        precondition(sheet == nil)
+        studio.storageFailed = false
+        let prior = studioContext
+        studioContext = nil
+        makeGame()
+        precondition(sheet == nil)
+        studioContext = prior
+        makeBook()
+        makeGame()
+        precondition(sheet == .studioCatalog && newStudioRequest?.kind == "book")
+        prepareShelfDraft()
+        precondition(original.kind == "book" && maker.mode == "book")
+        original.kind = "game"
+        prepareShelfDraft()
+        precondition(original.kind == "game", "A delayed restore overwrote the parent's edits")
+        original.clear()
+        prepareShelfDraft()
+        precondition(original.kind == "book")
+        sheet = nil
+        makeGame()
+        precondition(sheet == .studioCatalog && newStudioRequest?.kind == "game")
+        sheet = nil
+        newStudioRequest = nil
         let game = StudioCatalogSource.game("rocket")
         let book = StudioCatalogSource.book("rabbit-rocket-rescue")
         let tap = catalogAction(game)!
@@ -128,6 +219,17 @@ enum FamilyHomework {
         }
         for sound in sounds {
             studioFocus = .init(sound: sound, position: "i", assignedWords: [])
+            for kind in ["game", "book"] {
+                original.clear()
+                maker = StudioMaker()
+                newStudioAction(kind)!()
+                prepareShelfDraft()
+                original.idea = "A dinosaur helps a friend on a rocket."
+                let brief = try original.proposal(defaultSound: newStudioRequest!.focus.sound, choices: sounds,
+                                                  privateLabel: "PrivateStudent")
+                precondition(brief.kind == kind && brief.sound == sound && catalogRequest == nil)
+                sheet = nil
+            }
             for game in NativeGame.allCases {
                 let start = catalogStart(.game(game.shippingID))!
                 precondition(start.title == game.title)
@@ -159,6 +261,7 @@ enum FamilyHomework {
             }
         }
         print("PASS", requests, "catalog request variations, stale taps, active child, locked content, seasonal dates and found adventures")
+        print("PASS", sounds.count * 2, "blank game/book starts, restore, reset, Premium grants and family isolation")
     }
 }
 """
@@ -169,7 +272,7 @@ with tempfile.TemporaryDirectory(prefix="sona-studio-route-") as tmp:
     adapter.write_text(code)
     for file in ["Books.json", "Adventures.json", "StudioCatalog.json", "StudioScript.txt", "StudioOriginal.txt", "StudioBrief.txt"]:
         copyfile(src.parent / "Content" / file, root / file)
-    modules = ["StudioModels", "StudioLibrary", "StudioOriginalEditorModel", "StudioCatalogStart", "StudioCatalogIdeas"]
+    modules = ["StudioModels", "StudioMaker", "StudioLibrary", "StudioOriginalEditorModel", "StudioCatalogStart", "StudioCatalogIdeas"]
     subprocess.run(["swiftc", "-swift-version", "5", "-DSONA_STUDIO", "-DSONA_STUDIO_SALES",
                     "-DSONA_STUDIO_JOURNEYS", "-module-cache-path", root / "modules",
                     *(src / (name + ".swift") for name in modules), adapter, "-o", root / "test"], check=True)

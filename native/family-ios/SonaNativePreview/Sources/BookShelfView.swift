@@ -155,6 +155,9 @@ struct BookShelfView: View {
             .background(BookPalette.mint, in: Capsule())
             .accessibilityIdentifier("books-current-sound")
             .accessibilityHint("Your current sound. Changes belong in Grown-ups.")
+            #if DEBUG || SONA_STUDIO
+            .modifier(StudioCreateButton(kind: "book"))
+            #endif
         }
     }
 

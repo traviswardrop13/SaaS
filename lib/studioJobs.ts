@@ -1,18 +1,17 @@
 // The API may be gone by the time the writer finishes. A separate worker
 // owns a job exactly once. It never retries an ambiguous provider call.
-import { createCipheriv, createDecipheriv, createHmac, randomBytes, randomUUID } from "node:crypto";
+import { createCipheriv, createDecipheriv, randomBytes, randomUUID } from "node:crypto";
 import { kvCmd, liveSession } from "@/lib/slpAuth";
 import { originals } from "@/lib/studio";
 import { studioRecipient, type LoginRef } from "@/lib/familyLogin";
 import { clinicianShelf, MAX_SHARED } from "@/lib/studioSharing";
 import { dashboardGate } from "@/lib/proGate";
 import { clinicianStudioAccess } from "@/lib/studioAccess";
+import { key, digest, encryptionKey, channel, jobsReady } from "@/lib/studioJobsReadiness";
+export { jobsEnabled, jobsReady } from "@/lib/studioJobsReadiness";
 
 // A complete earlier build (up to 99 seconds) can be ahead of us.
 const WAIT = 180, RUN = 150, RESULT = 1800, KEEP = 86400;
-const prefix = "studio:{original-jobs}:v1:";
-const key = (id:string, part:string) => prefix + id + ":" + part;
-
 export type JobOwner =
   | { kind:"parent"; actor:string }
   | { kind:"slp"; actor:string; ref:LoginRef; recipient:string; iat?:number; exp?:number };
@@ -24,49 +23,6 @@ type Output = Awaited<ReturnType<ReturnType<typeof originals>["generateOriginal"
 type Failure = { ok:false; status:number; error:string };
 type Pending = { ok:true; state:"queued"|"running"; retryAfter:number };
 type JobReply = Failure | Pending | (Extract<Output,{ok:true}> & {state:"ready"});
-
-export function jobsEnabled() {
-  return process.env.SONA_STUDIO_ENABLED==="1" && process.env.SONA_STUDIO_ORIGINALS==="1" &&
-    process.env.SONA_STUDIO_JOBS==="1";
-}
-
-function encryptionKey() {
-  const secret=process.env.SONA_STUDIO_JOBS_KEY;
-  if (!secret || !/^[a-f0-9]{64}$/i.test(secret) || secret===process.env.SLP_AUTH_SECRET ||
-      secret===process.env.KV_REST_API_TOKEN || secret===process.env.UPSTASH_REDIS_REST_TOKEN) return null;
-  return Buffer.from(secret,"hex");
-}
-
-export function jobsReady() {
-  return jobsEnabled() && !!encryptionKey() && originals().originalsReady();
-}
-
-// Separate, domain-specific hashes. No child row, receipt, email, prompt,
-// manuscript, family login or unprotected result in a key or receipt.
-function digest(...fields:unknown[]) {
-  return createHmac("sha256",process.env.SLP_AUTH_SECRET!)
-    .update(JSON.stringify(["studio:jobs:v1",...fields])).digest("hex");
-}
-// Producers and consumers must agree on decryption, model and spend caps.
-// A stale worker in the same KV instance must not advertise readiness or
-// pick up an incompatible job. Keep request IDs stable during a rollout.
-function channel() {
-  const e=process.env;
-  const id=digest("channel",e.SONA_STUDIO_JOBS_KEY,e.SONA_STUDIO_MODEL,
-    e.SONA_STUDIO_INPUT_USD_PER_MTOK,e.SONA_STUDIO_OUTPUT_USD_PER_MTOK,
-    e.SONA_STUDIO_ORIGINAL_MAX_USD,e.SONA_STUDIO_ORIGINAL_DAILY_USD,
-    e.SONA_STUDIO_ORIGINAL_LONG_OUTPUT,e.SONA_STUDIO_HOURLY,e.SONA_STUDIO_DAILY);
-  return {queue:key(id,"pending"),pulse:key(id,"worker")};
-}
-
-// Read-only offer preflight. A stale worker with a different pricing or
-// encryption configuration uses a different channel and cannot satisfy it.
-export async function jobsAvailableForSales() {
-  if (!jobsReady()) return false;
-  const { queue, pulse } = channel();
-  const [heartbeat, depth] = await Promise.all([kvCmd(["GET",pulse]), kvCmd(["ZCARD",queue])]);
-  return heartbeat === "1" && typeof depth === "number" && Number.isInteger(depth) && depth >= 0 && depth < 64;
-}
 
 function binding(owner:JobOwner) {
   return digest("binding",owner.kind,owner.actor,owner.kind==="slp"?owner.recipient:null);

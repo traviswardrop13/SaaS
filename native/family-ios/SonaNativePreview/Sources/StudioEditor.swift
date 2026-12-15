@@ -4,8 +4,8 @@ import Speech
 import AVFoundation
 import SonaSpeechCore
 
-/// Only presented inside the unlocked Grown-ups area. Guided activities send
-/// catalog choices. An original sends the separate, adult-confirmed brief.
+/// Only presented inside the unlocked Grown-ups area. Guided activities are
+/// local. Only an adult-confirmed online original can send a brief to Sona.
 @MainActor struct StudioEditorView: View {
     let childLabel: String
     let sound: String
@@ -14,13 +14,16 @@ import SonaSpeechCore
     let saved: [StudioActivity]
     let shared: [StudioActivity]
     let checkSound: @MainActor (String) async throws -> Bool
-    let create: @MainActor (StudioBrief, String) async throws -> StudioCreation
     let createOriginal: @MainActor (StudioOriginalBrief, String) async throws -> StudioOriginalBuild
-    let save: @MainActor (StudioActivity) throws -> Void
+    let save: @MainActor (StudioActivity, String?) throws -> Void
     let remove: @MainActor (String) throws -> Void
 
     var privateArt: @MainActor (StudioActivity, Int) -> Data? = { _,_ in nil }
     var savePrivateArt: @MainActor (Data?, StudioActivity, Int) throws -> Void = { _,_,_ in throw StudioFailure.changed }
+
+    var premiumAccess: Bool = false
+    var openPremium: (() -> Void)? = nil
+    var premiumVisit: Int = 0
 
     private struct Turn: Identifiable {
         let id = UUID()
@@ -29,6 +32,7 @@ import SonaSpeechCore
         let response: StudioCreation
     }
 
+    @Environment(\.studioNewActivityKind) private var newActivityKind
     @Environment(\.studioCatalogSession) private var catalogSession
     @Environment(\.studioPassport) private var passport
     @Environment(\.scenePhase) private var scenePhase
@@ -37,6 +41,7 @@ import SonaSpeechCore
     @StateObject private var dictation = StudioDictation()
     @StateObject private var original = StudioOriginalDocument()
     @State private var fromScratch = true
+    @State private var preparedShelfToken: UUID?
     @State private var history: [Turn] = []
     @State private var message = ""
     @State private var remix: StudioActivity?
@@ -104,15 +109,7 @@ import SonaSpeechCore
         guard focus.covers(FamilyHomework.localDay(Date())) else { return [] }
         return shared.filter(focus.shows)
     }
-    private var canCreate: Bool {
-        #if SONA_STUDIO_SALES
-        return purchase.unlocked && purchase.transaction != nil
-        #elseif DEBUG
-        return true
-        #else
-        return false
-        #endif
-    }
+    private var canCreate: Bool { purchase.unlocked }
 
     @ViewBuilder private func creationControls(_ reader: ScrollViewProxy) -> some View {
         if catalogSession == nil {
@@ -144,7 +141,10 @@ import SonaSpeechCore
                 checkSound:checkSound, create:createOriginal, save:saveOriginal,
                 moveTo:{ anchor in reader.scrollTo(anchor,anchor:.top) })
                 .onAppear { startCatalogDraft() }
-                .onChange(of: original.tokenForReset) { _ in startCatalogDraft() }
+                .onChange(of: original.tokenForReset) { _ in
+                    prepareShelfDraft()
+                    startCatalogDraft()
+                }
         } else {
             conversation
         }
@@ -286,10 +286,13 @@ import SonaSpeechCore
         } message: { item in
             Text("“\(item.title)” will be removed from this child’s shelf on this device.")
         }
-        .task {
-            #if SONA_STUDIO_SALES
+        .task(id: premiumVisit) {
+            prepareShelfDraft()
+            purchase.updatePremiumAccess(premiumAccess)
             await purchase.refresh()
-            #endif
+        }
+        .onChange(of: premiumAccess) { granted in
+            purchase.updatePremiumAccess(granted)
         }
         .onChange(of: scenePhase) { phase in
             if phase != .active { dictation.cancel() }
@@ -460,7 +463,6 @@ import SonaSpeechCore
                     creating=nil
                 }.frame(minHeight:44)
             }
-            #if DEBUG && !SONA_STUDIO_SALES
             if onDeviceDirector && StudioDirector.available && !message.isEmpty {
                 if let concept {
                     VStack(alignment:.leading,spacing:7) {
@@ -478,7 +480,6 @@ import SonaSpeechCore
                         .font(.footnote).fixedSize(horizontal:false,vertical:true)
                 }
             }
-            #endif
             if plan.play == "world", !plan.interests.isEmpty, choices.contains(plan.sound) {
                 Button {
                     typing=false
@@ -497,19 +498,14 @@ import SonaSpeechCore
                     .accessibilityIdentifier("studio-customize-apply")
             }
 
-            #if DEBUG && !SONA_STUDIO_SALES
             if StudioDirector.available {
-                Toggle("Write with on-device AI",isOn:$onDeviceDirector)
+                Toggle("Write with on-device AI", isOn: $onDeviceDirector)
                     .disabled(!editing).font(.headline)
             }
             Label(StudioDirector.available && onDeviceDirector ?
-                "This device drafts from the selected settings. If it can’t finish a checked draft, Sona uses a guided one." :
-                "Guided creation on this device. No purchase required in preview.",systemImage:"lock.fill")
+                "If on-device AI can’t finish a checked draft, Sona uses a guided one." :
+                "Guided creation uses the themes and settings you choose on this device.", systemImage: "lock.fill")
                 .font(.footnote).foregroundStyle(Ink.muted)
-            #else
-            Label("Your message stays on this device. Only matched interests, the sound and activity settings go to the AI.", systemImage: "lock.fill")
-                .font(.footnote).foregroundStyle(Ink.muted)
-            #endif
         }
     }
 
@@ -599,11 +595,12 @@ import SonaSpeechCore
                 .font(.headline).foregroundStyle(Ink.teal)
         } else {
             Button {
+                guard canCreate else { issue = StudioFailure.subscription.localizedDescription; return }
                 guard focus.allowsCreation(history.last?.brief ?? plan) else {
                     issue = "The practice plan changed. Start a new activity."
                     return
                 }
-                do { try save(activity); issue = nil }
+                do { try save(activity, nil); issue = nil }
                 catch { issue = error.localizedDescription }
             } label: {
                 Label("Add to \(book ? "Books" : "Games")", systemImage: "plus")
@@ -668,11 +665,37 @@ import SonaSpeechCore
     }
 
     private func saveOriginal(_ activity: StudioActivity) throws {
+        guard canCreate else { throw StudioFailure.subscription }
         if let catalogSession {
             guard catalogSession.isCurrent(), activity.isOriginal, activity.kind == catalogSession.start.kind,
                   activity.sound == catalogSession.start.focus.sound else { throw StudioFailure.changed }
         }
-        try save(activity)
+        let plan = original.current == activity ? original.versions.last?.offlinePlan : nil
+        try save(activity, checkedPlan(plan, for: activity))
+    }
+
+    private func checkedPlan(_ candidate: String?, for item: StudioActivity) -> String? {
+        #if (DEBUG && !SONA_STUDIO_SALES) || (SONA_STUDIO && SONA_STUDIO_SALES && SONA_STUDIO_JOURNEYS)
+        guard candidate != nil, focus.allowsCreation(kind:item.kind, sound:item.sound) else { return nil }
+        let access = StudioImagineAccess(sounds:choices, books:choices, profileLabel:childLabel)
+        return access.checkedPlan(candidate, for:item)
+        #else
+        return nil
+        #endif
+    }
+
+    private func reopen(_ item: StudioActivity) {
+        let candidate = passport.flatMap { $0.library.offlinePlan(for:item, owner:$0.owner) }
+        original.open(item, offlinePlan:checkedPlan(candidate, for:item))
+    }
+
+    private func prepareShelfDraft() {
+        guard preparedShelfToken != original.tokenForReset, catalogSession == nil,
+              original.current == nil, original.idea.isEmpty, draft == nil, remix == nil,
+              let kind = newActivityKind, kind == "book" || kind == "game" else { return }
+        original.kind = kind
+        if kind == "book" { maker.mode = "book" }
+        preparedShelfToken = original.tokenForReset
     }
 
     private func startCatalogDraft() {
@@ -686,7 +709,7 @@ import SonaSpeechCore
         pendingPersonalization = nil
         guard editing, original.personalize(item, shared: shared, focus: focus, choices: choices,
                                            today: FamilyHomework.localDay(Date()), canCreate: canCreate) else {
-            issue = "This activity is no longer available to personalize. Check your Studio plan and the current practice sound."
+            issue = "This activity is no longer available to personalize. Check Sona Premium and the current practice sound."
             return
         }
         issue = nil
@@ -701,7 +724,7 @@ import SonaSpeechCore
                 Text("From your therapist").font(.system(.title3, design: .rounded).bold())
                 Text(canCreate
                      ? "Make a new version with the same sound and a similar structure. Add your child’s interests before you create it. The original stays in Games or Books."
-                     : "Play these free in Games or Books. A Studio subscription lets you make your own versions.")
+                     : "Play these free in Games or Books. Sona Premium lets you make your own versions.")
                     .font(.callout).foregroundStyle(Ink.muted).fixedSize(horizontal: false, vertical: true)
                 ForEach(items) { item in
                     VStack(alignment: .leading, spacing: 6) {
@@ -775,7 +798,7 @@ import SonaSpeechCore
                             reset()
                             fromScratch = activity.isOriginal
                             if fromScratch {
-                                original.open(activity)
+                                reopen(activity)
                             } else {
                                 remix = activity
                                 expanded = true
@@ -806,31 +829,20 @@ import SonaSpeechCore
             StudioCover(world: "forest", buddy: "fox", title: "Make a game or book from scratch", caption: "Sona Studio")
             Text("Describe what your child loves and choose a practice sound. Try the game or read both story endings, then ask for changes before saving.")
         }
-        Text("Creating and revising takes a separate Studio subscription.")
+        Text("Create and revise games and books with Sona Premium.")
             .font(.subheadline.weight(.semibold))
         Label("Play saved and therapist-shared activities free in Games and Books.", systemImage: "gift.fill")
             .foregroundStyle(Ink.teal)
-        #if SONA_STUDIO_SALES
-        if let price = purchase.price {
-            Button("Subscribe for \(price) a month") { Task { await purchase.buy() } }
-                .buttonStyle(StudioAction(fullWidth: true)).disabled(purchase.busy)
-            Text("Apple charges your account today. This subscription renews monthly at \(price) until canceled. Manage or cancel it in your App Store subscriptions.")
-                .font(.footnote).foregroundStyle(Ink.muted)
-        } else if purchase.busy {
-            ProgressView("Checking your plan…")
+        if purchase.busy {
+            ProgressView("Checking Sona Premium…")
+        } else if let openPremium {
+            Button("View Premium plans or restore", action: openPremium)
+                .buttonStyle(StudioAction(fullWidth: true))
+                .accessibilityHint("See plans or restore an existing purchase.")
+                .accessibilityIdentifier("studio-premium")
         } else {
-            Button("Check availability") { Task { await purchase.refresh() } }.frame(minHeight: 44)
+            Button("Check Premium access") { Task { await purchase.refresh() } }.frame(minHeight: 44)
         }
-        if let message = purchase.message { Text(message).font(.callout).foregroundStyle(Ink.muted) }
-        Button("Restore purchases") { Task { await purchase.restore() } }
-            .disabled(purchase.busy).frame(minHeight: 44)
-        HStack(spacing: 24) {
-            Link("Terms", destination: URL(string: "https://app.speaksona.com/terms")!)
-            Link("Privacy", destination: URL(string: "https://app.speaksona.com/privacy")!)
-        }.frame(minHeight: 44)
-        #else
-        Text("Studio subscriptions aren’t available yet.").foregroundStyle(Ink.muted)
-        #endif
     }
 
     private func matchIdea() {
@@ -876,6 +888,7 @@ import SonaSpeechCore
         tuning = nil
         showingArt = nil
         planning = false
+        prepareShelfDraft()
     }
 
     private func submit() {
@@ -919,7 +932,7 @@ import SonaSpeechCore
                     }
                 }
                 let creation: StudioCreation
-                #if DEBUG && !SONA_STUDIO_SALES
+                guard canCreate else { throw StudioFailure.subscription }
                 if onDeviceDirector, let directed = await StudioDirector.direct(brief,idea:note) {
                     creation = StudioCreation(activity:directed,source:"device")
                 } else {
@@ -927,15 +940,7 @@ import SonaSpeechCore
                     if note != nil { issue="I made a guided draft with the matched themes. The extra story idea couldn’t be used." }
                     creation = StudioCreation(activity:StudioSamples.make(brief),source:"guided")
                 }
-                #else
-                guard let transaction = purchase.transaction else {
-                    issue = "Please restore your Studio purchase and try again."
-                    await purchase.refresh()
-                    return
-                }
-                creation = try await create(brief, transaction)
-                guard canCreate, purchase.transaction == transaction else { throw StudioFailure.subscription }
-                #endif
+                guard canCreate else { throw StudioFailure.subscription }
                 guard !Task.isCancelled, creation.activity.isValid, choices.contains(creation.activity.sound),
                       creation.activity.sound == brief.sound, creation.activity.kind == brief.kind,
                       creation.activity.play == brief.play, creation.activity.design == brief.design,

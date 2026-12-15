@@ -19,9 +19,7 @@ enum StudioSandbox {
 
     static func accepts(_ value: StoreKit.Transaction) -> Bool {
         guard #available(iOS 16, *) else { return false }
-        return value.environment == .sandbox && value.productID == StudioCreatorProof.productID &&
-            value.subscriptionGroupID == StudioCreatorProof.groupID && value.productType == .autoRenewable &&
-            !value.isUpgraded && value.revocationDate == nil && (value.expirationDate ?? .distantPast) > Date()
+        return value.environment == .sandbox && value.appBundleID == StudioCreatorProof.bundleID
     }
 
     // Check the actual outgoing bytes against Apple's current verified proof.
@@ -34,7 +32,8 @@ enum StudioSandbox {
               fields["brief"] != nil || fields["original"] != nil,
               (try? await isTestApp()) == true else { return false }
         for await evidence in StoreKit.Transaction.currentEntitlements {
-            if case .verified(let value) = evidence, accepts(value), evidence.jwsRepresentation == proof {
+            if case .verified(let value) = evidence, accepts(value), evidence.jwsRepresentation == proof,
+               StudioCreatorProof(verified: value, signed: evidence.jwsRepresentation)?.transaction() == proof {
                 return true
             }
         }

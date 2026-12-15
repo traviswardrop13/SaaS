@@ -1,24 +1,41 @@
 import Foundation
 
 #if DEBUG || STUDIO_LIFECYCLE_FIXTURES || !SONA_STUDIO || !SONA_STUDIO_SALES || !SONA_STUDIO_JOURNEYS
-#error("Ship the subscription-gated creator and journeys without review fixtures.")
+#error("Ship the Premium creator and journeys without review fixtures.")
 #endif
 
 @main enum StudioReleaseChecks {
     static func checkEntitlement() {
         let now = Date()
-        func proof(_ product: String = "com.speaksona.app.studio.monthly", group: String? = "22245134",
-                   monthly: Bool = true, revoked: Bool = false, upgraded: Bool = false,
-                   ttl: TimeInterval = 60, signed: String = "test") -> StudioCreatorProof? {
-            StudioCreatorProof(product: product, group: group, autoRenewable: monthly,
-                revoked: revoked, upgraded: upgraded, expiry: now.addingTimeInterval(ttl), signed: signed, now: now)
+        let annual = "com.speaksona.app.annual", lifetime = "com.speaksona.app.lifetime"
+        func proof(_ product: String, bundle: String = "com.speaksona.app", group: String? = "22245134",
+                   kind: StudioCreatorProof.Kind = .autoRenewable, revoked: Bool = false, upgraded: Bool = false,
+                   ttl: TimeInterval? = 60, signed: String = "test", remote: Bool = true) -> StudioCreatorProof? {
+            StudioCreatorProof(bundle: bundle, product: product, group: group, kind: kind,
+                revoked: revoked, upgraded: upgraded, expiry: ttl.map { now.addingTimeInterval($0) },
+                signed: signed, remoteAllowed: remote, now: now)
         }
-        precondition(proof("full") == nil && proof("com.speaksona.app.monthly") == nil)
-        precondition(proof(group: nil) == nil && proof(group: "other") == nil)
-        precondition(proof(monthly: false) == nil && proof(revoked: true) == nil)
-        precondition(proof(upgraded: true) == nil && proof(ttl: 0) == nil && proof(signed: "") == nil)
-        precondition(proof()?.transaction(at: now) == "test")
-        precondition(proof()?.transaction(at: now.addingTimeInterval(60)) == nil)
+        for product in [annual, "com.speaksona.app.weekly", "com.speaksona.app.monthly"] {
+            let paid = proof(product)
+            precondition(paid?.transaction(at: now) == "test")
+            precondition(paid?.transaction(at: now.addingTimeInterval(60)) == nil)
+            precondition(paid?.isCurrent(at: now.addingTimeInterval(60)) == false)
+            precondition(proof(product, ttl: nil) == nil && proof(product, ttl: 0) == nil)
+            precondition(proof(product, group: nil) == nil && proof(product, group: "other") == nil)
+            precondition(proof(product, revoked: true) == nil && proof(product, upgraded: true) == nil)
+            precondition(proof(product, group: nil, kind: .nonConsumable, ttl: nil) == nil)
+            let fixture = proof(product, remote: false)
+            precondition(fixture?.isCurrent(at: now) == true && fixture?.transaction(at: now) == nil)
+        }
+        precondition(proof("full") == nil && proof("com.speaksona.app.studio.monthly") == nil)
+        precondition(proof(annual, bundle: "other") == nil && proof(annual, signed: " ") == nil)
+        precondition(proof(lifetime) == nil && proof(lifetime, kind: .nonConsumable, ttl: nil) == nil)
+        precondition(proof(lifetime, group: nil, kind: .nonConsumable) == nil)
+        precondition(proof(lifetime, group: nil, kind: .nonConsumable, revoked: true, ttl: nil) == nil)
+        let forever = proof(lifetime, group: nil, kind: .nonConsumable, ttl: nil)
+        precondition(forever?.transaction(at: .distantFuture) == "test")
+        let fixture = proof(lifetime, group: nil, kind: .nonConsumable, ttl: nil, remote: false)
+        precondition(fixture?.isCurrent() == true && fixture?.transaction() == nil)
     }
 
     @MainActor static func checkPersonalization(_ item: StudioActivity) throws {
@@ -151,6 +168,6 @@ import Foundation
         let keys = try JSONSerialization.jsonObject(with: request.httpBody!) as! [String: Any]
         precondition(Set(keys.keys) == ["ticket", "code"])
         print("PASS Independent ideas from shared games and books, eligibility, stale shares and private content boundaries")
-        print("PASS Release creator conditions, separate entitlement, expiration, games, branching books, revisions, review and free assignment requests")
+        print("PASS Release creator conditions, Premium annual, weekly, monthly, lifetime, expiration and local-only fixtures, games, branching books, revisions, review and free assignment requests")
     }
 }

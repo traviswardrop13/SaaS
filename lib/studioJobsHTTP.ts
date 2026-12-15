@@ -67,7 +67,7 @@ export async function studioJobsRoute(req:NextRequest,channel:"parent"|"slp") {
     let owner:JobOwner, login:LoginRecord|undefined;
     if (channel==="parent") {
       const actor=await parentStudioActor(body.transaction);
-      if (!actor) return studioError("Restore your Studio subscription.",401);
+      if (!actor) return studioError("Please restore Sona Premium and try again.",401);
       owner={kind:"parent",actor};
     } else {
       const session=await liveSession(readSession(req));

@@ -24,13 +24,13 @@ Open a successful project in the Mac workshop or the offline browser preview. Th
 
 ## Server configuration
 
-Complete the account and sharing setup in [STUDIO.md](STUDIO.md). Keep every secret and price setting on the server. Start with a dedicated staging account, isolated KV and synthetic stories. Leave sales and production creation off until staging checks pass.
+Complete the account and sharing setup in [STUDIO.md](STUDIO.md). Keep every secret and price setting on the server. Start with a dedicated staging account, isolated KV and synthetic stories. Verify the writer in staging before enabling production creation.
 
 | Setting | Required value |
 | --- | --- |
 | `SONA_STUDIO_ENABLED` | `1` for the existing Studio routes |
 | `SONA_STUDIO_ORIGINALS` | `1` to enable metered creation and revision |
-| `SONA_STUDIO_PARENT_SALES` | Leave unset to keep new offers closed. Set to `1` only for an approved parent sales release or an isolated store test. |
+| `SONA_STUDIO_APPLE_ROOTS`, `SONA_STUDIO_APPLE_ISSUER_ID`, `SONA_STUDIO_APPLE_KEY_ID`, `SONA_STUDIO_APPLE_PRIVATE_KEY` | Apple root certificates and App Store Server API In-App Purchase credentials for parent cloud requests. See [STUDIO.md](STUDIO.md#configuration-for-a-separate-test-environment). |
 | `SLP_AUTH_SECRET` | Existing private deployment secret for signing and pseudonymous throttling |
 | `KV_REST_API_URL`, `KV_REST_API_TOKEN` | Existing KV or equivalent Upstash configuration with atomic Redis EVAL and hashes |
 | `ANTHROPIC_API_KEY` | Server credential with a provider-side budget |
@@ -44,13 +44,13 @@ Complete the account and sharing setup in [STUDIO.md](STUDIO.md). Keep every sec
 
 Use positive decimal USD numbers with at most six fractional digits. Maximums are 1,000 for either model rate, 100 per build and 100,000 per day. Blank, zero or malformed prices disable creation. Pin the rates and model together, verify the [current provider prices](https://platform.claude.com/docs/en/about-claude/pricing) for your account and set an independent provider-side limit. The server uses your configured rates for estimates. A rate change, tax or unrelated API usage can change the actual invoice. Production Guided sessions use catalog content and incur no provider charge.
 
-### Before selling a subscription
+### Cloud writer availability
 
-The iPhone asks `GET /api/studio` before displaying the offer and again before purchase. It receives only the product identifier on success. The server requires the sales switch, Apple configuration, paid mode and a configured Originals writer. It prices two fictional six-turn requests, a game and a branching book, using the current prompt, schema, token limits and full review allowance. Both estimates must fit the per-build cap. The UTC ledger must have room for the entire reservation and the shared attempt counter must have capacity. With jobs enabled, a matching worker must have checked in recently and the queue must have space.
+The iPhone checks `GET /api/studio` for hosted creation. Success returns `{"ok":true,"entitlement":"full"}`. This public readiness check authorizes no spending and never advertises a separate product. The server requires Apple configuration, paid mode and a configured Originals writer. It prices two fictional six-turn requests, a game and a branching book, using the current prompt, schema, token limits and full review allowance. Both estimates must fit the per-build cap. The UTC ledger must have room for the entire reservation and the shared attempt counter must have capacity. With jobs enabled, a matching worker must have checked in recently and the queue must have space.
 
-These checks spend no model tokens and make no balance reservation. A concurrent request can consume capacity after the check. A large revision or repair may require more headroom. The offer check cannot confirm the provider's live availability, invoice rate or account balance. Check the model and estimates in isolated staging and set an independent provider budget before enabling sales.
+These checks spend no model tokens and make no balance reservation. A concurrent request can consume capacity after the check. A large revision or repair may require more headroom. The readiness check cannot confirm the provider's live availability, invoice rate or account balance. Check the model and estimates in isolated staging and set an independent provider budget before enabling hosted creation.
 
-To pause new offers, unset `SONA_STUDIO_PARENT_SALES`. Existing subscribers can still restore and create. To pause new Originals, unset `SONA_STUDIO_ORIGINALS`. Keep base Studio and sharing enabled so families can open their shelves. No new product, price, checkout or subscription is created here.
+To pause new Originals, unset `SONA_STUDIO_ORIGINALS`. Keep base Studio and sharing enabled so families can open their shelves. The family Premium paywall, restore and local creation are independent of writer availability. The former parent sales switch is ignored.
 
 ## Budget accounting
 
@@ -95,7 +95,7 @@ node scripts/studio-costs.mjs --demo --html > Sona-Creator-Costs.html
 
 Open the resulting file in a browser. It embeds the Sona typefaces, logo, calculator and ledger. All edits stay in the window. Reset restores the example assumptions. The file makes no network requests and saves no settings.
 
-- The **monthly projection** starts at 100 parents with eight new builds and two revisions each. The editable $20 monthly price is a proposed plan. Gross sales exclude Apple fees, taxes, refunds and other expenses.
+- The **monthly projection** starts at 100 parents with eight new builds and two revisions each. The editable $20 monthly figure is a historical example. Use estimated monthly revenue per Premium family for a current projection. Gross sales exclude Apple fees, taxes, refunds and other expenses.
 - Default usage assumes 12,000 input tokens and 4,500 output tokens per generation, including writing, review and retries. The editable example uses $2 and $10 per million tokens respectively. These are planning assumptions. Check the rates on your account before making a budget.
 - At those assumptions, one generation costs $0.069 and 1,000 generations cost $69. A saved activity adds no model cost when played again.
 - The **seven-day ledger** remains separate. The comparison applies the weighted cost per approved build, including failed attempts, to the planned volume. Changing token rates or the parent price leaves recorded amounts unchanged. With `--demo` every ledger amount is synthetic.
@@ -110,7 +110,7 @@ Run `node tests/studioCoststest.mjs` with the repository’s Playwright Chromium
 
 ## API
 
-Send JSON in a POST body, never in a URL. The parent route `/api/studio` verifies the current signed StoreKit transaction and active Studio entitlement with Apple.
+Send JSON in a POST body, never in a URL. For each parent request to `/api/studio`, the server verifies the signed StoreKit transaction and asks Apple for current signed evidence. Subscriptions require an active matching transaction in the Sona Premium group. Lifetime purchases require a matching non-consumable from Get Transaction Info. Both checks reject refunds, revocations, upgrades and mismatched transaction or product identifiers. Only an Apple transaction can authorize this route. A local grant or a successful readiness check alone cannot authorize a provider request.
 
 ```json
 {
@@ -159,7 +159,7 @@ The author receives fixed instructions, the adult idea, form, assigned words, le
 
 A generated activity is limited to 32 KiB, 24 KiB of scripts and the compiler's 16,000 total script characters. The bundled interpreter validates every page, event, cue and branch. The service never runs model-generated JavaScript or Swift, fetches external assets or allows tools.
 
-Run `node tests/studioOriginalApitest.mjs` and `./node_modules/.bin/tsc --noEmit --incremental false`. The test uses the production SDK with a fake HTTP transport, simulated KV and isolated authorization fixtures. Verify live provider latency, invoice estimates, Redis concurrency, Apple and clinician entitlements, expiry, revocation and device playback separately in authorized staging before launch.
+Run `node tests/studioAccesstest.mjs`, `node tests/studioOriginalApitest.mjs`, `node tests/studioJobstest.mjs` and `./node_modules/.bin/tsc --noEmit --incremental false`. The tests use the production SDK with a fake HTTP transport, simulated KV and isolated authorization fixtures. Verify live provider latency, invoice estimates, Redis concurrency, Apple and clinician entitlements, expiry, revocation and device playback separately in authorized staging before launch.
 
 ## Run the 50-request trial
 

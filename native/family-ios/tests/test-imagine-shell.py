@@ -40,7 +40,7 @@ with TemporaryDirectory(prefix='imagine-ui-') as temp:
         ('Button {history.undo()', 'undo'),
         ('Button {history.redo()', 'redo'),
         ('Button {direction=examples[i]}', r'example-\(i)'),
-        ('Button {\n                if accept(draft.item)', 'review'),
+        ('Button {\n                if accept(draft)', 'review'),
     ]:
         view=inject(view,token,'QAButton("'+key+'")'+token[6:])
     view=inject(view,'Button(s){direction=s}',r'QAButton("quick-\(s)",s){direction=s}')

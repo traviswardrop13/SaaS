@@ -3,8 +3,8 @@ import SonaFamilyAccess
 import SonaFamilyMigration
 import SonaFamilyStorefront
 
-/// Apple pricing is shared with setup and locked content. Only the existing
-/// Grown-ups Settings route enables website subscription Restore.
+/// Apple pricing is shared with setup and locked content. Only routes behind
+/// the grown-ups check enable website subscription Restore.
 struct NativeStorefrontHost: View {
     @StateObject private var store: FamilyStorefrontStore
     @StateObject private var websiteRestore: FamilyEmailRestoreStore

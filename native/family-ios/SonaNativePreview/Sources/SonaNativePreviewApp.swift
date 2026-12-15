@@ -30,6 +30,7 @@ struct SonaNativePreviewApp: App {
     @StateObject private var studio = StudioLibrary()
     @State private var studioVisit = UUID()
     @State private var catalogRequest: StudioCatalogStart?
+    @State private var newStudioRequest: StudioNewRequest?
     #endif
     @StateObject private var family = FamilyConnectionStore()
     @StateObject private var records = NativeFamilyState()
@@ -470,10 +471,7 @@ struct SonaNativePreviewApp: App {
     }
 
     private var studioContext: StudioContext? {
-        guard didOnboard, let child = records.activeID,
-              let household = records.document?.primaryFamily, child.origin == household.origin else { return nil }
-        let owner = StudioOwner(origin: child.origin.rawValue, slot: child.slot,
-                                fingerprint: household.sourceFingerprint, preview: records.isPreview)
+        guard didOnboard, let child = records.activeID, let owner = records.studioOwner else { return nil }
         return StudioContext(owner: owner, connection: family.studioConnection(for: child, preview: records.isPreview))
     }
 
@@ -508,15 +506,16 @@ struct SonaNativePreviewApp: App {
         let sounds = assignedHomework?.sounds.isEmpty == false ? [focus.sound] : GrownUpsView.sounds
         let hidden = (studio.parent + studio.shared).contains { !focus.shows($0) }
         let subtitle = hidden
-            ? "Create a game or book. Saved activities appear when their sounds and words match the practice plan."
-            : "Create a game or book from scratch about something your child loves."
+            ? "Create games and books with Premium. Saved activities appear when their sounds and words match the practice plan."
+            : "Create games and books about things your child loves. Included with Premium."
         var retry: (@MainActor () -> Void)?
         if studio.syncFailed {
             retry = { Task { await studio.refresh(scope) } }
         }
         return StudioEntry(editor: {
-            AnyView(StudioEditorHost(library: studio, owner: scope.owner, label: player.label,
-                                     sound:focus.sound,focus:focus,sounds:sounds,checkSound:{ sound in
+            AnyView(StudioEditorHost(library: studio, records: records, owner: scope.owner, label: player.label,
+                                     sound: focus.sound, focus: focus, sounds: sounds,
+                                     storefront: storefront(allowsWebsiteRestore: true), checkSound: { sound in
                 guard studioContext == scope, studioFocus == focus, sounds.contains(sound),
                       let word = StudioCatalog.shared.words[sound]?.first?.word else { throw StudioFailure.changed }
                 let selection: NativeReadingSelection = try await records.read(.bookWord, input:
@@ -537,12 +536,38 @@ struct SonaNativePreviewApp: App {
         let seats = studioSeats
         let stars = Dictionary(uniqueKeysWithValues:seats.map { ($0.activity.id, studio.page(for:$0)?.stars ?? 0) })
         return StudioShelfItems(activities: studioActivities, therapistIDs: Set(studio.shared.map(\.id)), stars: stars,
-                                customize: catalogAction) { activity in
+                                create: newStudioAction, customize: catalogAction) { activity in
             guard experience == nil, sheet == nil, !reminderExiting, records.activeID != nil,
                   studioContext == current, studioActivities.contains(activity),
                   let seat = seats.first(where: { $0.activity == activity }),
                   studio.page(for:seat) != nil else { return }
             experience = .studio(seat, owner: current.owner, focus: studioFocus, id: UUID())
+        }
+    }
+
+    private struct StudioNewRequest: Equatable {
+        let owner: StudioOwner
+        let focus: StudioFocus
+        let kind: String
+    }
+
+    private func newStudioStart(_ kind: String) -> StudioNewRequest? {
+        guard kind == "book" || kind == "game", let scope = studioContext,
+              studio.context == scope, !studio.storageFailed else { return nil }
+        let focus = studioFocus
+        guard focus.covers(FamilyHomework.localDay(Date())),
+              focus.allowsCreation(kind: kind, sound: focus.sound) else { return nil }
+        return StudioNewRequest(owner: scope.owner, focus: focus, kind: kind)
+    }
+
+    private func newStudioAction(_ kind: String) -> (@MainActor () -> Void)? {
+        guard let request = newStudioStart(kind) else { return nil }
+        return { [self] in
+            guard sheet == nil, experience == nil, !reminderExiting,
+                  newStudioStart(kind) == request else { return }
+            catalogRequest = nil
+            newStudioRequest = request
+            sheet = .studioCatalog
         }
     }
 
@@ -584,6 +609,7 @@ struct SonaNativePreviewApp: App {
         return { [self] in
             guard sheet == nil, experience == nil, !reminderExiting,
                   catalogStart(source) == selection else { return }
+            newStudioRequest = nil
             catalogRequest = selection
             sheet = .studioCatalog
         }
@@ -834,6 +860,10 @@ struct SonaNativePreviewApp: App {
                         sheet == .studioCatalog && catalogRequest == request &&
                             !reminderExiting && catalogStart(request.source) == request
                     })
+            } else if let request = newStudioRequest, let entry = studioEntry,
+                      newStudioStart(request.kind) == request {
+                StudioCatalogGate(entry: entry)
+                    .environment(\.studioNewActivityKind, request.kind)
             } else {
                 VStack(spacing: 16) {
                     Text("This activity is no longer available for the current practice plan.")
@@ -903,6 +933,7 @@ struct SonaNativePreviewApp: App {
     private func routeAfterSheet() {
         #if DEBUG || SONA_STUDIO
         catalogRequest = nil
+        newStudioRequest = nil
         #endif
         let sessionGame = sessionGameAfterSettings
         sessionGameAfterSettings = nil

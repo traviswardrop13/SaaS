@@ -1258,15 +1258,22 @@
     if(prior)p[prior]=p[role];
     p[role]=key;
   }
-  function interpret(input,old,selected){
+  function interpret(input,old,selected,hints){
     if(old!=null&&!valid(old))return issue('Start a new project to keep editing.');
     var gate=preflight(input,selected||(old&&old.sound));
     if(!gate.ok)return gate;
     var t=input.toLowerCase().replace(/[-–—]/g,' ').replace(/\s+/g,' ').trim();
     var hits=matches(t,subjects), keys=distinct(hits.map(function(m){return m.key;})), location=pick(t,places);
     var tint=pick(t,colorNames), plot=pick(t.replace(/\b(?:race ?cars?|racing cars?)\b/g,''),plots);
+    // Optional on-device predictions can fill gaps on the first turn only.
+    // Never substitute model text for a word, sound or explicit direction.
+    if(!old&&hints){
+      if(!keys.length&&typeof hints.hero==='string'&&own(subjects,hints.hero))keys.push(hints.hero);
+      if(!location&&typeof hints.setting==='string'&&own(places,hints.setting))location=hints.setting;
+      if(!plot&&typeof hints.plot==='string'&&own(plots,hints.plot))plot=hints.plot;
+    }
     if(keys.length>3)return issue('Choose up to three things for this scene.');
-    if(!old&&!keys.length&&!location&&!plot)return issue(help);
+    if(!old&&!keys.length&&!location&&!plot)return {ok:false,note:help,needsTheme:true};
     if(/\b(?:timers?|timed|countdown|multiplayer|leaderboard|player vs player|chatbot|high score)\b/.test(t))
       return issue('This editor makes untimed rounds. Try a harder round or a race through space.');
     if(/\b(?:remove|delete|without|no more|no|exclude|take away)\s+(?:the |a |an )?/.test(t) && hits.some(function(h){return /\b(?:remove|delete|without|no more|no|exclude|take away)\s+(?:the |a |an )?$/.test(t.slice(0,h.index));}))
@@ -1332,6 +1339,11 @@
       var value=m[1]||m[2],r=parseInt(value,10)||Math.max(['one','two','three','four'].indexOf(value),['first','second','third','fourth'].indexOf(value))+1;
       if(!r||r>4)return issue('Choose a round from one to four.');
       specified.push(r-1);
+    }
+    if(!old&&hints&&p.kind==='game'&&!moves.length&&typeof hints.move==='string'&&own(verbs,hints.move)){
+      // Preserve the other three mechanics unless the parent asked for a specific round.
+      if(specified.length)moves=[{key:hints.move}];
+      else {var index=p.actions.indexOf(hints.move);p.actions[index]=p.actions[0];p.actions[0]=hints.move;}
     }
     if(specified.length&&!moves.length)return issue('Try “make round two a swipe” or “make round four a painting round”.');
     if(moves.length&&p.kind==='game'){

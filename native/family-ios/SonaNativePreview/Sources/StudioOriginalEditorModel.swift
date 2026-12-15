@@ -2,14 +2,16 @@
 import Foundation
 import Combine
 
-/// Only the approved program is saved. These edits and verbatim adult prompts
-/// have the lifetime of one unlocked editor, never that of the child profile.
+/// Only approved programs and their fixed offline design choices are saved.
+/// Verbatim adult prompts have the lifetime of one unlocked editor.
 @MainActor final class StudioOriginalDocument: ObservableObject {
     struct Version: Identifiable {
         enum Source { case server, device, shelf, sample, manual }
         let activity: StudioActivity
         let source: Source
         let usage: StudioOriginalUsage?
+        // This checked design never becomes part of a shared StudioActivity.
+        let offlinePlan: String?
         let number: Int
         var id: String { activity.id }
     }
@@ -79,9 +81,11 @@ import Combine
         future = []
     }
 
-    func open(_ item:StudioActivity, source:Version.Source = .shelf, usage:StudioOriginalUsage? = nil) {
+    func open(_ item:StudioActivity, source:Version.Source = .shelf, usage:StudioOriginalUsage? = nil,
+              offlinePlan: String? = nil) {
         guard item.isOriginal, item.isValid else { error = StudioOriginalFailure.response.localizedDescription; return }
-        let version = Version(activity:item, source:source, usage:usage, number:(versions.last?.number ?? 0) + 1)
+        let version = Version(activity:item, source:source, usage:usage, offlinePlan:offlinePlan,
+                              number:(versions.last?.number ?? 0) + 1)
         future = []
         versions = Array(versions.suffix(4)) + [version]
         resetReview()
@@ -90,13 +94,14 @@ import Combine
     /// Generated work must still match the adult's exact brief at delivery.
     /// An error leaves the current draft, review marks and prompt untouched.
     func accept(_ item: StudioActivity, for brief: StudioOriginalBrief, privateLabel: String,
-                usage: StudioOriginalUsage? = nil) throws {
+                usage: StudioOriginalUsage? = nil, offlinePlan: String? = nil) throws {
         guard item.isOriginal, item.isValid, let manuscript = StudioOriginal.manuscript(item),
               !manuscript.containsProfile(privateLabel), manuscript != brief.previous,
               StudioOriginal.compile(brief, manuscript, id: item.id) == item else {
             throw StudioOriginalFailure.response
         }
-        open(item, source: usage == nil ? .device : .server, usage: usage)
+        open(item, source: offlinePlan != nil ? .manual : usage == nil ? .device : .server,
+             usage: usage, offlinePlan: offlinePlan)
     }
 
     func undo() {

@@ -8,7 +8,18 @@ private typealias Paint=JourneyInkPalette
 @MainActor struct StudioImagineView: View {
     let access:StudioImagineAccess
     let initialSound:String
-    let accept:(StudioActivity)->Bool
+    private let accept:(StudioImagineDraft)->Bool
+
+    init(access: StudioImagineAccess, initialSound: String, accept: @escaping (StudioActivity) -> Bool) {
+        self.init(acceptDraft: { accept($0.item) }, access: access, initialSound: initialSound)
+    }
+
+    init(acceptDraft: @escaping (StudioImagineDraft) -> Bool, access: StudioImagineAccess, initialSound: String) {
+        self.access = access
+        self.initialSound = initialSound
+        self.accept = acceptDraft
+    }
+
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var phase
     @State private var history=StudioImagineHistory()
@@ -285,7 +296,7 @@ private typealias Paint=JourneyInkPalette
         HStack(spacing:12) {
             Button {focused=true} label:{Label("Change",systemImage:"pencil")}.buttonStyle(JourneyAction(primary:false))
             Button {
-                if accept(draft.item) {close()} else {problem="Reopen Studio for the active profile."}
+                if accept(draft) {close()} else {problem="Reopen Studio for the active profile."}
             } label:{Text("Review in Studio")}.buttonStyle(JourneyAction())
                 .accessibilityIdentifier("imagine-review")
         }.padding(12).background(.white).disabled(working || listening)

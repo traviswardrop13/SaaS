@@ -69,7 +69,7 @@ const mocks = new Map(Object.entries({
   "@/lib/slpAuth":{kvConfigured:()=>healthy,kvCmd:kv, liveSession:async()=>session?{email:owner}:null,
     readSession:()=>null, safeEqualStr:(a,b)=>a===b, rosterKey:()=>"roster",
     readTicket:t=>t==="claim."+"x".repeat(43)?{login:signature(rec)}:null},
-  "@/lib/studioAccess":{parentStudioProduct:()=>"test-only",parentStudioActor:async proof=>proof===account?actor:null,clinicianStudioAccess:async()=>paid},
+  "@/lib/studioAccess":{parentStudioConfigured:()=>true,parentStudioActor:async proof=>proof===account?actor:null,clinicianStudioAccess:async()=>paid},
   "@/lib/proGate":{dashboardGate:async()=>null},
   "@/lib/rateLimit":{rateLimit:async()=>null,RL_SPEND_SCRIPT:"-- rl:spend"},
   "@/lib/familyLogin":{studioRecipient:()=>"bound-login",studioSharingEnabled:()=>true,
@@ -147,27 +147,27 @@ assert.equal(builder.validate({...original,idea:"My kid loves space and is worki
 assert.equal(builder.validate({...original,idea:"Take our kid to /zz/ please."}, words),false);
 assert.equal(builder.validate({...original,idea:"Make one at https://example.org/r/ please."}, words),false);
 assert.equal((await load(parent).GET()).status,200);
-const salesStatus=async()=>(await load(parent).GET()).status;
+const writerStatus=async()=>(await load(parent).GET()).status;
 env.SONA_STUDIO_ORIGINAL_MAX_USD="0.001";
-assert.equal(await salesStatus(),503,"a configured but unusable budget cannot advertise a sale");
+assert.equal(await writerStatus(),503,"a configured but unusable budget cannot advertise the writer");
 env.SONA_STUDIO_ORIGINAL_MAX_USD="1";
-allocated="99000000"; assert.equal(await salesStatus(),200);
-for(allocated of [99000001,"damaged",-1,undefined])assert.equal(await salesStatus(),503);
-allocated=null;assert.equal(await salesStatus(),200);
+allocated="99000000"; assert.equal(await writerStatus(),200);
+for(allocated of [99000001,"damaged",-1,undefined])assert.equal(await writerStatus(),503);
+allocated=null;assert.equal(await writerStatus(),200);
 allocated=0;ledgerUnavailable=true;
-assert.equal(await salesStatus(),503);
+assert.equal(await writerStatus(),503);
 ledgerUnavailable=false;
-for(count of [250,"250","broken",undefined])assert.equal(await salesStatus(),503);
-count="249";assert.equal(await salesStatus(),200);
+for(count of [250,"250","broken",undefined])assert.equal(await writerStatus(),503);
+count="249";assert.equal(await writerStatus(),200);
 count=null;
-env.SONA_STUDIO_JOBS="1"; assert.equal(await salesStatus(),503);
-env.SONA_STUDIO_JOBS_KEY="29".repeat(32); assert.equal(await salesStatus(),503);
-pulse="1"; assert.equal(await salesStatus(),200);
-queueDepth=64;assert.equal(await salesStatus(),503);
+env.SONA_STUDIO_JOBS="1"; assert.equal(await writerStatus(),503);
+env.SONA_STUDIO_JOBS_KEY="29".repeat(32); assert.equal(await writerStatus(),503);
+pulse="1"; assert.equal(await writerStatus(),200);
+queueDepth=64;assert.equal(await writerStatus(),503);
 delete env.SONA_STUDIO_JOBS;
 delete env.SONA_STUDIO_JOBS_KEY;
-assert.ok(stored.every(([op])=>["GET","HGET","ZCARD"].includes(op)),"sale preflight must be read only");
-for(const setting of ["SONA_STUDIO_ORIGINALS","SONA_STUDIO_INPUT_USD_PER_MTOK","SONA_STUDIO_OUTPUT_USD_PER_MTOK",
+assert.ok(stored.every(([op])=>["GET","HGET","ZCARD"].includes(op)),"writer preflight must be read only");
+for(const setting of ["SONA_STUDIO_ORIGINALS","SONA_STUDIO_MODEL","ANTHROPIC_API_KEY","SONA_STUDIO_INPUT_USD_PER_MTOK","SONA_STUDIO_OUTPUT_USD_PER_MTOK",
                      "SONA_STUDIO_ORIGINAL_MAX_USD","SONA_STUDIO_ORIGINAL_DAILY_USD"]){
   const saved=env[setting];
   delete env[setting];

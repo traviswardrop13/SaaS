@@ -1,4 +1,5 @@
 import Foundation
+import NaturalLanguage
 #if canImport(FoundationModels)
 import FoundationModels
 #endif
@@ -79,6 +80,22 @@ import FoundationModels
     }
     static func main() async throws {
         if CommandLine.arguments.contains("--live") { await live(); return }
+        let hints = M.assist("A humpback gliding across the waves", kind:"game")
+        precondition(hints["hero"] == "whale" && hints["setting"] == "ocean" && hints["move"] == "swipe")
+        precondition(M.assist("A humpback gliding across the waves",kind:"book")["move"] == nil)
+        precondition(M.assist("No beagles in this one",kind:"game").isEmpty)
+        precondition(M.assist("A beagle or a tabby",kind:"book")["hero"] == nil)
+        precondition(M.assist(String(repeating:"beagle ",count:100),kind:"book").isEmpty)
+        precondition(M.assist("Hunt for fossils",kind:"invalid").isEmpty)
+        print("PASS on-device intent hints, ambiguous requests and exclusions")
+        // This word isn't in the prototypes. Only assert a match on devices
+        // whose installed vector model considers it a close neighbor.
+        if let english = NLEmbedding.wordEmbedding(for:.english),
+           english.contains("woodlands"), english.contains("woodland"),
+           english.distance(between:"woodlands",and:"woodland") < 0.75 {
+            precondition(M.assist("Woodlands",kind:"book")["setting"] == "forest")
+            print("PASS local English word-vector inference on unseen vocabulary")
+        }
         #if canImport(FoundationModels)
         if #available(macOS 26,iOS 26,*) {
             _=try M.schema(revision:false)

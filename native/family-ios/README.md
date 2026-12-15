@@ -12,21 +12,21 @@ Open `SonaNativePreview.xcodeproj` and run the SonaNativePreview scheme on an iP
 
 ## Release settings
 
-The follow-up release is 1.0.19 (18). It uses the existing family identifier and automatic signing. Release includes Studio, independent Studio purchase verification, and Journeys. Debug uses the Sona Worlds review identifier. The release app does not contain the review-only entitlement shortcuts.
+The follow-up release is 1.0.19 (18). It uses the existing family identifier and automatic signing. Release includes Studio and Journeys with family Premium access. Debug uses the Sona Worlds review identifier. The release app does not contain the review-only entitlement shortcuts.
 
 ### Family subscription plans
 
-The Swift paywall reads the separate RevenueCat offering `family_annual_weekly`. Keep the default offering available for older builds. Both packages grant `full`. The yearly plan is selected first. The weekly choice appears below it when available. Both use localized Apple prices, with no introductory offer or trial reminders. Studio creation requires its own access.
+The Swift paywall reads the separate RevenueCat offering `family_annual_weekly`. Keep the default offering available for older builds. Both packages grant `full`. Each new visit starts on Yearly, marked Recommended. Weekly appears below it when available. A pending purchase keeps the selected product during refresh. Check that both choices fit without scrolling and that the total shown beneath **Start practicing!** matches the selected plan. Both use localized Apple prices, with no introductory offer or trial reminders. Creating and revising in Studio is included with either plan. Existing Premium grants also enable creation on this device. Previously saved and therapist-assigned activities remain playable after Premium ends.
 
-The local StoreKit configuration `tests/Sona Annual Weekly.storekit` also contains the older monthly trial and lifetime products for regression testing. It is separate from the synced catalog and is not included in the release. Verify both selections, the first charge, renewal period and Restore Purchases in the Apple sandbox before release. The weekly subscription needs its own review screenshot and approval.
+The local StoreKit configuration `tests/Sona Annual Weekly.storekit` also contains the older monthly trial and lifetime products for regression testing. It is separate from the synced catalog and is not included in the release. Verify both selections, the first charge, renewal period and Restore Purchases in the Apple sandbox before release. Check the weekly review screenshot in App Store Connect and include the weekly subscription with its first review.
 
 ### Test an original activity
 
-1. Open **Grown-ups → Sona Studio → From scratch** with a verified creator subscription in the test environment. Select Game, R and four rounds. Type or dictate “Build a race where a dinosaur delivers packages to planets.”
-2. Choose **Review idea**. Review the outgoing brief before choosing online creation. On supported devices you can choose on-device creation instead. Verify that a failed request preserves the draft and never switches providers.
-3. Play each round, choose round two and request “Rescue a stranded robot by dragging it into the ship.” Verify that only that round changes. Review all rounds again and save. Try **Revise a copy** to preserve the saved game.
-4. Start a Storybook with the same interests. Read both endings, revise one page, and verify the rest of the story is intact. Repeat with two fictional profiles and check that each saved item appears only for its owner.
-5. From the clinician dashboard, send an adult-reviewed activity to one fictional family. Verify that the assigned family can play it with no Studio subscription. Check that neither a sibling nor a different login can open it. Revoke the activity and check the shelf again.
+1. Open **Games → Create a game** or **Books → Create a book**. Pass the adult check. On a locked profile, buy or restore Premium in the sandbox and confirm the original format is still selected. Check that an expired subscription cannot create or save.
+2. Select R, enter “A dinosaur race in space” and choose **Review idea → Build offline**. Review all four rounds, then request “Make round two a swipe.” Save, restart and use **Revise a copy**. Check that the first game still plays and neither version appears under a sibling. Only the approved project and its fixed design choices should be in the local archive.
+3. Make a book using “A stranded humpback beneath the waves.” Preview both branches, save, then read both endings. Check the same practice words on both paths. An offline draft uses the illustrated cast, supported settings and moves. The device uses English word vectors when installed to match new vocabulary to those choices.
+4. On an iPhone with Apple Intelligence ready for English, select **Create on this device** from the review screen. Ask for four original rounds or a four-page story and then revise one round or page. Verify that a failed request preserves the draft and never switches providers. The optional online writer appears only with a current production Apple purchase and a configured endpoint. It requires separate consent before sending an idea.
+5. From the clinician dashboard, send an adult-reviewed activity to one fictional family. Verify that the assigned family can play it without Premium. Check that neither a sibling nor a different login can open it. Revoke the activity and check the shelf again.
 
 The build flags do not grant a subscription or activate a paid provider. See [Studio setup](../../STUDIO.md) and [writing service](../../ORIGINALS-API.md) for the store product, receipt verification, provider budget and availability checks. The existing speech and repetition rules apply. A voice power never adds a second practice record.
 
@@ -41,6 +41,9 @@ python3 tests/voice-fruit-frame.py
 python3 tests/render-games.py --powered
 python3 tests/render-games.py --powered --simple
 bash tests/run-studio.sh
+python3 tests/check-studio-premium.py
+python3 tests/check-studio-catalog-routing.py
+python3 tests/test-imagine-model.py
 for module in modules/Sona*; do
     swift test --package-path "$module" || exit 1
 done

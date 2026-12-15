@@ -91,7 +91,7 @@ enum StudioFailure: LocalizedError {
         case .login: return "Log in again with your therapist invitation to see shared activities."
         case .storage: return "Sona couldn’t open this child’s saved activities. Try again after unlocking your phone."
         case .invalid: return "Sona couldn’t check that activity. Try making it again."
-        case .subscription: return "Sona couldn’t confirm your Studio plan. Try restoring your purchase."
+        case .subscription: return "Sona couldn’t verify your Apple purchase for online writing. Restore Premium or create on this device."
         case .limit: return "The Studio creation limit has been reached. You can still play saved activities."
         }
     }
@@ -511,17 +511,23 @@ private struct StudioArchive: Codable {
     let activities: [StudioActivity]
     let gallery: [String: StudioPaints]
     let passport: StudioPassport
+    // Optional editor state for older archives. Keep this outside the
+    // shareable activity and separate from any request or transaction.
+    let offlinePlans: [String: String]
 
-    init(activities: [StudioActivity], gallery: [String: StudioPaints], passport: StudioPassport) {
+    init(activities: [StudioActivity], gallery: [String: StudioPaints], passport: StudioPassport,
+         offlinePlans: [String: String]) {
         self.activities = activities
         self.gallery = gallery
         self.passport = passport.onDisk
+        self.offlinePlans = offlinePlans
     }
 
     init(from decoder: Decoder) throws {
         let data = try decoder.container(keyedBy: CodingKeys.self)
         activities = try data.decode([StudioActivity].self, forKey:.activities)
         gallery = try data.decode([String: StudioPaints].self, forKey:.gallery)
+        offlinePlans = (try? data.decode([String: String].self, forKey:.offlinePlans)) ?? [:]
         // A malformed optional island must not make the underlying shelf
         // unusable or silently turn memory back on.
         if data.contains(.passport) {
@@ -539,6 +545,7 @@ private struct StudioArchive: Codable {
     private var guestSeats: [String:UUID] = [:]
     private var awarded: [UUID] = []
     private var gallery: [String: StudioPaints] = [:]
+    private var offlinePlans: [String: String] = [:]
     private var sharedPaints: [String: StudioPaints] = [:]
     @Published private(set) var parent: [StudioActivity] = []
     @Published private(set) var shared: [StudioActivity] = []
@@ -570,7 +577,7 @@ private struct StudioArchive: Codable {
         portraitCache=nil
         #endif
         context = next
-        gallery = [:]; sharedPaints = [:]
+        gallery = [:]; sharedPaints = [:]; offlinePlans = [:]
         localSeats = [:]; guestSeats = [:]; guestPages = [:]; awarded = []
         passport = StudioPassport(); passportSaveFailed = false; latestIsland = nil
         parent = []; shared = []; needsLogin = false; syncFailed = false; storageFailed = false
@@ -588,6 +595,9 @@ private struct StudioArchive: Codable {
                 passport = archive.passport.onDisk.keeping(Set(localSeats.keys))
                 for item in activities {
                     if let colors = archive.gallery[item.id], validPaints(colors, for:item) { gallery[item.id] = colors }
+                    if item.isOriginal, let design = archive.offlinePlans[item.id], design.utf8.count < 2048 {
+                        offlinePlans[item.id] = design
+                    }
                 }
             }
         } catch CocoaError.fileReadNoSuchFile {
@@ -644,12 +654,23 @@ private struct StudioArchive: Codable {
         return result
     }
 
-    func save(_ activity: StudioActivity, owner: StudioOwner) throws {
+    // Only return a candidate. The editor re-renders and validates it against
+    // the complete saved activity before a revision may use it.
+    func offlinePlan(for item: StudioActivity, owner: StudioOwner) -> String? {
+        guard !storageFailed, context?.owner == owner, item.isOriginal, parent.contains(item),
+              !shared.contains(where: { $0.id == item.id }) else { return nil }
+        return offlinePlans[item.id]
+    }
+
+    func save(_ activity: StudioActivity, owner: StudioOwner, offlinePlan: String? = nil) throws {
         guard owner == context?.owner else { throw StudioFailure.changed }
         guard activity.isValid else { throw StudioFailure.invalid }
+        if let offlinePlan {
+            guard activity.isOriginal, offlinePlan.utf8.count < 2048 else { throw StudioFailure.invalid }
+        }
         let next = [activity] + parent.filter { $0.id != activity.id }
         guard next.count <= 16 else { throw StudioFailure.full }
-        try persist(next, owner: owner)
+        try persist(next, owner: owner, newPlan: offlinePlan.map { (activity.id, $0) })
     }
 
     func remove(_ id: String, owner: StudioOwner) throws {
@@ -933,7 +954,8 @@ private struct StudioArchive: Codable {
     }
 
     private func persist(_ items: [StudioActivity], owner: StudioOwner,
-                         artwork: [String: StudioPaints]? = nil, progress: StudioPassport? = nil) throws {
+                         artwork: [String: StudioPaints]? = nil, progress: StudioPassport? = nil,
+                         newPlan: (String, String)? = nil) throws {
         guard !storageFailed else { throw StudioFailure.storage }
         do {
             try protectedDirectory(root)
@@ -941,13 +963,17 @@ private struct StudioArchive: Codable {
             let kept = Set(items.filter(parent.contains).map(\.id))
             let next = previous.filter { kept.contains($0.key) }
             let book = (progress ?? passport).keeping(kept)
-            let data = try JSONEncoder().encode(StudioArchive(activities: items, gallery: next, passport: book))
+            var plans = offlinePlans.filter { kept.contains($0.key) }
+            if let newPlan { plans[newPlan.0] = newPlan.1 }
+            let data = try JSONEncoder().encode(StudioArchive(activities: items, gallery: next, passport: book,
+                                                              offlinePlans: plans))
             // Never acknowledge a removal while private art remains on disk.
             for item in parent where !kept.contains(item.id) {
                 try removeIfPresent(artDirectory(owner,item.id))
             }
             try data.write(to: root.appendingPathComponent(owner.file), options: [.atomic, .completeFileProtection])
             gallery = next
+            offlinePlans = plans
             if passport != book { passport = book }
             if passportSaveFailed { passportSaveFailed = false }
             if parent != items {

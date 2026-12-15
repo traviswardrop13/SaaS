@@ -33,10 +33,13 @@ guard = adapted[helper]
 assert guard.count(stage) == 1 and "case .verified(let app)" in guard
 assert "app.environment == .sandbox" in guard and "value.environment == .sandbox" in guard
 assert "evidence.jwsRepresentation == proof" in guard and 'request.url == endpoint' in guard
+assert "StudioCreatorProof(verified: value, signed: evidence.jwsRepresentation)?.transaction() == proof" in guard
 assert all(live not in adapted[p] for p in [helper, purchase, library])
 store = adapted[purchase]
 assert "StudioSandbox.endpoint" in store and "guard try await StudioSandbox.isTestApp()" in store
 assert "delegate: StudioSandbox.NoRedirect()" in store and "StudioSandbox.accepts(value)" in store
+assert "let remoteAllowed = StudioSandbox.accepts(value)" in store and "Self.isProduction(value)" not in store
+assert "let remoteAllowed = Self.isProduction(value)" in files[purchase]
 api = adapted[library]
 assert 'guard path == "/api/studio", body is ParentBody || body is OriginalBody' in api
 assert api.index("guard !family, await StudioSandbox.permits(request)") < api.index("Self.session.data(for:")

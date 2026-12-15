@@ -1,5 +1,6 @@
 #if (DEBUG && !SONA_STUDIO_SALES) || (SONA_STUDIO && SONA_STUDIO_SALES && SONA_STUDIO_JOURNEYS)
 import Foundation
+import NaturalLanguage
 #if canImport(FoundationModels)
 import FoundationModels
 #endif
@@ -27,6 +28,85 @@ enum StudioImagineModel {
         if #available(iOS 26.0, macOS 26.0, *) { return SystemLanguageModel.default.isAvailable }
         #endif
         return false
+    }
+
+    // The local scene compiler understands exact directions. Use Apple's English
+    // word vectors for unfamiliar vocabulary on devices without Foundation Models.
+    // Each prototype maps only to an existing, illustrated part of a scene.
+    private static let vocabulary: [(slot: String, value: String, examples: String)] = [
+        ("hero","trex","prehistoric fossil fossils jurassic paleontology tyrannosaurus"),
+        ("hero","triceratops","triceratops"),
+        ("hero","astronaut","cosmonaut astronaut spacewalk spacewalker"),
+        ("hero","robot","robot android cyborg robotic"),
+        ("hero","fairy","pixie fairy sprite"),
+        ("hero","horse","stallion pony mare foal galloping horse"),
+        ("hero","puppy","puppy dog beagle retriever corgi dalmatian poodle"),
+        ("hero","kitten","kitten cat feline tabby"),
+        ("hero","whale","whale orca humpback beluga"),
+        ("hero","bee","honeybee beehive bumblebee pollinator"),
+        ("hero","airplane","airplane biplane airliner jet"),
+        ("hero","train","locomotive railway railroad train"),
+        ("hero","racecar","speedway racecar kart racer"),
+        ("hero","treasure","treasure jewels emerald coins riches"),
+        ("hero","cupcake","cupcake bakery frosting muffin muffins cake baker"),
+        ("hero","soccer","goalkeeper keeper striker soccer penalty"),
+        ("hero","basketball","hoops slam dunk basketball backboard"),
+        ("hero","butterfly","butterfly caterpillar chrysalis"),
+        ("setting","forest","jungle woodland rainforest forest meadow grove leaves garden"),
+        ("setting","ocean","waves submarine underwater seaside reef ocean aquarium seabed harbor boat boats sailboat ferry island shore crabs"),
+        ("setting","sky","sky clouds soaring airborne kite kites"),
+        ("setting","space","cosmic lunar galaxy spaceship interstellar orbit nebula space"),
+        ("setting","castle","palace fortress royal royalty castle kingdom"),
+        ("setting","farm","farm ranch pasture barn orchard harvest sheep rooster goat"),
+        ("setting","city","city downtown skyscraper urban metropolis"),
+        ("setting","sunset","dusk sunrise sunset twilight"),
+        ("setting","snow","blizzard skiing snowflakes glacier snowy winter snow"),
+        ("setting","volcano","eruption crater lava volcano magma"),
+        ("plot","party","party picnic celebration festival parade carnival dancing concert"),
+        ("plot","mystery","mystery detective clues puzzle searching hunt discover hidden investigate"),
+        ("plot","race","race sprint finish racing competition zooming"),
+        ("plot","rescue","rescue stranded saving trapped reunite"),
+        ("move","paint","painting drawing coloring doodle brush sketch"),
+        ("move","drag","dragging delivering matching hauling sorting"),
+        ("move","swipe","swiping sliding sweeping gliding slicing"),
+        ("move","tap","tapping popping clicking poking")
+    ]
+    private static let prototypes = vocabulary.map { ($0.slot, $0.value, $0.examples.split(separator: " ").map(String.init)) }
+    private static let embedding = NLEmbedding.wordEmbedding(for: .english)
+
+    static func assist(_ text: String, kind: String) -> [String: String] {
+        guard kinds.contains(kind), text.utf16.count <= 600 else { return [:] }
+        let words = Set(text.lowercased().split(whereSeparator: { !$0.isLetter }).map(String.init))
+        // Don't guess at exclusions, and never send suggestions through the edit path.
+        guard words.isDisjoint(with: ["not","no","without","avoid","except","don","never","remove","exclude"]) else { return [:] }
+        let tokens = words.filter { $0.count >= 4 }.subtracting([
+            "game","games","book","books","story","picture","level","round","pages","play","make","want",
+            "with","about","where","from","some","that","them","then","your","sound","practice","create"
+        ])
+        guard !tokens.isEmpty else { return [:] }
+        var scores: [String: [(String, Double)]] = [:]
+        let model = embedding
+        let vectors = tokens.filter { model?.contains($0) == true }
+        for (slot, value, examples) in prototypes where slot != "move" || kind == "game" {
+            // Literal matches also work if the OS doesn't have English vectors installed.
+            var distance = tokens.isDisjoint(with: examples) ? 2.0 : 0
+            if distance > 0, let model {
+                for example in examples where model.contains(example) {
+                    for token in vectors {
+                        distance = min(distance, model.distance(between: token, and: example))
+                    }
+                }
+            }
+            if distance < 0.80 { scores[slot, default: []].append((value, distance)) }
+        }
+        var hints = [String: String]()
+        for (slot, candidates) in scores {
+            let ranked = candidates.sorted { $0.1 < $1.1 }
+            // Close neighbors can mean different things. Prefer a neutral default.
+            guard ranked.count == 1 || ranked[1].1 - ranked[0].1 > 0.06 else { continue }
+            hints[slot] = ranked[0].0
+        }
+        return hints
     }
 
     static func revise(_ message: String, planJSON: String?, sound: String) async throws -> String {

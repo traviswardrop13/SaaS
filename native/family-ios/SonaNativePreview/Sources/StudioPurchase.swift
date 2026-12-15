@@ -3,42 +3,52 @@ import Foundation
 import Combine
 #if SONA_STUDIO_SALES
 import StoreKit
-import RevenueCat
-import SonaFamilyAccess
+
+extension StudioCreatorProof {
+    init?(verified value: StoreKit.Transaction, signed: String) {
+        let kind: Kind
+        switch value.productType {
+        case .autoRenewable: kind = .autoRenewable
+        case .nonConsumable: kind = .nonConsumable
+        default: return nil
+        }
+        let remoteAllowed = Self.isProduction(value)
+        self.init(bundle: value.appBundleID, product: value.productID, group: value.subscriptionGroupID,
+                  kind: kind, revoked: value.revocationDate != nil, upgraded: value.isUpgraded,
+                  expiry: value.expirationDate, signed: signed, remoteAllowed: remoteAllowed)
+    }
+
+    private static func isProduction(_ value: StoreKit.Transaction) -> Bool {
+        if #available(iOS 16, *) { return value.environment == .production }
+        return value.environmentStringRepresentation == "Production"
+    }
+}
 #endif
 
-/// An adult-only upgrade. Keep the existing family storefront, anonymous
-/// RevenueCat identity and grandfathered catalog access completely separate.
-/// Never persist the signed transaction, or let a preview turn on purchases.
+/// Studio is part of Sona Premium. The family storefront owns purchases and
+/// restores. Only a live Apple proof can be sent to the hosted writer.
 @MainActor
 final class StudioPurchase: ObservableObject {
-    @Published private(set) var unlocked = false
-    @Published private(set) var price: String?
-    @Published private(set) var busy = false
-    @Published private(set) var message: String?
+    @Published private(set) var busy = true
+    @Published private var familyAccess = false
+    @Published private var serverReady = false
+    var onlineReady: Bool { serverReady && transaction != nil }
+
     #if SONA_STUDIO_SALES
-    private static let productID = StudioCreatorProof.productID
-    private static let groupID = StudioCreatorProof.groupID
-    private var proof: StudioCreatorProof?
+    @Published private var proof: StudioCreatorProof?
+    var unlocked: Bool { familyAccess || proof?.isCurrent() == true }
     var transaction: String? { proof?.transaction() }
     private var updates: Task<Void, Never>?
     private var expiryCheck: Task<Void, Never>?
-    private var refreshPending = false
+    private var readiness: Task<Void, Never>?
+    private var refreshID = UUID()
 
-    deinit { updates?.cancel(); expiryCheck?.cancel() }
+    deinit { updates?.cancel(); expiryCheck?.cancel(); readiness?.cancel() }
 
-    private var available: Bool {
-        Bundle.main.bundleIdentifier == "com.speaksona.app" && Purchases.isConfigured
-    }
+    private var available: Bool { Bundle.main.bundleIdentifier == StudioCreatorProof.bundleID }
 
-    private var maySell: Bool {
-        available && (try? FamilyAccessConfiguration.bundled().freeMode) == false
-    }
-
-    // A build flag alone cannot start selling. If the server is disabled,
-    // unreachable or missing a prerequisite, leave only Restore available.
-    private func salesReady() async throws -> Bool {
-        struct Reply: Decodable { let ok: Bool; let product: String }
+    private static func checkWriter() async throws -> Bool {
+        struct Reply: Decodable { let ok: Bool; let entitlement: String }
         let url = URL(string: "https://app.speaksona.com/api/studio")!
         var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 5)
         request.httpShouldHandleCookies = false
@@ -47,56 +57,36 @@ final class StudioPurchase: ObservableObject {
         let (data, response) = try await session.data(for: request)
         guard response.url == url, (response as? HTTPURLResponse)?.statusCode == 200, data.count <= 512 else { return false }
         let reply = try JSONDecoder().decode(Reply.self, from: data)
-        return reply.ok && reply.product == Self.productID
+        return reply.ok && reply.entitlement == "full"
     }
 
-    private func package() async throws -> RevenueCat.Package? {
-        guard maySell, try await salesReady() else { return nil }
-        let offers = try await Purchases.shared.offerings()
-        return offers.offering(identifier: "studio")?.availablePackages.first { package in
-            let p = package.storeProduct
-            return p.productIdentifier == Self.productID &&
-                p.subscriptionGroupIdentifier == Self.groupID &&
-                p.productCategory == .subscription &&
-                p.subscriptionPeriod?.unit == .month && p.subscriptionPeriod?.value == 1 &&
-                p.introductoryDiscount == nil && p.price > 0 &&
-                !p.localizedPriceString.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        }
-    }
-
-    // StoreKit proves this is an eligible local transaction. The server
-    // independently verifies its signature, current status and revocation
-    // before spending anything. A family login or "full" never grants this.
-    private func currentProof() async -> StudioCreatorProof? {
+    private func currentProof(matching expected: String? = nil) async -> StudioCreatorProof? {
+        var local: StudioCreatorProof?
         for await evidence in StoreKit.Transaction.currentEntitlements {
             guard case .verified(let value) = evidence else { continue }
-            guard let eligible = StudioCreatorProof(product: value.productID, group: value.subscriptionGroupID,
-                autoRenewable: value.productType == .autoRenewable, revoked: value.revocationDate != nil,
-                upgraded: value.isUpgraded, expiry: value.expirationDate, signed: evidence.jwsRepresentation)
-            else { continue }
-            return eligible
+            guard let eligible = StudioCreatorProof(verified: value, signed: evidence.jwsRepresentation) else { continue }
+            if let expected {
+                if eligible.transaction() == expected { return eligible }
+            } else if eligible.transaction() != nil {
+                return eligible
+            } else {
+                local = eligible
+            }
         }
-        return nil
+        return local
     }
 
     func confirm(_ expected: String) async throws {
         try Task.checkCancellation()
         guard available, transaction == expected else { throw StudioFailure.subscription }
-        let live = await currentProof()
+        let live = await currentProof(matching: expected)
         try Task.checkCancellation()
         guard live?.transaction() == expected, transaction == expected else { throw StudioFailure.subscription }
     }
 
-    private func checkCurrent() async {
-        let current = await currentProof()
-        expiryCheck?.cancel()
-        proof = current
-        unlocked = transaction != nil
-        guard unlocked, let expiry = current?.expiry else { return }
-        price = nil
-        message = nil
-        // A subscription can expire while the adult is still editing, without
-        // a transaction update. The getter also checks time at point of use.
+    private func scheduleExpiry(_ expiry: Date) {
+        // A subscription can expire while the adult is editing, without a
+        // transaction update. The getters also check time at point of use.
         expiryCheck = Task { [weak self] in
             while expiry > Date() {
                 let delay = max(0.01, min(86_400, expiry.timeIntervalSinceNow))
@@ -109,106 +99,65 @@ final class StudioPurchase: ObservableObject {
         }
     }
 
-    private func finishOperation() {
-        busy = false
-        guard refreshPending else { return }
-        refreshPending = false
-        Task { [weak self] in await self?.refresh() }
-    }
-
     private func watchChanges() {
         guard updates == nil else { return }
-        // RevenueCat owns finishing transactions. This listener only refreshes
-        // the visible creator after Ask to Buy approval, an upgrade or a refund.
+        // RevenueCat owns finishing transactions. Listen for approvals,
+        // upgrades and refunds, including the existing lifetime purchase.
         updates = Task { [weak self] in
             for await evidence in StoreKit.Transaction.updates {
-                if Task.isCancelled { return }
-                guard case .verified(let value) = evidence, value.subscriptionGroupID == Self.groupID else { continue }
+                guard !Task.isCancelled else { return }
+                guard case .verified(let value) = evidence,
+                      StudioCreatorProof.subscriptions.contains(value.productID) ||
+                      value.productID == StudioCreatorProof.lifetime else { continue }
                 await self?.refresh()
             }
         }
     }
     #else
     var transaction: String? { nil }
+    var unlocked: Bool {
+        #if DEBUG
+        return true
+        #else
+        return false
+        #endif
+    }
+
+    func confirm(_ expected: String) async throws { throw StudioFailure.subscription }
     #endif
+
+    /// Only non-Apple grants from the active family record. This never
+    /// supplies a transaction, authorizes remote work or persists a grant.
+    func updatePremiumAccess(_ granted: Bool) {
+        #if SONA_STUDIO_SALES
+        familyAccess = available && granted
+        #endif
+    }
 
     func refresh() async {
         #if SONA_STUDIO_SALES
-        guard !busy else { refreshPending = true; return }
-        busy = true; message = nil; price = nil
-        defer { finishOperation() }
-        // The adult can open Studio before the normal storefront has appeared.
-        // Use that storefront's idempotent initializer and anonymous identity.
-        if !Purchases.isConfigured {
-            try? await NativeStorefrontHost.makeClient()?.configurePreservingIdentity()
-        }
-        guard available else {
-            expiryCheck?.cancel()
-            proof = nil
-            unlocked = false
-            message = "Studio purchases aren’t available right now."
-            return
-        }
+        guard available else { busy = false; return }
+        let id = UUID()
+        refreshID = id
+        busy = true
         watchChanges()
-        await checkCurrent()
-        guard !unlocked else { return }
-        let offer = try? await package()
-        price = offer?.storeProduct.localizedPriceString
-        if price == nil { message = "Studio isn’t available for purchase right now." }
-        #endif
-    }
-
-    func buy() async {
-        #if SONA_STUDIO_SALES
-        guard maySell, !busy, !unlocked, let shown = price else { return }
-        busy = true; message = nil
-        defer { finishOperation() }
-        await checkCurrent()
-        guard !unlocked else { return }
-        do {
-            guard let offer = try await package() else {
-                price = nil; message = "Studio isn’t available for purchase right now."; return
-            }
-            guard shown == offer.storeProduct.localizedPriceString else {
-                price = offer.storeProduct.localizedPriceString
-                message = "The price has changed. Please check the new price first."
-                return
-            }
-            try Task.checkCancellation()
-            let result = try await Purchases.shared.purchase(package: offer)
-            guard !result.userCancelled else { return }
-            await checkCurrent()
-            if !unlocked {
-                price = nil
-                message = "Apple is still confirming your plan. Try Restore purchases in a moment."
-            }
-        } catch {
-            await checkCurrent()
-            guard !unlocked else { return }
-            let native = error as NSError
-            switch native.domain == RevenueCat.ErrorCode.errorDomain ? RevenueCat.ErrorCode(rawValue: native.code) : nil {
-            case .purchaseCancelledError: break
-            case .paymentPendingError:
-                price = nil; message = "Your purchase is waiting for approval."
-            default:
-                price = nil; message = "We couldn’t confirm your plan. Try Restore purchases."
-            }
+        let current = await currentProof()
+        guard refreshID == id else { return }
+        busy = false
+        expiryCheck?.cancel()
+        if let expiry = current?.expiry { scheduleExpiry(expiry) }
+        readiness?.cancel()
+        if current?.transaction() != transaction { serverReady = false }
+        proof = current
+        guard transaction != nil else { serverReady = false; return }
+        // The network cannot delay access to on-device creation.
+        readiness = Task { [weak self] in
+            let ready = (try? await Self.checkWriter()) == true
+            guard !Task.isCancelled, self?.refreshID == id else { return }
+            self?.serverReady = ready
         }
-        #endif
-    }
-
-    func restore() async {
-        #if SONA_STUDIO_SALES
-        guard available, !busy else { return }
-        busy = true; message = nil
-        defer { finishOperation() }
-        do {
-            _ = try await Purchases.shared.restorePurchases()
-            await checkCurrent()
-            if !unlocked { message = "No active Studio subscription was found." }
-        } catch {
-            message = "We couldn’t restore purchases right now. Please try again."
-        }
+        #else
+        busy = false
         #endif
     }
 }

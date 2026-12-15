@@ -226,6 +226,61 @@ import Foundation
         return (item.kind,item.steps.count,moves)
     }
 
+    // Author from a prompt using the actual native first-turn model, save through
+    // the purchase and parent checks, quit, reopen, edit and play the new copy.
+    static func author(_ kind: String, root: URL) async throws {
+        let owner = StudioOwner(origin:"app", slot:"one", fingerprint:"synthetic", preview:false)
+        let scope = StudioContext(owner:owner, connection:nil)
+        let library = StudioLibrary(root:root)
+        library.bind(scope)
+        let parent = FamilyProbe(library,scope,"R")
+        let access = StudioImagineAccess(sounds:["R"],books:["R"],profileLabel:parent.childLabel)
+        let doc = parent.project
+        doc.kind = kind
+        doc.idea = kind == "game" ? "A prehistoric fossil hunt with gliding through a rainforest" :
+            "A stranded humpback beneath the waves"
+        let first = try doc.proposal(defaultSound:"R",choices:["R"],privateLabel:parent.childLabel)
+        let draft = try await access.build(first,prior:nil)
+        let design = try JSONSerialization.jsonObject(with:Data(draft.plan.utf8)) as? [String:Any]
+        let game = kind == "game"
+        try check(design?["hero"] as? String == (game ? "trex" : "whale") &&
+                  design?["setting"] as? String == (game ? "forest" : "ocean") &&
+                  design?["plot"] as? String == (game ? "mystery" : "rescue"), "Incorrect inferred scene")
+        if game { try check((design?["actions"] as? [String])?.first == "swipe", "Lost the requested gesture") }
+        let item = draft.item
+        try doc.accept(item,for:first,privateLabel:parent.childLabel,offlinePlan:draft.plan)
+        for i in doc.pages.indices { doc.approve(i) }
+        parent.canCreate = false
+        do { try await parent.add(item); throw Failure("Expired Premium saved a draft") }
+        catch StudioFailure.subscription {}
+        parent.canCreate = true
+        try await parent.add(item)
+        let disk = try String(contentsOf:root.appendingPathComponent(owner.file),encoding:.utf8)
+        try check(!disk.contains(first.idea), "Parent request in archive")
+        let relaunched = StudioLibrary(root:root)
+        relaunched.bind(scope)
+        let fresh = FamilyProbe(relaunched,scope,"R")
+        let seat = try visible(fresh,item,borrowed:false)
+        _ = try play(seat)
+        try await prepare(item)
+        fresh.reopen(seat.activity)
+        let version = fresh.project.versions.last
+        try check(version?.offlinePlan == draft.plan && !fresh.project.reviewed, "Plan did not survive relaunch")
+        fresh.project.idea = game ? "Make round two a painting round" : "Move the story to space"
+        let revision = try fresh.project.proposal(defaultSound:"R",choices:["R"],privateLabel:fresh.childLabel)
+        let changed = try await access.build(revision,prior:version?.offlinePlan)
+        try check(access.checkedPlan(changed.plan,for:item) == nil, "Accepted a plan for another project")
+        try fresh.project.accept(changed.item,for:revision,privateLabel:fresh.childLabel,offlinePlan:changed.plan)
+        for i in fresh.project.pages.indices { fresh.project.approve(i) }
+        try await fresh.add(changed.item)
+        try check(fresh.active.count == 2 && changed.item.id != item.id, "The copy overwrote a saved original")
+        try relaunched.remove(item.id,owner:owner)
+        try check(relaunched.offlinePlan(for:item,owner:owner) == nil, "Deleted plan retained")
+        _ = try play(visible(fresh,changed.item,borrowed:false))
+        try await prepare(changed.item)
+        print("PASS authored",kind,"from an idea, checked Premium, played, relaunched, edited and played a copy")
+    }
+
     static func main() async {
         let files = FileManager.default
         let base = files.temporaryDirectory.appendingPathComponent(UUID().uuidString)
@@ -241,6 +296,10 @@ import Foundation
                 let info = try await family(Data(contentsOf:url),root:base.appendingPathComponent(UUID().uuidString))
                 if info.kind == "game" { games += 1; rounds += info.steps; moves += info.moves }
                 else { books += 1 }
+            }
+            for kind in ["game", "book"] {
+                current = kind + " creation"
+                try await author(kind,root:base.appendingPathComponent(kind))
             }
             print("PASS \(games) games, \(rounds) rounds, \(moves) accepted moves, \(books) books with \(2*books) endings on both local and shared shelves.")
             print("PASS adult approval, sound and homework gates, relaunch, sibling isolation, deletion and free assignment revocation.")

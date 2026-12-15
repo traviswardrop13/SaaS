@@ -36,6 +36,7 @@ struct StudioImagineAccess {
 
     struct Problem:LocalizedError {
         let message:String
+        var needsTheme = false
         var errorDescription:String? {message}
         static let resource=Self(message:"The editor could not load. Close it and try again.")
         static let profile=Self(message:"Use made-up characters and leave out the profile name.")
@@ -68,7 +69,8 @@ struct StudioImagineAccess {
             guard let value=editor.invokeMethod(operation,withArguments:args),context.exception==nil,
                   let result=value.toDictionary() as? [String:Any] else {throw Problem.invalid}
             guard result["ok"] as? Bool == true else {
-                throw Problem(message:result["note"] as? String ?? Problem.invalid.message)
+                throw Problem(message:result["note"] as? String ?? Problem.invalid.message,
+                              needsTheme:result["needsTheme"] as? Bool == true)
             }
             return result
         }
@@ -89,12 +91,21 @@ struct StudioImagineAccess {
         guard let choice=check["sound"] as? String,sounds.contains(choice) else{throw Problem.unavailable}
         return choice
     }
-    private func materialize(_ message:String,_ prior:String?,_ sound:String,_ modelPlan:String?) throws -> StudioImagineDraft {
+    private func materialize(_ message:String,_ prior:String?,_ sound:String,_ modelPlan:String?,
+                             kind: String? = nil) throws -> StudioImagineDraft {
         let engine=try Engine()
         let before:Any=try prior.map(decode) as Any? ?? NSNull()
         let result:[String:Any]
         if let modelPlan {
             result=try engine.call("render",[decode(modelPlan),before])
+        } else if let kind {
+            // A story prompt may contain action words like "tap". In the
+            // composer the parent's format picker takes precedence.
+            let hints: [String:String] = prior == nil ? StudioImagineModel.assist(message, kind: kind) : [:]
+            let parsed = try engine.call("interpret", [message, before, sound, hints])
+            guard var plan = parsed["plan"] as? [String:Any] else { throw Problem.invalid }
+            plan["kind"] = kind
+            result = try engine.call("render", [plan, before])
         }else{
             result=try engine.call("reply",[message,before,sound])
         }
@@ -108,6 +119,52 @@ struct StudioImagineAccess {
         try Task.checkCancellation()
         return StudioImagineDraft(plan:try encode(plan),item:item,summary:summary,note:note)
     }
+
+    static func supports(_ brief: StudioOriginalBrief, prior: String?) -> Bool {
+        brief.length == 4 && brief.pageIndex == nil && (brief.previous == nil) == (prior == nil)
+    }
+
+    /// A stored plan is untrusted, even if the shelf item itself is valid.
+    /// The renderer accepts only the eleven fixed design properties. Check
+    /// both story paths or all game rounds, then keep its canonical design.
+    func checkedPlan(_ candidate: String?, for item: StudioActivity) -> String? {
+        guard let candidate, item.isOriginal, item.steps.count == 4,
+              let rendered = try? materialize("", nil, item.sound, candidate),
+              let manuscript = StudioOriginal.manuscript(rendered.item) else { return nil }
+        let brief = StudioOriginalBrief(kind:item.kind, sound:item.sound, length:4, idea:"Create an original adventure.")
+        guard rendered.item.kind == item.kind, StudioOriginal.compile(brief, manuscript, id:item.id) == item else { return nil }
+        return rendered.plan
+    }
+
+    /// Explicit offline route for the same request as the regular editor.
+    /// Never send a request, replace the practice sound or silently discard
+    /// edits to a project that did not come from this builder.
+    func build(_ brief: StudioOriginalBrief, prior: String?, fallbackTheme: String? = nil) async throws -> StudioImagineDraft {
+        try Task.checkCancellation()
+        guard Self.supports(brief, prior: prior), StudioOriginal.validate(brief) else { throw Problem.invalid }
+        guard !StudioManuscript.mentions(profileLabel, in: brief.idea),
+              brief.previous?.containsProfile(profileLabel) != true else { throw Problem.profile }
+        let selected = try checkedSound(brief.idea, brief.sound)
+        guard selected == brief.sound else { throw Problem.unavailable }
+        let result: StudioImagineDraft
+        do {
+            result = try materialize(brief.idea, prior, selected, nil, kind: brief.kind)
+        } catch let error as Problem where error.needsTheme && prior == nil {
+            // Only an unchanged catalog starting point has a fallback theme
+            // selected in the confirmation sheet. Never retry a failed safety
+            // check, a revision, an online request or the parent's own prompt.
+            guard let fallbackTheme else { throw error }
+            let themed = brief.idea + " " + fallbackTheme
+            guard !StudioManuscript.mentions(profileLabel, in:themed) else { throw Problem.profile }
+            result = try materialize(themed, nil, selected, nil, kind: brief.kind)
+        }
+        guard result.item.kind == brief.kind else { throw Problem.invalid }
+        if let previous = brief.previous, StudioOriginal.manuscript(result.item) == previous {
+            throw Problem(message: "That didn’t change the draft. Try another character, setting or move.")
+        }
+        return result
+    }
+
     func create(_ text:String,prior:String?,sound:String,useModel:Bool) async throws -> StudioImagineDraft {
         try Task.checkCancellation()
         let message=text.trimmingCharacters(in:.whitespacesAndNewlines)

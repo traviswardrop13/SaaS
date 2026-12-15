@@ -145,6 +145,9 @@ struct GamesView: View {
                     filterButton("All games", showsGentle: false)
                     filterButton("No rush", showsGentle: true)
                 }
+                #if DEBUG || SONA_STUDIO
+                .modifier(StudioCreateButton(kind: "game"))
+                #endif
 
                 #if DEBUG || SONA_STUDIO
                 StudioShelf(kind: "game", quietOnly: quietGames)

@@ -10,7 +10,7 @@ import { isPlanFor, readPlan } from "@/lib/caseload";
 
 // The dashboard remains responsible for the signed-in account, its ordinary
 // plan, and the selected family. This is the extra permission to CREATE. A
-// family needs neither Studio subscription to play something shared with it.
+// family needs no paid plan to play something shared with it.
 export async function clinicianStudioAccess(email: string): Promise<boolean> {
   const account = email.trim().toLowerCase();
   if (process.env.SONA_STUDIO_ENABLED !== "1" || !account) return false;
@@ -34,9 +34,10 @@ export async function clinicianStudioAccess(email: string): Promise<boolean> {
 
 const APP_ID = 6785755867;
 const BUNDLE = "com.speaksona.app";
-const PRODUCT = "com.speaksona.app.studio.monthly";
-// Upgrade in the existing subscription group so a family cannot subscribe
-// to monthly Premium and monthly Studio at the same time.
+// Only Sona's existing Premium products qualify. Configuration and request
+// fields cannot introduce a standalone Studio SKU or a different app.
+const SUBSCRIPTIONS = new Set([BUNDLE + ".annual", BUNDLE + ".weekly", BUNDLE + ".monthly"]);
+const LIFETIME = BUNDLE + ".lifetime";
 const GROUP = "22245134";
 
 function apple() {
@@ -58,39 +59,40 @@ function apple() {
   return { environment, verifier, client };
 }
 
-// For NEW offers only. Existing purchases and restores can still use guided
-// activities during a model outage. A missing model must never sell a new plan.
-export function parentStudioProduct(): string | null {
-  // Independent of the Swift build and the writer. Pausing NEW offers must
-  // leave receipt verification, paid creation and family playback intact.
-  if (process.env.SONA_STUDIO_PARENT_SALES !== "1") return null;
+// Read-only preflight for cloud creation. The route separately checks the
+// writer's provider settings, available budget and optional worker.
+export function parentStudioConfigured(): boolean {
   const budgets = [Number(process.env.SONA_STUDIO_HOURLY ?? 12),Number(process.env.SONA_STUDIO_DAILY ?? 250)];
   if (!budgets.every(n => Number.isSafeInteger(n) && n > 0) ||
       process.env.SONA_STUDIO_ENABLED !== "1" || FREE_MODE || !kvConfigured() ||
-      !process.env.SLP_AUTH_SECRET?.trim() || !process.env.ANTHROPIC_API_KEY?.trim() ||
-      !process.env.SONA_STUDIO_MODEL?.trim()) return null;
+      !process.env.SLP_AUTH_SECRET?.trim()) return false;
   try {
     apple();
-    return PRODUCT;
-  } catch { return null; }
+    return true;
+  } catch { return false; }
 }
 
 type LiveTransaction = JWSTransactionDecodedPayload & { transactionId:string, originalTransactionId:string };
 function valid(tx: JWSTransactionDecodedPayload, environment: Environment): tx is LiveTransaction {
   const now = Date.now();
-  return tx.bundleId === BUNDLE && tx.environment === environment && tx.productId === PRODUCT &&
-    tx.type === Type.AUTO_RENEWABLE_SUBSCRIPTION && tx.subscriptionGroupIdentifier === GROUP &&
-    typeof tx.transactionId === "string" && /^[0-9]{1,32}$/.test(tx.transactionId) &&
-    typeof tx.originalTransactionId === "string" && /^[0-9]{1,32}$/.test(tx.originalTransactionId) &&
-    tx.revocationDate == null && tx.revocationReason == null && tx.revocationType == null && !tx.isUpgraded &&
-    typeof tx.purchaseDate === "number" && tx.purchaseDate > 0 && tx.purchaseDate <= now &&
-    typeof tx.expiresDate === "number" && tx.expiresDate > now;
+  if (tx.bundleId !== BUNDLE || tx.environment !== environment ||
+      typeof tx.transactionId !== "string" || !/^[0-9]{1,32}$/.test(tx.transactionId) ||
+      typeof tx.originalTransactionId !== "string" || !/^[0-9]{1,32}$/.test(tx.originalTransactionId) ||
+      tx.revocationDate != null || tx.revocationReason != null || tx.revocationType != null ||
+      (tx.revocationPercentage ?? 0) !== 0 || tx.isUpgraded ||
+      typeof tx.purchaseDate !== "number" || !Number.isFinite(tx.purchaseDate) ||
+      tx.purchaseDate <= 0 || tx.purchaseDate > now) return false;
+  if (tx.productId === LIFETIME) {
+    return tx.type === Type.NON_CONSUMABLE && tx.subscriptionGroupIdentifier == null && tx.expiresDate == null;
+  }
+  return SUBSCRIPTIONS.has(tx.productId ?? "") && tx.type === Type.AUTO_RENEWABLE_SUBSCRIPTION &&
+    tx.subscriptionGroupIdentifier === GROUP && typeof tx.expiresDate === "number" &&
+    Number.isFinite(tx.expiresDate) && tx.expiresDate > now;
 }
 
-// A signed transaction may predate a refund or an upgrade. Check the latest
-// subscription directly with Apple every time. Neither proof is a substitute
-// for the other. Never log the JWS, return the transaction number to the app,
-// or use an email or RevenueCat marketing attribute as proof of ownership.
+// A signed device receipt can predate a refund or upgrade. Fetch signed,
+// current evidence from Apple on every create, including lifetime purchases.
+// Never log a JWS or return the transaction ID to the app.
 export async function parentStudioActor(jws: unknown): Promise<string | null> {
   if (process.env.SONA_STUDIO_ENABLED !== "1" || typeof jws !== "string" ||
       jws.length > 24000 || !/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]{86}$/.test(jws)) return null;
@@ -98,14 +100,22 @@ export async function parentStudioActor(jws: unknown): Promise<string | null> {
   try {
     const device = await verifier.verifyAndDecodeTransaction(jws);
     if (!valid(device, environment)) return null;
-    const state = await client.getAllSubscriptionStatuses(device.originalTransactionId, [Status.ACTIVE]);
-    if (state.bundleId !== BUNDLE || state.environment !== environment ||
-        (environment === Environment.PRODUCTION && state.appAppleId !== APP_ID)) return null;
-    const group = state.data?.find(g => g.subscriptionGroupIdentifier === GROUP);
-    const latest = group?.lastTransactions?.find(t => t.originalTransactionId === device.originalTransactionId);
-    if (latest?.status !== Status.ACTIVE || !latest.signedTransactionInfo) return null;
-    const current = await verifier.verifyAndDecodeTransaction(latest.signedTransactionInfo);
-    if (!valid(current, environment) || current.transactionId !== device.transactionId ||
+    let signed: string | undefined;
+    if (device.productId === LIFETIME) {
+      signed = (await client.getTransactionInfo(device.transactionId)).signedTransactionInfo;
+    } else {
+      const state = await client.getAllSubscriptionStatuses(device.originalTransactionId, [Status.ACTIVE]);
+      if (state.bundleId !== BUNDLE || state.environment !== environment ||
+          (environment === Environment.PRODUCTION && state.appAppleId !== APP_ID)) return null;
+      const group = state.data?.find(g => g.subscriptionGroupIdentifier === GROUP);
+      const latest = group?.lastTransactions?.find(t => t.originalTransactionId === device.originalTransactionId);
+      if (latest?.status !== Status.ACTIVE) return null;
+      signed = latest.signedTransactionInfo;
+    }
+    if (!signed) return null;
+    const current = await verifier.verifyAndDecodeTransaction(signed);
+    if (!valid(current, environment) || current.productId !== device.productId ||
+        current.transactionId !== device.transactionId ||
         current.originalTransactionId !== device.originalTransactionId) return null;
     return current.originalTransactionId;
   } catch (error) {

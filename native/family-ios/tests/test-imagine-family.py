@@ -64,7 +64,9 @@ def adapter():
     policy = between(editor, "private var compatible:", "private var paid:")
     action = between(editor, "private func saveButton(", "private var waiting:")
     action = between(action, "project.run {", "\n                    }\n                } label:")[len("project.run {"):]
-    save = between(host, "save: { activity in", "}, remove: {")[len("save: { activity in"):]
+    save = between(host, "save: { activity, offlinePlan in", "}, remove: {")[len("save: { activity, offlinePlan in"):]
+    gate = between((src / "StudioEditor.swift").read_text(), "private func saveOriginal(", "private func prepareShelfDraft(")
+    gate = gate.replace("private func reopen(", "func reopen(")
     items = between(app, "private var studioActivities:", "private var studioEntry:")
     seats = between(app, "private var studioSeats:", "private var studioShelf:")
     return """
@@ -89,7 +91,19 @@ enum FamilyHomework {
         choices = [target]
         studioFocus = StudioFocus(sound:target,position:"i",assignedWords:[])
     }
-    func save(_ activity:StudioActivity) throws {
+    struct Scope {
+        var start: (kind: String, focus: StudioFocus)
+        var isCurrent: () -> Bool
+    }
+    var catalogSession: Scope?
+    var passport: (library: StudioLibrary, owner: StudioOwner)? { (studio, studioContext!.owner) }
+    var canCreate = true
+    var paid: Bool { canCreate }
+    let childLabel = "FictionalFamilySlot"
+    var original: StudioOriginalDocument { project }
+""" + gate + """
+    func save(_ activity:StudioActivity) throws { try saveOriginal(activity) }
+    func save(_ activity:StudioActivity, _ offlinePlan: String?) throws {
         let library = studio, owner = studioContext!.owner, sounds = choices
 """ + save + """
     }
@@ -112,14 +126,15 @@ def main():
         parser.error("Choose a nonempty directory of portable Sona .json files.")
     with TemporaryDirectory(prefix="sona-family-flow-") as tmp:
         out = Path(tmp)
-        for filename in ("StudioCatalog.json", "StudioOriginal.txt", "StudioScript.txt", "StudioBrief.txt"):
+        for filename in ("StudioCatalog.json", "StudioOriginal.txt", "StudioScript.txt", "StudioBrief.txt", "StudioImagine.txt"):
             copyfile(src.parent / "Content" / filename, out / filename)
         rules = project / "modules/SonaFamilyRules/Sources/SonaFamilyRules"
         copytree(rules / "Rules", out / "Rules")
         swift = [src / ("Studio" + name + ".swift") for name in
-                 ("Models", "Portable", "Library", "OriginalEditorModel")]
+                 ("Models", "Portable", "Library", "OriginalEditorModel", "Imagine", "ImagineModel")]
         swift += [rules / "NativeFamilyRules.swift", project / "tests/StudioImagineFamily.swift", out / "Probe.swift"]
-        compile_args = ["xcrun", "swiftc", "-DDEBUG", "-DSTUDIO_LIFECYCLE_FIXTURES",
+        compile_args = ["xcrun", "swiftc", "-DDEBUG", "-DSONA_STUDIO", "-DSONA_STUDIO_SALES", "-DSONA_STUDIO_JOURNEYS",
+                        "-DSTUDIO_LIFECYCLE_FIXTURES", "-Xfrontend", "-disable-sandbox",
                         "-swift-version", "5", "-module-cache-path", out / "modules",
                         *swift, "-o", out / "check"]
         code = adapter() + play_adapter()
