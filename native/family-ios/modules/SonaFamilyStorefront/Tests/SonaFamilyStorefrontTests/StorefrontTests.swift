@@ -11,16 +11,25 @@ private actor SyntheticStoreClient: FamilyStorefrontClient {
     var bought = FamilyPurchaseCustomerInfo(activeEntitlements: ["full": .init(productIdentifier: FamilyStoreProductID.monthly)])
     var lookupError: FamilyPurchaseFailure?
     var buyError: FamilyPurchaseFailure?
+    private var duringTransaction: (@MainActor @Sendable () async -> Void)?
+    func observeTransaction(_ callback: @escaping @MainActor @Sendable () async -> Void) {
+        duringTransaction = callback
+    }
     var catalogValue: FamilyStorefrontCatalog
     init(_ catalog: FamilyStorefrontCatalog) { catalogValue = catalog }
     func configurePreservingIdentity() async throws { configureCount += 1 }
     func customerInfo() async throws -> FamilyPurchaseCustomerInfo {
         lookupCount += 1; if let lookupError { throw lookupError }; return answer
     }
-    func restorePurchases() async throws -> FamilyPurchaseCustomerInfo { restoreCount += 1; return restored }
+    func restorePurchases() async throws -> FamilyPurchaseCustomerInfo {
+        restoreCount += 1
+        await duringTransaction?()
+        return restored
+    }
     func purchase(product: SonaFamilyMigration.FamilyStoreProduct) async throws -> FamilyPurchaseCustomerInfo {
         buyCount += 1
         purchasedProductID = product.identifier
+        await duringTransaction?()
         if let buyError { throw buyError }
         return bought
     }
@@ -115,14 +124,82 @@ private actor SyntheticStoreClient: FamilyStorefrontClient {
         return config
     }
 
-    func testPaidOptionsDefaultYearlyAndChargeOnlyTheSelectedPlan() async throws {
-        let config = try paidConfiguration()
+    private func paidPlans(_ config: FamilyAccessConfiguration) -> (FamilyStorefrontProduct, FamilyStorefrontProduct) {
         let week = FamilyStorefrontProduct(
             purchase: .init(identifier: config.products.weekly, localizedPrice: "$5.99", billingPeriod: .week),
             display: .init(identifier: config.products.weekly, localizedPrice: "$5.99"))
         let year = FamilyStorefrontProduct(
             purchase: .init(identifier: config.products.annual, localizedPrice: "$59.99", billingPeriod: .year),
             display: .init(identifier: config.products.annual, localizedPrice: "$59.99"))
+        return (year, week)
+    }
+
+    func testOpeningAgainDefaultsToYearlyWhileRefreshingRetainsWeekly() async throws {
+        let config = try paidConfiguration()
+        let (year, week) = paidPlans(config)
+        let client = SyntheticStoreClient(.init(products: [week, year], offeringProductIDs: config.products.restorableIDs))
+        let store = try make(client, config: config)
+        await store.open()
+        XCTAssertEqual(store.selectedOffer?.kind, .annual)
+        store.selectedProductID = config.products.weekly
+        await store.load()
+        XCTAssertEqual(store.selectedOffer?.kind, .weekly)
+        await store.open()
+        XCTAssertEqual(store.selectedOffer?.kind, .annual)
+        XCTAssertEqual(store.selectedOffer?.terms, .chargedToday)
+        let purchases = await client.buyCount
+        XCTAssertEqual(purchases, 0)
+    }
+
+    func testOpeningAnnualOnlyIgnoresWeeklyPackageEvenOnReopen() async throws {
+        let config = try annualConfiguration()
+        let (year, week) = paidPlans(config)
+        let client = SyntheticStoreClient(.init(products: [week, year], offeringProductIDs: config.products.restorableIDs))
+        let store = try make(client, config: config)
+        await store.open()
+        XCTAssertEqual(store.selectedOffer?.kind, .annual)
+        store.selectedProductID = config.products.weekly
+        await store.open()
+        XCTAssertEqual(store.offers.map(\.kind), [.annual])
+        XCTAssertEqual(store.selectedOffer?.kind, .annual)
+        XCTAssertEqual(store.selectedOffer?.terms, .chargedToday)
+    }
+
+    func testOpeningDoesNotInterruptWeeklyPurchaseRestoreOrPendingApproval() async throws {
+        let config = try paidConfiguration()
+        let (year, week) = paidPlans(config)
+        let client = SyntheticStoreClient(.init(products: [week, year], offeringProductIDs: config.products.restorableIDs))
+        let store = try make(client, config: config)
+        await store.open()
+        store.selectedProductID = config.products.weekly
+        await client.observeTransaction { [weak store] in
+            guard let store else { return XCTFail("Store was released during a transaction") }
+            let operation = store.operation
+            XCTAssertTrue(operation == .purchasing || operation == .restoring)
+            await store.open()
+            XCTAssertEqual(store.operation, operation)
+            XCTAssertEqual(store.selectedOffer?.kind, .weekly)
+        }
+        await store.restore()
+        XCTAssertEqual(store.notice, .noActivePurchase)
+        XCTAssertEqual(store.selectedOffer?.kind, .weekly)
+        await client.setBuyError(.pending)
+        await store.purchaseSelected()
+        XCTAssertTrue(store.awaitingApproval)
+        await store.open()
+        XCTAssertEqual(store.selectedOffer?.kind, .weekly)
+        XCTAssertFalse(store.canPurchase)
+        let purchased = await client.purchasedProductID
+        XCTAssertEqual(purchased, config.products.weekly)
+        let counts = await client.counts()
+        XCTAssertEqual(counts[2], 2)
+        XCTAssertEqual(counts[3], 1)
+        XCTAssertEqual(counts[4], 1)
+    }
+
+    func testPaidOptionsDefaultYearlyAndChargeOnlyTheSelectedPlan() async throws {
+        let config = try paidConfiguration()
+        let (year, week) = paidPlans(config)
         for selected in [year, week] {
             let client = SyntheticStoreClient(.init(
                 products: [week, product(config.products.monthly), product(config.products.lifetime), year],

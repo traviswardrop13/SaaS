@@ -150,6 +150,16 @@ public final class FamilyStorefrontStore: ObservableObject {
         else if phase == .alreadyOpen, !configuration.freeMode { phase = .unavailable }
     }
 
+    /// Start a new paywall visit with the yearly default. Keep a pending
+    /// purchase tied to the plan the adult selected until Apple responds.
+    public func open() async {
+        guard !busy, !needsSaveRetry else { return }
+        if configuration.excludesIntroductoryOffers, !awaitingApproval {
+            selectedProductID = nil
+        }
+        await load()
+    }
+
     public func load() async {
         guard authorized, let client, let continuity else { phase = .preview; return }
         guard !busy, !needsSaveRetry else { return }
