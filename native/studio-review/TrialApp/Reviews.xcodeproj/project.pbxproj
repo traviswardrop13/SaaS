@@ -1,0 +1,332 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {};
+	objectVersion = 56;
+	objects = {
+		46DBBF6FCB9C549BE69C3798 /* ReviewStore.swift */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = ReviewStore.swift;
+			sourceTree = "<group>";
+		};
+		936DE8E73CCB97902248F589 /* ReviewStore.swift in Sources */ = {
+			isa = PBXBuildFile;
+			fileRef = 46DBBF6FCB9C549BE69C3798 /* ReviewStore.swift */;
+		};
+		82D15A481B598C4C93F23791 /* ReviewPlayer.swift */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = ReviewPlayer.swift;
+			sourceTree = "<group>";
+		};
+		FA6586302584432DF0D5054B /* ReviewPlayer.swift in Sources */ = {
+			isa = PBXBuildFile;
+			fileRef = 82D15A481B598C4C93F23791 /* ReviewPlayer.swift */;
+		};
+		D6D60168B390E8840555CFDD /* ReviewData.swift */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = ReviewData.swift;
+			sourceTree = "<group>";
+		};
+		EFF477990D86F391DAE4F629 /* ReviewData.swift in Sources */ = {
+			isa = PBXBuildFile;
+			fileRef = D6D60168B390E8840555CFDD /* ReviewData.swift */;
+		};
+		00203D473E69FE4613EE36D1 /* ReviewShelf.swift */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = ReviewShelf.swift;
+			sourceTree = "<group>";
+		};
+		7DBE5DA145AAA8D0D130E0A2 /* ReviewShelf.swift in Sources */ = {
+			isa = PBXBuildFile;
+			fileRef = 00203D473E69FE4613EE36D1 /* ReviewShelf.swift */;
+		};
+		24507C73F077A81EB74F8C48 /* ReviewApp.swift */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = ReviewApp.swift;
+			sourceTree = "<group>";
+		};
+		D20D7E2976EC7A3CAA64DE99 /* ReviewApp.swift in Sources */ = {
+			isa = PBXBuildFile;
+			fileRef = 24507C73F077A81EB74F8C48 /* ReviewApp.swift */;
+		};
+		9A9CE7DB79F001E642FFF879 /* StudioScriptBoard.swift */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = StudioScriptBoard.swift;
+			sourceTree = "<group>";
+		};
+		37654B986DBA733AC1361FCE /* StudioScriptBoard.swift in Sources */ = {
+			isa = PBXBuildFile;
+			fileRef = 9A9CE7DB79F001E642FFF879 /* StudioScriptBoard.swift */;
+		};
+		416AF1CE324B49E804ADFFD9 /* StudioQuestSynth.swift */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = StudioQuestSynth.swift;
+			sourceTree = "<group>";
+		};
+		863CA6110979685107D50698 /* StudioQuestSynth.swift in Sources */ = {
+			isa = PBXBuildFile;
+			fileRef = 416AF1CE324B49E804ADFFD9 /* StudioQuestSynth.swift */;
+		};
+		998611D8164C87FAB0E37AFD /* StudioAudio.swift */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = StudioAudio.swift;
+			sourceTree = "<group>";
+		};
+		044FF4E0C1DE6D350FAAB9B1 /* StudioAudio.swift in Sources */ = {
+			isa = PBXBuildFile;
+			fileRef = 998611D8164C87FAB0E37AFD /* StudioAudio.swift */;
+		};
+		E51C42C49F77ABCF7DAFD590 /* StudioModels.swift */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = StudioModels.swift;
+			sourceTree = "<group>";
+		};
+		517571590795FA4DD7436387 /* StudioModels.swift in Sources */ = {
+			isa = PBXBuildFile;
+			fileRef = E51C42C49F77ABCF7DAFD590 /* StudioModels.swift */;
+		};
+		27AB42A1BDDB18B5FBC48E6B /* StudioShowcase.swift */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = StudioShowcase.swift;
+			sourceTree = "<group>";
+		};
+		175C8243EEBEACCE5B0CC68E /* StudioShowcase.swift in Sources */ = {
+			isa = PBXBuildFile;
+			fileRef = 27AB42A1BDDB18B5FBC48E6B /* StudioShowcase.swift */;
+		};
+		3AD393024E5CF4A07C0A924D /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (936DE8E73CCB97902248F589 /* ReviewStore.swift in Sources */, FA6586302584432DF0D5054B /* ReviewPlayer.swift in Sources */, EFF477990D86F391DAE4F629 /* ReviewData.swift in Sources */, 7DBE5DA145AAA8D0D130E0A2 /* ReviewShelf.swift in Sources */, D20D7E2976EC7A3CAA64DE99 /* ReviewApp.swift in Sources */, 37654B986DBA733AC1361FCE /* StudioScriptBoard.swift in Sources */, 863CA6110979685107D50698 /* StudioQuestSynth.swift in Sources */, 044FF4E0C1DE6D350FAAB9B1 /* StudioAudio.swift in Sources */, 517571590795FA4DD7436387 /* StudioModels.swift in Sources */, 175C8243EEBEACCE5B0CC68E /* StudioShowcase.swift in Sources */);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A6AA460F42337EC62A98F47C /* StudioScript.txt */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = text;
+			path = StudioScript.txt;
+			sourceTree = "<group>";
+		};
+		D8FD791EF456B627BCC86A57 /* StudioScript.txt in Resources */ = {
+			isa = PBXBuildFile;
+			fileRef = A6AA460F42337EC62A98F47C /* StudioScript.txt */;
+		};
+		98091E34BD45ABFC4881EB55 /* StudioOriginal.txt */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = text;
+			path = StudioOriginal.txt;
+			sourceTree = "<group>";
+		};
+		5F747FB004E4BEF930CF09E7 /* StudioOriginal.txt in Resources */ = {
+			isa = PBXBuildFile;
+			fileRef = 98091E34BD45ABFC4881EB55 /* StudioOriginal.txt */;
+		};
+		0E161BDF1CE2BBAB7C593663 /* StudioCatalog.json */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = text.json;
+			path = StudioCatalog.json;
+			sourceTree = "<group>";
+		};
+		10E569E16FA9079BBAC5D719 /* StudioCatalog.json in Resources */ = {
+			isa = PBXBuildFile;
+			fileRef = 0E161BDF1CE2BBAB7C593663 /* StudioCatalog.json */;
+		};
+		4EB925BF45377A6481B270AC /* StudioShowcase.json */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = text.json;
+			path = StudioShowcase.json;
+			sourceTree = "<group>";
+		};
+		9C6F436E48586F31B50762A1 /* StudioShowcase.json in Resources */ = {
+			isa = PBXBuildFile;
+			fileRef = 4EB925BF45377A6481B270AC /* StudioShowcase.json */;
+		};
+		C602FAAB722A5208F776A33D /* TrialPairs.json */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = text.json;
+			path = TrialPairs.json;
+			sourceTree = "<group>";
+		};
+		BCE906C958AD25B3D67E2965 /* TrialPairs.json in Resources */ = {
+			isa = PBXBuildFile;
+			fileRef = C602FAAB722A5208F776A33D /* TrialPairs.json */;
+		};
+		CF96B2A4867FCE69DE8DD494 /* Assets.xcassets */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = folder.assetcatalog;
+			path = Assets.xcassets;
+			sourceTree = "<group>";
+		};
+		A1AC7F2A302CFD68ED29C583 /* Assets.xcassets in Resources */ = {
+			isa = PBXBuildFile;
+			fileRef = CF96B2A4867FCE69DE8DD494 /* Assets.xcassets */;
+		};
+		3AF79854D89F215ACAF95F4B /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (D8FD791EF456B627BCC86A57 /* StudioScript.txt in Resources */, 5F747FB004E4BEF930CF09E7 /* StudioOriginal.txt in Resources */, 10E569E16FA9079BBAC5D719 /* StudioCatalog.json in Resources */, 9C6F436E48586F31B50762A1 /* StudioShowcase.json in Resources */, BCE906C958AD25B3D67E2965 /* TrialPairs.json in Resources */, A1AC7F2A302CFD68ED29C583 /* Assets.xcassets in Resources */);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		3A6C999BA9FB3F179C71A048 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = ();
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		7BB2BF6C9902DA407BE5C1B4 /* Sona Review.app */ = {
+			isa = PBXFileReference;
+			explicitFileType = wrapper.application;
+			includeInIndex = 0;
+			path = "Sona Review.app";
+			sourceTree = BUILT_PRODUCTS_DIR;
+		};
+		48038B3A2CCD4D904259018F /* Root */ = {
+			isa = PBXGroup;
+			children = (46DBBF6FCB9C549BE69C3798 /* ReviewStore.swift */, 82D15A481B598C4C93F23791 /* ReviewPlayer.swift */, D6D60168B390E8840555CFDD /* ReviewData.swift */, 00203D473E69FE4613EE36D1 /* ReviewShelf.swift */, 24507C73F077A81EB74F8C48 /* ReviewApp.swift */, 0FB1FD7DB588C2C581725579 /* Engine */, B7187E06A6E9897DE11E77E9 /* Content */, CF96B2A4867FCE69DE8DD494 /* Assets.xcassets */, 302DFB2CF4D092448FB59729 /* Products */);
+			sourceTree = "<group>";
+		};
+		0FB1FD7DB588C2C581725579 /* Engine */ = {
+			isa = PBXGroup;
+			children = (9A9CE7DB79F001E642FFF879 /* StudioScriptBoard.swift */, 416AF1CE324B49E804ADFFD9 /* StudioQuestSynth.swift */, 998611D8164C87FAB0E37AFD /* StudioAudio.swift */, E51C42C49F77ABCF7DAFD590 /* StudioModels.swift */, 27AB42A1BDDB18B5FBC48E6B /* StudioShowcase.swift */);
+			path = Engine;
+			sourceTree = "<group>";
+		};
+		B7187E06A6E9897DE11E77E9 /* Content */ = {
+			isa = PBXGroup;
+			children = (A6AA460F42337EC62A98F47C /* StudioScript.txt */, 98091E34BD45ABFC4881EB55 /* StudioOriginal.txt */, 0E161BDF1CE2BBAB7C593663 /* StudioCatalog.json */, 4EB925BF45377A6481B270AC /* StudioShowcase.json */, C602FAAB722A5208F776A33D /* TrialPairs.json */);
+			path = Content;
+			sourceTree = "<group>";
+		};
+		302DFB2CF4D092448FB59729 /* Products */ = {
+			isa = PBXGroup;
+			children = (7BB2BF6C9902DA407BE5C1B4 /* Sona Review.app */);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		22F6283833FA9E59019B12B8 /* Sona Review */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 8E9883F781F7473FD0FBD347 /* Target Configurations */;
+			buildPhases = (3AD393024E5CF4A07C0A924D /* Sources */, 3A6C999BA9FB3F179C71A048 /* Frameworks */, 3AF79854D89F215ACAF95F4B /* Resources */);
+			buildRules = ();
+			dependencies = ();
+			name = "Sona Review";
+			productName = "Sona Review";
+			productReference = 7BB2BF6C9902DA407BE5C1B4 /* Sona Review.app */;
+			productType = "com.apple.product-type.application";
+		};
+		7D141E168050BB64BC25C23C /* Project */ = {
+			isa = PBXProject;
+			attributes = { BuildIndependentTargetsInParallel = YES; LastSwiftUpdateCheck = 1600; LastUpgradeCheck = 1600; };
+			buildConfigurationList = 512459D0247D757111C6A54C /* Project Configurations */;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (en, Base);
+			mainGroup = 48038B3A2CCD4D904259018F /* Root */;
+			productRefGroup = 302DFB2CF4D092448FB59729 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (22F6283833FA9E59019B12B8 /* Sona Review */);
+		};
+		C6672918DB434A33DDC2C8F7 /* Project Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 5.0;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				ONLY_ACTIVE_ARCH = YES;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+			};
+			name = Debug;
+		};
+		53713BBB395A601BA870BB51 /* Project Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 5.0;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_COMPILATION_MODE = wholemodule;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+			};
+			name = Release;
+		};
+		512459D0247D757111C6A54C /* Project Configurations */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (C6672918DB434A33DDC2C8F7 /* Project Debug */, 53713BBB395A601BA870BB51 /* Project Release */);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		853DB2E6B01598DF6839ED6A /* Target Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				ENABLE_PREVIEWS = NO;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = "Sona Review";
+				INFOPLIST_KEY_LSRequiresIPhoneOS = YES;
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.speaksona.studio.trialreview;
+				PRODUCT_MODULE_NAME = SonaReview;
+				PRODUCT_NAME = "Sona Review";
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) DEBUG";
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		E5792B8FC3F51C612F0865F2 /* Target Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				ENABLE_PREVIEWS = NO;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = "Sona Review";
+				INFOPLIST_KEY_LSRequiresIPhoneOS = YES;
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.speaksona.studio.trialreview;
+				PRODUCT_MODULE_NAME = SonaReview;
+				PRODUCT_NAME = "Sona Review";
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) DEBUG";
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		8E9883F781F7473FD0FBD347 /* Target Configurations */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (853DB2E6B01598DF6839ED6A /* Target Debug */, E5792B8FC3F51C612F0865F2 /* Target Release */);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+	};
+	rootObject = 7D141E168050BB64BC25C23C /* Project */;
+}

@@ -1,6 +1,6 @@
 import crypto from "node:crypto";
 import { kvCmd } from "@/lib/slpAuth";
-import { claimHolder, readInviteData, readInviteIndex } from "@/lib/roster";
+import { claimHolder, HASH_TTL, readInviteData, readInviteIndex } from "@/lib/roster";
 
 /**
  * FAMILY LOGINS (Travis, 14 Nov 2026): "on the first screen of the onboarding
@@ -70,6 +70,43 @@ const lc = (s: string) => String(s || "").toLowerCase();
 export function loginKey(user: string): string { return "famlogin:" + user; }
 export function loginIndexKey(code: string): string { return "famlogins:" + lc(code); }
 export function failKey(user: string): string { return "famloginfail:" + user; }
+
+// Store published activities separately from credentials and progress. The
+// same login follows a pending invite when it becomes a joined child.
+export function studioShelfKey(code: string, user: string): string {
+  return "studio:shelf:" + lc(code) + ":" + user;
+}
+
+export function studioSharingEnabled(): boolean {
+  return process.env.SONA_STUDIO_ENABLED === "1" && !!process.env.SLP_AUTH_SECRET;
+}
+
+// This proof lives inside an enrolment ticket. It follows an invite claim,
+// but a replaced password or recycled username invalidates old tickets for
+// this shelf. It never contains the password hash or the roster child id.
+export function studioLoginProof(rec: LoginRecord): string {
+  if (!studioSharingEnabled()) return "";
+  const proof = crypto.createHmac("sha256", process.env.SLP_AUTH_SECRET!)
+    .update(JSON.stringify(["studio-login-v1", rec.code, rec.user, rec.createdAt, rec.hash]))
+    .digest("base64url");
+  return rec.user + "." + proof;
+}
+
+// The clinician's dashboard must keep targeting the login it displayed,
+// even if a second tab replaces that login before a draft is made. This
+// opaque comparison value grants no access and never enters a model brief.
+// A claim or password change keeps the same recipient. A new login does not.
+export function studioRecipient(rec: LoginRecord): string | undefined {
+  if (!studioSharingEnabled()) return undefined;
+  return crypto.createHmac("sha256", process.env.SLP_AUTH_SECRET!)
+    .update(JSON.stringify(["studio-recipient-v1", rec.owner, rec.code, rec.user, rec.createdAt]))
+    .digest("base64url");
+}
+
+function studioSummary(rec: LoginRecord): { studioRecipient?: string } {
+  const recipient = studioRecipient(rec);
+  return recipient ? { studioRecipient: recipient } : {};
+}
 
 /** What a login belongs to: an invite the clinician made, or the child it became. */
 export type LoginRef = { inv?: string; cid?: string };
@@ -194,7 +231,7 @@ export async function readLoginIndex(code: string, kv: Kv = kvCmd): Promise<Reco
 }
 
 /** What the dashboard may show about each login: never the password, never the hash. */
-export type LoginSummary = { user: string; own: boolean; createdAt: string; usedAt: string };
+export type LoginSummary = { user: string; own: boolean; createdAt: string; usedAt: string; studioRecipient?: string };
 
 /**
  * Every live login for a clinician, keyed by field ("inv:<token>" or
@@ -215,7 +252,10 @@ export async function loginsFor(code: string, kv: Kv = kvCmd): Promise<Record<st
     // interrupted. Only discard it once the same username is on the child.
     const oldAlias = rec?.cid && fields[i].startsWith("inv:") && index["cid:" + rec.cid] === rec.user;
     if (rec && rec.code === lc(code) && !oldAlias) {
-      out[fields[i]] = { user: rec.user, own: !!rec.own, createdAt: rec.createdAt, usedAt: rec.usedAt || "" };
+      // A recycled username or an interrupted invite claim may leave an
+      // obsolete index entry. Keep possible recovery aliases private.
+      if (rec.user !== index[fields[i]] || refField(rec) !== fields[i]) continue;
+      out[fields[i]] = { user: rec.user, own: !!rec.own, createdAt: rec.createdAt, usedAt: rec.usedAt || "", ...studioSummary(rec) };
     } else {
       await kv(["HDEL", loginIndexKey(code), fields[i]]);
       dropped++;
@@ -234,7 +274,7 @@ export async function loginsFor(code: string, kv: Kv = kvCmd): Promise<Record<st
  */
 export async function makeLogin(
   code: string, owner: string, ref: LoginRef, opts: { ttl?: number } = {}, kv: Kv = kvCmd,
-): Promise<{ user: string; password: string; reset: boolean } | null> {
+): Promise<{ user: string; password: string; reset: boolean; studioRecipient?: string } | null> {
   const field = refField(ref);
   if (!field) return null;
   const now = new Date().toISOString();
@@ -246,11 +286,11 @@ export async function makeLogin(
   if (had === undefined) return null;
   if (had) {
     const rec = await readLogin(String(had), kv);
-    if (rec && rec.code === lc(code)) {
+    if (rec && rec.code === lc(code) && rec.owner === lc(owner.trim()) && rec.user === had && refField(rec) === field) {
       const next: LoginRecord = { ...rec, salt, hash, own: false, changedAt: now };
       if (!await writeLogin(rec, next, rec.usedAt ? LOGIN_TTL : ttl, kv)) return null;
       await kv(["DEL", failKey(rec.user)]);
-      return { user: rec.user, password, reset: true };
+      return { user: rec.user, password, reset: true, ...studioSummary(rec) };
     }
     return null;
   }
@@ -272,7 +312,7 @@ export async function makeLogin(
       if (indexed === 1) await kv(["HDEL", index, field]);
       return null;
     }
-    return { user, password, reset: false };
+    return { user, password, reset: false, ...studioSummary(rec) };
   }
   return null;
 }
@@ -284,7 +324,9 @@ export async function deleteLogin(code: string, ref: LoginRef, kv: Kv = kvCmd): 
   const user = await kv(["HGET", loginIndexKey(code), field]);
   if (!user) return false;
   const rec = await readLogin(String(user), kv);
-  if (rec && rec.code === lc(code)) await kv(["DEL", loginKey(rec.user)]);
+  if (rec && rec.code === lc(code) && rec.user === user && refField(rec) === field) {
+    await kv(["DEL", loginKey(rec.user), studioShelfKey(code, rec.user)]);
+  }
   await kv(["HDEL", loginIndexKey(code), field]);
   await touchIndex(code, kv);
   return true;
@@ -399,7 +441,14 @@ async function current(rec: LoginRecord, kv: Kv): Promise<LoginRecord | null> {
 export async function markUsed(rec: LoginRecord, kv: Kv = kvCmd): Promise<boolean> {
   const now = await current(rec, kv);
   if (!now || now.hash !== rec.hash) return false;
-  return writeLogin(now, { ...now, usedAt: new Date().toISOString() }, LOGIN_TTL, kv);
+  const saved = await writeLogin(now, { ...now, usedAt: new Date().toISOString() }, LOGIN_TTL, kv);
+  // An unopened invitation and shelf expire together. After first use the
+  // shelf lives as long as homework, even if progress sharing was declined.
+  // EXPIRE never creates an empty shelf or affects ordinary login success.
+  if (saved && !now.usedAt && studioSharingEnabled()) {
+    await kv(["EXPIRE", studioShelfKey(now.code, now.user), HASH_TTL]).catch(() => {});
+  }
+  return saved;
 }
 
 /** The family chooses its own password: from now on the clinician does not know it. False if the login is gone. */

@@ -1,3 +1,6 @@
+import { partnerInvoice } from "@/lib/partnerInvoices";
+import { recordPayment, reverseCommission } from "@/lib/partnerSales";
+import { partnerOffer, partnersOn } from "@/lib/partners";
 import { NextRequest, NextResponse } from "next/server";
 import Stripe from "stripe";
 import { kvCmd, kvConfigured, randomToken, hashToken, sendMagicEmail } from "@/lib/slpAuth";
@@ -76,6 +79,12 @@ export async function POST(req: NextRequest) {
   if (!evt) return fail("bad signature", 400);
   if (evt.livemode === false && process.env.VERCEL_ENV === "production" && process.env.STRIPE_WEBHOOK_TEST !== "1") return ok("test-mode");
 
+  if (partnersOn() && evt.type === "invoice.paid" && !evt.account) {
+    try { await partnerInvoice(evt.data.object, evt.livemode); }
+    catch { return fail("partner-invoice", 503); }
+    // Also run the existing clinician invoice notifications below.
+  }
+
   // The buyer's address as the event arrived, before any stamp below writes
   // one. A dashboard checkout already has it; a payment link does not.
   const arrivedSlp = evt.type.startsWith("customer.subscription.")
@@ -85,7 +94,20 @@ export async function POST(req: NextRequest) {
   if (evt.type === "checkout.session.completed" || evt.type === "checkout.session.async_payment_succeeded") {
     return onCheckout(evt);
   }
-  if (evt.type === "charge.refunded") return onRefund(evt);
+  if (evt.type === "charge.refunded" || evt.type === "charge.dispute.created") {
+    // Family access is processed independently and always goes first.
+    const response = evt.type === "charge.refunded" ? await onRefund(evt) : ok("dispute");
+    if (!partnersOn() || evt.account) return response;
+    const charge = evt.data.object;
+    const pi = typeof charge.payment_intent === "string" ? charge.payment_intent : charge.payment_intent?.id;
+    if (pi) {
+      try {
+        const amount = "amount_refunded" in charge && !charge.refunded ? charge.amount_refunded : Number.MAX_SAFE_INTEGER;
+        await reverseCommission(pi, amount, evt.livemode);
+      } catch { return fail("partner-refund", 503); }
+    }
+    return response;
+  }
 
   // GHLPRO1: a Sona Pro bought on the GoHighLevel checkout carries no Sona
   // metadata. Stamp it (the clinician's email from the Stripe customer), so
@@ -267,7 +289,7 @@ async function sessionLines(sessionId: string): Promise<unknown[] | undefined> {
   }
 }
 
-async function grantLifetime(session: Stripe.Checkout.Session, life: { email: string; ref: string; sessionId: string }): Promise<NextResponse> {
+async function grantLifetime(live: boolean | undefined, session: Stripe.Checkout.Session, life: { email: string; ref: string; sessionId: string }): Promise<NextResponse> {
   let buyer = life.email;
   if (!buyer) {
     const got = await customerEmail(session.customer);
@@ -283,6 +305,17 @@ async function grantLifetime(session: Stripe.Checkout.Session, life: { email: st
     email: buyer, ref: life.ref, origin: linkOrigin("https://app.speaksona.com"), kv: kvCmd,
   });
   if (mail === "failed" || mail === "busy" || mail === "off") return fail("mail", 503);
+  // A referrer can never affect buyer identity or grant access. Only read
+  // the opaque reference AFTER verified lifetime access and its receipt.
+  const offer = partnerOffer();
+  if (offer && !offer.recurring && offer.live === live && session.payment_link === offer.id &&
+      session.currency === "usd" && session.status === "complete" && session.client_reference_id &&
+      session.amount_total && session.amount_total <= offer.priceCents + (session.total_details?.amount_tax || 0)) {
+    try {
+      await recordPayment({ ref: life.ref, buyer, reference: session.client_reference_id, live,
+        gross: session.amount_total - (session.total_details?.amount_tax || 0), plan: "once", created: session.created });
+    } catch { return fail("partner-sale", 503); }
+  }
   return ok(mail === "sent" ? "sent" : mail);
 }
 
@@ -337,7 +370,7 @@ async function onCheckout(evt: Stripe.Event): Promise<NextResponse> {
     if (!lines) return fail("stripe", 503);
     life = readLifetime({ ...session, line_items: { data: lines } }, lifetimeIds());
   }
-  if (life.kind === "yes") return grantLifetime(session, life);
+  if (life.kind === "yes") return grantLifetime(evt.account ? undefined : evt.livemode, session, life);
   const pro = await onProCheckout(session);
   if (pro) return pro;
   return ok("not-ours");

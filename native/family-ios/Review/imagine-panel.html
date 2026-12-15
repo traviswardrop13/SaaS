@@ -1,0 +1,160 @@
+<section id="imagine" hidden aria-labelledby="ip-title">
+  <div id="ip-nav">
+    <button id="ip-journey" aria-label="My journey">My journey</button>
+    <button id="ip-shelf" data-icon="open">Project shelf</button>
+  </div>
+  <button id="ip-return" aria-label="Return to creator" hidden></button>
+  <div class="ip-layout">
+    <div id="ip-intro">
+      <h1 id="ip-title" tabindex="-1">What should<br> we <em>make?</em></h1>
+      <p>Tell me what your child loves. Turn it into a game or story they can play right here.</p>
+    </div>
+    <div id="ip-art" aria-hidden="true">
+      <svg viewBox="0 0 630 580" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <linearGradient id="ip-sky" x1="0.34" y1="0" x2="0.69" y2="1">
+            <stop stop-color="#1e2051"/><stop offset=".48" stop-color="#393683"/>
+            <stop offset=".76" stop-color="#8661ac"/><stop offset="1" stop-color="#f9a47d"/>
+          </linearGradient>
+          <linearGradient id="ip-track" x2="0" y2="1">
+            <stop stop-color="#fffa90"/><stop offset=".14" stop-color="#ff906d"/><stop offset=".4" stop-color="#fe709a"/><stop offset="1" stop-color="#9163be"/>
+          </linearGradient>
+          <linearGradient id="ip-glass" x1="0" x2=".9" y2="1">
+            <stop stop-color="#92f3ff" stop-opacity=".64"/><stop offset=".34" stop-color="#59d4f3" stop-opacity=".15"/>
+            <stop offset="1" stop-color="#dbeaff" stop-opacity=".5"/>
+          </linearGradient>
+          <linearGradient id="ip-peach" x1=".3" y1="0" x2=".62" y2=".9">
+            <stop stop-color="#fee790"/><stop offset=".44" stop-color="#ffae70"/><stop offset="1" stop-color="#e7637d"/>
+          </linearGradient>
+          <linearGradient id="ip-hull" x2="0" y2="1">
+            <stop stop-color="#fafaff"/><stop offset=".68" stop-color="#e7e4fa"/><stop offset="1" stop-color="#929acd"/>
+          </linearGradient>
+          <linearGradient id="ip-flame">
+            <stop stop-color="#ffa03a" stop-opacity="0"/><stop offset=".76" stop-color="#ffb447"/><stop offset="1" stop-color="#fff7ac"/>
+          </linearGradient>
+          <path id="ip-flare" d="M0-16 Q1-2 12 0 Q1 2 0 16 Q-1 2-12 0 Q-1-2 0-16" fill="#ffec9d"/>
+          <g id="ip-jet"><path fill="#595289" d="M-7-12H10V12H-7C-13 12-13-12-7-12"/><path fill="#34315a" d="M-8-8H-2V8H-8C-12 8-12-8-8-8"/></g>
+        </defs>
+        <path fill="url(#ip-sky)" d="M0 0H630V580H0Z"/>
+        <g id="ip-stars"></g>
+        <g id="ip-planet" transform="translate(512 115) rotate(23)">
+          <ellipse rx="103" ry="16" stroke="#d5a4de" stroke-width="13" fill="none"/>
+          <circle r="57" fill="url(#ip-peach)"/>
+          <path d="M-38-41Q-8-33 10-37 M-48-33Q-24-25 1-28 M0 32Q22 37 42 30 M13 44Q23 45 29 43" stroke="#ffdda3" opacity=".5" stroke-width="6" stroke-linecap="round" fill="none"/>
+          <path d="M-103 0A103 16 0 0 0 103 0" stroke="#ffe6c4" stroke-width="14" stroke-linecap="round" fill="none"/>
+        </g>
+        <g fill="none" stroke-linecap="round">
+          <path d="M135-12 23 71m301-112L232 26m398 168-58 42M41 169l39-26" stroke="#909bfe" stroke-width="4" opacity=".4"/>
+          <path d="M81 27 23 71M630 194l-58 42" stroke="#cfdaff" stroke-width="3" opacity=".85"/>
+        </g>
+        <use href="#ip-flare" x="23" y="71"/><use href="#ip-flare" x="572" y="236"/>
+        <path d="M0 341Q78 318 182 394T409 446Q523 451 630 347V580H0Z" fill="#ffaea5" opacity=".12"/>
+        <path d="M-60 385Q407 604 726 251M643 398Q288 631-37 472" stroke="#ffc387" stroke-width="3" fill="none" opacity=".5"/>
+        <path d="M-38 434Q277 491 647 325C588 390 416 480 356 580H0Z" fill="url(#ip-track)"/>
+        <path d="M-38 447Q293 500 647 325C484 443 294 478 268 580H0Z" fill="#563c89"/>
+        <path d="M0 523C310 509 450 443 622 344" fill="none" stroke="#ffe0ac" stroke-width="5" stroke-dasharray="55 45" stroke-linecap="round"/>
+        <path d="M303 595C344 527 500 461 595 372" stroke="#fff1b1" fill="none" stroke-width="5"/>
+        <g id="ip-pilot" transform="translate(317 298) rotate(-15)">
+          <g class="ip-float">
+            <path d="M-331 21Q-225 36-97 25V75Q-217 76-331 55L-251 44Z" fill="url(#ip-flame)"/>
+            <path d="M-262 53Q-186 28-119 35V60Z" fill="#fffbac"/>
+            <path d="M-90 38Q-134-54-193-55L-149 45Z" fill="#ff635d"/>
+            <path d="M-125 33Q-149-20-186-38L-150 47Z" fill="#b5386d"/>
+            <use href="#ip-jet" transform="translate(-147 43) scale(2.4)"/>
+            <circle r="116" cy="-32" fill="#1f3766"/>
+            <circle r="108" cy="-32" fill="url(#ip-glass)" stroke="#c7f7ff" stroke-width="7"/>
+            <g id="ip-dino" transform="translate(-111 -132) scale(2.2)"></g>
+            <path d="M-94-51Q-83-106-44-113M-31-119l9-2" stroke="#fff" stroke-width="9" stroke-linecap="round" fill="none" opacity=".82"/>
+            <path d="M-132 16Q-28-7 90 1Q167 7 216 54Q195 96 75 108H-87Q-146 107-155 61Z" fill="#382c6a"/>
+            <path d="M-135 13Q-34-16 114 3L172 42 130 86Q91 105-76 99Q-153 98-156 55Z" fill="url(#ip-hull)"/>
+            <path d="M125 5Q195 21 215 50Q198 82 127 93Q143 51 125 5" fill="#fd625d"/>
+            <path d="M157 21Q178 27 190 39" stroke="#ffb49a" stroke-width="8" stroke-linecap="round" fill="none"/>
+            <path d="M-155 51Q1 77 134 43V64Q22 92-150 71Z" fill="#fb655f"/>
+            <path d="M-31 52Q-96 51-207 125Q-107 144-16 99Q40 50-31 52" fill="#b63868"/>
+            <path d="M-35 49Q-93 50-207 125Q-108 117-8 78Q23 51-35 49" fill="#ff7565"/>
+            <g transform="translate(77 46)"><circle r="31" fill="#5a598e"/><circle r="23" fill="#52c4ce"/><path d="M0-17 4-6 17-5 7 4 10 15 0 9-10 15-7 4-17-5-4-6Z" fill="#fff39d"/></g>
+          </g>
+        </g>
+        <path d="M0 479Q52 443 91 501Q157 474 183 534Q236 515 284 580H0M630 440Q570 422 549 489Q467 470 450 541Q390 524 348 580H630" fill="#8180c7"/>
+        <path d="M0 515Q66 474 121 545Q158 538 186 580H0M630 496Q567 453 538 527Q493 512 483 580H630" fill="#54509d"/>
+        <path d="M0 554Q32 534 65 580H0M630 543Q587 516 562 580H630" fill="#403b7f"/>
+        <g id="ip-copilot" transform="translate(68 106) rotate(-12) scale(.98)"></g>
+        <g class="ip-sparkle">
+          <use href="#ip-flare" x="179" y="194"/><use href="#ip-flare" x="353" y="55"/><use href="#ip-flare" x="475" y="357"/><use href="#ip-flare" x="87" y="299"/><use href="#ip-flare" x="578" y="418"/>
+        </g>
+      </svg>
+    </div>
+    <div id="ip-result" hidden>
+      <div id="ip-project">
+        <span id="ip-meta"></span>
+        <h2 id="ip-name" tabindex="-1"></h2>
+        <div id="ip-board" class="artwork" aria-hidden="true"></div>
+        <div id="ip-scenes" role="group" aria-label="Preview pages or rounds"></div>
+        <p id="ip-lines"></p>
+        <button id="ip-play" class="primary"></button>
+        <div class="ip-row" id="ip-actions">
+          <button id="ip-pin" data-icon="bookmark">Add to journey</button>
+          <button id="ip-export" data-icon="save">Export</button>
+        </div>
+      </div>
+    </div>
+    <div id="ip-thread" hidden>
+      <div class="ip-row" id="ip-toolbar">
+        <button id="ip-new" data-icon="plus">New idea</button>
+        <button id="ip-history" aria-haspopup="dialog">Versions</button>
+        <button id="ip-undo" aria-label="Undo last change" data-icon="undo" title="Undo"></button>
+        <button id="ip-redo" aria-label="Redo last change" data-icon="undo" title="Redo"></button>
+      </div>
+      <div id="ip-talk" role="log" aria-label="Your changes" aria-live="polite" tabindex="0"></div>
+    </div>
+    <div id="ip-tools">
+      <button id="ip-move" hidden></button>
+      <div id="ip-next" hidden></div>
+      <div id="ip-input">
+        <textarea id="ip-idea" rows="3" aria-label="Describe a game or story" placeholder="My kid loves dinosaurs and race cars. Make a game in space." maxlength="600" spellcheck="false" autocorrect="off" autocomplete="off" aria-describedby="ip-tip"></textarea>
+        <div class="ip-row">
+          <label class="ip-picker" data-icon="speech">
+            <span id="ip-selected">Sound /r/</span>
+            <span data-icon="down"></span>
+            <select id="ip-sound" aria-label="Practice sound"></select>
+          </label>
+          <button class="primary" id="ip-send" disabled>Make it</button>
+        </div>
+      </div>
+      <p id="ip-warning" role="alert" hidden></p>
+      <p id="ip-tip">Use pretend details. Leave out names.</p>
+      <div id="ip-start">
+        <p>Try an idea</p>
+        <div id="ip-starters"></div>
+      </div>
+      <button id="ip-help" aria-haspopup="dialog" data-icon="hint">What can I ask for?</button>
+    </div>
+  </div>
+  <dialog id="ip-guide" aria-labelledby="ip-guide-title">
+    <div class="ip-row">
+      <h2 id="ip-guide-title">Pick a favorite</h2>
+      <button aria-label="Close guide" data-icon="close" id="ip-close"></button>
+    </div>
+    <p>This offline builder knows these characters and objects. Tap one to add it to your idea.</p>
+    <div id="ip-cast"></div>
+    <h3>Build on your idea</h3>
+    <p>Ask for a game, a coloring game or a book. Try a new setting, change a round or switch to another sound.</p>
+    <div id="ip-examples"></div>
+  </dialog>
+  <dialog id="ip-timeline" aria-labelledby="ip-versions-title">
+    <div class="ip-row">
+      <h2 id="ip-versions-title">Choose a version</h2>
+      <button id="ip-done" data-icon="close" aria-label="Close versions"></button>
+    </div>
+    <p>The last 12 versions stay in this tab. Changing an earlier version replaces the changes that came after it.</p>
+    <div id="ip-versions"></div>
+  </dialog>
+  <dialog id="ip-fresh" aria-labelledby="ip-clear-label">
+    <h2 id="ip-clear-label">Start a new idea?</h2>
+    <p>This clears the chat and its versions. Export the current project first if you want to keep it. Your saved copies will stay on the shelf.</p>
+    <div class="ip-row">
+      <button id="ip-cancel">Keep editing</button>
+      <button id="ip-confirm" class="secondary">Start over</button>
+    </div>
+  </dialog>
+</section>

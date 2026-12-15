@@ -1,0 +1,181 @@
+#if DEBUG || SONA_STUDIO
+import Foundation
+import Combine
+
+/// Only the approved program is saved. These edits and verbatim adult prompts
+/// have the lifetime of one unlocked editor, never that of the child profile.
+@MainActor final class StudioOriginalDocument: ObservableObject {
+    struct Version: Identifiable {
+        enum Source { case server, shelf, sample, manual }
+        let activity: StudioActivity
+        let source: Source
+        let usage: StudioOriginalUsage?
+        let number: Int
+        var id: String { activity.id }
+    }
+    @Published private(set) var versions = [Version]()
+    @Published private(set) var future = [Version]()
+    @Published private(set) var approved = Set<Int>()
+    @Published var page = 0
+    @Published var revisionIndex: Int?
+    @Published var idea = ""
+    @Published var kind = "game"
+    @Published var sound = ""
+    @Published var length = 4
+    @Published var error: String?
+    @Published private(set) var busy = false
+    @Published private(set) var tokenForReset = UUID()
+    private var flight: Task<Void,Never>?
+    private var token = UUID()
+    var current: StudioActivity? { versions.last?.activity }
+    var pages: [StudioStep] {
+        guard let item = current else { return [] }
+        return item.steps + (item.fork?.alternate ?? [])
+    }
+    var reviewed: Bool { current != nil && !pages.isEmpty && approved.count == pages.count }
+    var nextUnchecked: Int? { pages.indices.first(where: { !approved.contains($0) }) }
+
+    func approve(_ index: Int) {
+        if pages.indices.contains(index) { approved.insert(index) }
+    }
+
+    func selected(_ defaultSound:String, choices:[String]) -> String {
+        if let item = current { return item.sound }
+        if choices.contains(sound) { return sound }
+        return choices.contains(defaultSound) ? defaultSound : (choices.count == 1 ? choices[0] : "")
+    }
+
+    func proposal(defaultSound:String, choices:[String], privateLabel:String) throws -> StudioOriginalBrief {
+        guard idea.utf16.count <= 600, !StudioManuscript.mentions(privateLabel,in:idea) else { throw StudioOriginalFailure.idea }
+        let base = current
+        let chosen = selected(defaultSound,choices:choices)
+        guard choices.contains(chosen) else { throw StudioOriginalFailure.ineligible }
+        let previous = base.flatMap { StudioOriginal.manuscript($0) }
+        guard base == nil || previous != nil else { throw StudioOriginalFailure.response }
+        guard previous?.containsProfile(privateLabel) != true else {throw StudioOriginalFailure.idea}
+        let input = StudioOriginalBrief(kind:base?.kind ?? kind, sound:chosen,
+            length:base?.steps.count ?? length, idea:idea.trimmingCharacters(in:.whitespacesAndNewlines),
+            previous:previous,pageIndex:revisionIndex)
+        guard StudioOriginal.validate(input) else { throw StudioOriginalFailure.idea }
+        return input
+    }
+
+    private func resetReview() {
+        page = 0
+        revisionIndex = nil
+        approved = []
+        error = nil
+        idea = ""
+    }
+
+    func clear() {
+        tokenForReset = UUID()
+        stop()
+        resetReview()
+        kind = "game"
+        length = 4
+        sound = ""
+        versions = []
+        future = []
+    }
+
+    func open(_ item:StudioActivity, source:Version.Source = .shelf, usage:StudioOriginalUsage? = nil) {
+        guard item.isOriginal, item.isValid else { error = StudioOriginalFailure.response.localizedDescription; return }
+        let version = Version(activity:item, source:source, usage:usage, number:(versions.last?.number ?? 0) + 1)
+        future = []
+        versions = Array(versions.suffix(4)) + [version]
+        resetReview()
+    }
+
+    func undo() {
+        guard versions.count > 1, !busy else { return }
+        future.append(versions.removeLast())
+        resetReview()
+    }
+
+    func redo() {
+        guard !busy, let restored = future.popLast() else { return }
+        versions.append(restored)
+        resetReview()
+    }
+
+    /// Show changes to the playable data, ignoring server IDs and creation costs.
+    var changes: [String] {
+        guard let item=current, let previous=versions.dropLast().last?.activity else { return [] }
+        guard previous.kind == item.kind && previous.sound == item.sound &&
+              previous.steps.count == item.steps.count else { return ["Switched from “\(previous.title)”"] }
+        let old = previous.steps + (previous.fork?.alternate ?? [])
+        var differences = [String]()
+        if item.title != previous.title { differences.append("New title") }
+        if item.fork?.left != previous.fork?.left || item.fork?.right != previous.fork?.right {
+            differences.append("New story choices")
+        }
+        func lines(_ step:StudioStep, art:Bool)->[String] {
+            (step.script ?? "").components(separatedBy:.newlines).map { $0.trimmingCharacters(in:.whitespaces) }
+                .filter { !$0.isEmpty && ["scene","put","draw"].contains(String($0.prefix(while:{ !$0.isWhitespace }))) == art }
+        }
+        for (i,pair) in zip(old,pages).enumerated() where pair.0 != pair.1 {
+            var parts = [String]()
+            if pair.0.text != pair.1.text { parts.append("text") }
+            if lines(pair.0,art:true) != lines(pair.1,art:true) { parts.append("art or layout") }
+            if lines(pair.0,art:false) != lines(pair.1,art:false) { parts.append("rules or hints") }
+            if parts.isEmpty {continue}
+            var label = "Round \(i+1)"
+            if let branch=item.fork {
+                label = i<2 ? "Page \(i+1)" : i<item.steps.count ? "\(branch.left) · Page \(i+1)" : "\(branch.right) · Page \(i-item.steps.count+3)"
+            }
+            differences.append(label + " · " + parts.joined(separator:", "))
+        }
+        return differences.isEmpty ? ["The text, artwork and rules are unchanged."] : differences
+    }
+
+    func stop() {
+        token = UUID()
+        flight?.cancel()
+        flight = nil
+        busy = false
+    }
+
+    /// One operation at a time. Replacing the device user or dismissing the
+    /// editor invalidates even a response from a transport ignoring cancellation.
+    func run(_ body: @escaping @MainActor () async throws -> Void) {
+        guard !busy else { return }
+        let id = UUID()
+        token = id
+        busy = true
+        error = nil
+        flight = Task { @MainActor [weak self] in
+            guard let self, self.token == id else { return }
+            defer {
+                if self.token == id {
+                    self.busy = false
+                    self.flight = nil
+                }
+            }
+            do {
+                try Task.checkCancellation()
+                try await body()
+            } catch {
+                if !Task.isCancelled && self.token == id {
+                    self.error = error.localizedDescription
+                }
+            }
+        }
+    }
+
+    #if DEBUG && !SONA_STUDIO_SALES
+    struct Sample: Codable {
+        var brief: StudioOriginalBrief
+        var manuscript: StudioManuscript
+    }
+
+    static func samples() -> [Sample] {
+        let url = Bundle.main.url(forResource:"StudioOriginals",withExtension:"json",subdirectory:"Content")
+            ?? Bundle.main.url(forResource:"StudioOriginals",withExtension:"json")
+        guard let url, let data = try? Data(contentsOf:url),
+              let list = try? JSONDecoder().decode([Sample].self, from:data) else { return [] }
+        return list
+    }
+    #endif
+}
+#endif

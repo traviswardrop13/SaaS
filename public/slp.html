@@ -35,7 +35,8 @@
   if (slpApp) { window.__sonaSlpApp = true; document.documentElement.className += " slp-app"; return; }
   try {
     var bridge = window.Capacitor;
-    native = !!(bridge && (typeof bridge.isNativePlatform === "function" ? bridge.isNativePlatform() : true));
+    native = /\bSona(?:Family)?App\//i.test(navigator.userAgent || "") ||
+      !!(bridge && (typeof bridge.isNativePlatform === "function" ? bridge.isNativePlatform() : true));
   } catch (e) {}
   if (!native) return;
   window.__sonaFamilyRedirect = true;
@@ -86,6 +87,8 @@
     from the URL: the session decides whose caseload this is.
   -->
   <link href="/fonts.css" rel="stylesheet">
+  <link href="/studio-dashboard.css" rel="stylesheet">
+  <link href="/studio-copilot.css" rel="stylesheet">
   <style>
     /* SLPCLEAN1 (17 Nov 2026, Travis: "a clean white, simple look"). White
        surfaces, light hairlines, one accent (teal) for the primary button,
@@ -710,13 +713,37 @@
     }
     @media (max-width:420px) { .attn > .btn { max-width:140px; white-space:normal; text-align:center; } .app-actions .btn .ui-icon { display:none; } .app-actions .btn { white-space:normal; text-align:center; } }
     @media (prefers-reduced-motion:reduce) { *, *:before { animation:none !important; transition:none !important; scroll-behavior:auto !important; } }
-    /* SHARE & EARN (REFER1) */
+    /* Share & earn is separate from family invitations and printable handouts. */
+    .workspace-bar.sharing .app-actions { display:none; }
+    .refer-grid:has(#creatorCard:not([hidden])) { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,390px),1fr)); gap:18px; align-items:start; }
+    .refer-card { min-width:0; }
+    .refer-kind { display:flex; align-items:center; gap:7px; margin-bottom:12px; color:var(--accent-d); font-size:13px; font-weight:600; }
+    .refer-card h2 { font-size:21px; line-height:1.3; letter-spacing:-.015em; }
+    .refer-card .sub { font-size:14px; }
+    .refer-card .linkbox { margin-top:0; }
+    .refer-card .linkbox input { flex:1 1 190px; min-width:0; }
+    .refer-card .btn { min-height:42px; }
+    .refer-note { margin-top:16px; padding:12px 14px; border-radius:10px; background:var(--subtle); color:var(--ink-2); font-size:13px; }
+    .refer-note b { color:var(--ink); }
+    .refer-note p + p { margin-top:6px; }
+    .refer-agree { display:flex; align-items:flex-start; gap:10px; margin:16px 0; cursor:pointer; }
+    .refer-agree input { accent-color:var(--accent); flex:none; margin-top:1px; width:20px; height:20px; min-height:0; }
+    .refer-caption { margin:16px 0; border-left:3px solid var(--teal-line); padding-left:14px; }
+    .refer-caption p { margin:5px 0 10px; font-size:13px; color:var(--ink-2); overflow-wrap:anywhere; white-space:pre-line; }
     .refer-stats { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:10px; margin-top:16px; }
     .refer-stats > div { border:1px solid var(--line); border-radius:10px; padding:12px; }
-    .refer-stats b { display:block; font-size:22px; font-weight:650; color:var(--ink); font-variant-numeric:tabular-nums; }
+    .refer-stats b { display:block; font-size:22px; font-weight:650; color:var(--ink); font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
     .refer-stats span { font-size:12px; color:var(--muted); }
-    .refer-card #refLink { flex:1 1 220px; min-width:0; }
-    @media (max-width:560px) { .refer-stats { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+    #creatorCard .refer-stats { grid-template-columns:repeat(2,minmax(0,1fr)); }
+    .refer-grid:has(#creatorCard:not([hidden])) #peerCard .refer-stats { grid-template-columns:repeat(2,minmax(0,1fr)); }
+    @media (max-width:768px) { .workspace-bar.sharing { display:none; } }
+    @media (max-width:560px) {
+      .refer-stats { grid-template-columns:repeat(2,minmax(0,1fr)); gap:7px; }
+      .refer-stats > div { padding:9px; }
+      .refer-stats b { font-size:18px; }
+      .refer-card .btn { width:100%; min-height:44px; }
+      .refer-card .linkbox input { font-size:16px; }
+    }
     /* THE CHAT BUTTON (CHAT1, 20 Nov 2026): one round button, bottom right,
        on every page; a small panel to message the Sona team. */
     .chat-fab { position:fixed; right:18px; bottom:18px; z-index:60; width:54px; height:54px; border-radius:50%; border:0; background:var(--accent); color:#fff; box-shadow:0 6px 18px rgba(14,124,134,.35); cursor:pointer; display:flex; align-items:center; justify-content:center; }
@@ -737,7 +764,7 @@
     .family-handout summary { width:fit-content; padding:4px 0; color:var(--accent-d); font-weight:600; cursor:pointer; }
     .family-handout textarea { margin:8px 0; line-height:1.5; }
     @media print {
-      .sidebar, .mobile-bar, .overlay, .noprint, .btn, .warn, .pill.missed, #composer, .danger { display:none !important; }
+      .sidebar, .mobile-bar, .overlay, .noprint, .btn, .warn, .pill.missed, #composer, .danger, #page-refer { display:none !important; }
       .workspace-bar, .toast, .chat-fab, .chat-panel, .load-notice, .skip-link, .child-tabs, .child-nav, .feedback-shortcut, #quickHomework, #childSaved { display:none !important; }
       #chOverview[hidden] { display:grid !important; }
       .main { margin-left:0; } .main-inner { max-width:none; padding:0; }
@@ -834,6 +861,7 @@
         <div class="page-header">
           <div><h1>Caseload</h1><p>Review home practice, copy notes, and assign homework.</p></div>
           <div class="spacer"></div>
+          <button class="btn green sm noprint" id="clCopilot" type="button" aria-haspopup="dialog" hidden>Plan the week</button>
           <button class="btn ghost sm noprint" id="clAdd"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg> Create a web invite</button>
         </div>
         <div class="card" id="invComposer" style="display:none;">
@@ -931,7 +959,7 @@
           <button class="btn ghost sm noprint" id="chNoteBtn">Copy progress note</button>
           <button class="btn ghost sm noprint" id="chPrint">Print</button>
         </div>
-        <div class="child-tabs noprint" role="group" aria-label="Child workspace"><button class="filter-tab" data-child-view="overview" aria-pressed="true">Overview</button><button class="filter-tab" data-child-view="homework" aria-pressed="false">Quick homework</button><span class="spacer"></span><button class="btn ghost sm" id="chPlanBtn" type="button"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="7" width="19" height="11" rx="5.5"/><path d="M7.5 10.5v4M5.5 12.5h4"/><circle cx="15.5" cy="11.5" r="1" fill="currentColor"/><circle cx="17.5" cy="13.5" r="1" fill="currentColor"/></svg> Session games</button></div>
+        <div class="child-tabs noprint" role="group" aria-label="Child workspace"><button class="filter-tab" data-child-view="overview" aria-pressed="true">Overview</button><button class="filter-tab" data-child-view="homework" aria-pressed="false">Quick homework</button><span class="spacer"></span><button class="btn sm" id="chStudio" type="button" aria-haspopup="dialog" hidden>Sona Studio</button><button class="btn ghost sm" id="chPlanBtn" type="button"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="7" width="19" height="11" rx="5.5"/><path d="M7.5 10.5v4M5.5 12.5h4"/><circle cx="15.5" cy="11.5" r="1" fill="currentColor"/><circle cx="17.5" cy="13.5" r="1" fill="currentColor"/></svg> Session games</button></div>
         <div class="send-success" id="childSaved" role="status" hidden></div>
         <div class="twocol workflow-panel" id="chOverview">
           <div>
@@ -1306,21 +1334,54 @@
            family. /api/slp/referral makes the code and counts. The free
            Sona Pro is a Stripe coupon, applied when 3 are paying. Web only. -->
       <div class="page" id="page-refer" data-sells>
-        <div class="page-header"><div><h1>Refer 3 SLPs, get Sona Pro free</h1><p>Send Sona to other speech therapists. When 3 of them pay, your Sona Pro is free.</p></div></div>
-        <div class="card refer-card">
-          <h2>Refer 3 SLPs, get Sona Pro free</h2>
-          <p class="sub">When a speech therapist starts Sona Pro with your link and keeps paying, they count toward your 3. Your own Sona Pro is free for as long as at least 3 keep paying.</p>
-          <label class="fl" for="refLink">Your link</label>
-          <div class="linkbox" style="margin-top:0;"><input id="refLink" type="text" readonly value="Loading…" /><button class="btn sm" id="refCopy" type="button" disabled>Copy</button></div>
-          <div class="refer-stats" id="refStats" hidden>
-            <div><b id="refSigned">0</b><span>signed up</span></div>
-            <div><b id="refTrial">0</b><span>on free trial</span></div>
-            <div><b id="refPaying">0 of 3</b><span>paying</span></div>
-            <div><b id="refReward">Not yet</b><span>your Sona Pro</span></div>
+        <div class="page-header"><div><h1 id="referTitle">Refer 3 SLPs, get Sona Pro free</h1><p id="referDescription">Send Sona to other speech therapists. When 3 of them pay, your Sona Pro is free.</p></div></div>
+        <div class="refer-grid">
+          <div class="card refer-card" id="peerCard">
+            <h2>Refer 3 SLPs, get Sona Pro free</h2>
+            <p class="sub">When a speech therapist starts Sona Pro with your link and keeps paying, they count toward your 3. Your own Sona Pro is free for as long as at least 3 keep paying.</p>
+            <label class="fl" for="refLink">Your colleague link</label>
+            <div class="linkbox" style="margin-top:0;"><input id="refLink" type="text" readonly value="Loading…" /><button class="btn sm" id="refCopy" type="button" disabled>Copy</button></div>
+            <div class="refer-stats" id="refStats" hidden>
+              <div><b id="refSigned">0</b><span>signed up</span></div>
+              <div><b id="refTrial">0</b><span>on free trial</span></div>
+              <div><b id="refPaying">0 of 3</b><span>paying</span></div>
+              <div><b id="refReward">Not yet</b><span>your Sona Pro</span></div>
+            </div>
+            <p class="sub" id="refProgress" hidden></p>
+            <p class="sub" id="refMsg" role="status"></p>
+            <p class="workflow-note">Only speech therapists count, not the families on your caseload. A therapist counts once their free trial ends and they pay.</p>
           </div>
-          <p class="sub" id="refProgress" hidden></p>
-          <p class="sub" id="refMsg" role="status"></p>
-          <p class="workflow-note">Only speech therapists count, not the families on your caseload. A therapist counts once their free trial ends and they pay.</p>
+          <section class="card refer-card" id="creatorCard" hidden aria-labelledby="creatorTitle">
+            <div class="refer-kind"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9h5l11-5v15L8 14H3V9zm5 0v5m-3 0 2 6h3l-2-6m14-5v5"/></svg> Public content for parents</div>
+            <h2 id="creatorTitle">Earn <span id="creatorRate"></span> commission</h2>
+            <p class="sub">Share Sona in a public post or video. You earn on every eligible payment from parents who use your affiliate link, including renewals.</p>
+            <div class="refer-note" id="creatorRules">
+              <p><b>Keep sales out of care.</b> Never promote to clients or families you or your team serve. Keep this link out of messages, sessions and handouts.</p>
+              <p>Disclose your commission up front in every post. In videos, say it and show it on screen.</p>
+            </div>
+            <div id="creatorSignup" hidden>
+              <label class="refer-agree"><input id="creatorAgree" type="checkbox" aria-describedby="creatorRules" /><span>I'm an SLP or SLPA. I agree to share only in public content, disclose my commission and never sell to clients.</span></label>
+              <button class="btn" type="button" id="creatorJoin" disabled>Join the affiliate program</button>
+              <p class="err" id="creatorError" role="alert" hidden></p>
+            </div>
+            <div id="creatorTools" hidden>
+              <label class="fl" for="creatorLink">Your public affiliate link</label>
+              <div class="linkbox"><input type="text" readonly id="creatorLink" /><button type="button" class="btn ghost sm" id="creatorCopy" aria-label="Copy public affiliate link">Copy link</button></div>
+              <div class="refer-caption">
+                <h3>Sample caption</h3>
+                <p id="creatorCaption"></p>
+                <button type="button" class="btn" id="captionCopy">Copy caption &amp; link</button>
+              </div>
+              <h3>Affiliate earnings</h3>
+              <div class="refer-stats">
+                <div><b id="creatorSales"></b><span>Eligible payments</span></div>
+                <div><b id="creatorPending"></b><span>Pending</span></div>
+                <div><b id="creatorReady"></b><span>Ready for payout</span></div>
+                <div><b id="creatorPaid"></b><span>Paid</span></div>
+              </div>
+              <p class="workflow-note">Sona reviews commissions before payout. Refunds can change your totals.</p>
+            </div>
+          </section>
         </div>
       </div>
 
@@ -1380,7 +1441,7 @@
         <p class="sub">This password shows only now. The family can change it in Sona's Settings, and you can make a new one from Caseload.</p>
         <label class="fl" for="famMsg">Ready-to-send message</label>
         <textarea class="fam-msg" id="famMsg" readonly></textarea>
-        <div class="fam-actions"><button class="btn" id="famCopy" type="button">Copy message</button><a class="btn ghost" id="famText" hidden>Text it</a><button class="btn ghost" id="famAnother" type="button">Add another family</button></div>
+        <div class="fam-actions"><button class="btn sm" id="famStudio" type="button" aria-haspopup="dialog" hidden>Sona Studio</button><button class="btn" id="famCopy" type="button">Copy message</button><a class="btn ghost" id="famText" hidden>Text it</a><button class="btn ghost" id="famAnother" type="button">Add another family</button></div>
       </div>
     </div>
   </dialog>
@@ -1411,6 +1472,17 @@
   </div>
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
   <script src="/sona.js"></script>
+  <script src="/studio-brief.js"></script>
+  <script src="/studio-script.js"></script>
+  <script src="/studio-original.js"></script>
+  <script src="/studio-playtest.js"></script>
+  <script src="/imagine-art.js"></script>
+  <script src="/imagine-game.js"></script>
+  <script src="/imagine-book.js"></script>
+  <script src="/imagine.js"></script>
+  <script src="/studio-original-ui.js"></script>
+  <script src="/studio-dashboard.js"></script>
+  <script src="/studio-copilot.js"></script>
   <script>
     // Only the local fixture server opts in. Deployed pages default closed.
     // The clinicians' own iPhone app (SLPAPP1): set in the page's first
@@ -1496,6 +1568,53 @@
       return parts.join(" · ");
     }
 
+    // The clinician's roster read advertises Studio, not a local entitlement.
+    // Each editor opens against one login, and only the server may share to it.
+    var studioEnabled=false;
+    function inviteStudio(button,inv,user,recipient){
+      button.hidden=!studioEnabled||!inv||!inv.token||!user;
+      button.onclick=button.hidden?null:function(){
+        if(studioEnabled)window.SonaStudio.open({inv:inv.token,label:inv.label,username:user,recipient:recipient,
+          sounds:inv.sounds,interests:knownInterests(inv.interests),position:inv.pos,locked:!!(inv.sounds&&inv.sounds.length),assigned:!!(inv.sounds&&inv.sounds.length)});
+      };
+    }
+    function childStudio(k){
+      var hw=k.hw&&k.hw.status==="active"&&k.hw.hw;
+      return {cid:k.childId,label:k.d.name,username:k.login.user,recipient:k.login.studioRecipient,sounds:k.d.targets,
+        interests:knownInterests(hw&&hw.interests),locked:!!(hw&&hw.sounds&&hw.sounds.length),position:hw&&hw.pos,
+        assigned:!!hw,customWords:!!(hw&&hw.words&&hw.words.length),due:hw&&hw.due};
+    }
+    function weeklyLogins(){
+      var rows=[];
+      KIDS.forEach(function(k){
+        if(k.d.archived||!k.login||!k.login.user)return;
+        var row=childStudio(k);
+        row.selected=!!SELECTED[k.childId];
+        rows.push(row);
+      });
+      INVITES.forEach(function(inv){
+        if(inv.claimedBy||!inv.login||!inv.login.user||!inv.token)return;
+        var fixed=!!(inv.sounds&&inv.sounds.length);
+        rows.push({inv:inv.token,label:inv.label,username:inv.login.user,recipient:inv.login.studioRecipient,
+          sounds:inv.sounds,interests:knownInterests(inv.interests),position:inv.pos,locked:fixed,assigned:fixed});
+      });
+      return rows;
+    }
+    function updateCopilot(){
+      var b=$("clCopilot");
+      b.hidden=!studioEnabled||!window.SonaCopilot||!weeklyLogins().length;
+      b.onclick=b.hidden?null:function(){
+        if(studioEnabled&&!dashLocked())window.SonaCopilot.open(weeklyLogins());
+      };
+    }
+    function invitationButton(parent,inv){
+      if(!studioEnabled||!inv||!inv.login||!inv.login.user)return;
+      var b=parent.querySelector("[data-studio]")||document.createElement("button");
+      b.className="btn sm";b.type="button";b.textContent="Sona Studio";
+      b.setAttribute("data-studio","");b.setAttribute("aria-haspopup","dialog");
+      inviteStudio(b,inv,inv.login.user,inv.login.studioRecipient);
+      parent.insertBefore(b,parent.firstChild);
+    }
     var code="", account=null, KIDS=[], INVITES=[], CONFIGURED=true, CURRENT=null, BULK=null, LOADED=false, LOADING=false, LOAD_QUEUE=[];
     // Under this many attempts a pass rate is "too few to read" and no
     // percentage is shown — the person who will paste it into an IEP note
@@ -1586,6 +1705,9 @@
         // that removed this clinician) takes the server's word for it, so
         // the route after this goes where a locked page goes, never to an
         // empty Today ("nobody practiced").
+        studioEnabled=!!(j&&j.ok&&j.studioEnabled===true&&window.SonaStudio&&window.SonaBrief);
+        if(!studioEnabled&&window.SonaStudio)window.SonaStudio.close();
+        if(!studioEnabled&&window.SonaCopilot)window.SonaCopilot.close();
         if(j&&j.needPlan){LOCKED_SERVER=true;if(PLAN&&PLAN.dashboard)PLAN.dashboard.open=false;KIDS=[];INVITES=[];pruneNoteDrafts(KIDS);LOADED=true;settled(true);return;}
         if(!j||!j.ok){settled(false);return;}
         CONFIGURED=j.configured!==false;
@@ -1623,6 +1745,7 @@
       if(name==="locked")paintLock();
       if(name==="settings")renderSettings();
       if(name==="feedback")paintFeedback();
+      document.querySelector(".workspace-bar").classList.toggle("sharing",name==="refer");
       if(name==="refer")paintRefer();
       if(name==="team")renderTeam();
       document.documentElement.classList.toggle("app-locked",SLP_APP&&dashLocked());
@@ -1650,6 +1773,8 @@
       // locked screen while the dashboard is locked, else Settings, where
       // the plan's line and Manage billing are.
       if(name==="premium"){name=dashLocked()?(SLP_APP?"applock":"locked"):"settings";arg=null;h=[name];history.replaceState(null,"","#"+name);}
+      // A saved link in the clinician app must still respect a locked plan.
+      if(SLP_APP&&name==="refer"){name="play";history.replaceState(null,"","#play");}
       // A CLOSED DASHBOARD (no Sona Pro on, and no free dashboard promised
       // before 12 Nov 2026) shows the locked screen in place of everything
       // but Settings, Talk to Rachel and Your clinic: the server refuses the
@@ -1668,11 +1793,11 @@
       if(!code&&["feedback","refer","play","applock","locked","team"].indexOf(name)<0&&!(name==="settings"&&dashLocked())){switchPage("onboarding");return;}
       if(!PREVIEW_FEATURES&&previewOnlyPage(name)){name="today";history.replaceState(null,"","#today");}
       if(name==="invite"){switchPage("caseload");openInvite();return;}
-      if(!$("page-"+name)||name==="applock"&&!SLP_APP||name==="locked"&&SLP_APP||name==="refer"&&SLP_APP)name="play";
+      if(!$("page-"+name)||name==="applock"&&!SLP_APP||name==="locked"&&SLP_APP)name="play";
       switchPage(name,arg);
       if(name==="child")setChildView(h[2]||"overview");
     }
-    window.addEventListener("hashchange",route);
+    window.addEventListener("hashchange",function(){if(window.SonaStudio)window.SonaStudio.close();if(window.SonaCopilot)window.SonaCopilot.close();route();});
     document.querySelectorAll(".nav-item[data-page]").forEach(function(n){ n.onclick=function(e){e.preventDefault();go(n.dataset.page);}; });
 
     function setMenu(open){
@@ -2093,10 +2218,21 @@
     // its own row (its practice is its own), and the line says so.
     function paintChildLogin(k){
       var card=$("chLoginCard"), lg=k&&k.login; $("chLoginOut").hidden=true; $("chLoginOut").innerHTML="";
+      $("chStudio").hidden=!studioEnabled||!lg;
+      $("chStudio").onclick=$("chStudio").hidden?null:function(){
+        if(!studioEnabled||!CURRENT||CURRENT.childId!==k.childId)return;
+        window.SonaStudio.open(childStudio(k));
+      };
       card.hidden=!lg; if(!lg)return;
-      $("chLoginLine").innerHTML='Username: <b>'+esc(lg.user)+'</b>. '+(lg.own?"The family chose their own password, so you don't know it. ":"")+"They can log in to Sona with it on another phone or tablet, which shows up here as its own row.";
+      function describeLogin(login){
+        $("chLoginLine").innerHTML='Username: <b>'+esc(login.user)+'</b>. '+(login.own?"The family chose their own password, so you don't know it. ":"")+"They can log in to Sona with it on another phone or tablet, which shows up here as its own row.";
+      }
+      describeLogin(lg);
       $("chLoginNew").disabled=false; $("chLoginDel").disabled=false;
-      $("chLoginNew").onclick=function(){ makeLogin({childId:k.childId},$("chLoginOut"),$("chLoginNew"),function(){ k.login={user:lg.user,own:false}; }); };
+      $("chLoginNew").onclick=function(){ makeLogin({childId:k.childId},$("chLoginOut"),$("chLoginNew"),function(j){
+        k.login={user:j.user,own:false,studioRecipient:j.studioRecipient};
+        describeLogin(k.login);
+      }); };
       $("chLoginDel").onclick=function(){ dropLogin({childId:k.childId},$("chLoginDel"),function(){ loadAll(function(){if(CURRENT&&CURRENT.childId===k.childId)renderChild(k.childId);}); }); };
     }
     // CHILDGAMES1: the games this child sees on Home, and a way to change them
@@ -2454,7 +2590,17 @@
       fetch("/api/slp/login",{method:"DELETE",headers:{"Content-Type":"application/json"},body:JSON.stringify(ref)}).then(function(r){return r.json();}).then(function(j){btn.disabled=false;if(!j||!j.ok){notify((j&&j.error)||"Couldn’t delete the login. Try again.");return;}done();}).catch(function(){btn.disabled=false;notify("Couldn’t delete the login. Try again.");});
     }
     var LAST_INV="";
-    $("invMakeLogin").onclick=function(){ if(LAST_INV)makeLogin({inv:LAST_INV},$("invLoginOut"),$("invMakeLogin"),function(){$("invMakeLogin").textContent="New password";}); };
+    $("invMakeLogin").onclick=function(){
+      if(LAST_INV)makeLogin({inv:LAST_INV},$("invLoginOut"),$("invMakeLogin"),function(j){
+        $("invMakeLogin").textContent="New password";
+        var inv=INVITES.find(function(i){return i.token===LAST_INV;});
+        if(inv){
+          inv.login={user:j.user,own:false,studioRecipient:j.studioRecipient};
+          invitationButton($("invLoginOut"),inv);
+          if(studioEnabled)renderInvite();
+        }
+      });
+    };
     function invInit(){
       if(invReady)return; invReady=true;
       interestPicker("invInterests",[]);
@@ -2477,6 +2623,7 @@
       $("snip").value=link?"Hi! Here's the Sona link I mentioned — a fun app where your child can practice their speech sounds at home. "+familyOffer()+" Open it on the phone your child will use, set them up in about 30 seconds, and say yes to sharing practice with me so I can see it add up.\n\nYour family invite (start here):\n"+link+"\n\nDownload for iPhone or iPad:\n"+APP_STORE_URL:"";
     }
     function renderInvite(){
+      updateCopilot();
       invInit();
       var pending=INVITES.filter(function(i){return !i.claimedBy;}), host=$("invList");
       $("invCount").textContent=pending.length?pending.length+" waiting":"";
@@ -2484,7 +2631,20 @@
       host.innerHTML=pending.map(function(i){ return '<div class="kid"><div class="kidtop"><span class="kidname">'+esc(i.label||i.child||"—")+'</span>'+(i.age?'<span class="sub" style="display:inline;">age '+esc(i.age)+'</span>':'')+'<span class="kidwhen">invited '+esc(agoText(i.createdAt))+(i.expiresAt?' · deletes itself '+esc(niceDate(i.expiresAt)):'')+'</span></div><div class="sub">'+(((i.sounds&&i.sounds.length)||i.useFamilySounds)?esc(planSummary(i)):'no target set')+'</div>'+(i.login?'<div class="sub login-line">Login: <b>'+esc(i.login.user)+'</b>'+(i.login.own?' · the family chose their own password':'')+'</div>':'')+'<div class="row" style="margin-top:8px;"><button class="btn ghost sm" data-copy="'+esc(i.token)+'">Copy link</button><button class="btn ghost sm" data-msg="'+esc(i.token)+'">Copy message</button><button class="btn ghost sm" data-login="'+esc(i.token)+'">'+(i.login?'New password':'Make a login')+'</button>'+(i.login?'<button class="btn ghost sm" data-unlogin="'+esc(i.token)+'">Delete login</button>':'')+'<button class="btn danger sm" data-del="'+esc(i.token)+'">Cancel invite</button></div><div class="login-out" data-loginout="'+esc(i.token)+'" hidden></div></div>'; }).join("");
       host.querySelectorAll("[data-copy]").forEach(function(b){b.onclick=function(){copyInvite(b.dataset.copy,b);};});
       host.querySelectorAll("[data-msg]").forEach(function(b){b.onclick=function(){copyInvite(b.dataset.msg,b,true);};});
-      host.querySelectorAll("[data-login]").forEach(function(b){b.onclick=function(){ var t=b.dataset.login; makeLogin({inv:t},host.querySelector('[data-loginout="'+t+'"]'),b,function(j){ INVITES.forEach(function(x){if(x.token===t)x.login={user:j.user,own:false};}); b.textContent="New password"; }); };});
+      host.querySelectorAll("[data-login]").forEach(function(b,index){
+        var invite=pending[index], t=b.dataset.login;
+        if(invite.login)invitationButton(b.parentNode,invite);
+        b.onclick=function(){
+          makeLogin({inv:t},host.querySelector('[data-loginout="'+t+'"]'),b,function(j){
+            invite.login={user:j.user,own:false,studioRecipient:j.studioRecipient};
+            var line=b.closest(".kid").querySelector(".login-line");
+            if(line)line.textContent="Login: "+j.user;
+            updateCopilot();
+            b.textContent="New password";
+            invitationButton(b.parentNode,invite);
+          });
+        };
+      });
       host.querySelectorAll("[data-unlogin]").forEach(function(b){b.onclick=function(){ dropLogin({inv:b.dataset.unlogin},b,function(){loadAll(function(){renderCaseload();});}); };});
       host.querySelectorAll("[data-del]").forEach(function(b){b.onclick=function(){ b.disabled=true; fetch("/api/slp/invite",{method:"DELETE",headers:{"Content-Type":"application/json"},body:JSON.stringify({token:b.dataset.del})}).then(function(r){return r.json();}).then(function(j){if(!j||!j.ok)throw new Error((j&&j.error)||"Couldn’t cancel this invite.");loadAll(function(){renderCaseload();});}).catch(function(e){b.disabled=false;notify(e.message||"Couldn’t cancel this invite. Try again.");}); };});
     }
@@ -2904,11 +3064,19 @@
       }
       AUTO_TRIAL=true;
       $("loadingState").textContent=(kind==="clinic"?clinicTrial():proTrial())?"Opening your free trial…":"Opening secure checkout…";$("loadingState").hidden=false;
-      planPost("/api/slp/plan",{plan:kind}).then(function(res){
-        if(res.j.ok&&leaveFor(res.j.url))return;   // on the way to Stripe
-        autoTrialBack(res.j.error||"Couldn't open checkout. Try again.");
-        if(res.j.already)loadPlan();
-      }).catch(function(){autoTrialBack("Network hiccup. Try again.");});
+      // An automatic navigation before load can replace the dashboard in
+      // browser history. Start the request after load so Back returns here
+      // with the plan choice already consumed, even with slow artwork.
+      function startCheckout(){
+        if(!AUTO_TRIAL)return;
+        planPost("/api/slp/plan",{plan:kind}).then(function(res){
+          if(res.j.ok&&leaveFor(res.j.url))return;   // on the way to Stripe
+          autoTrialBack(res.j.error||"Couldn't open checkout. Try again.");
+          if(res.j.already)loadPlan();
+        }).catch(function(){autoTrialBack("Network hiccup. Try again.");});
+      }
+      if(document.readyState==="complete")startCheckout();
+      else window.addEventListener("load",startCheckout,{once:true});
       return true;
     }
     // Checkout didn't open (or Back from Stripe restored this page): the
@@ -3108,10 +3276,51 @@
        refuses one. */
     var FB_BUSY=false;
     /* SHARE & EARN (REFER1): the link, made on first ask, and the counts. */
-    var REFER_DATA=null;
+    var REFER_DATA=null, REFER_GEN=0;
+    var REFER_TITLE=$("referTitle").textContent, REFER_DESCRIPTION=$("referDescription").textContent;
+    function showCreator(j){
+      function dollars(cents){return "$"+(cents/100).toFixed(2);}
+      if(!j.ok||j.enabled!==true||!j.rateLabel||typeof j.joined!=="boolean")return false;
+      if(j.joined){
+        // Never offer a colleague or family URL as an affiliate link.
+        if(!/^https?:\/\/[^/?#\s]+\/discover\.html\?via=[0-9a-f]{24}$/.test(j.link))return false;
+        $("creatorLink").value=j.link;
+        var caption="Ad · I earn a commission if you buy through this link.\n\nLooking for a way to practice speech sounds at home? Sona has games and picture books for kids.\n"+j.link;
+        $("creatorCaption").textContent=caption;
+        $("creatorCopy").onclick=function(){copy(j.link,$("creatorCopy"));};
+        $("captionCopy").onclick=function(){copy(caption,$("captionCopy"));};
+        $("creatorSales").textContent=j.sales;
+        $("creatorPending").textContent=dollars(j.pendingCents);
+        $("creatorReady").textContent=dollars(j.readyCents);
+        $("creatorPaid").textContent=dollars(j.paidCents);
+      }
+      $("creatorRate").textContent=j.rateLabel;
+      $("creatorSignup").hidden=j.joined;$("creatorTools").hidden=!j.joined;
+      $("referTitle").textContent="Share Sona";
+      $("referDescription").textContent="Use the colleague link for speech therapists and the affiliate link for public posts.";
+      $("creatorCard").hidden=false;
+      return true;
+    }
     function paintRefer(){
+      if(SLP_APP||window.__sonaFamilyRedirect)return;
+      // Clear stale links immediately. A previous visit's late reply cannot
+      // reopen the offer after a failed or disabled check.
+      var gen=++REFER_GEN;
+      $("creatorCard").hidden=$("refStats").hidden=$("refProgress").hidden=$("refCopy").disabled=true;
+      $("referTitle").textContent=REFER_TITLE;
+      $("referDescription").textContent=REFER_DESCRIPTION;
+      REFER_DATA=null;
+      $("creatorLink").value=$("refLink").value=$("creatorCaption").textContent="";
+      $("creatorCopy").onclick=$("captionCopy").onclick=null;
+      $("creatorAgree").checked=$("creatorAgree").disabled=false;
+      $("creatorJoin").disabled=$("creatorError").hidden=true;
+      $("creatorJoin").textContent="Join the affiliate program";
+      fetch("/api/slp/partners",{cache:"no-store"}).then(answer).then(function(res){
+        if(gen===REFER_GEN&&res.status===200)showCreator(res.j);
+      }).catch(function(){/* No confirmed public offer. Colleague referrals are independent. */});
       $("refMsg").textContent="";
       fetch("/api/slp/referral",{cache:"no-store"}).then(function(r){return r.json();}).then(function(j){
+        if(gen!==REFER_GEN)return;
         if(!j||!j.ok){$("refLink").value="";$("refMsg").textContent=(j&&j.error)||"Couldn't load your link. Try again.";return;}
         REFER_DATA=j;$("refLink").value=j.link;$("refCopy").disabled=false;
         $("refSigned").textContent=j.signedUp;$("refTrial").textContent=j.trialing;
@@ -3120,9 +3329,27 @@
         $("refProgress").hidden=false;
         $("refProgress").textContent=j.free?"Your Sona Pro is free for as long as at least 3 keep paying.":(j.progress||"");
         $("refStats").hidden=false;
-      }).catch(function(){$("refMsg").textContent="Couldn't load your link. Check your connection.";});
+      }).catch(function(){if(gen===REFER_GEN)$("refMsg").textContent="Couldn't load your link. Check your connection.";});
     }
     $("refCopy").onclick=function(){if(REFER_DATA)copy("I use Sona for home practice with my caseload. Kids say their sound to play the games. Try it free for 14 days: "+REFER_DATA.link,$("refCopy"));};
+    $("creatorAgree").onchange=function(){$("creatorJoin").disabled=!this.checked;};
+    $("creatorJoin").onclick=function(){
+      if(SLP_APP||window.__sonaFamilyRedirect||this.disabled||!$("creatorAgree").checked||$("creatorCard").hidden||$("creatorSignup").hidden)return;
+      var gen=REFER_GEN;
+      $("creatorError").hidden=$("creatorAgree").disabled=this.disabled=true;
+      this.textContent="Joining…";
+      function failed(){
+        if(gen!==REFER_GEN)return;
+        $("creatorJoin").textContent="Join the affiliate program";
+        $("creatorError").textContent="Couldn't join the affiliate program. Please try again.";
+        $("creatorError").hidden=$("creatorAgree").disabled=$("creatorJoin").disabled=false;
+      }
+      planPost("/api/slp/partners",{accept:true}).then(function(res){
+        if(gen!==REFER_GEN)return;
+        if(res.status!==200||!res.j.joined||!showCreator(res.j)){failed();return;}
+        $("creatorLink").focus();notify("Your public affiliate link is ready.");
+      }).catch(failed);
+    };
     /* THE CHAT BUTTON (CHAT1) */
     (function(){
       var fab=$("chatFab"),panel=$("chatPanel"),cat="question",busy=false;
@@ -3357,6 +3584,7 @@
     function famForm(){
       $("famMsg").value="";$("famPass").textContent="";$("famUser").textContent="";$("famSent").textContent="";$("famText").removeAttribute("href");
       $("famPractice").open=false;interestPicker("famInterests",[]);goalOptions("famReps",0,"Family’s goal");
+      inviteStudio($("famStudio"),null,null);
       $("famForm").hidden=false;$("famDone").hidden=true;$("famErr").textContent="";
       $("famEmail").value="";$("famLabel").value="";$("famAge").value="";FAM_SEL={};$("famGo").textContent=famAction();
       $("famPos").value="mix";$("famGamesAll").checked=true;FAM_GAMES={};$("famGameGrid").hidden=true;$("famGameGrid").innerHTML="";
@@ -3410,6 +3638,7 @@
         $("famSent").textContent=!email?"Login ready. Copy the message to share with the family.":sent?"Sent to "+email+".":(j.emailError||"The email didn't go out.")+" Copy the message below or text it instead.";
         $("famSent").classList.toggle("bad",!!email&&!sent);
         $("famUser").textContent=j.user;$("famPass").textContent=j.password;
+        inviteStudio($("famStudio"),j.invite,j.user,j.studioRecipient);
         var msg=famMessage(j.user,j.password,link);
         $("famMsg").value=msg;
         var phone=window.matchMedia&&(matchMedia("(pointer:coarse)").matches||matchMedia("(max-width:768px)").matches);
@@ -3451,7 +3680,7 @@
     };
     if(SLP_APP)$("exportCsv").textContent="Share CSV";
     $("appLockOut").onclick=function(){$("logout").click();};
-    $("logout").onclick=function(e){e.preventDefault();fetch("/api/slp/auth/logout",{method:"POST"}).then(function(){location.replace("/slp-login.html");}).catch(function(){location.replace("/slp-login.html");});};
+    $("logout").onclick=function(e){e.preventDefault();if(window.SonaStudio)window.SonaStudio.close();if(window.SonaCopilot)window.SonaCopilot.close();fetch("/api/slp/auth/logout",{method:"POST"}).then(function(){location.replace("/slp-login.html");}).catch(function(){location.replace("/slp-login.html");});};
     function boot(){
       if(window.__sonaFamilyRedirect)return;
       fetch("/api/slp/auth/me").then(function(r){return r.json();}).then(function(j){

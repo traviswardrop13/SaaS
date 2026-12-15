@@ -49,7 +49,29 @@ globalThis.fetch = async (url, init = {}) => {
     if (kvDown) return new Response("{}", { status: 503 });
     const [op, ...a] = JSON.parse(init.body);
     let result = null;
-    if (op === "SET") { if (a.includes("NX") && K.has(a[0])) result = null; else { K.set(a[0], String(a[1])); result = "OK"; } }
+    if (op === "MGET") result = a.map(k => K.get(k) ?? null);
+    else if (op === "LRANGE") result = (K.get(a[0]) || []).slice(a[1],a[2]+1);
+    else if (op === "ZADD") {
+      const set = K.get(a[0]) || new Set();
+      set.add(a[2]); K.set(a[0],set); result=1;
+    }
+    else if (op === "ZREVRANGE") result = [...(K.get(a[0]) || [])].reverse().slice(a[1],a[2]+1);
+    else if (op === "EVAL" && a[0].startsWith("-- rl:incr")) result = 1;
+    else if (op === "EVAL" && a[0].startsWith("-- slpacct:update")) {
+      if (K.get(a[2])===a[3]) { K.set(a[2],a[4]); result="OK"; }
+    }
+    else if (op === "EVAL" && a[0].startsWith("-- partner:refund")) {
+      K.set(a[2],String(Math.max(Number(K.get(a[2])||0),Number(a[3])))); result=1;
+    }
+    else if (op === "EVAL" && a[0].startsWith("-- partner:decide")) {
+      const [,,sale,refund,full,care,client,owner,raw,amt,email,next,mode] = a;
+      result = 0;
+      if (K.get(sale)===raw && (K.get(refund)||"0")===amt && K.get(owner)===email &&
+          (mode!=="payable" || ![full,care,client].some(k=>K.has(k)))) {
+        K.set(sale,next); result=1;
+      }
+    }
+    else if (op === "SET") { if (a.includes("NX") && K.has(a[0])) result = null; else { K.set(a[0], String(a[1])); result = "OK"; } }
     else if (op === "DEL") result = K.delete(a[0]) ? 1 : 0;
     else if (op === "GET") result = K.get(a[0]) ?? null;
     else if (op === "SISMEMBER" || op === "SMEMBERS") result = op === "SMEMBERS" ? [] : 0;
@@ -576,6 +598,114 @@ reset();
   ok("…and the subscription event for it does not send another", MAILS.length === 1 && r.status === 200, r);
 
   delete process.env.RESEND_API_KEY;
+}
+
+// Exercise the real signed Stripe endpoint through the same in-memory store as the
+// public and dashboard routes. Nothing in these requests sends money or email.
+{
+  reset();
+  const api = (file) => loadTs(path.join(REPO, file));
+  const dashboard = api("app/api/slp/partners/route.ts");
+  const parent = api("app/api/partners/route.ts");
+  const founder = api("app/api/founders/partners/route.ts");
+  const auth = api("lib/slpAuth.ts");
+  const origin = "https://app.speaksona.com";
+  const owner = "linda@school.org", buyer = "adult@example.com";
+  const clinician = (email) => "slp_session=" + auth.signSession({ email, code:"", iat:Date.now(), exp:Date.now()+60000 });
+  const ask = async (api, {body, cookie="", key="", search="", host=origin, ua=""}={}) => {
+    const req = new NextRequest(origin + "/api/partners" + search, {
+      method: body ? "POST" : "GET",
+      headers: {cookie, origin:host, "user-agent":ua, "x-founder-key":key, "content-type":"application/json"},
+      ...(body ? {body:JSON.stringify(body)} : {}),
+    });
+    const response = await api[req.method](req);
+    const json = await response.json();
+    return { ...json, status:response.status, cookie:(response.headers.get("set-cookie")||"").split(";")[0] };
+  };
+  Object.assign(process.env, {RESEND_API_KEY:"re_test_fake",FOUNDER_KEY:"test-key-123456",SONA_PARTNERS:"0",
+    SLP_AUTH_SECRET:"fake-partner-test-secret", VERCEL_ENV:"production", STRIPE_SECRET_KEY:"sk_live_fixture"});
+  const key = process.env.FOUNDER_KEY;
+  const cookie = clinician(owner);
+  const account = "slpacct:" + owner;
+  K.set(account, JSON.stringify({email:owner, clinicianRole:"slpa", code:"code-a", familyKey:"never-return"}));
+  const join = {cookie, body:{accept:true}};
+  ok("partners are off by default", !(await ask(dashboard, join)).enabled && !(await ask(parent)).ok);
+  process.env.SONA_PARTNERS="1";
+  ok("only a signed-in browser can enroll", (await ask(dashboard)).status===401 &&
+    !(await ask(dashboard,{...join,ua:"SonaSLPApp/1"})).ok && !(await ask(dashboard,{...join,host:"https://elsewhere.invalid"})).ok);
+  ok("consent is explicit, no code on a read", !(await ask(dashboard,{cookie})).link && !(await ask(dashboard,{cookie,body:{}})).ok);
+  const enrolled = await ask(dashboard, join);
+  ok("SLPAs get a durable public post link with no credentials", enrolled.joined && enrolled.link === (await ask(dashboard,join)).link &&
+    /^https:\/\/app\.speaksona\.com\/discover\.html\?via=[a-f0-9]{24}$/.test(enrolled.link) && !JSON.stringify(enrolled).includes("never-return"), enrolled);
+  const via = new URL(enrolled.link).searchParams.get("via");
+  const search = "?via=" + via;
+  const page = await ask(parent,{search});
+  const body = {via,publicPost:true,noClient:true};
+  const begin = async (browser=page.cookie) => ask(parent,{cookie:browser,body});
+  ok("link requires an enrolled creator, public discovery and no client connection", page.ok && page.cookie &&
+    !(await ask(parent,{search:search+"&slp=private"})).ok && !(await ask(parent,{search:"?via=abcdefgh"})).ok &&
+    !(await begin("")).ok && !(await begin(page.cookie+"; sona_care=1")).ok &&
+    !(await ask(parent,{cookie:page.cookie,body:{...body,noClient:false}})).ok &&
+    !(await ask(parent,{cookie:page.cookie,body:{...body,inv:"x"}})).ok && !(await ask(parent,{search,cookie})).ok);
+  const ticket = async (browser) => {
+    const out = await begin(browser);
+    const url = new URL(out.url);
+    const ref = url.searchParams.get("client_reference_id");
+    ok("Stripe gets only an opaque one-time reference", url.origin==="https://buy.stripe.com" && /^sp_[0-9a-f]{32}$/.test(ref) && !url.href.includes(via));
+    return ref;
+  };
+  const order = async (ref, email=buyer, browser) => ({
+    id:"cs_"+ref, created:Math.floor(Date.now()/1000), object:"checkout.session", mode:"payment",payment_status:"paid",status:"complete",
+    customer_details:{email},payment_intent:"pi_"+ref,payment_link:"plink_1UlFeaEg0RAWkp6ZTdItxVnH",
+    amount_total:2700, currency:"usd", client_reference_id:await ticket(browser || (await ask(parent,{search})).cookie)
+  });
+  const buy = (o,live=true) => post(evt("checkout.session.completed",o,undefined,live));
+  const summary = () => ask(dashboard,{cookie});
+  const admin = () => ask(founder,{key});
+  const act = (ref, action, extra={}) => ask(founder,{key,body:{ref:"pi_"+ref,action,checked:true,cents:1080,...extra}});
+  const refund = (ref,n) => post(evt("charge.refunded",{payment_intent:"pi_"+ref,amount_refunded:n,refunded:n===2700,currency:"usd"}));
+  const first = await order("first");
+  const result = await buy(first);
+  await post(evt("checkout.session.async_payment_succeeded",first));
+  await buy({...first,id:"cs_reuse",payment_intent:"pi_reuse",customer_details:{email:"reuse@example.com"}});
+  const totals = await summary();
+  ok("signed paid lifetime sale once, no double credit or family disclosure", result.status===200 && totals.sales===1 && totals.pendingCents===1080 && totals.paidCents===0 &&
+    !JSON.stringify(totals).includes("pi_first") && !JSON.stringify(totals).includes(buyer) && !JSON.stringify(await admin()).includes(buyer), totals);
+  ok("only the founder reviews, approval needs a separate client check and payment follows approval",
+    (await ask(founder)).status===401 && !(await act("first","paid")).ok && !(await act("first","approve",{checked:false})).ok &&
+    (await act("first","approve")).ok && (await summary()).readyCents===1080 &&
+    (await act("first","paid")).ok && !(await act("first","paid")).ok && (await summary()).paidCents===1080);
+  await refund("first",2700);
+  ok("a refund after payout is flagged for recovery", (await admin()).rows.some(r=>r.ref==="pi_first" && r.state==="recover"));
+  const pending = await order("partial","new@example.org");
+  await refund("partial",700);
+  await buy(pending);
+  await refund("partial",200);
+  ok("out-of-order partial refunds can only reduce a commission", (await summary()).pendingCents===800);
+  await refund("partial",2700);
+  await buy(pending);
+  ok("refund and replay cannot restore commission", !(await act("partial","approve")).ok && (await summary()).pendingCents===0);
+  K.set("leads:all", [JSON.stringify({email:"CLIENT@EXAMPLE.ORG",source:"join",role:"parent"})]);
+  await buy(await order("client","client@example.org"));
+  await buy(await order("self",owner));
+  await buy({...await order("invalid","arbitrary@example.org"),client_reference_id:via});
+  await buy(await order("test","test@example.org"),false);
+  await buy({...await order("other","other@example.org"),payment_link:"plink_other",metadata:{plan:"parent-lifetime"}});
+  await buy({...await order("wrong","wrong@example.org"),currency:"eur"});
+  await buy({...await order("unpaid","unpaid@example.org"),payment_status:"unpaid"});
+  ok("clients, self, test payments, foreign currencies, wrong links, forged codes and unpaid sessions never earn", (await summary()).pendingCents===0);
+  const later = await order("later","later@example.org");
+  await buy(later);
+  K.get("leads:all").push(JSON.stringify({source:"join",role:"parent",email:"later@example.org"}));
+  ok("a clinician connection found at review prevents payout", !(await act("later","approve")).ok);
+  const disputed = await order("disputed","disputed@example.org");
+  await buy(disputed);
+  await post(evt("charge.dispute.created",{payment_intent:"pi_disputed"}));
+  ok("disputes block a sale", !(await act("disputed","approve")).ok);
+  const gone = await order("gone","gone@example.org");
+  K.delete(account);
+  await buy(gone);
+  ok("closing an account kills old links without interfering with family access", !(await ask(parent,{search})).ok && !!K.get("parentlife:gone@example.org"));
 }
 
 // ── the source never logs an address or keeps money ──

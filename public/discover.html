@@ -1,0 +1,270 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="referrer" content="no-referrer">
+  <meta name="robots" content="noindex,nofollow">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Speech practice at home · Sona</title>
+  <script>
+    // Both installed apps stay out of the web store.
+    (function () {
+      var to = "";
+      if (/\bSonaSLPApp\/\d/.test(navigator.userAgent || "")) to = "/slp.html";
+      else if (/\bSona(?:Family)?App\//i.test(navigator.userAgent || "")) to = "/today.html";
+      else {
+        try {
+          var bridge = window.Capacitor;
+          if (bridge && (typeof bridge.isNativePlatform !== "function" || bridge.isNativePlatform())) to = "/today.html";
+        } catch (e) { to = "/today.html"; }
+      }
+      if (to) {
+        window.__sonaFamilyRedirect = true;
+        document.documentElement.style.visibility = "hidden";
+        location.replace(to);
+      }
+    })();
+  </script>
+  <link rel="stylesheet" href="/fonts.css">
+  <style>
+    *{box-sizing:border-box}
+    [hidden]{display:none!important}
+    body{margin:0;background:#fffaf0;color:#16344b;font:600 17px/1.5 "Nunito",sans-serif}
+    .wrap{max-width:1136px;margin:auto;padding:0 36px}
+    header,footer,.brand,.product{display:flex;align-items:center}
+    header,footer,.product{justify-content:space-between}
+    header{padding:24px 0}
+    .brand,h1,.product{font:800 38px/1.04 "Baloo 2",sans-serif;letter-spacing:-.025em}
+    .brand{gap:8px}
+    .brand img{width:48px;height:auto}
+    .audience{color:#21635e;font-size:15px;font-weight:800}
+    main{display:grid;grid-template-columns:1fr 1fr;gap:8%;align-items:center;padding:clamp(32px,8vh,96px) 0}
+    h1{margin:0;font-size:clamp(46px,5.6vw,72px)}
+    h1 span{display:block;color:#00756d}
+    p{margin:0}
+    .intro p{font-size:20px;margin-top:18px;max-width:430px}
+    .games{display:flex;align-items:center;margin:34px 0 10px 8px}
+    .games img{width:33%;height:auto;border:5px solid white;border-radius:25%;box-shadow:0 5px 12px #513d1c24;transform:rotate(-7deg)}
+    .games img+img{margin-left:-3%;transform:translateY(-5%);z-index:1}
+    .games img:last-child{transform:rotate(7deg);z-index:0}
+    .card{background:#fff;border:1px solid #eee4cc;border-radius:28px;padding:32px;box-shadow:0 6px 0 #f4ead2,0 16px 40px #71451c0a}
+    .product{font-size:30px;gap:10px;flex-wrap:wrap}
+    #price{color:#00756d}
+    .billing{color:#486071;font-size:16px;margin:8px 0 18px;overflow-wrap:anywhere}
+    .billing p+p{margin-top:6px}
+    .disclosure{border-top:1px solid #dee6e8;padding-top:18px}
+    label{display:flex;align-items:flex-start;gap:12px;border-radius:16px;background:#eff8f6;margin:18px 0;padding:15px;cursor:pointer;font-weight:700}
+    input{flex:none;width:22px;height:22px;margin:2px 0 0;accent-color:#00756d;cursor:pointer}
+    button,.open{width:100%;display:block;border:0;border-radius:15px;padding:14px 10px;background:#006f66;color:white;text-align:center;font:800 18px/1.4 "Nunito",sans-serif;cursor:pointer;text-decoration:none}
+    button:hover:enabled,.open:hover{background:#00544f}
+    button:disabled{background:#e0e7e9;color:#435c6c;cursor:default}
+    #message,.open,#retry{margin-top:14px}
+    #message{color:#9a351c}
+    a{color:#006760;text-underline-offset:3px;font-weight:800}
+    :focus-visible{outline:3px solid #1869bf;outline-offset:4px}
+    .login{display:block;text-align:center;padding:12px 0;margin:8px 0 -12px}
+    footer{border-top:1px solid #e8ddc4;font-size:15px;padding:10px 0;gap:18px;flex-wrap:wrap}
+    footer a{padding:12px 0;display:inline-block}
+    footer a:last-child{margin-left:auto}
+    @media(max-width:960px){
+      main{gap:4%}
+      .card{padding:24px}
+    }
+    @media(max-width:780px){
+      .wrap{max-width:540px;padding:0 18px}
+      header{padding:14px 0}
+      .brand{font-size:30px;gap:5px}
+      .brand img{width:38px}
+      main{display:block;padding:8px 0 28px}
+      .intro{text-align:center}
+      h1{font-size:clamp(32px,10vw,44px)}
+      .intro p{font-size:17px;margin:10px auto 0}
+      .games{margin:18px auto;justify-content:center}
+      .games img{width:24%;border-width:3px}
+      .card{padding:20px;border-radius:22px;font-size:16px}
+      .product{font-size:25px}
+      .billing{font-size:15px;margin:4px 0 12px}
+      .disclosure{padding-top:12px}
+      label{margin:12px 0;padding:12px;gap:10px}
+      .login{margin-top:4px}
+    }
+    @media(max-width:360px){
+      .wrap{padding:0 12px}
+      .card{padding:16px}
+      .product{font-size:22px}
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div class="brand"><img src="/assets/brand/echo-logo.webp" width="192" height="195" alt="">Sona</div>
+      <span class="audience">For parents</span>
+    </header>
+    <main>
+      <div class="intro">
+        <h1>Speech practice <span>at playtime</span></h1>
+        <p>Dig for dinosaurs, slice fruit and build a robot. With Sona, kids practice speech sounds out loud as they play.</p>
+        <div class="games" aria-hidden="true">
+          <img src="/assets/site/games/dino.webp" width="300" height="300" alt="">
+          <img src="/assets/site/games/slice.webp" width="300" height="300" alt="">
+          <img src="/assets/site/games/robot.webp" width="300" height="300" alt="">
+        </div>
+      </div>
+      <section class="card" aria-label="Get Sona">
+        <p id="status" role="status"></p>
+        <noscript>Turn on JavaScript to check this link.</noscript>
+        <button type="button" id="retry" hidden>Try again</button>
+        <div id="offer" hidden>
+          <div class="product"><span id="product"></span><span id="price"></span></div>
+          <div class="billing">
+            <p id="single">One payment. No subscription.</p>
+            <p id="subscription" hidden>Renews until canceled. To cancel, email <a href="mailto:hello@speaksona.com?subject=Cancel%20my%20Sona%20plan">hello@speaksona.com</a>.</p>
+            <p>In Sona, go to <strong>Settings → Restore</strong> and enter the email you used at checkout.</p>
+          </div>
+          <p class="disclosure">The person who shared this link may earn a commission <span id="commission">on your purchase</span>.</p>
+          <label><input type="checkbox" id="agree" autocomplete="off">
+            <span>I found this link in a public post. No one in my family is or has been a client of the person who shared it, their clinic or their team.</span>
+          </label>
+          <button type="button" id="pay" disabled>Continue to Stripe</button>
+          <p role="alert" id="message" hidden></p>
+        </div>
+        <a class="open" href="/today.html" id="open" hidden>Open Sona</a>
+        <a class="login" href="/join.html?login=1">I have a login from my speech therapist</a>
+      </section>
+    </main>
+    <footer><a href="/privacy.html">Privacy</a><a href="/terms">Terms</a><a href="mailto:hello@speaksona.com">Contact us</a></footer>
+  </div>
+  <script>
+    // Public content only. No family app boot, analytics or persistent attribution.
+    (function () {
+      if (window.__sonaFamilyRedirect) return;
+      function el(id) { return document.getElementById(id); }
+      var offer = el("offer"), agree = el("agree"), pay = el("pay"), status = el("status");
+      var retry = el("retry"), message = el("message"), busy = false;
+
+      function publicCode() {
+        if (location.href.indexOf("#") !== -1) return "";
+        var query = new URLSearchParams(location.search), code = query.get("via"), mixed = false;
+        if (!code || !/^[0-9a-f]{24}$/.test(code) || query.getAll("via").length !== 1) return "";
+        query.forEach(function (_, key) {
+          if (!/^(via|utm_source|utm_medium|utm_campaign|utm_content|utm_term|fbclid|igshid|igsh|gclid|ttclid)$/.test(key)) mixed = true;
+        });
+        return mixed ? "" : code;
+      }
+
+      // Check every slot, including inactive ones. Mirror sona.js _boardClinic
+      // without loading Sona or accessing any name, login or ticket value.
+      function ordinaryFamily() {
+        try {
+          if (sessionStorage.getItem("sona.join.handoff.v1") !== null || sessionStorage.getItem("sona.sessplay.v1") !== null) return false;
+          for (var i = 0; i < localStorage.length; i++) {
+            var key = localStorage.key(i), base = key.split("@")[0];
+            if (/^sona\.(slp|slpok|slpunlock|slpticket|login|childtickets\.v1|caseplan\.v1|homework\.v1)$/.test(base)) return false;
+            if (base === "sona.boardask.v1" && localStorage.getItem(key) === "clinic") return false;
+            if (base === "sona.profile.v1") {
+              var profile = JSON.parse(localStorage.getItem(key));
+              if (profile.role === "slp" || profile.slpCode || profile.slpShare === true) return false;
+            }
+            if (base === "sona.pilot.v1") {
+              var pilot = JSON.parse(localStorage.getItem(key));
+              if (pilot.consent || pilot.code) return false;
+            }
+          }
+          return true;
+        } catch (e) { return false; }
+      }
+
+      var via = publicCode();
+      try { history.replaceState(null, "", location.pathname + (via ? "?via=" + via : "")); } catch (e) { via = ""; }
+      function close(text) {
+        via = "";
+        agree.checked = false;
+        pay.disabled = true;
+        retry.hidden = offer.hidden = true;
+        status.textContent = text;
+        el("open").hidden = false;
+      }
+      function eligible() {
+        if (!via) return false;
+        if (publicCode() !== via || !ordinaryFamily()) {
+          close("This offer is unavailable here. You can still open Sona or use your family login.");
+          return false;
+        }
+        return true;
+      }
+      function checkoutURL(url) {
+        return typeof url === "string" && /^https:\/\/buy\.stripe\.com\/[A-Za-z0-9_-]+\?client_reference_id=sp_[a-f0-9]{32}$/.test(url);
+      }
+      function request(checkout) {
+        if (busy || !eligible() || (checkout && (offer.hidden || !agree.checked))) return;
+        busy = true;
+        retry.hidden = message.hidden = true;
+        pay.disabled = agree.disabled = true;
+        if (checkout) pay.textContent = "Opening Stripe…";
+        else status.textContent = "Checking this link…";
+        var xhr = new XMLHttpRequest();
+        xhr.open(checkout ? "POST" : "GET", "/api/partners" + (checkout ? "" : "?via=" + via));
+        xhr.timeout = 12000;
+        xhr.onloadend = function () {
+          busy = false;
+          if (!eligible()) return;
+          var result;
+          try { result = JSON.parse(xhr.responseText); } catch (e) {}
+          if (xhr.status >= 400 && xhr.status < 500 && xhr.status !== 429) {
+            close("This offer is unavailable. You can still open Sona.");
+            return;
+          }
+          if (xhr.status === 200 && result && result.ok === true) {
+            if (checkout && checkoutURL(result.url)) {
+              location.assign(result.url);
+              return;
+            }
+            var period = result.recurring;
+            if (!checkout && result.offer && result.price && (!period || period === "month" || period === "year")) {
+              el("product").textContent = result.offer;
+              el("price").textContent = result.price + (period ? " per " + period : "");
+              el("single").hidden = !!period;
+              el("subscription").hidden = !period;
+              el("commission").textContent = period ? "on your purchase and renewals" : "on your purchase";
+              status.textContent = "";
+              agree.checked = agree.disabled = offer.hidden = false;
+              return;
+            }
+          }
+          if (checkout) {
+            pay.textContent = "Continue to Stripe";
+            pay.disabled = agree.disabled = false;
+            message.textContent = "We couldn’t open checkout. Please try again.";
+            message.hidden = false;
+          } else {
+            status.textContent = "We couldn’t check this link. Check your connection and try again.";
+            retry.hidden = false;
+          }
+        };
+        if (checkout) xhr.setRequestHeader("Content-Type", "application/json");
+        xhr.send(checkout ? JSON.stringify({ via: via, publicPost: true, noClient: true }) : null);
+      }
+      if (!via) { close("This link is unavailable. You can still open Sona."); return; }
+      if (!eligible()) return;
+      // Check both the former host and the current family app's storage.
+      if (/^(www\.)?speaksona\.com$/.test(location.hostname)) {
+        location.replace("https://app.speaksona.com/discover.html?via=" + via);
+        return;
+      }
+      agree.onchange = function () { pay.disabled = !agree.checked || busy; };
+      pay.onclick = function () { request(true); };
+      retry.onclick = function () { request(false); };
+      window.addEventListener("storage", eligible);
+      window.addEventListener("pageshow", function (event) {
+        if (event.persisted && eligible()) {
+          offer.hidden = true;
+          pay.textContent = "Continue to Stripe";
+          request(false);
+        }
+      });
+      request(false);
+    })();
+  </script>
+</body>
+</html>

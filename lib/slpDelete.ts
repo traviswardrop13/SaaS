@@ -3,7 +3,7 @@ import { kvCmd, rosterKey } from "@/lib/slpAuth";
 import { metaKey, followUpKey, goneKey, invIndexKey, invDataKey, invClaimKey, readInviteIndex, DELETED_CODE } from "@/lib/roster";
 import { hwKey } from "@/lib/homework";
 import { gamesKey } from "@/lib/childGames";
-import { loginKey, loginIndexKey, failKey, readLoginIndex } from "@/lib/familyLogin";
+import { loginKey, loginIndexKey, failKey, readLoginIndex, studioShelfKey } from "@/lib/familyLogin";
 import { currentPlan, recordActive, planKey, accessKey, teamKey, teamOfKey, parseTeamRow, StoreUnavailable, type PlanKind } from "@/lib/caseload";
 import { signInCodeKey, signInTryKey } from "@/lib/slpSignIn";
 import { markUnsubscribed } from "@/lib/contacts";
@@ -136,7 +136,7 @@ export async function deleteClinicianAccount(
     const invites = await readInviteIndex(code, kv);
     for (const token of Object.keys(invites)) await kv(["DEL", invDataKey(code, token), invClaimKey(code, token)]);
     const logins = await readLoginIndex(code, kv);
-    for (const user of Object.values(logins)) if (user) await kv(["DEL", loginKey(user), failKey(user)]);
+    for (const user of Object.values(logins)) if (user) await kv(["DEL", loginKey(user), failKey(user), studioShelfKey(code, user)]);
     const cleared = await kv(["DEL",
       rosterKey(code), "slp:" + code.toUpperCase(), hwKey(code), gamesKey(code), metaKey(code), followUpKey(code), goneKey(code),
       invIndexKey(code), loginIndexKey(code), "slpredeem:" + code, "slp-feedback:" + code,
@@ -173,6 +173,9 @@ export async function deleteClinicianAccount(
     "slpredeem-owner:" + email, "slp-feedback:" + email, "slprl:" + email,
     signInCodeKey(email), signInTryKey(email),
   ]);
+  // Retire public-post links before the account can be recreated.
+  if (typeof acct.partnerCode === "string" && /^[a-f0-9]{24}$/.test(acct.partnerCode) &&
+      await kv(["DEL", "partner:owner:" + acct.partnerCode]) === undefined) return { ok: false, why: "store" };
   // The account last: anything above that failed can be tried again.
   if (typeof (await kv(["DEL", "slpacct:" + email])) !== "number") return { ok: false, why: "store" };
   // Every session issued until now is over (lib/slpAuth liveSession). A new
