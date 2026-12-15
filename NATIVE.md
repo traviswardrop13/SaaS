@@ -181,12 +181,14 @@ What a parent sees once family pricing is on:
 - No free-trial sentence, no "3 days free" tag, no trial timeline, and no
   "no charge today". The button says "Continue with yearly" or "Continue
   with weekly", then Apple's own sheet confirms the charge.
-- "Works out to under $X a week" is computed from the yearly product's numeric
-  price (the next cent above price ÷ 52), rewritten in that product's own
-  price string. It is not shown off the placeholder. "Best value" is shown
-  only when the weekly product is actually for sale, both prices share a
-  currency format, and a year of weekly would cost more than yearly. No
-  percentage-off and no dollar amount "saved".
+- "Works out to under $X a week" is the next currency unit above price ÷ 52.
+  When the store sends a currency code, the phone formats it. Without one,
+  only a simple price such as `$59.99` or `59,99 €` is rewritten. A grouped
+  price (`1 299,00 €`, `¥12,000`) with no currency code hides the line rather
+  than printing a broken number. "Best value" is shown only when the weekly
+  product is actually for sale, both prices are the same currency, and a year
+  of weekly would cost more than yearly. No percentage-off and no dollar
+  amount "saved".
 
 `IAP_PRODUCTS` in `public/sona.js` is `annual`, `weekly`, and `monthly`.
 `iapProduct` and `iapPurchase` accept all three. Monthly is not on the card;

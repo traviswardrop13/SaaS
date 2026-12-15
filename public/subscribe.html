@@ -505,28 +505,54 @@
         var live = { annual: null, weekly: null };
         var fallbackValue = { annual: 59.99, weekly: 5.99 };
         function moneyShape(s) { return String(s || "").replace(/[\d][\d.,]*/, "#"); }
+        // Only a price with one number and exactly two decimal digits is safe
+        // to rewrite by hand. "1 299,00 €" and "¥12,000" are not: a space
+        // splits the number, and a grouping comma is not a decimal. Those
+        // wait for a currency code, below, or the line stays hidden.
         function rewriteMoney(priceString, amount) {
           var s = String(priceString || "");
-          var m = s.match(/[\d][\d.,]*/);
+          var m = s.match(/^(\D*)(\d+)([.,]\d{2})(\D*)$/);
           if (!m || typeof amount !== "number" || !(amount > 0)) return "";
-          var sample = m[0];
-          var comma = sample.lastIndexOf(",") > sample.lastIndexOf(".");
           var num = amount.toFixed(2);
-          if (comma) num = num.replace(".", ",");
-          return s.replace(/[\d][\d.,]*/, num);
+          if (m[3].charAt(0) === ",") num = num.replace(".", ",");
+          return m[1] + num + m[4];
+        }
+        // Next minor unit above `per`, in the store's currency. Hides itself
+        // when the currency code is one this browser cannot format.
+        function formatCeil(per, currency) {
+          var probe;
+          try { probe = new Intl.NumberFormat(undefined, { style: "currency", currency: currency }); }
+          catch (e) { return ""; }
+          var digits = probe.resolvedOptions().maximumFractionDigits;
+          if (typeof digits !== "number" || digits < 0 || digits > 6) return "";
+          var factor = Math.pow(10, digits);
+          var shown = (Math.floor(per * factor + 1e-6) + 1) / factor;
+          try {
+            return new Intl.NumberFormat(undefined, {
+              style: "currency", currency: currency,
+              minimumFractionDigits: digits, maximumFractionDigits: digits
+            }).format(shown);
+          } catch (e2) { return ""; }
         }
         function withPeriod(priceString, suffix) {
           var s = priceString || "";
           if (/\/\s*(yr|year|wk|week|mo)/i.test(s)) return s;
           return s + suffix;
         }
-        // The next cent above price/52, never a rounded-down figure. $59.99/52
+        // The next unit above price/52, never a rounded-down figure. $59.99/52
         // is $1.1536, so the line says "under $1.16", which is still true.
+        // A currency code is formatted by the browser. Without one, only a
+        // simple "$59.99" / "59,99 €" string is rewritten. Anything grouped
+        // ("1 299,00 €", "¥12,000") produces no line rather than a garbled one.
         function underPerWeek(product) {
-          if (!product || typeof product.price !== "number" || !(product.price > 0) || !product.priceString) return "";
+          if (!product || typeof product.price !== "number" || !(product.price > 0)) return "";
           var per = product.price / 52;
-          var shown = (Math.floor(per * 100 + 1e-6) + 1) / 100;
-          var text = rewriteMoney(product.priceString, shown);
+          var text = "";
+          if (product.currencyCode) text = formatCeil(per, product.currencyCode);
+          if (!text && product.priceString) {
+            var shown = (Math.floor(per * 100 + 1e-6) + 1) / 100;
+            text = rewriteMoney(product.priceString, shown);
+          }
           if (!text) return "";
           return "Works out to under " + text + " a week.";
         }
@@ -534,8 +560,9 @@
           if (!annual || !weekly) return false;
           if (typeof annual.price !== "number" || typeof weekly.price !== "number") return false;
           if (!(annual.price > 0) || !(weekly.price > 0)) return false;
-          if (!annual.priceString || !weekly.priceString) return false;
-          if (moneyShape(annual.priceString) !== moneyShape(weekly.priceString)) return false;
+          if (annual.currencyCode || weekly.currencyCode) {
+            if (!annual.currencyCode || annual.currencyCode !== weekly.currencyCode) return false;
+          } else if (moneyShape(annual.priceString) !== moneyShape(weekly.priceString)) return false;
           return annual.price < weekly.price * 52;
         }
         function paintCompare() {

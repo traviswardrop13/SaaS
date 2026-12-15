@@ -60,6 +60,13 @@ await page.addInitScript(() => {
           // paywall must hide that row instead of offering a price Apple
           // cannot charge. __iapNoWeekly is that store.
           if (id.indexOf("weekly") > -1 && localStorage.getItem("__iapNoWeekly") === "1") return { products: [] };
+          // __iapPriceOverride is a {annual, weekly} map of store products, so
+          // a localized price can be painted without changing the USD default.
+          try {
+            const over = JSON.parse(localStorage.getItem("__iapPriceOverride") || "null");
+            const row = over && over[id.indexOf("weekly") > -1 ? "weekly" : id.indexOf("monthly") > -1 ? "monthly" : "annual"];
+            if (row) return { products: [Object.assign({ identifier: id }, row)] };
+          } catch (e) {}
           const weekly = id.indexOf("weekly") > -1;
           const monthly = id.indexOf("monthly") > -1;
           const price = weekly ? "$5.99" : monthly ? "$9.99" : "$59.99";
@@ -215,6 +222,51 @@ await page.evaluate(() => document.getElementById("iapBuy").click());
 await page.waitForTimeout(700);
 t = await page.evaluate(() => ({ last: window.__iap.last, n: window.__iap.purchases }));
 ok("…and the button still buys yearly", t.n === 1 && t.last === "com.speaksona.app.annual", JSON.stringify(t));
+
+// Localized store prices. The per-week line is a claim, so a format we cannot
+// rewrite honestly is hidden rather than shown garbled. A currency code is
+// formatted by the browser; a simple "59,99 €" can be rewritten; a grouped
+// "1 299,00 €" cannot.
+{
+  const show = async (annual, weekly) => {
+    await page.evaluate((o) => {
+      localStorage.removeItem("sona.sub.v1");
+      localStorage.setItem("__iapEntitled", "0");
+      localStorage.removeItem("__iapNoWeekly");
+      localStorage.setItem("__iapPriceOverride", JSON.stringify({ annual: o.annual, weekly: o.weekly }));
+    }, { annual, weekly });
+    await page.goto("http://localhost:8147/subscribe.html"); await page.waitForTimeout(900);
+    return page.evaluate(() => ({
+      price: document.getElementById("iapPrice").textContent,
+      week: document.getElementById("iapWeekPrice").textContent,
+      equiv: document.getElementById("iapAnnualEquiv").textContent,
+      equivShown: document.getElementById("iapAnnualEquiv").style.display,
+      tag: getComputedStyle(document.getElementById("iapAnnualTag")).display,
+    }));
+  };
+  t = await show(
+    { priceString: "59,99 €", price: 59.99, currencyCode: "EUR" },
+    { priceString: "5,99 €", price: 5.99, currencyCode: "EUR" });
+  ok("a euro price from the store is painted as the store wrote it", /59,99 €/.test(t.price) && /5,99 €/.test(t.week), JSON.stringify(t));
+  ok("…and the per-week line is formatted as euros, not pasted into the old string",
+    /under €1\.16 a week/.test(t.equiv) && !/59,99/.test(t.equiv), t.equiv);
+  t = await show(
+    { priceString: "59,99 €", price: 59.99 },
+    { priceString: "5,99 €", price: 5.99 });
+  ok("a simple comma-decimal price still rewrites when the store sent no currency code",
+    /under 1,16 € a week/.test(t.equiv), t.equiv);
+  t = await show(
+    { priceString: "1\u202f299,00 €", price: 1299 },
+    { priceString: "24,98 €", price: 24.98 });
+  ok("a grouped price with no currency code hides the per-week line instead of garbling it",
+    t.equiv === "" && t.equivShown === "none" && !/24\.99/.test(t.price) && /1\u202f299,00 €/.test(t.price), JSON.stringify(t));
+  t = await show(
+    { priceString: "¥7,800", price: 7800, currencyCode: "JPY" },
+    { priceString: "¥230", price: 230, currencyCode: "JPY" });
+  ok("a zero-decimal currency is not read as if its grouping comma were cents",
+    /under ¥151 a week/.test(t.equiv) && !/7,800/.test(t.equiv) && !/150\.00/.test(t.equiv), t.equiv);
+  await page.evaluate(() => localStorage.removeItem("__iapPriceOverride"));
+}
 
 // ── web-purchase hand-off: paired Stripe sub in the shell = NO paywall ──
 await page.evaluate(() => { localStorage.setItem("__iapEntitled", "0"); localStorage.setItem("sona.sub.v1", JSON.stringify({ active: true, source: "stripe", since: Date.now() })); });
