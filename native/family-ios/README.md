@@ -12,7 +12,13 @@ Open `SonaNativePreview.xcodeproj` and run the SonaNativePreview scheme on an iP
 
 ## Release settings
 
-Build 17 of 1.0.18 uses the existing family identifier and automatic signing. Release includes Studio, independent Studio purchase verification, and Journeys. Debug uses the Sona Worlds review identifier. The release app does not contain the review-only entitlement shortcuts.
+The follow-up release is 1.0.19 (18). It uses the existing family identifier and automatic signing. Release includes Studio, independent Studio purchase verification, and Journeys. Debug uses the Sona Worlds review identifier. The release app does not contain the review-only entitlement shortcuts.
+
+### Family subscription plans
+
+The Swift paywall reads the separate RevenueCat offering `family_annual_weekly`. Keep the default offering available for older builds. Both packages grant `full`. The yearly plan is selected first. The weekly choice appears below it when available. Both use localized Apple prices, with no introductory offer or trial reminders. Studio creation requires its own access.
+
+The local StoreKit configuration `tests/Sona Annual Weekly.storekit` also contains the older monthly trial and lifetime products for regression testing. It is separate from the synced catalog and is not included in the release. Verify both selections, the first charge, renewal period and Restore Purchases in the Apple sandbox before release. The weekly subscription needs its own review screenshot and approval.
 
 ### Test an original activity
 

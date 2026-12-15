@@ -1,14 +1,22 @@
 import Foundation
+import SonaFamilyMigration
 
-public enum FamilyProductKind: String, Codable, CaseIterable, Sendable { case monthly, lifetime, annual }
+public enum FamilyProductKind: String, Codable, CaseIterable, Sendable { case monthly, lifetime, annual, weekly }
 public struct FamilyStoreProducts: Codable, Sendable {
+    // Older catalog snapshots do not contain this native-only product.
+    public var weekly: String { FamilyStoreProductID.weekly }
     public var annual: String
     public var monthly: String
     public var lifetime: String
     public func id(for kind: FamilyProductKind) -> String {
-        switch kind { case .monthly: return monthly; case .annual: return annual; case .lifetime: return lifetime }
+        switch kind {
+        case .monthly: return monthly
+        case .annual: return annual
+        case .weekly: return weekly
+        case .lifetime: return lifetime
+        }
     }
-    public var restorableIDs: Set<String> { [annual, monthly, lifetime] }
+    public var restorableIDs: Set<String> { [annual, weekly, monthly, lifetime] }
 }
 
 public struct FamilyStorePeriod: Equatable, Sendable {
@@ -50,12 +58,19 @@ public enum FamilyStoreCompatibility {
     public static func offers(configuration: FamilyAccessConfiguration, products: [FamilyStoreProduct],
                               offeringProductIDs: Set<String>, alreadyPremium: Bool = false) -> [FamilyStoreOffer] {
         guard !alreadyPremium else { return [] }
-        if configuration.annualOnlyNoTrial == true {
-            guard configuration.sellYearly,
-                  offeringProductIDs.contains(configuration.products.annual),
-                  let year = product(.annual, configuration: configuration, products: products),
-                  case .none = year.introduction else { return [] }
-            return [.init(kind: .annual, productID: year.identifier, localizedPrice: year.localizedPrice, terms: .chargedToday)]
+        if configuration.excludesIntroductoryOffers {
+            func paid(_ kind: FamilyProductKind) -> FamilyStoreOffer? {
+                guard offeringProductIDs.contains(configuration.products.id(for: kind)),
+                      let p = product(kind, configuration: configuration, products: products),
+                      case .none = p.introduction else { return nil }
+                return .init(kind: kind, productID: p.identifier, localizedPrice: p.localizedPrice, terms: .chargedToday)
+            }
+            // Never default to a weekly renewal if Apple omits the yearly plan.
+            guard configuration.sellYearly, let year = paid(.annual) else { return [] }
+            if configuration.sellWeekly == true, configuration.annualOnlyNoTrial != true, let week = paid(.weekly) {
+                return [year, week]
+            }
+            return [year]
         }
 
         // Older catalogs use the monthly product as their anchor.

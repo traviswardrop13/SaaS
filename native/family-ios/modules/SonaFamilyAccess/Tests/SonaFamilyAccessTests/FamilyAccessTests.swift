@@ -7,8 +7,38 @@ final class FamilyAccessTests: XCTestCase {
         var config = try FamilyAccessConfiguration.bundled()
         config.freeMode = false // Exercise both policies, not the current business choice.
         config.sellYearly = false
+        config.sellWeekly = false
         config.annualOnlyNoTrial = false
         return config
+    }
+
+    func testAnnualWeeklyOfferFiltersLegacyProductsAndNeverAdvertisesTrials() throws {
+        var config = try configuration()
+        config.sellYearly = true
+        config.sellWeekly = true
+        let weekID = config.products.weekly
+        let week = FamilyStoreProduct(identifier: weekID, localizedPrice: "CHF 5.90")
+        let year = FamilyStoreProduct(identifier: config.products.annual, localizedPrice: "CHF 60")
+        let month = FamilyStoreProduct(identifier: config.products.monthly, localizedPrice: "CHF 10")
+        let once = FamilyStoreProduct(identifier: config.products.lifetime, localizedPrice: "CHF 80")
+        let ids: Set<String> = [weekID, year.identifier, month.identifier, once.identifier]
+        func plans(_ products: [FamilyStoreProduct], _ available: Set<String>? = nil) -> [FamilyStoreOffer] {
+            FamilyStoreCompatibility.offers(configuration: config, products: products, offeringProductIDs: available ?? ids)
+        }
+        let both = plans([month, week, once, year])
+        XCTAssertEqual(both.map(\.productID), [year.identifier, weekID])
+        XCTAssertEqual(both.map(\.terms), [.chargedToday, .chargedToday])
+        XCTAssertEqual(both.map(\.localizedPrice), ["CHF 60", "CHF 5.90"])
+        XCTAssertEqual(plans([year, week], [year.identifier]).map(\.productID), [year.identifier])
+        XCTAssertTrue(plans([week, month]).isEmpty)
+        XCTAssertTrue(plans([year, week], [weekID]).isEmpty)
+        var trial = week
+        trial.introduction = .free(.init(count: 7, unit: .day))
+        trial.eligibility = .ineligible
+        XCTAssertEqual(plans([trial, year]).map(\.productID), [year.identifier])
+        trial.identifier = year.identifier
+        XCTAssertTrue(plans([trial, week]).isEmpty)
+        XCTAssertTrue(ids.isSubset(of: config.products.restorableIDs))
     }
 
     func testFreshBuyCapableFamilyIsTrialFirstWithoutInventingATrial() throws {

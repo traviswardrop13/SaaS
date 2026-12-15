@@ -23,6 +23,7 @@
 
 /* Begin PBXFileReference section */
 		5860BC7E30C927A6000C4941 /* Sona Live Pricing Verification.storekit */ = {isa = PBXFileReference; lastKnownFileType = text; name = "Sona Live Pricing Verification.storekit"; path = "tests/Sona Live Pricing Verification.storekit"; sourceTree = SOURCE_ROOT; };
+		F14E73AC15FE000000000018 /* Sona Annual Weekly.storekit */ = {isa = PBXFileReference; lastKnownFileType = text; name = "Sona Annual Weekly.storekit"; path = "tests/Sona Annual Weekly.storekit"; sourceTree = SOURCE_ROOT; };
 		7060AFA20000000000000007 /* SonaNativePreview.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; path = SonaNativePreview.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		7060AFA20000000000000014 /* Preview.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Preview.xcconfig; sourceTree = SOURCE_ROOT; };
 		7060AFA20000000000000066 /* Release.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Release.xcconfig; sourceTree = SOURCE_ROOT; };
@@ -68,6 +69,7 @@
 			isa = PBXGroup;
 			children = (
 				5860BC7E30C927A6000C4941 /* Sona Live Pricing Verification.storekit */,
+				F14E73AC15FE000000000018 /* Sona Annual Weekly.storekit */,
 				7060AFA20000000000000004 /* SonaNativePreview */,
 				7060AFA20000000000000005 /* Products */,
 				7060AFA20000000000000060 /* books */,

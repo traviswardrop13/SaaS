@@ -196,7 +196,7 @@ public final class FamilyStorefrontStore: ObservableObject {
             products = catalog.products.filter {
                 $0.purchase.isRecognizedAndPriced && $0.purchase.identifier == $0.display.identifier &&
                 $0.purchase.localizedPrice == $0.display.localizedPrice &&
-                (configuration.annualOnlyNoTrial != true || $0.purchase.introductoryOffer == nil)
+                (!configuration.excludesIntroductoryOffers || $0.purchase.introductoryOffer == nil)
             }
             offers = FamilyStoreCompatibility.offers(configuration: configuration,
                 products: products.map(\.display), offeringProductIDs: catalog.offeringProductIDs,

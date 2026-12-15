@@ -2,8 +2,8 @@ import Foundation
 import CoreFoundation
 import SonaFamilyMigration
 
-/// Exported from public/sona.js, including the switches. Regenerate with
-/// tools/export-family-access.mjs; never type a price or free-day offer here.
+/// Web access snapshot with Swift-specific storefront switches.
+/// The store supplies localized prices and introductory offers.
 public struct FamilyAccessConfiguration: Codable, Sendable {
     public var version: Int
     public var sourceSHA256: String
@@ -17,6 +17,9 @@ public struct FamilyAccessConfiguration: Codable, Sendable {
     public var sellYearly: Bool
     /// Older exported catalogs omit this native release selector.
     public var annualOnlyNoTrial: Bool?
+    /// New Swift storefront. Absent in catalogs shipped before weekly was introduced.
+    public var sellWeekly: Bool?
+    public var excludesIntroductoryOffers: Bool { annualOnlyNoTrial == true || sellWeekly == true }
     public var localTrialFallbackDays: Double
     public var demoWindowSeconds: TimeInterval
     public var rotationLength: Int

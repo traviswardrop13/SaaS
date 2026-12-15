@@ -261,10 +261,11 @@ public struct FamilyStorefrontView: View {
             }.padding(20).frame(maxWidth: .infinity, alignment: .leading)
                 .background(.white, in: RoundedRectangle(cornerRadius: 20))
         case .ready:
-            let hasMonthlyAndLifetime = store.offers.map(\.kind) == [.monthly, .lifetime]
+            let annualAndWeekly = store.offers.map(\.kind) == [.annual, .weekly]
             VStack(spacing: 12) {
                 ForEach(store.offers, id: \.productID) { offer in
                     let picked = store.selectedProductID == offer.productID
+                    let recommended = annualAndWeekly && offer.kind == .annual
                     Button {
                         guard !picked else { return }
                         UISelectionFeedbackGenerator().selectionChanged()
@@ -275,18 +276,18 @@ public struct FamilyStorefrontView: View {
                                 .font(.title3).foregroundStyle(picked ? teal : muted)
                             VStack(alignment: .leading, spacing: 3) {
                                 Text(title(offer)).font(.system(.headline, design: .rounded)).foregroundStyle(ink)
-                                if hasMonthlyAndLifetime, offer.kind == .monthly, case .freeTrial = offer.terms {
-                                    Text("Recommended").font(.caption2.weight(.heavy))
-                                        .padding(.horizontal, 8).padding(.vertical, 3)
-                                        .foregroundStyle(ink).background(butter, in: Capsule())
+                                if recommended && typeSize.isAccessibilitySize { recommendation }
+                                if typeSize >= .xLarge { Text(amount(offer)).font(.headline).fixedSize(horizontal: false, vertical: true) }
+                                // The disclosure under the selected plan states the exact charge once.
+                                if !annualAndWeekly {
+                                    Text(rowLine(offer)).font(.subheadline).foregroundStyle(muted)
+                                        .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
                                 }
-                                if typeSize.isAccessibilitySize { Text(amount(offer)).font(.headline) }
-                                Text(rowLine(offer)).font(.subheadline).foregroundStyle(muted)
-                                    .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
                             }
                             Spacer(minLength: 4)
-                            if !typeSize.isAccessibilitySize {
+                            if typeSize < .xLarge {
                                 Text(amount(offer)).font(.system(.headline, design: .rounded)).foregroundStyle(ink)
+                                    .multilineTextAlignment(.trailing).fixedSize(horizontal: false, vertical: true)
                             }
                         }
                         .padding(16).frame(maxWidth: .infinity, minHeight: 72, alignment: .leading)
@@ -294,6 +295,12 @@ public struct FamilyStorefrontView: View {
                                     in: RoundedRectangle(cornerRadius: setupCopy == nil ? 20 : 29))
                         .overlay(RoundedRectangle(cornerRadius: setupCopy == nil ? 20 : 29)
                             .stroke(picked ? teal : line, lineWidth: picked ? 2.5 : 1))
+                        .overlay(alignment: .topLeading) {
+                            if recommended && !typeSize.isAccessibilitySize {
+                                recommendation.padding(.leading, 24).offset(y: -10)
+                            }
+                        }
+                        .padding(.top, recommended && !typeSize.isAccessibilitySize ? 9 : 0)
                         .scaleEffect(picked || reduceMotion || setupCopy != nil ? 1 : 0.985)
                         .animation(reduceMotion || setupCopy != nil ? nil : .easeOut(duration: 0.12), value: picked)
                     }.buttonStyle(.plain).disabled(store.busy)
@@ -353,6 +360,15 @@ public struct FamilyStorefrontView: View {
         .background(.white.opacity(0.8), in: RoundedRectangle(cornerRadius: 12))
     }
 
+    private var recommendation: some View {
+        Text("Recommended")
+            .font(.system(.caption, design: .rounded).weight(.heavy))
+            .padding(.horizontal, 10).padding(.vertical, 4)
+            .foregroundStyle(ink)
+            .background(butter, in: RoundedRectangle(cornerRadius: 12))
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
     private var paper: Color {
         setupCopy == nil ? Color(red: 1, green: 0.972, blue: 0.927) : Color(red: 1, green: 0.974, blue: 0.937)
     }
@@ -369,10 +385,20 @@ public struct FamilyStorefrontView: View {
         setupCopy == nil ? Color(red: 0.067, green: 0.498, blue: 0.518) : Color(red: 0.741, green: 0.271, blue: 0.047)
     }
     private func title(_ offer: FamilyStoreOffer) -> String {
-        switch offer.kind { case .monthly: return "Monthly"; case .annual: return "Yearly"; case .lifetime: return "Lifetime" }
+        switch offer.kind {
+        case .monthly: return "Monthly"
+        case .annual: return "Yearly"
+        case .weekly: return "Weekly"
+        case .lifetime: return "Lifetime"
+        }
     }
     private func amount(_ offer: FamilyStoreOffer) -> String {
-        switch offer.kind { case .monthly: return "\(offer.localizedPrice)/mo"; case .annual: return "\(offer.localizedPrice)/yr"; case .lifetime: return offer.localizedPrice }
+        switch offer.kind {
+        case .monthly: return "\(offer.localizedPrice)/mo"
+        case .annual: return "\(offer.localizedPrice)/year"
+        case .weekly: return "\(offer.localizedPrice)/week"
+        case .lifetime: return offer.localizedPrice
+        }
     }
     private func dayCount(_ period: FamilyStorePeriod) -> Int? {
         switch period.unit { case .day: return period.count; case .week: return period.count * 7; default: return nil }
@@ -430,5 +456,12 @@ extension FamilyStoreOffer {
         return "\(n) \(unit)\(n == 1 ? "" : "s")"
     }
 
-    var cadence: String { kind == .annual ? "a year" : "a month" }
+    var cadence: String {
+        switch kind {
+        case .annual: return "a year"
+        case .weekly: return "a week"
+        case .monthly: return "a month"
+        case .lifetime: return "once"
+        }
+    }
 }

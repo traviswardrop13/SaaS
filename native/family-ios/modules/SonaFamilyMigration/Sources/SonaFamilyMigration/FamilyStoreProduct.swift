@@ -1,12 +1,13 @@
 import Foundation
 
 public enum FamilyStoreProductID {
+    public static let weekly = "com.speaksona.app.weekly"
     public static let monthly = "com.speaksona.app.monthly"
     public static let annual = "com.speaksona.app.annual"
     public static let lifetime = "com.speaksona.app.lifetime"
 }
 
-public enum FamilyBillingPeriod: String, Codable, Sendable { case month, year, once }
+public enum FamilyBillingPeriod: String, Codable, Sendable { case week, month, year, once }
 public enum FamilyIntroductoryEligibility: String, Codable, Sendable {
     case eligible, ineligible, noIntroOffer, unknown
 }
@@ -54,6 +55,7 @@ public struct FamilyStoreProduct: Codable, Equatable, Sendable {
     public var isRecognizedAndPriced: Bool {
         let matches: Bool
         switch identifier {
+        case FamilyStoreProductID.weekly: matches = billingPeriod == .week && introductoryOffer == nil
         case FamilyStoreProductID.monthly: matches = billingPeriod == .month
         case FamilyStoreProductID.annual: matches = billingPeriod == .year
         case FamilyStoreProductID.lifetime: matches = billingPeriod == .once && introductoryOffer == nil
@@ -63,7 +65,6 @@ public struct FamilyStoreProduct: Codable, Equatable, Sendable {
     }
 
     /// Terms only; this does not decide which products are offered or picked.
-    /// Annual stays recognizable for legacy Restore without adding a sale row.
     public func terms(eligibility: FamilyIntroductoryEligibility, alreadyOwned: Bool = false) -> FamilyStoreTerms {
         if alreadyOwned { return FamilyStoreTerms(state: .owned, product: nil, trial: nil, sure: false) }
         guard isRecognizedAndPriced else { return .unavailable }
