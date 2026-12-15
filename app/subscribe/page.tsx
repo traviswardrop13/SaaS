@@ -226,11 +226,12 @@ function PaidPicker() {
             Secure payment by Stripe. We never see your card details.
           </p>
 
-          {/* The era-four grandfather sweep ships with this build (as eras one
-              to three shipped with theirs), so families from every free era
-              already have Premium and this page is not for them. If a sweep is
-              ever changed or dropped, this sentence becomes a broken promise —
-              delete it in the same commit or not at all. */}
+          {/* The era-five grandfather sweep ships with this return to pricing
+              (as each earlier era shipped with the build that ended it), so
+              families from every free era already have Premium and this page
+              is not for them. If a sweep is ever changed or dropped, this
+              sentence becomes a broken promise — delete it in the same commit
+              or not at all. */}
           <p className="mt-5 rounded-2xl bg-gray-50 px-4 py-3 text-center text-xs font-bold leading-relaxed text-gray-500">
             Already using Sona while it was free? Your family keeps every game.
             There is nothing to buy and nothing to do.

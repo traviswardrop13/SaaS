@@ -145,25 +145,26 @@ if (appFree) {
 }
 
 // ── 4. the promises that outlive any switch ──
-// FOUR free windows, FOUR sweeps. Each one is a promise to the families who
-// arrived while that window was open, and each survives every later flip. The
-// era-3 sweep is the one CLAUDE.md said had to be written BEFORE pricing could
-// return — it ships in the same commit that brought the paywall back.
+// FIVE free windows, FIVE sweeps. Each one is a promise to the families who
+// arrived while that window was open, and each survives every later flip.
 //
-// 24 Sep 2026: era four (20 Sep → this build) joins them. It ships in the SAME
+// 15 Dec 2026: era five (24 Sep → this build) joins them. It ships in the SAME
 // build that turns FREE_MODE off — never earlier, because a sweep that shipped
 // during the window would have stamped the very families it protects before
-// they onboarded. So its presence is pinned to the switch: whenever the family
-// paywall is live, the era-four sweep must exist and run.
-ok("all four grandfather sweeps still exist",
+// they onboarded. So its presence is pinned here: the family paywall is live,
+// and the era-five sweep must exist and run. The earlier four stay.
+ok("all five grandfather sweeps still exist",
   /function _grandfatherFreeEra\(/.test(sona) && /function _grandfatherFreeEra2\(/.test(sona) &&
-  /function _grandfatherFreeEra3\(/.test(sona) && /function _grandfatherFreeEra4\(/.test(sona),
+  /function _grandfatherFreeEra3\(/.test(sona) && /function _grandfatherFreeEra4\(/.test(sona) &&
+  /function _grandfatherFreeEra5\(/.test(sona),
   "a missing sweep is a broken promise to a real cohort — never 'clean these up'");
 ok("…and every one of them is actually called at load",
   /_grandfatherFreeEra\(\); \} catch/.test(sona) && /_grandfatherFreeEra2\(\); \} catch/.test(sona) &&
-  /_grandfatherFreeEra3\(\); \} catch/.test(sona) && /_grandfatherFreeEra4\(\); \} catch/.test(sona),
+  /_grandfatherFreeEra3\(\); \} catch/.test(sona) && /_grandfatherFreeEra4\(\); \} catch/.test(sona) &&
+  /_grandfatherFreeEra5\(\); \} catch/.test(sona),
   "a sweep that is defined but never invoked keeps no promise at all");
 ok("…in era order, so no sweep ever runs ahead of the one before it",
+  sona.indexOf("_grandfatherFreeEra4(); } catch") < sona.indexOf("_grandfatherFreeEra5(); } catch") &&
   sona.indexOf("_grandfatherFreeEra3(); } catch") < sona.indexOf("_grandfatherFreeEra4(); } catch") &&
   sona.indexOf("_grandfatherFreeEra2(); } catch") < sona.indexOf("_grandfatherFreeEra3(); } catch"));
 {
@@ -177,6 +178,18 @@ ok("…in era order, so no sweep ever runs ahead of the one before it",
   ok("…and counts a clinician's credential as membership, not just onboarding",
     /sona\.slpunlock/.test(era4) && /sona\.slpok/.test(era4),
     "before this build a redemption WAS free-forever access — a family mid-setup was promised it too");
+}
+{
+  const era5 = (sona.match(/function _grandfatherFreeEra5\(\) \{[\s\S]*?\n  \}/) || [""])[0];
+  ok("the era-five sweep never reads an earlier era's stamp or a clinician credential",
+    !!era5 && !/GF2KEY|GF3KEY|GF4KEY|getItem\(GFKEY\)|freeera2|freeera3|freeera4|slpok|slpunlock/.test(era5),
+    "a device that first loaded during era five carries every earlier stamp and belongs to none of them, and a link redeemed after 24 Sep is coverage, not free forever");
+  ok("…is one-shot, stamped on the way in",
+    /if \(localStorage\.getItem\(GF5KEY\)\) return;[^\n]*\n\s*localStorage\.setItem\(GF5KEY, "done"\);/.test(era5),
+    "a sweep that can re-run adopts every family who onboards after it");
+  ok("…and grants only a device that was already onboarded",
+    /pr\.onboarded \|\| pr\.childName/.test(era5) && /freeEra5 = true/.test(era5),
+    "era five's promise was to families already using Sona, not to a link opened later");
 }
 ok("the free-mode bounce is still wired on trial.html",
   /Sona\.isFree\(\)\) location\.replace\("\/today\.html"\)/.test(readFileSync(ROOT + "/trial.html", "utf8")));
@@ -275,6 +288,7 @@ if (appFree) {
     const keys = Object.keys(Sona.GAME_ACTS);
     return {
       stamp4: localStorage.getItem("sona.freeera4.v1"),
+      stamp5: localStorage.getItem("sona.freeera5.v1"),
       premium: Sona.premium(),
       practice: ["practice", "daily", "session", "demo"].map((w) => Sona.gated(w)),
       free: keys.filter((k) => Sona.GAME_ACTS[k].tier === "free" && !Sona.GAME_ACTS[k].comingSoon).map((k) => [k, Sona.gameAccess(k).allowed]),
@@ -287,8 +301,8 @@ if (appFree) {
       ask: Sona.planEligible(),
     };
   });
-  ok("a brand-new device is stamped by the era-four sweep and granted nothing",
-    st.stamp4 === "done" && st.premium === false, JSON.stringify(st));
+  ok("a brand-new device is stamped by the era-five sweep and granted nothing",
+    st.stamp4 === "done" && st.stamp5 === "done" && st.premium === false, JSON.stringify(st));
   ok("…and is never gated from practice, by any door",
     st.practice.every((g) => g === false), JSON.stringify(st.practice));
   ok("…plays every released free-tier game",

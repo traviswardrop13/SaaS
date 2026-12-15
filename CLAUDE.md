@@ -67,10 +67,10 @@ one. Surface those in the PR body so she can review them without reading
 the diff.
 
 ## Pricing — a free version, Premium, and the cohorts no flip can take back
-**Current release: the family app is free again (Travis, 24 Sep 2026, after the
-Caseload Premium merge).** `FREE_MODE = true` in `public/sona.js` and
-`lib/pricing.ts`. Do not make family pricing live until Travis explicitly
-approves it. All six released games are available; Bubble Pop and Peekaboo
+**Current release: family pricing is on (Travis, 15 Dec 2026: "i want free
+mode off. i want it to charge.").** `FREE_MODE = false` in `public/sona.js`
+and `lib/pricing.ts`. Do not turn the family app free again until Travis
+explicitly says so. All six released games are available; Bubble Pop and Peekaboo
 are disabled “Coming soon” cards, regardless of subscription, free mode,
 trial, or earned access. Books remain coming soon.
 
@@ -80,10 +80,10 @@ free-era families, founding pilots, and covered caseloads. Avoid a fixed
 “four free games” claim while Bubble Pop is parked. Clinician dashboard and
 Caseload Premium work from the earlier merge stays separate and intact.
 
-The earlier paid release shipped `_grandfatherFreeEra4()`; preserve all four
-sweeps. This newly restored free window needs its own sweep in the future
-build that turns pricing on, never before. `tests/freetest.mjs` checks that
-both pricing switches agree. Planned prices remain on the dormant rail.
+The build that turned pricing back on shipped `_grandfatherFreeEra5()` for the
+free window that opened 24 Sep 2026. Preserve all five sweeps.
+`tests/freetest.mjs` checks that both pricing switches agree. Planned prices
+are what checkout charges.
 
 **THE CHARTER PRICE IS TRUE BY CONSTRUCTION, OR IT IS THE BANNED ANCHOR AGAIN
 (19 Sep 2026).** This repo already threw out one struck-through price
@@ -230,8 +230,8 @@ it, so `shiptest` pins its copy to it.
   no App Store product and meets no in-app purchase rule (`NATIVE.md`). It
   does not read `FREE_MODE`, which is the FAMILY paywall switch.
 
-### Four free eras, and the sweeps that honour them
-`_grandfatherFreeEra()` through `_grandfatherFreeEra4()` run at load and are
+### Five free eras, and the sweeps that honour them
+`_grandfatherFreeEra()` through `_grandfatherFreeEra5()` run at load and are
 pinned in `iaptest.mjs` and `freetest.mjs`. **Do not "clean them up".** Each is
 a promise to a real cohort that no later flip can revoke:
 - **Era one** — before pricing existed. An onboarded device carrying no stamp
@@ -244,7 +244,12 @@ a promise to a real cohort that no later flip can revoke:
   shipped in that same build**, as this rule required (Travis, 24 Sep 2026), and
   it also counts a device that had redeemed a clinician's link
   (`sona.slpunlock` / `sona.slpok`): before that build a redemption WAS
-  free-forever access. The rule stands for the next window: a sweep ships in
+  free-forever access.
+- **Era five** — 24 Sep 2026 (free again the afternoon Caseload Premium
+  merged) until 15 Dec 2026, when Travis turned charging back on.
+  **`_grandfatherFreeEra5()` shipped in that same build.** Onboarded devices
+  only. A clinician's link in this window is not free-forever; Premium is the
+  clinician's coverage. The rule stands for the next window: a sweep ships in
   the build that ends a free window that actually SHIPPED (merged to main) —
   never earlier, because a sweep shipped during the window stamps the very
   families it exists to protect before they onboard, and they would pay.
@@ -267,9 +272,10 @@ so they hold in either state. A test that must be hand-edited on a business
 decision guards nothing and taxes every flip. `IS_FREE_NOW` in `iaptest.mjs`
 reads the live state from source where a suite genuinely needs it.
 
-Free regardless of the switch: practice and the four free games, for every
+Free regardless of the switch: practice and the released free games, for every
 family; founding pilots (`ff-` codes) and founders; every device onboarded, or
-that redeemed a clinician's link, before the Caseload Premium build. **Not**
+that redeemed a clinician's link, before the Caseload Premium build; and every
+device already onboarded on 15 Dec 2026, when pricing returned (era five). **Not**
 an SLP-code pilot: "Yes, share progress" makes every consenting family a
 pilot, so counting `isPilot()` in `premium()` would hand every uncovered
 clinician's families Premium and undo the caseload plan.

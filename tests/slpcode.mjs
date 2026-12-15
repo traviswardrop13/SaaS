@@ -401,8 +401,9 @@ for (const [cred, isCovered] of [[CRED, true], [CRED2, false]]) {
   await pg.goto("http://localhost:8155/today.html");
   await pg.evaluate(() => {
     localStorage.clear();
-    // a device from the free windows: every earlier stamp, no era-four one yet
-    localStorage.setItem("sona.freeera.v1", "post"); localStorage.setItem("sona.freeera2.v1", "done"); localStorage.setItem("sona.freeera3.v1", "done");
+    // a device from the free windows: every earlier stamp, no era-four one yet.
+    // era five is already stamped so this is the era-four sweep and nothing later
+    localStorage.setItem("sona.freeera.v1", "post"); localStorage.setItem("sona.freeera2.v1", "done"); localStorage.setItem("sona.freeera3.v1", "done"); localStorage.setItem("sona.freeera5.v1", "done");
     localStorage.setItem("sona.profile.v1", JSON.stringify({ childName: "Nia", childAge: "6", focusSounds: ["R"], onboarded: true }));
     localStorage.setItem("sona.slpok", "RACHEL-K4");   // exactly what FREE1 left behind
   });
@@ -420,7 +421,7 @@ for (const [cred, isCovered] of [[CRED, true], [CRED2, false]]) {
   // has only what coverage gives it (none here — no ticket was ever issued)
   await pg.evaluate(() => {
     localStorage.clear();
-    localStorage.setItem("sona.freeera.v1", "post"); localStorage.setItem("sona.freeera2.v1", "done"); localStorage.setItem("sona.freeera3.v1", "done"); localStorage.setItem("sona.freeera4.v1", "done");
+    localStorage.setItem("sona.freeera.v1", "post"); localStorage.setItem("sona.freeera2.v1", "done"); localStorage.setItem("sona.freeera3.v1", "done"); localStorage.setItem("sona.freeera4.v1", "done"); localStorage.setItem("sona.freeera5.v1", "done");
     localStorage.setItem("sona.profile.v1", JSON.stringify({ childName: "Ora", childAge: "6", focusSounds: ["R"], onboarded: true }));
     localStorage.setItem("sona.slpok", "RACHEL-K4"); localStorage.setItem("sona.slpunlock", "1");
   });
@@ -715,12 +716,12 @@ for (const [cred, isCovered] of [[CRED, true], [CRED2, false]]) {
   const ctx = await browser.newContext(); const pg = await ctx.newPage();
   await pg.goto("http://localhost:8155/today.html"); await pg.waitForTimeout(400);
   await pg.evaluate(() => Sona.importData(JSON.stringify({ app: "sona", v: 1, data: {
-    "sona.freeera.v1": "", "sona.freeera2.v1": "", "sona.freeera3.v1": "", "sona.freeera4.v1": "",
+    "sona.freeera.v1": "", "sona.freeera2.v1": "", "sona.freeera3.v1": "", "sona.freeera4.v1": "", "sona.freeera5.v1": "",
     "sona.slpok": "RACHEL-K4",
     "sona.profile.v1": JSON.stringify({ childName: "Forged", childAge: "6", focusSounds: ["S"], onboarded: true }),
   } })));
   await pg.reload(); await pg.waitForTimeout(500);
-  const forged = await pg.evaluate(() => ({ early: Sona.getProfile().earlyAdopter, stamps: ["", "2", "3", "4"].map((n) => localStorage.getItem("sona.freeera" + n + ".v1")) }));
+  const forged = await pg.evaluate(() => ({ early: Sona.getProfile().earlyAdopter, stamps: ["", "2", "3", "4", "5"].map((n) => localStorage.getItem("sona.freeera" + n + ".v1")) }));
   ok("a backup cannot blank this device's free-era stamps and re-open a sweep",
     !forged.early && forged.stamps.every((v) => !!v), JSON.stringify(forged));
   await ctx.close();
@@ -1094,7 +1095,7 @@ for (const [cred, isCovered] of [[CRED, true], [CRED2, false]]) {
     // and an import that carries a ticket asks the server straight away.
     const noImport = (sona.match(/const NO_IMPORT = \[[^\]]*\]/) || [""])[0];
     ok("…including cached caseload coverage, the unlock flag, the founding mark and every free-era stamp",
-      ["sona.caseplan.v1", "sona.slpunlock", "sona.founding.v1", "sona.freeera.v1", "sona.freeera2.v1", "sona.freeera3.v1", "sona.freeera4.v1"].every((k) => noImport.includes('"' + k + '"')), noImport);
+      ["sona.caseplan.v1", "sona.slpunlock", "sona.founding.v1", "sona.freeera.v1", "sona.freeera2.v1", "sona.freeera3.v1", "sona.freeera4.v1", "sona.freeera5.v1"].every((k) => noImport.includes('"' + k + '"')), noImport);
     ok("…while the ticket travels, and is re-verified the moment it lands",
       !/"sona\.slpticket"/.test(noImport) && /if \(ticket\) \{ try \{ caseRefresh\(true\); \} catch/.test(sona), noImport);
   }

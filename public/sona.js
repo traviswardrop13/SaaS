@@ -1633,11 +1633,11 @@
   // device, not the family — and a pasted empty stamp would re-open a sweep
   // on the next load and adopt whatever the backup brought with it.
   const NO_IMPORT = ["sona.sub.v1", "sona.slpunlock", "sona.caseplan.v1", "sona.founder", "sona.founding.v1", "sona.paidui", "sona.pilot.v1", "sona.trial.v1",
-    "sona.freeera.v1", "sona.freeera2.v1", "sona.freeera3.v1", "sona.freeera4.v1"];
+    "sona.freeera.v1", "sona.freeera2.v1", "sona.freeera3.v1", "sona.freeera4.v1", "sona.freeera5.v1"];
   // The free-era marks a sweep writes onto a profile. A backup may never
   // bring them (it would forge the promise), and it may never take them away
   // from the device it is restored onto (that would break one).
-  const ERA_MARKS = ["earlyAdopter", "freeEra", "freeEra2", "freeEra3", "freeEra4"];
+  const ERA_MARKS = ["earlyAdopter", "freeEra", "freeEra2", "freeEra3", "freeEra4", "freeEra5"];
   function importData(payload) {
     try {
       const obj = (typeof payload === "string") ? JSON.parse(payload) : payload;
@@ -1922,10 +1922,11 @@
   //
   // Since 24 Sep 2026 NOTHING NEW WRITES IT except the free-era sweeps. It is
   // the mark of a family who was promised Sona free before pricing returned
-  // (eras one to four, including every device that redeemed a clinician's link
-  // before this build — see _grandfatherFreeEra4). A redemption made AFTER
-  // this build earns Premium only through the clinician's coverage, which can
-  // end; a promise already made cannot.
+  // (eras one to five; era four also includes every device that redeemed a
+  // clinician's link before the Caseload Premium build — see
+  // _grandfatherFreeEra4). A redemption made after that build earns Premium
+  // only through the clinician's coverage, which can end; a promise already
+  // made cannot.
   function earlyAdopterAnyKid() {
     try {
       const list = _kids().list || [];
@@ -3321,7 +3322,7 @@
       if (localStorage.getItem(PLANSEEN)) return false;
       // anyone who already has every game is never asked: subscribers,
       // founders, founding pilots, a covered clinician's families, and all
-      // four grandfathered free eras (which include every device that
+      // every grandfathered free era (which includes every device that
       // redeemed a clinician's link before 24 Sep 2026). premium() is the
       // one list — a second copy here is how the ask and the gate drifted.
       // What the offer sells is Premium, so a family on the free version
@@ -3409,7 +3410,7 @@
   // ── FREE MODE ──────────────────────────────────────────────────────────
   // The switch, what "off" means since the free version shipped (24 Sep
   // 2026), and who keeps Premium regardless of it are all documented at
-  // `const FREE_MODE` below, beside the four free-era sweeps. This used to
+  // `const FREE_MODE` below, beside the free-era sweeps. This used to
   // carry its own copy of that list, and it went stale the day the list
   // changed — one description, next to the code it describes.
   // Recorded human model clips (/coach/say/<SOUND>[-demo].mp3) are Rachel's own
@@ -3701,6 +3702,50 @@
     } catch (e) {}
   }
 
+  // FIFTH FREE ERA, KEPT — and it ships in the build that ends it.
+  //
+  // Sona went free again on 24 Sep 2026, the afternoon Caseload Premium
+  // merged, and stayed free until this build (Travis, 15 Dec 2026: "i want
+  // free mode off. i want it to charge."). The rule is the one every window
+  // has kept: the sweep ships in the build that ENDS the window, never
+  // earlier, or it stamps the families it exists for before they onboard.
+  //
+  // The cohort is structural, as in eras one to three: a device already
+  // ONBOARDED on its first load of this build used Sona while it was free,
+  // and keeps Premium for good. A clinician's link redeemed in this window is
+  // not a cohort of its own, unlike era four's: since the Caseload Premium
+  // build a redemption is a ticket whose Premium is the clinician's coverage
+  // (caseCovered), and that promise keeps itself. A family whose first load
+  // is this build or later is stamped here before they onboard, and pays.
+  //
+  // Deliberately NOT gated on any earlier era's stamp: a device that first
+  // loaded during era five carries all four of them and belongs to none.
+  const GF5KEY = "sona.freeera5.v1";
+  function _grandfatherFreeEra5() {
+    try {
+      if (localStorage.getItem(GF5KEY)) return;     // swept once, on the way in
+      localStorage.setItem(GF5KEY, "done");
+      let slots = [""];
+      try {
+        const v = JSON.parse(localStorage.getItem(KIDSKEY) || "null");
+        if (v && v.list && v.list.length) slots = v.list.map((k) => k.slot || "");
+      } catch (e) {}
+      let any = false;
+      slots.forEach(function (slot) {
+        const key = slot ? PKEY + "@" + slot : PKEY;
+        try {
+          const pr = JSON.parse(localStorage.getItem(key) || "null");
+          if (pr && (pr.onboarded || pr.childName)) {
+            pr.earlyAdopter = true; pr.freeEra = true; pr.freeEra5 = true;
+            localStorage.setItem(key, JSON.stringify(pr));
+            any = true;
+          }
+        } catch (e) {}
+      });
+      if (any) localStorage.setItem(GFKEY, "grandfathered");
+    } catch (e) {}
+  }
+
   const HUMAN_CLIPS = false;
   function humanClipsOn() { return HUMAN_CLIPS; }
 
@@ -3711,25 +3756,26 @@
   // Since 24 Sep 2026 "off" no longer means "everything behind a wall". Sona
   // has a FREE VERSION — daily practice and released free-tier games —
   // and PREMIUM, which opens every released game:
-  //   OFF — the free version for everyone; Premium for premium(): a
+  //   OFF (now) — the free version for everyone; Premium for premium(): a
   //     subscription (iOS: yearly or weekly, no free trial, price from App
   //     Store Connect; web: yearly with a 3-day trial, price from
   //     lib/charter.ts via /api/charter), a covered clinician's caseload, a
-  //     founder or founding pilot, or any of the four free eras' promises;
-  //   ON (now) — every released game for everyone, nothing sold.
+  //     founder or founding pilot, or any of the five free eras' promises;
+  //   ON — every released game for everyone, nothing sold.
   // Practice is never gated in either state; gated() says so before anything.
   //
   // The CLINICIAN plan ("Sona Premium for your caseload", bought on the
   // dashboard) is separate and deliberately does not read this switch: what
   // it pays for is its families' Premium, reported back here by caseRefresh.
   //
-  // Era four ended in the earlier paid build; its shipped sweep stays.
-  // This new free window needs its own sweep when pricing returns, not now.
+  // Era five, the window that opened on 24 Sep 2026, ends with this build,
+  // and its sweep (_grandfatherFreeEra5) ships in it. The next free window,
+  // if there is one, gets its own sweep in the build that ends it.
   //
   // The paid rails stay TESTED in either state through the ?paid=1 seam below,
   // because a switch nobody can flip is not a switch — and every free era so
   // far has proved how fast an unexercised path rots into archaeology.
-  const FREE_MODE = true;  // Travis, 24 Sep 2026: restore family access to free; pricing needs explicit approval
+  const FREE_MODE = false;  // Travis, 15 Dec 2026: "i want free mode off. i want it to charge."
   // QA seam: ?paid=1 (or the sticky sona.paidui flag) reveals the purchase
   // rails on this device so the paid path stays exercisable — and TESTED —
   // while free mode ships. It only controls VISIBILITY; it can't unlock
@@ -3998,6 +4044,9 @@
   // both are asynchronous or user-driven, so a device whose first load is
   // this build is always judged as it arrived, never as it will be.
   try { _grandfatherFreeEra4(); } catch (e) {}
+  // era five, likewise independent of every earlier stamp, and after era
+  // four so a device that still owes era four is judged by that sweep first
+  try { _grandfatherFreeEra5(); } catch (e) {}
   try { installDebug(); } catch (e) {}
 
   global.Sona = { libraryPreview, previewPlan, setPreviewPlan, gameKey, gameAccess, gameBounce, finishGameTurn, catalogRun, simpleAdventure, MIC_PROMISE, playStyle, pic, ICONS, icon, heartRow, WORD_STICKERS, COVER_FACES, momWeek, weeklyGoalDays, weekWins, ALL_SOUNDS, PLAY_ORDER, playMode, soundLabel, SOUND_NORM, soundNorm, STAGES, CHARACTERS, OUTFITS, BACKDROPS, VOICE_PITCH, TTS_CACHE_VERSION, voiceDiagnostic, voiceStatus, HOUSE_PALETTE, WORDS, wordsFor, POSITIONS, THEMES, houseArt, dayNum, dayTheme, dailyPick, characterById, outfitById, backdropById, buddyMarkup, kids, activeKid, addKid, switchKid, removeKid, kkey, saveFor, getProfile, saveProfile, getProgress, recordSession, resetProgress, exportData, exportString, importData, tickets, addTickets, spendTicket, chargeState, chargeAdd, chargeReset, dailyInfo, dailyFinish, micDenied, stageOf, completeStage, LADDER, LADDER_LABEL, rungOf, rungName, rungLabel, recordRung, ladderContent, FREE_MODE, isFree, HUMAN_CLIPS, humanClipsOn, onBackground, ROT_LEN, rotSounds, rotState, rotSound, rotRound, rotAdvance, todayRing, track, EPISODES, episode, episodeNum, episodeBeat, episodeHook, episodeAdvance, dailyStory, dailyChapterNum, chapterScene, chapterPose, storyRead, markStoryRead, dailyGames, adventureGames, DAILY_GAMES, GAME_ACTS, GAME_KEYS, gameAct, activityLibrary, bumpReps, repsToday, repGoal, goalState, mintCoins, mintStoryBonus, mysteryCost, mysteryGame, canBuyMystery, buyMystery, pathState, localDay: () => _localDay(), soundFamily, frameShape, soundStory, chestClaimed, claimChest, getMissed: () => getProgress().missed, getCoins, addCoins, spendCoins, owns, addOwned, getSub, saveSub, isSubscribed, premium, caseCovered, caseRefresh, gated, gateVerify, gateOk, requireGate, gateDest, slpCode, slpRedeem, slpVerified, slpJoinCaseload, isFounder, founderUnlock, offerCode, homework, homeworkSounds, syncHomework, practicePos, planMoment, planEligible, planShown, speak, speakNow, speakUnlock, speechAvailable, speechPerm, speechStart, speechStop, hearVerdict, stickerSheet, stickerBox, paintSticker, gameSticker, STICKER_FIELDS, isNativeApp, iapAvailable, iapProduct, iapPurchase, iapRestore, iapRefresh, getTrial, startTrial, ensureTrial, demoState, demoDone, demoStart, demoFinish, runActive, gateBounce, trialActive, trialExpired, trialDaysLeft, restore, saveRecording, listRecordings, sfx, music, confetti, pop, GAME_META, gameMeta, session, diff, markLevelDone, levelDone, sessionButtons, utm, startPilot, isPilot, pilotInfo, unlockedThru, logAttempt, outcomes, fid, isoWeek, weekReps, repsBeacon, hasNativeAudio, captureClip, sendProgress, sendFeedback, reportError, debugOn, STICKERS, stickersEarned, hasSticker, awardSticker, awardNextSticker, awardRandomSticker, cue, CUES, coachLine, soundSay, SOUND_SAY, actionCue, repeatCue, praiseLine, PRAISES };

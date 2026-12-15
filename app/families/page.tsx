@@ -265,9 +265,9 @@ function PricingPaid({ spots }: { spots: Spots }) {
       </div>
       {/* Families who arrived during a free era keep it free — a grandfather
           sweep ships with every return to pricing. This line is only true
-          while those sweeps exist: _grandfatherFreeEra4() ships in the build
-          that brought Premium, and if it ever doesn't, this sentence is the
-          false claim, not the code. */}
+          while those sweeps exist: _grandfatherFreeEra5() ships in the build
+          that turned pricing back on (15 Dec 2026), and if it ever doesn't,
+          this sentence is the false claim, not the code. */}
       <div style={{ textAlign: "center", fontSize: 12, lineHeight: 1.5, fontWeight: 700, color: MUTED, marginTop: 14 }}>Already practicing with Sona while it was free? Every game stays free for you — nothing to pay, nothing to do.</div>
     </>
   );

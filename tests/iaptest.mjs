@@ -86,7 +86,7 @@ await page.addInitScript(() => {
       },
     },
   };
-  localStorage.setItem("sona.freeera.v1","post"); localStorage.setItem("sona.freeera2.v1","done"); localStorage.setItem("sona.freeera3.v1","done");localStorage.setItem("sona.freeera4.v1","done"); localStorage.setItem("sona.profile.v1", JSON.stringify({ childName: "Milo", focusSounds: ["R"], onboarded: true }));
+  localStorage.setItem("sona.freeera.v1","post"); localStorage.setItem("sona.freeera2.v1","done"); localStorage.setItem("sona.freeera3.v1","done");localStorage.setItem("sona.freeera4.v1","done"); localStorage.setItem("sona.freeera5.v1","done"); localStorage.setItem("sona.profile.v1", JSON.stringify({ childName: "Milo", focusSounds: ["R"], onboarded: true }));
   sessionStorage.setItem("sona.gate.v1", String(Date.now()));
   sessionStorage.setItem("sona.paidui", "1");   // reveal the purchase rails; grants nothing
 });
@@ -294,7 +294,7 @@ ok("today quiet-syncs the entitlement in the shell", t.active === true && t.sour
 // ── web (no bridge): Stripe picker untouched ──
 const web = await browser.newPage({ viewport: { width: 390, height: 844 } });
 await web.addInitScript(() => {
-  localStorage.setItem("sona.freeera.v1","post"); localStorage.setItem("sona.freeera2.v1","done"); localStorage.setItem("sona.freeera3.v1","done");localStorage.setItem("sona.freeera4.v1","done"); localStorage.setItem("sona.profile.v1", JSON.stringify({ childName: "Milo", focusSounds: ["R"], onboarded: true, earlyAdopter: false }));
+  localStorage.setItem("sona.freeera.v1","post"); localStorage.setItem("sona.freeera2.v1","done"); localStorage.setItem("sona.freeera3.v1","done");localStorage.setItem("sona.freeera4.v1","done"); localStorage.setItem("sona.freeera5.v1","done"); localStorage.setItem("sona.profile.v1", JSON.stringify({ childName: "Milo", focusSounds: ["R"], onboarded: true, earlyAdopter: false }));
   sessionStorage.setItem("sona.gate.v1", String(Date.now()));
   sessionStorage.setItem("sona.paidui", "1");
 });
@@ -367,7 +367,7 @@ await web.close();
       }
       if (!sessionStorage.getItem("iap.nosale.seed")) {
         sessionStorage.setItem("iap.nosale.seed", "1");
-        ["", "2", "3", "4"].forEach((n) => localStorage.setItem("sona.freeera" + n + ".v1", n ? "done" : "post"));
+        ["", "2", "3", "4", "5"].forEach((n) => localStorage.setItem("sona.freeera" + n + ".v1", n ? "done" : "post"));
         localStorage.setItem("sona.profile.v1", JSON.stringify(Object.assign({ childName: "Milo", focusSounds: ["R"], onboarded: true }, prof)));
         Object.keys(local).forEach((k) => localStorage.setItem(k, local[k]));
         sessionStorage.setItem("sona.gate.v1", String(Date.now()));
@@ -401,7 +401,7 @@ await web.close();
   await ctx.addInitScript(() => {
     if (!sessionStorage.getItem("iap.free.seed")) {
       sessionStorage.setItem("iap.free.seed", "1");
-      ["", "2", "3", "4"].forEach((n) => localStorage.setItem("sona.freeera" + n + ".v1", n ? "done" : "post"));
+      ["", "2", "3", "4", "5"].forEach((n) => localStorage.setItem("sona.freeera" + n + ".v1", n ? "done" : "post"));
       localStorage.setItem("sona.profile.v1", JSON.stringify({ childName: "Milo", focusSounds: ["R"], onboarded: true }));
       sessionStorage.setItem("sona.gate.v1", String(Date.now()));
       sessionStorage.setItem("sona.paidui", "1");
@@ -506,7 +506,7 @@ await gatePg.addInitScript(() => {
   // seed-once: init scripts re-run on every navigation and would overwrite the
   // earlyAdopter flag the second half of this test sets
   if (!localStorage.getItem("sona.profile.v1")) {
-    localStorage.setItem("sona.freeera.v1","post"); localStorage.setItem("sona.freeera2.v1","done"); localStorage.setItem("sona.freeera3.v1","done");localStorage.setItem("sona.freeera4.v1","done"); localStorage.setItem("sona.profile.v1", JSON.stringify({ childName: "Milo", childAge: "7", focusSounds: ["R"], onboarded: true }));
+    localStorage.setItem("sona.freeera.v1","post"); localStorage.setItem("sona.freeera2.v1","done"); localStorage.setItem("sona.freeera3.v1","done");localStorage.setItem("sona.freeera4.v1","done"); localStorage.setItem("sona.freeera5.v1","done"); localStorage.setItem("sona.profile.v1", JSON.stringify({ childName: "Milo", childAge: "7", focusSounds: ["R"], onboarded: true }));
     localStorage.setItem("sona.trial.v1", JSON.stringify({ start: Date.now() - 4 * 86400000, days: 3 })); localStorage.setItem("sona.demo.v1", JSON.stringify({ started: 1, done: 1 }));
     localStorage.setItem("sona.micok", "1");
   }
@@ -516,7 +516,7 @@ ok("expired trial keeps free Slice practice available", /charge\.html\?game=arca
 await gatePg.goto("http://localhost:8147/charge.html?game=arcade-tiles.html"); await gatePg.waitForTimeout(700);
 ok("expired trial blocks Premium practice before its earned-game flow",
   /today\.html\?locked=tiles$/.test(gatePg.url()), gatePg.url());
-await gatePg.evaluate(() => { const p = JSON.parse(localStorage.getItem("sona.profile.v1")); p.earlyAdopter = true; localStorage.setItem("sona.freeera.v1","post"); localStorage.setItem("sona.freeera2.v1","done"); localStorage.setItem("sona.freeera3.v1","done");localStorage.setItem("sona.freeera4.v1","done"); localStorage.setItem("sona.profile.v1", JSON.stringify(p)); });
+await gatePg.evaluate(() => { const p = JSON.parse(localStorage.getItem("sona.profile.v1")); p.earlyAdopter = true; localStorage.setItem("sona.freeera.v1","post"); localStorage.setItem("sona.freeera2.v1","done"); localStorage.setItem("sona.freeera3.v1","done");localStorage.setItem("sona.freeera4.v1","done"); localStorage.setItem("sona.freeera5.v1","done"); localStorage.setItem("sona.profile.v1", JSON.stringify(p)); });
 await gatePg.goto("http://localhost:8147/charge.html?game=arcade-tiles.html"); await gatePg.waitForTimeout(700);
 ok("a founding family with the same expired trial still opens Premium practice", /charge\.html\?game=arcade-tiles\.html$/.test(gatePg.url()), gatePg.url());
 await gatePg.close();
@@ -685,7 +685,7 @@ ok("no pageerrors", errs.length === 0, errs.join(" | "));
     // reason.
     localStorage.setItem("sona.freeera.v1", "post");
     localStorage.setItem("sona.freeera2.v1", "done");
-    localStorage.setItem("sona.freeera4.v1", "done");
+    localStorage.setItem("sona.freeera4.v1", "done"); localStorage.setItem("sona.freeera5.v1", "done");
     localStorage.setItem("sona.profile.v1", JSON.stringify({
       childName: "Nia", childAge: "6", focusSounds: ["S"], onboarded: true }));
   });
@@ -715,7 +715,7 @@ ok("no pageerrors", errs.length === 0, errs.join(" | "));
     localStorage.clear();
     localStorage.setItem("sona.freeera.v1", "post");
     localStorage.setItem("sona.freeera2.v1", "done");
-    localStorage.setItem("sona.freeera4.v1", "done");   // isolate era three (see above)
+    localStorage.setItem("sona.freeera4.v1", "done"); localStorage.setItem("sona.freeera5.v1", "done");   // isolate era three (see above)
     localStorage.setItem("sona.kids.v1", JSON.stringify({ list: [{ slot: "", name: "A" }, { slot: "k2", name: "B" }], active: "" }));
     localStorage.setItem("sona.profile.v1", JSON.stringify({ childName: "A", childAge: "7", focusSounds: ["R"], onboarded: true }));
     localStorage.setItem("sona.profile.v1@k2", JSON.stringify({ childName: "B", childAge: "5", focusSounds: ["S"], onboarded: true }));
@@ -789,10 +789,12 @@ ok("no pageerrors", errs.length === 0, errs.join(" | "));
     return out;
   });
 
-  // (a) onboarded during era four: carries every earlier stamp, no era-four one
+  // (a) onboarded during era four: carries every earlier stamp, no era-four one.
+  // era five is already stamped so an onboarded seed is not that later cohort.
   let { c, p } = await load(() => {
     localStorage.clear();
     localStorage.setItem("sona.freeera.v1", "post"); localStorage.setItem("sona.freeera2.v1", "done"); localStorage.setItem("sona.freeera3.v1", "done");
+    localStorage.setItem("sona.freeera5.v1", "done");
     localStorage.setItem("sona.profile.v1", JSON.stringify({ childName: "Remy", childAge: "7", focusSounds: ["R"], onboarded: true }));
   });
   let r = await ask(p);
@@ -806,6 +808,7 @@ ok("no pageerrors", errs.length === 0, errs.join(" | "));
   ({ c, p } = await load(() => {
     localStorage.clear();
     localStorage.setItem("sona.freeera.v1", "post"); localStorage.setItem("sona.freeera2.v1", "done"); localStorage.setItem("sona.freeera3.v1", "done");
+    localStorage.setItem("sona.freeera5.v1", "done");
     localStorage.setItem("sona.kids.v1", JSON.stringify({ list: [{ slot: "", name: "A" }, { slot: "k2", name: "B" }], active: "" }));
     localStorage.setItem("sona.profile.v1", JSON.stringify({ childName: "A", childAge: "7", focusSounds: ["R"], onboarded: true }));
     localStorage.setItem("sona.profile.v1@k2", JSON.stringify({ childName: "B", childAge: "4", focusSounds: ["S"] }));
@@ -822,6 +825,7 @@ ok("no pageerrors", errs.length === 0, errs.join(" | "));
   ({ c, p } = await load(() => {
     localStorage.clear();
     localStorage.setItem("sona.freeera.v1", "post"); localStorage.setItem("sona.freeera2.v1", "done"); localStorage.setItem("sona.freeera3.v1", "done");
+    localStorage.setItem("sona.freeera5.v1", "done");
     localStorage.setItem("sona.slpok", "RACHEL-K4");        // what a pre-build redeem left behind
   }));
   r = await ask(p);
@@ -843,6 +847,7 @@ ok("no pageerrors", errs.length === 0, errs.join(" | "));
   ({ c, p } = await load(() => {
     localStorage.clear();
     localStorage.setItem("sona.freeera.v1", "post"); localStorage.setItem("sona.freeera2.v1", "done"); localStorage.setItem("sona.freeera3.v1", "done");
+    localStorage.setItem("sona.freeera5.v1", "done");
     localStorage.setItem("sona.slpunlock", "1");
   }));
   r = await ask(p);
@@ -863,6 +868,82 @@ ok("no pageerrors", errs.length === 0, errs.join(" | "));
     r.stamp4 === "done" && !r.early && r.premium === false, JSON.stringify(r));
   ok("…and meets Premium locked like anyone else, whenever pricing is on",
     r.tiles === false && r.story === true, JSON.stringify(r));
+  await c.close();
+}
+
+// ── THE FIFTH FREE ERA, KEPT — in the build that ends it ─────────────────
+// Sona went free on 24 Sep 2026 and stayed free until this build (15 Dec
+// 2026). An already-onboarded device keeps Premium. A clinician's link does
+// not: since Caseload Premium a redemption is the clinician's coverage, not
+// free forever. A device whose first load is this build is stamped first and
+// pays for Premium.
+{
+  const load = async (seed) => {
+    const c = await browser.newContext(); const p = await c.newPage();
+    await p.goto("http://localhost:8147/today.html"); await p.waitForTimeout(300);
+    await p.evaluate(seed);
+    await p.reload(); await p.waitForTimeout(700);
+    return { c, p };
+  };
+  const ask = (p) => p.evaluate(() => {
+    sessionStorage.setItem("sona.paidui", "1");
+    localStorage.setItem("sona.demo.v1", JSON.stringify({ started: 1, done: 1 }));
+    localStorage.setItem(Sona.kkey("sona.trial.v1"), JSON.stringify({ start: Date.now() - 60 * 86400000, days: 3 }));
+    const out = { stamp5: localStorage.getItem("sona.freeera5.v1"), early: Sona.getProfile().earlyAdopter, era5: Sona.getProfile().freeEra5,
+      premium: Sona.premium(), tiles: Sona.gameAccess("tiles").allowed, story: Sona.gated("story"), practice: Sona.gated("practice") };
+    sessionStorage.removeItem("sona.paidui");
+    return out;
+  });
+
+  let { c, p } = await load(() => {
+    localStorage.clear();
+    localStorage.setItem("sona.freeera.v1", "post"); localStorage.setItem("sona.freeera2.v1", "done");
+    localStorage.setItem("sona.freeera3.v1", "done"); localStorage.setItem("sona.freeera4.v1", "done");
+    localStorage.setItem("sona.profile.v1", JSON.stringify({ childName: "Willa", childAge: "7", focusSounds: ["R"], onboarded: true }));
+  });
+  let r = await ask(p);
+  ok("an era-five family is swept in by the era-five sweep",
+    r.stamp5 === "done" && r.early === true && r.era5 === true, JSON.stringify(r));
+  ok("…and holds Premium for good — practice and Premium games open, dead trial and all",
+    r.premium === true && r.tiles === true && r.story === false && r.practice === false, JSON.stringify(r));
+  await c.close();
+
+  ({ c, p } = await load(() => {
+    localStorage.clear();
+    localStorage.setItem("sona.freeera.v1", "post"); localStorage.setItem("sona.freeera2.v1", "done");
+    localStorage.setItem("sona.freeera3.v1", "done"); localStorage.setItem("sona.freeera4.v1", "done");
+    localStorage.setItem("sona.kids.v1", JSON.stringify({ list: [{ slot: "", name: "A" }, { slot: "k2", name: "B" }], active: "" }));
+    localStorage.setItem("sona.profile.v1", JSON.stringify({ childName: "A", childAge: "7", focusSounds: ["R"], onboarded: true }));
+    localStorage.setItem("sona.profile.v1@k2", JSON.stringify({ childName: "B", childAge: "4", focusSounds: ["S"] }));
+  }));
+  const sibs5 = await p.evaluate(() => ({
+    a: (JSON.parse(localStorage.getItem("sona.profile.v1") || "{}")).freeEra5,
+    b: (JSON.parse(localStorage.getItem("sona.profile.v1@k2") || "{}")).freeEra5,
+  }));
+  ok("era five is granted to the HOUSEHOLD, every profile on the device",
+    sibs5.a === true && sibs5.b === true, JSON.stringify(sibs5));
+  await c.close();
+
+  ({ c, p } = await load(() => {
+    localStorage.clear();
+    localStorage.setItem("sona.freeera.v1", "post"); localStorage.setItem("sona.freeera2.v1", "done");
+    localStorage.setItem("sona.freeera3.v1", "done"); localStorage.setItem("sona.freeera4.v1", "done");
+    localStorage.setItem("sona.slpok", "RACHEL-K4");
+    localStorage.setItem("sona.slpunlock", "1");
+  }));
+  r = await ask(p);
+  ok("a clinician's link from this free window is not free-forever by itself",
+    r.stamp5 === "done" && !r.early && r.premium === false, JSON.stringify(r));
+  await c.close();
+
+  ({ c, p } = await load(() => localStorage.clear()));
+  await p.evaluate(() => Sona.saveProfile({ childName: "Next", childAge: "7", focusSounds: ["R"], onboarded: true }));
+  await p.reload(); await p.waitForTimeout(600);
+  r = await ask(p);
+  ok("a family arriving after the era-five sweep is not adopted by it",
+    r.stamp5 === "done" && !r.early && r.premium === false, JSON.stringify(r));
+  ok("…and meets Premium locked, but never practice, whenever pricing is on",
+    r.tiles === false && r.story === true && r.practice === false, JSON.stringify(r));
   await c.close();
 }
 
@@ -923,7 +1004,7 @@ ok("no pageerrors", errs.length === 0, errs.join(" | "));
       restorePurchases: async () => info(),
       getCustomerInfo: async () => { window.__iap.checks = (window.__iap.checks || 0) + 1; if (localStorage.getItem("__iapFail") === "1") throw new Error("offline"); return info(); },
     } } };
-    localStorage.setItem("sona.freeera.v1", "post"); localStorage.setItem("sona.freeera2.v1", "done"); localStorage.setItem("sona.freeera3.v1", "done"); localStorage.setItem("sona.freeera4.v1", "done");
+    localStorage.setItem("sona.freeera.v1", "post"); localStorage.setItem("sona.freeera2.v1", "done"); localStorage.setItem("sona.freeera3.v1", "done"); localStorage.setItem("sona.freeera4.v1", "done"); localStorage.setItem("sona.freeera5.v1", "done");
     localStorage.setItem("sona.profile.v1", JSON.stringify({ childName: "Ada", childAge: "7", focusSounds: ["R"], onboarded: true }));
     sessionStorage.setItem("sona.gate.v1", String(Date.now()));
   });
@@ -1021,7 +1102,7 @@ ok("no pageerrors", errs.length === 0, errs.join(" | "));
   await pg.goto("http://localhost:8147/today.html"); await pg.waitForTimeout(300);
   await pg.evaluate(() => {
     localStorage.clear();
-    localStorage.setItem("sona.freeera.v1", "post"); localStorage.setItem("sona.freeera2.v1", "done"); localStorage.setItem("sona.freeera3.v1", "done"); localStorage.setItem("sona.freeera4.v1", "done");
+    localStorage.setItem("sona.freeera.v1", "post"); localStorage.setItem("sona.freeera2.v1", "done"); localStorage.setItem("sona.freeera3.v1", "done"); localStorage.setItem("sona.freeera4.v1", "done"); localStorage.setItem("sona.freeera5.v1", "done");
     localStorage.setItem("sona.profile.v1", JSON.stringify({ childName: "Cal", childAge: "7", focusSounds: ["R"], onboarded: true, voiceOn: false, volume: 0 }));
     localStorage.setItem("sona.demo.v1", JSON.stringify({ started: 1, done: 1 }));
   });
@@ -1134,7 +1215,7 @@ ok("no pageerrors", errs.length === 0, errs.join(" | "));
   await pg.goto("http://localhost:8147/today.html"); await pg.waitForTimeout(300);
   await pg.evaluate(() => {
     localStorage.clear();
-    localStorage.setItem("sona.freeera.v1", "post"); localStorage.setItem("sona.freeera2.v1", "done"); localStorage.setItem("sona.freeera3.v1", "done"); localStorage.setItem("sona.freeera4.v1", "done");
+    localStorage.setItem("sona.freeera.v1", "post"); localStorage.setItem("sona.freeera2.v1", "done"); localStorage.setItem("sona.freeera3.v1", "done"); localStorage.setItem("sona.freeera4.v1", "done"); localStorage.setItem("sona.freeera5.v1", "done");
     localStorage.setItem("sona.profile.v1", JSON.stringify({ childName: "Ada", childAge: "7", focusSounds: ["R"], onboarded: true }));
     sessionStorage.setItem("sona.gate.v1", String(Date.now()));
     sessionStorage.setItem("sona.paidui", "1");
@@ -1249,7 +1330,7 @@ ok("no pageerrors", errs.length === 0, errs.join(" | "));
       await pg.goto("http://localhost:8147/today.html");
       await pg.evaluate(mode => {
         localStorage.clear(); sessionStorage.clear();
-        localStorage.setItem("sona.freeera.v1", "post"); localStorage.setItem("sona.freeera2.v1", "done"); localStorage.setItem("sona.freeera3.v1", "done"); localStorage.setItem("sona.freeera4.v1", "done");
+        localStorage.setItem("sona.freeera.v1", "post"); localStorage.setItem("sona.freeera2.v1", "done"); localStorage.setItem("sona.freeera3.v1", "done"); localStorage.setItem("sona.freeera4.v1", "done"); localStorage.setItem("sona.freeera5.v1", "done");
         localStorage.setItem("sona.profile.v1", JSON.stringify({ childName: "Ada", childAge: "7", focusSounds: ["R"], onboarded: true, volume: 0, voiceOn: false, soundOn: false }));
         if (mode === "paid" || mode === "entitled") sessionStorage.setItem("sona.paidui", "1");
         if (mode === "entitled") localStorage.setItem("sona.sub.v1", JSON.stringify({ active: true, source: "apple", since: Date.now() }));
@@ -1296,7 +1377,7 @@ ok("no pageerrors", errs.length === 0, errs.join(" | "));
     localStorage.clear();
     localStorage.setItem("sona.freeera.v1", "post");
     localStorage.setItem("sona.freeera2.v1", "done");
-    localStorage.setItem("sona.freeera3.v1", "done"); localStorage.setItem("sona.freeera4.v1", "done");
+    localStorage.setItem("sona.freeera3.v1", "done"); localStorage.setItem("sona.freeera4.v1", "done"); localStorage.setItem("sona.freeera5.v1", "done");
     localStorage.setItem("sona.profile.v1", JSON.stringify({ childName: "Ada", childAge: "7", focusSounds: ["R"], onboarded: true }));
   });
   await seed(); await pg.reload(); await pg.waitForTimeout(500);
@@ -1358,7 +1439,7 @@ ok("no pageerrors", errs.length === 0, errs.join(" | "));
   const pg = await ctx.newPage();
   const seed = () => pg.evaluate(() => {
     localStorage.clear(); sessionStorage.clear();
-    localStorage.setItem("sona.freeera.v1", "post"); localStorage.setItem("sona.freeera2.v1", "done"); localStorage.setItem("sona.freeera3.v1", "done"); localStorage.setItem("sona.freeera4.v1", "done");
+    localStorage.setItem("sona.freeera.v1", "post"); localStorage.setItem("sona.freeera2.v1", "done"); localStorage.setItem("sona.freeera3.v1", "done"); localStorage.setItem("sona.freeera4.v1", "done"); localStorage.setItem("sona.freeera5.v1", "done");
     localStorage.setItem("sona.profile.v1", JSON.stringify({ childName: "Ada", childAge: "7", focusSounds: ["R"], onboarded: true }));
     localStorage.setItem("sona.demo.v1", JSON.stringify({ started: 1, done: Date.now() }));   // session over, nobody bought
     localStorage.setItem("sona.micok", "1");
@@ -1542,7 +1623,7 @@ ok("no pageerrors", errs.length === 0, errs.join(" | "));
     localStorage.clear();
     localStorage.setItem("sona.freeera.v1", "post");
     localStorage.setItem("sona.freeera2.v1", "done");
-    localStorage.setItem("sona.freeera3.v1", "done"); localStorage.setItem("sona.freeera4.v1", "done");
+    localStorage.setItem("sona.freeera3.v1", "done"); localStorage.setItem("sona.freeera4.v1", "done"); localStorage.setItem("sona.freeera5.v1", "done");
     localStorage.setItem("sona.profile.v1", JSON.stringify({ childName: "Ada", childAge: "7", focusSounds: ["R"], onboarded: true }));
   });
   await pg.reload(); await pg.waitForTimeout(600);

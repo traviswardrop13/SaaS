@@ -59,7 +59,7 @@ async function fixture({ age = "4", paid = false, premium = false, viewport = { 
       localStorage.setItem("sona.test.librarySeed", "1");
       localStorage.setItem("sona.freeera.v1", "post");
       localStorage.setItem("sona.freeera2.v1", "done");
-      localStorage.setItem("sona.freeera3.v1", "done"); localStorage.setItem("sona.freeera4.v1", "done");
+      localStorage.setItem("sona.freeera3.v1", "done"); localStorage.setItem("sona.freeera4.v1", "done"); localStorage.setItem("sona.freeera5.v1", "done");
       const profile = { childName: "Mia", focusSounds: ["S"], onboarded: true, volume: 0, voiceOn: false, soundOn: false };
       if (premium) profile.earlyAdopter = true;
       if (age !== null) profile.childAge = age;
@@ -143,7 +143,22 @@ if (present && hasContract) {
       const simple = model.groups.find((g) => g.id === "simple");
       const arcade = model.groups.find((g) => g.id === "arcade");
       ok("Simple play contains Feed Echo, Bubble Pop and Peekaboo", same(sorted(simple.games.map((g) => g.key)), simpleKeys));
-      ok("the daily adventure remains five arcade games", same(sorted(await pg.evaluate(() => Sona.adventureGames())), arcadeKeys));
+      // Paid mode: an ordinary family does not get the premium arcade games.
+      // The adventure is still five slots, and every one is a game they can open.
+      const ordinary = await pg.evaluate(() => Sona.adventureGames());
+      ok("an ordinary arcade adventure is five games that family can open",
+        ordinary.length === 5 && await pg.evaluate(() => Sona.adventureGames().every((k) => Sona.GAME_ACTS[k].group === "arcade" && Sona.gameAccess(k).allowed)),
+        ordinary);
+      const premiumDeck = await pg.evaluate(() => {
+        const p = Sona.getProfile();
+        p.earlyAdopter = true;
+        Sona.saveProfile(p);
+        const g = Sona.adventureGames().slice();
+        p.earlyAdopter = false;
+        Sona.saveProfile(p);
+        return g;
+      });
+      ok("Premium still deals every arcade game in that adventure", same(sorted(premiumDeck), arcadeKeys), premiumDeck);
       ok("Arcade contains the five earned arcade games", same(sorted(arcade.games.map((g) => g.key)), arcadeKeys));
       ok("Simple play presents the suggested 3–4 range", simple.ageLabel === "Suggested ages 3–4", simple.ageLabel);
       ok("Arcade presents the suggested 5–8 range", arcade.ageLabel === "Suggested ages 5–8", arcade.ageLabel);
@@ -358,8 +373,10 @@ if (present && hasContract) {
     } finally { await ctx.close(); }
   });
 
+  // Routes, not the paywall. Premium can open every released game; the
+  // locked-click section below is what an ordinary family meets.
   await section("existing game launch routes", async () => {
-    const { ctx, pg } = await fixture({ age: "4" });
+    const { ctx, pg } = await fixture({ age: "4", premium: true });
     try {
       for (const key of playableKeys) {
         await pg.goto(BASE + "/activities.html");

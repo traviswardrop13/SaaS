@@ -6,10 +6,14 @@ the pricing eras and the promises made to families, Rachel's clinical rules,
 how Travis wants to be talked to — and if the two ever disagree, `CLAUDE.md`
 wins. Read it before your first edit; it is not optional context.
 
-> **Where the product is today (24 Sep 2026):** The family app is **free**
-> again; pricing needs Travis's explicit approval. Home is the silent game
-> library. Books, Bubble Pop and Peekaboo are “coming soon.” The SLP dashboard
-> is browser-only and stays separate from the installed family app.
+> **Where the product is today (15 Dec 2026):** Family pricing is **on**
+> (Travis: "i want free mode off. i want it to charge."). Daily practice and
+> the released free games stay free. Premium on the web is one yearly plan,
+> 3 days free, then the charter price while spots last. The iPhone plan screen
+> offers yearly, and weekly only when the App Store returns that product, with
+> no free trial on that card. Home is the silent game library. Books, Bubble
+> Pop and Peekaboo are “coming soon.” The SLP dashboard is browser-only and
+> stays separate from the installed family app.
 
 ## The one thing most likely to cause real harm
 
@@ -63,8 +67,8 @@ it must pass before any push. Two things learned the hard way:
 
 ## Landmines — code that looks redundant and is not
 
-- **`_grandfatherFreeEra()`, `…2()`, `…3()`** in `sona.js` look like dead
-  migration code. They are promises to three cohorts of families who were told
+- **`_grandfatherFreeEra()` through `…5()`** in `sona.js` look like dead
+  migration code. They are promises to five cohorts of families who were told
   Sona was free. Deleting them charges people who were told they'd never pay.
   Each is one-shot and structural; read the CLAUDE.md section before touching.
 - **`FREE_MODE`** (`sona.js` + `lib/pricing.ts`, kept in sync, test-pinned) is
