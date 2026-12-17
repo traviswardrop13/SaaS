@@ -528,7 +528,7 @@ public struct FamilyStorefrontView: View {
     private var accent: Color { EchoAction.accent }
     private var wash: Color { EchoAction.wash }
     private var selection: Color { EchoAction.selection }
-    private var outline: Color { Color(red: 0.82, green: 0.86, blue: 0.88) }
+    private var outline: Color { Color(red: 0.855, green: 0.84, blue: 0.90) }
 
     private var paper: Color {
         if isFamilyOffer { return Color(red: 1, green: 0.99, blue: 0.98) }

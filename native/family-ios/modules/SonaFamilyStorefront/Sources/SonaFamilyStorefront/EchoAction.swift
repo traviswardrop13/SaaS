@@ -5,17 +5,14 @@ import SwiftUI
 public struct EchoAction: ViewModifier {
     @Environment(\.isEnabled) private var enabled
 
-    public enum Palette { case lagoon, sky, wing }
-    public static let palette: Palette = .lagoon
-    public static var fill: Color { color(0x49e2c2, 0x45d2fa, 0x0874a7) }
-    public static var edge: Color { color(0x10ac99, 0x169fce, 0x07507e) }
-    public static var ink: Color { color(0x073d46, 0x093755, 0xffffff) }
-    public static var accent: Color { color(0x006d67, 0x006696, 0x0b5e91) }
-    public static var selection: Color { color(0xe3fbf5, 0xe4f8ff, 0xe7f2ff) }
-    public static var wash: Color { color(0xcdf9ee, 0xcdf4ff, 0xd3ebff) }
+    public static let fill = color(0x805ceb)
+    public static let edge = color(0x603dcc)
+    public static let ink = Color.white
+    public static let accent = color(0x7451d5)
+    public static let selection = color(0xf6f1ff)
+    public static let wash = color(0xf1e9ff)
 
-    private static func color(_ lagoon: UInt32, _ sky: UInt32, _ wing: UInt32) -> Color {
-        let hex = palette == .lagoon ? lagoon : (palette == .sky ? sky : wing)
+    private static func color(_ hex: UInt32) -> Color {
         return Color(red: Double(hex >> 16) / 255, green: Double((hex >> 8) & 255) / 255,
                      blue: Double(hex & 255) / 255)
     }
