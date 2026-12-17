@@ -7,6 +7,19 @@ out.mkdir(exist_ok=True, parents=True)
 def src(name):
     return (root/'SonaNativePreview/Sources'/f'{name}.swift').read_text()
 home = src('HomeView').split('private struct NativeHomeArtwork')[0].replace('import UIKit','import AppKit')
+creator = "--creator" in sys.argv
+if creator:
+    home = home.replace("#if DEBUG || SONA_STUDIO","#if CREATOR").replace('Image("echo-cheer")','assetImage("echo-cheer")')
+    home += src("StudioCatalogIdeas").split("    static let themes:")[0].replace("#if DEBUG || SONA_STUDIO","") + "}\n"
+    home += r"""
+struct StudioCatalog { static let shared = StudioCatalog(); let words = ["R":["rocket"]] }
+struct StudioDictation { static let canDictate = true }
+struct StudioShelfItems {
+    var create: (@MainActor (String) -> (@MainActor () -> Void)?)? = { _ in {} }
+    var starter: (@MainActor (String, Int) -> (@MainActor () -> Void)?)? = { _,_ in {} }
+}
+extension EnvironmentValues { var studioShelf: StudioShelfItems? { StudioShelfItems() } }
+"""
 for image in ('buddy.asset', 'story.game.cover','recentGame?.cover','image).resizable()'):
     home = home.replace('Image('+image, 'assetImage('+image)
 gallery = src('GamesView').split('struct GamesView:')[0]
@@ -52,6 +65,9 @@ struct DailyBoardView: View { let daily:DailyArcadeContext; var body:some View {
                     .frame(width:CGFloat(w),height:CGFloat(h))
                 let render = ImageRenderer(content:content)
                 guard let cg = render.cgImage else { fatalError() }
+                let check = NSBitmapImageRep(cgImage: cg)
+                let colors = Set((0..<cg.height).map { y in check.colorAt(x:cg.width / 2, y:y)?.description ?? "" })
+                precondition(colors.count > 6, "Blank render at width " + String(w))
                 let png = NSBitmapImageRep(cgImage:cg).representation(using:.png,properties:[:])!
                 try png.write(to:output.appendingPathComponent("home-\(w)-\(n).png"))
             }
@@ -64,6 +80,7 @@ with tempfile.TemporaryDirectory() as folder:
     (path/'home.swift').write_text(swift)
     plugin = Path(subprocess.check_output(['xcrun','--sdk','macosx','--show-sdk-platform-path'], text=True).strip()) / 'Developer/usr/lib/swift/host/plugins/libSwiftUIMacros.dylib'
     options = ['-load-plugin-library', str(plugin)] if plugin.exists() else []
+    if creator: options += ["-DCREATOR"]
     subprocess.run(['swiftc',*options,'-parse-as-library','-module-cache-path',str(out/'cache'),str(path/'home.swift'),'-o',str(path/'sample')],check=True,cwd=root)
     subprocess.run([path/'sample',out.resolve()],check=True,cwd=root)
 print('Rendered three Home states at 320, 390 and 768 points in',out)

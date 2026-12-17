@@ -2,6 +2,38 @@
 /// Editable, fictional starting points. No passages or artwork are taken from
 /// a book, and speech prompts still come from the active plan.
 enum StudioCatalogIdeas {
+    static func starters(kind: String, sound: String) -> [String] {
+        guard StudioCatalog.shared.words[sound]?.isEmpty == false else { return [] }
+        switch kind {
+        case "game":
+            return [
+                "Build a dinosaur race for \(sound). Swipe to the finish!",
+                "Make a space game for \(sound). Tap and drag with a robot.",
+                "Build a game for \(sound). Tap to help a whale in the ocean.",
+                "Build a castle game for \(sound). Drag a purple dragon."
+            ]
+        case "book":
+            return [
+                "Write a book for \(sound) about a puppy solving a forest mystery.",
+                "Write a book for \(sound) about a unicorn party at a castle.",
+                "Write a book for \(sound) about a turtle rescue under the sea.",
+                "Write a book for \(sound) about a robot racing through space."
+            ]
+        default:
+            return []
+        }
+    }
+
+    // Infer only an unambiguous format from a parent's text or dictation.
+    // The selected practice sound and any assignment always stay in control.
+    static func formatHint(in text: String) -> String? {
+        let words = Set(text.lowercased().prefix(600).split { !$0.isLetter })
+        let game = !words.isDisjoint(with: ["game", "games"])
+        let book = !words.isDisjoint(with: ["book", "books", "story", "storybook", "storybooks"])
+        guard game != book else { return nil }
+        return book ? "book" : "game"
+    }
+
     static let themes: [(String, String)] = [
         ("Dinosaur rescue", "Set it in a dinosaur valley and help a lost hatchling get home."),
         ("Underwater", "Take it underwater with a friendly octopus and a glowing coral cave."),

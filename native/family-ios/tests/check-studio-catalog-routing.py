@@ -95,6 +95,7 @@ enum FamilyHomework {
 
     var preparedShelfToken: UUID?
     var newActivityKind: String? { newStudioRequest?.kind }
+    var starterIdea: String? { newStudioRequest?.prompt }
     var draft, remix: StudioActivity?
     var maker = StudioMaker()
     let original = StudioOriginalDocument()
@@ -123,6 +124,12 @@ enum FamilyHomework {
         records.isPreview = false
         records.activeID?.origin = .website
         precondition(records.studioOwner == nil)
+        precondition(newStudioAction("game", starter: -1) == nil && newStudioAction("book", starter: 99) == nil)
+        let outdatedIdea = newStudioAction("book", starter: 0)!
+        precondition(StudioCatalogIdeas.formatHint(in:"Write a storybook about a whale") == "book")
+        precondition(StudioCatalogIdeas.formatHint(in:"Build a GAME about rockets") == "game")
+        precondition(StudioCatalogIdeas.formatHint(in:"Make a game and book") == nil)
+        precondition(StudioCatalogIdeas.formatHint(in:"A bookmark") == nil)
         let makeBook = newStudioAction("book")!
         let makeGame = newStudioAction("game")!
         precondition(newStudioAction("unknown") == nil)
@@ -133,6 +140,7 @@ enum FamilyHomework {
         precondition(newStudioAction("book") == nil && newStudioAction("game") == nil)
         studioFocus = .init(sound: "S", position: "i", assignedWords: [])
         makeBook()
+        outdatedIdea()
         precondition(sheet == nil)
         studioFocus = .init(sound: "R", position: "i", assignedWords: [])
         studio.storageFailed = true
@@ -223,8 +231,27 @@ enum FamilyHomework {
             for kind in ["game", "book"] {
                 original.clear()
                 maker = StudioMaker()
+                for i in 0..<4 {
+                    preparedShelfToken = nil
+                    newStudioAction(kind, starter: i)!()
+                    precondition(sheet == .studioCatalog)
+                    prepareShelfDraft()
+                    precondition(original.kind == kind && original.current == nil && !original.busy)
+                    precondition(original.idea == StudioCatalogIdeas.starters(kind:kind, sound:sound)[i])
+                    _ = try original.proposal(defaultSound:sound, choices:sounds, privateLabel:"PrivateStudent")
+                    original.idea = "Keep this edit"
+                    prepareShelfDraft()
+                    precondition(original.idea == "Keep this edit")
+                    original.clear()
+                    prepareShelfDraft()
+                    precondition(original.idea.isEmpty)
+                    sheet = nil
+                    original.clear()
+                }
+                preparedShelfToken = nil
                 newStudioAction(kind)!()
                 prepareShelfDraft()
+                precondition(original.idea.isEmpty)
                 original.idea = "A dinosaur helps a friend on a rocket."
                 let brief = try original.proposal(defaultSound: newStudioRequest!.focus.sound, choices: sounds,
                                                   privateLabel: "PrivateStudent")
@@ -266,7 +293,7 @@ enum FamilyHomework {
             }
         }
         print("PASS", requests, "catalog request variations, stale taps, active child, locked content, seasonal dates and found adventures")
-        print("PASS", sounds.count * 2, "blank game/book starts, restore, reset, Premium grants and family isolation")
+        print("PASS", sounds.count * 2, "blank game/book starts, 144 editable suggestions, restore, reset, Premium grants and family isolation")
     }
 }
 """

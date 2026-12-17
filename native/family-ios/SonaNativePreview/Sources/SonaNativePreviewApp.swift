@@ -666,7 +666,8 @@ struct SonaNativePreviewApp: App {
         let seats = studioSeats
         let stars = Dictionary(uniqueKeysWithValues:seats.map { ($0.activity.id, studio.page(for:$0)?.stars ?? 0) })
         return StudioShelfItems(activities: studioActivities, therapistIDs: Set(studio.shared.map(\.id)), stars: stars,
-                                create: newStudioAction, customize: catalogAction) { activity in
+                                create: { newStudioAction($0) },
+                                starter: { newStudioAction($0, starter: $1) }, customize: catalogAction) { activity in
             guard experience == nil, sheet == nil, !reminderExiting, records.activeID != nil,
                   studioContext == current, studioActivities.contains(activity),
                   let seat = seats.first(where: { $0.activity == activity }),
@@ -679,22 +680,31 @@ struct SonaNativePreviewApp: App {
         let owner: StudioOwner
         let focus: StudioFocus
         let kind: String
+        let starter: Int?
+
+        var prompt: String? {
+            guard let starter else { return nil }
+            let ideas = StudioCatalogIdeas.starters(kind: kind, sound: focus.sound)
+            return ideas.indices.contains(starter) ? ideas[starter] : nil
+        }
     }
 
-    private func newStudioStart(_ kind: String) -> StudioNewRequest? {
+    private func newStudioStart(_ kind: String, starter: Int? = nil) -> StudioNewRequest? {
         guard kind == "book" || kind == "game", let scope = studioContext,
               studio.context == scope, !studio.storageFailed else { return nil }
         let focus = studioFocus
         guard focus.covers(FamilyHomework.localDay(Date())),
               focus.allowsCreation(kind: kind, sound: focus.sound) else { return nil }
-        return StudioNewRequest(owner: scope.owner, focus: focus, kind: kind)
+        let request = StudioNewRequest(owner: scope.owner, focus: focus, kind: kind, starter: starter)
+        guard starter == nil || request.prompt != nil else { return nil }
+        return request
     }
 
-    private func newStudioAction(_ kind: String) -> (@MainActor () -> Void)? {
-        guard let request = newStudioStart(kind) else { return nil }
+    private func newStudioAction(_ kind: String, starter: Int? = nil) -> (@MainActor () -> Void)? {
+        guard let request = newStudioStart(kind, starter: starter) else { return nil }
         return { [self] in
             guard sheet == nil, experience == nil, !reminderExiting,
-                  newStudioStart(kind) == request else { return }
+                  newStudioStart(kind, starter: starter) == request else { return }
             catalogRequest = nil
             newStudioRequest = request
             sheet = .studioCatalog
@@ -991,9 +1001,10 @@ struct SonaNativePreviewApp: App {
                             !reminderExiting && catalogStart(request.source) == request
                     })
             } else if let request = newStudioRequest, let entry = studioEntry,
-                      newStudioStart(request.kind) == request {
+                      newStudioStart(request.kind, starter: request.starter) == request {
                 StudioCatalogGate(entry: entry)
                     .environment(\.studioNewActivityKind, request.kind)
+                    .environment(\.studioStarter, request.prompt)
             } else {
                 VStack(spacing: 16) {
                     Text("This activity is no longer available for the current practice plan.")

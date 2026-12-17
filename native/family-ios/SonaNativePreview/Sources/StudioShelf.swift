@@ -17,6 +17,7 @@ struct StudioShelfItems {
     var stars: [String:Int] = [:]
     // Creation shortcuts only request the grown-ups check, never the editor or store.
     var create: (@MainActor (String) -> (@MainActor () -> Void)?)? = nil
+    var starter: (@MainActor (String, Int) -> (@MainActor () -> Void)?)? = nil
     var customize: (@MainActor (StudioCatalogSource) -> (@MainActor () -> Void)?)? = nil
     let open: @MainActor (StudioActivity) -> Void
 }
@@ -34,6 +35,10 @@ private enum StudioNewActivityKindKey: EnvironmentKey {
     static let defaultValue: String? = nil
 }
 
+private enum StudioStarterKey: EnvironmentKey {
+    static let defaultValue: String? = nil
+}
+
 private enum StudioEntryKey: EnvironmentKey {
     static let defaultValue: StudioEntry? = nil
 }
@@ -43,6 +48,11 @@ private enum StudioShelfKey: EnvironmentKey {
 }
 
 extension EnvironmentValues {
+    var studioStarter: String? {
+        get { self[StudioStarterKey.self] }
+        set { self[StudioStarterKey.self] = newValue }
+    }
+
     var studioNewActivityKind: String? {
         get { self[StudioNewActivityKindKey.self] }
         set { self[StudioNewActivityKindKey.self] = newValue }

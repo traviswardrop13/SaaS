@@ -28,6 +28,7 @@ private typealias Ink = StudioEditorInk
     @FocusState private var typing: Bool
     @State private var approval: Approval?
     @State private var confirmReset = false
+    @State private var inferredFormat: String?
     @State private var sending = false
     @State private var onDevice = false
     #if DEBUG && !SONA_STUDIO_SALES
@@ -235,6 +236,14 @@ private typealias Ink = StudioEditorInk
             moveTo(project.current == nil || catalogSession != nil ? "studio-mode" : "original-revision")
         }
         .onChange(of:typing) { if $0 { moveTo("original-compose") } }
+        .onChange(of:project.idea) { direction in
+            guard draft == nil, catalogSession == nil else { return }
+            let hint = StudioCatalogIdeas.formatHint(in: direction)
+            defer { inferredFormat = hint }
+            if let hint, hint != inferredFormat, focus.allowsCreation(kind: hint, sound: sound) {
+                project.kind = hint
+            }
+        }
         .onChange(of:project.busy) { busy in
             if busy { moveTo("original-wait") }
             else { sending = false; onDevice = false }
@@ -309,13 +318,24 @@ private typealias Ink = StudioEditorInk
         .clipShape(RoundedRectangle(cornerRadius:24,style:.continuous))
     }
 
+    private func select(kind newKind: String, sound newSound: String) {
+        let current = StudioCatalogIdeas.starters(kind:kind, sound:sound)
+        let revised = StudioCatalogIdeas.starters(kind:newKind, sound:newSound)
+        if let index = current.firstIndex(of: project.idea), revised.indices.contains(index) {
+            project.idea = revised[index]
+        }
+        project.kind = newKind
+        project.sound = newSound
+        project.error = nil
+    }
+
     private var settings: some View {
         VStack(alignment:.leading,spacing:10) {
             if let start = catalogSession?.start {
                 Label("Practice sound · \(start.focus.sound)", systemImage: "waveform")
                     .font(.headline).foregroundStyle(Ink.ink)
             } else {
-                Picker("Make a",selection:$project.kind) {
+                Picker("Make a",selection:Binding(get:{project.kind}, set:{ select(kind:$0, sound:sound) })) {
                     Text("Game").tag("game")
                     Text("Storybook").tag("book")
                 }.pickerStyle(.segmented).accessibilityIdentifier("original-kind")
@@ -324,7 +344,7 @@ private typealias Ink = StudioEditorInk
                     Spacer()
                     Menu {
                         ForEach(choices,id:\.self) { value in
-                            Button(value) { project.sound=value }
+                            Button(value) { select(kind:kind, sound:value) }
                         }
                     } label: {
                         Label(sound.isEmpty ? "Choose" : sound,systemImage:"waveform").font(.headline)
@@ -351,51 +371,28 @@ private typealias Ink = StudioEditorInk
     }
 
     private var suggestions: [(String,String)] {
+        if draft == nil {
+            if catalogSession != nil { return StudioCatalogIdeas.themes }
+            return StudioCatalogIdeas.starters(kind:kind,sound:sound).map { ($0,$0) }
+        }
         if builderOnly {
-            if draft != nil {
-                return book ? [
-                    ("New setting", "Take them to the snowy hills."),
-                    ("New hero", "Make the hero a robot."),
-                    ("Surprise", "Turn it into a party.")
-                ] : [
-                    ("Change a move", "Make round two a tap."),
-                    ("New hero", "Make the hero a robot."),
-                    ("Easier", "Make it easier and use only taps.")
-                ]
-            }
-            if catalogSession == nil {
-                return book ? [
-                    ("Castle mystery", "A purple dragon and a unicorn solve a mystery in a castle."),
-                    ("Ocean rescue", "A whale and a turtle rescue a mermaid underwater.")
-                ] : [
-                    ("Dino race", "Drag and swipe to race a dinosaur and a car in space."),
-                    ("Color a castle", "Make a coloring game with a unicorn and a dragon in a castle.")
-                ]
-            }
-        }
-        if draft != nil {
             return book ? [
-                ("New ending","Keep the beginning. Make the second ending funny and give the smallest character a surprise."),
-                ("Change the art","Keep the story, but turn the sky from daylight to sunset as the pages turn.")
+                ("New setting", "Take them to the snowy hills."),
+                ("New hero", "Make the hero a robot."),
+                ("Surprise", "Turn it into a party.")
             ] : [
-                ("Change a rule","Now make the first tap light something up and the next move unlock a hidden passage."),
-                ("Add a twist","On the last round, make players put the pieces in reverse order."),
-                ("Easier","Keep the goal but make the objects bigger and use only taps.")
+                ("Change a move", "Make round two a tap."),
+                ("New hero", "Make the hero a robot."),
+                ("Easier", "Make it easier and use only taps.")
             ]
         }
-        if catalogSession != nil {
-            return StudioCatalogIdeas.themes
-        }
-        if book {
-            return [
-                ("Sky bakery","A sleepy baker makes a cloud float away. Let the reader choose whether to chase it or bake another."),
-                ("Tide pool","A tiny crab collects moonlight in a shell. Give the reader two different ways to share it.")
-            ]
-        }
-        return [
-            ("Lightning garden","Tap a cloud to charge a raindrop. Drag it onto a seed to grow a glowing flower. The last round needs two colors."),
-            ("Moon train","Swipe to turn the moon into a station, then load animals onto a train in the order they light up."),
-            ("Coral choir","Wake the sea creatures in the right order to form a choir. Make the final creature change the sky.")
+        return book ? [
+            ("New ending","Keep the beginning. Make the second ending funny and give the smallest character a surprise."),
+            ("Change the art","Keep the story, but turn the sky from daylight to sunset as the pages turn.")
+        ] : [
+            ("Change a rule","Now make the first tap light something up and the next move unlock a hidden passage."),
+            ("Add a twist","On the last round, make players put the pieces in reverse order."),
+            ("Easier","Keep the goal but make the objects bigger and use only taps.")
         ]
     }
 
@@ -456,24 +453,33 @@ private typealias Ink = StudioEditorInk
 
     private var ideaField: some View {
         VStack(alignment:.leading,spacing:10) {
-            ScrollView(.horizontal,showsIndicators:false) {
-                HStack {
-                    ForEach(suggestions.indices,id:\.self) { i in
-                        Button(suggestions[i].0) {
-                            if let start = catalogSession?.start, draft == nil {
-                                project.idea = start.themedIdea(suggestions[i].1, editing: project.idea,
-                                                               themes: suggestions.map { $0.1 })
-                            } else {
-                                project.idea=suggestions[i].1
+            let examples = suggestions
+            if !examples.isEmpty {
+                ScrollView(.horizontal,showsIndicators:false) {
+                    HStack {
+                        ForEach(examples.indices,id:\.self) { i in
+                            Button {
+                                if let start = catalogSession?.start, draft == nil {
+                                    project.idea = start.themedIdea(examples[i].1, editing: project.idea,
+                                                                   themes: examples.map { $0.1 })
+                                } else {
+                                    project.idea = examples[i].1
+                                }
+                                project.error = nil
+                            } label: {
+                                Text(examples[i].0)
+                                    .multilineTextAlignment(.leading)
+                                    .frame(maxWidth: 215, alignment: .leading)
+                                    .fixedSize(horizontal:false, vertical:true)
+                                    .padding(.horizontal,12).padding(.vertical,8).frame(minHeight:44)
+                                    .background(Ink.mint, in:RoundedRectangle(cornerRadius:16))
                             }
-                            project.error=nil
+                            .font(.subheadline.bold()).buttonStyle(.plain)
+                            .accessibilityHint("Puts an editable suggestion in the message box.")
                         }
-                        .font(.subheadline.bold()).buttonStyle(.plain)
-                        .padding(.horizontal,13).frame(minHeight:44).background(Ink.mint,in:Capsule())
-                        .accessibilityHint("Puts an editable suggestion in the message box.")
                     }
-                }
-            }.disabled(!editing)
+                }.disabled(!editing)
+            }
             VStack(spacing:2) {
                 ZStack(alignment:.topLeading) {
                     TextEditor(text:$project.idea)
@@ -496,7 +502,9 @@ private typealias Ink = StudioEditorInk
                             else {
                                 dictation.start { words in
                                     if words.isEmpty { project.error="I couldn’t hear that. Try again or type the idea." }
-                                    else { project.idea += (project.idea.isEmpty ? "" : " ") + words }
+                                    else if draft == nil && catalogSession == nil && examples.contains(where: { $0.1 == project.idea }) {
+                                        project.idea = words
+                                    } else { project.idea += (project.idea.isEmpty ? "" : " ") + words }
                                 }
                             }
                         } label: {

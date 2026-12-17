@@ -33,6 +33,7 @@ import SonaSpeechCore
     }
 
     @Environment(\.studioNewActivityKind) private var newActivityKind
+    @Environment(\.studioStarter) private var starterIdea
     @Environment(\.studioCatalogSession) private var catalogSession
     @Environment(\.studioPassport) private var passport
     @Environment(\.scenePhase) private var scenePhase
@@ -722,6 +723,8 @@ import SonaSpeechCore
               original.current == nil, original.idea.isEmpty, draft == nil, remix == nil,
               let kind = newActivityKind, kind == "book" || kind == "game" else { return }
         original.kind = kind
+        // Only prefill the first visit. Reset and restore must respect a parent's edits.
+        if preparedShelfToken == nil, let starterIdea { original.idea = starterIdea }
         if kind == "book" { maker.mode = "book" }
         preparedShelfToken = original.tokenForReset
     }
@@ -1055,9 +1058,11 @@ struct StudioAction: ButtonStyle {
     @Published private(set) var busy = false
     private var listening: Task<Void, Never>?
     private var discard = false
-    private let recognizer = SFSpeechRecognizer(locale: Locale(identifier: "en-US"))
+    private static let recognizer = SFSpeechRecognizer(locale: Locale(identifier: "en-US"))
 
-    var available: Bool {
+    var available: Bool { Self.canDictate }
+
+    static var canDictate: Bool {
         AVAudioSession.sharedInstance().recordPermission == .granted &&
         SFSpeechRecognizer.authorizationStatus() == .authorized &&
         recognizer?.supportsOnDeviceRecognition == true

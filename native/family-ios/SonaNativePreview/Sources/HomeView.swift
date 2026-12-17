@@ -49,6 +49,11 @@ struct HomeView: View {
 
     @Environment(\.dynamicTypeSize) private var typeSize
 
+    #if DEBUG || SONA_STUDIO
+    @Environment(\.studioShelf) private var shelf
+    @State private var starterIndex = 0
+    #endif
+
     var body: some View {
         GeometryReader { screen in
             let compact = screen.size.height < 670
@@ -70,7 +75,7 @@ struct HomeView: View {
             ViewThatFits(in: .vertical) {
                 contents(compact: compact, artHeight: cover)
                 contents(compact: compact, artHeight: min(cover, 146))
-                contents(compact: compact, artHeight: 92)
+                contents(compact: true, artHeight: 92)
                 ScrollView { contents(compact: compact, artHeight: 92) }
             }
         } else {
@@ -82,7 +87,7 @@ struct HomeView: View {
     }
 
     private func contents(compact: Bool, artHeight: CGFloat) -> some View {
-        VStack(alignment: .leading, spacing: compact ? 10 : 14) {
+        VStack(alignment: .leading, spacing: compact ? 6 : 14) {
             header
 
             if !targetSound.isEmpty || goal != nil {
@@ -97,13 +102,23 @@ struct HomeView: View {
                 .foregroundStyle(SonaPalette.teal)
             }
 
-            DailyArcadeTile()
-
-            if let dailyStory {
-                adventureCard(dailyStory, height: artHeight)
-            } else if hasGames {
-                gameHero(compact: compact)
+            #if DEBUG || SONA_STUDIO
+            if let shelf, let create = shelf.create?("game"),
+               !StudioCatalogIdeas.starters(kind: "game", sound: targetSound.uppercased()).isEmpty {
+                createCard(shelf, open: create, compact: compact)
+                if let dailyStory {
+                    adventureLink(dailyStory, compact: compact)
+                } else if hasGames, recentGame == nil {
+                    paintedLink("Games", image: "home-arcade", accent: SonaPalette.lavender,
+                                compact: true, identifier: "home-games") { onOpen(.games) }
+                }
+                DailyArcadeTile(compact: compact)
+            } else {
+                dailyFeature(compact: compact, artHeight: artHeight)
             }
+            #else
+            dailyFeature(compact: compact, artHeight: artHeight)
+            #endif
 
             if typeSize.isAccessibilitySize {
                 VStack(spacing: 10) { paintedLinks(compact: true) }
@@ -133,6 +148,106 @@ struct HomeView: View {
         .frame(maxWidth: 560)
         .frame(maxWidth: .infinity)
     }
+
+    @ViewBuilder
+    private func dailyFeature(compact: Bool, artHeight: CGFloat) -> some View {
+        DailyArcadeTile()
+        if let dailyStory {
+            adventureCard(dailyStory, height: artHeight)
+        } else if hasGames {
+            gameHero(compact: compact)
+        }
+    }
+
+    #if DEBUG || SONA_STUDIO
+    // Home exposes fictional prompts only. Free text and voice input stay
+    // behind the same parent check and Premium gate as the shelf editor.
+    private func createCard(_ shelf: StudioShelfItems, open: @escaping @MainActor () -> Void, compact: Bool) -> some View {
+        let sound = targetSound.uppercased()
+        let count = StudioCatalogIdeas.starters(kind: "game", sound: sound).count
+        let canDictate = StudioDictation.canDictate
+        return VStack(alignment: .leading, spacing: compact ? 5 : 10) {
+            HStack(spacing: 8) {
+                Image("echo-cheer").resizable().scaledToFit()
+                    .frame(width: compact ? 46 : 58, height: compact ? 46 : 58).accessibilityHidden(true)
+                Text("What should we make?")
+                    .font(.system(compact ? .headline : .title3, design: .rounded).weight(.heavy))
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityAddTraits(.isHeader)
+                Spacer(minLength: 0)
+                Button {
+                    starterIndex = (starterIndex + 1) % max(1, count)
+                } label: {
+                    Image(systemName: "shuffle").font(.headline).frame(width: 44, height: 44)
+                        .background(.white.opacity(0.7), in: Circle())
+                }.buttonStyle(SonaPressStyle()).accessibilityLabel("Show more ideas")
+                    .accessibilityIdentifier("home-studio-shuffle")
+            }
+            Button(action: open) {
+                HStack(spacing: 8) {
+                    Image(systemName: "sparkles").foregroundStyle(SonaPalette.teal)
+                    Text(canDictate ? "Type or speak an idea" : "Type your own idea")
+                        .font(.system(.body, design: .rounded).weight(.semibold))
+                        .fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 0)
+                    Image(systemName: canDictate ? "mic.fill" : "pencil")
+                        .foregroundStyle(.white).frame(width: 34, height: 34)
+                        .background(SonaPalette.teal, in: Circle())
+                }
+                .padding(.leading, 14).padding(.trailing, 7).padding(.vertical, 7)
+                .background(.white, in: RoundedRectangle(cornerRadius: 22))
+                .overlay(RoundedRectangle(cornerRadius: 22).stroke(SonaPalette.teal.opacity(0.27)))
+            }
+            .buttonStyle(SonaPressStyle()).accessibilityHint("Open the parent check to create a game or storybook.")
+            .accessibilityIdentifier("home-studio-idea")
+            ForEach(["game", "book"], id: \.self) { kind in
+                let ideas = StudioCatalogIdeas.starters(kind: kind, sound: sound)
+                if ideas.indices.contains(starterIndex), let choose = shelf.starter?(kind, starterIndex) {
+                    Button(action: choose) {
+                        HStack(spacing: 10) {
+                            Image(systemName: kind == "book" ? "book.fill" : "gamecontroller.fill")
+                                .font(.body).frame(width: 34, height: 34)
+                                .background(kind == "book" ? SonaPalette.yellow : SonaPalette.lavender, in: Circle())
+                                .accessibilityHidden(true)
+                            Text(ideas[starterIndex]).font(.system(.subheadline, design: .rounded).weight(.semibold))
+                                .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+                            Spacer(minLength: 0)
+                            Image(systemName: "arrow.up.left").font(.footnote.bold()).foregroundStyle(SonaPalette.teal)
+                        }
+                        .padding(.horizontal, 10).padding(.vertical, compact ? 6 : 9)
+                        .frame(minHeight: 44).background(.white.opacity(0.82), in: RoundedRectangle(cornerRadius: 17))
+                    }.buttonStyle(SonaPressStyle())
+                        .accessibilityHint("Open this idea in the parent editor. You can change it first.")
+                        .accessibilityIdentifier("home-studio-" + kind)
+                }
+            }
+        }
+        .padding(compact ? 9 : 15)
+        .background(LinearGradient(colors: [Color(red: 0.71, green: 0.92, blue: 1), SonaPalette.mint],
+                                   startPoint: .topLeading, endPoint: .bottomTrailing),
+                    in: RoundedRectangle(cornerRadius: 26))
+    }
+
+    private func adventureLink(_ story: DailyStory, compact: Bool) -> some View {
+        let complete = dailyProgress.next == .finished
+        return Button(action: onAdventure) {
+            HStack(spacing: 12) {
+                Image(story.game.cover).resizable().scaledToFill().frame(width: compact ? 34 : 44, height: compact ? 34 : 44)
+                    .clipShape(RoundedRectangle(cornerRadius: 12)).accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Daily Adventure").font(.system(.subheadline, design: .rounded).bold())
+                    Text(complete ? "Completed today" : dailyProgress.pagesRead > 0 ? dailyProgress.shortcut : story.title)
+                        .font(.footnote).foregroundStyle(SonaPalette.muted).fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 0)
+                Image(systemName: complete ? "checkmark.circle.fill" : storyAccess ? "chevron.right" : "lock.fill")
+                    .foregroundStyle(SonaPalette.teal)
+            }.padding(.leading, 8).padding(.trailing, 16).padding(.vertical, compact ? 5 : 7)
+                .background(.white, in: RoundedRectangle(cornerRadius: 18))
+        }.buttonStyle(SonaPressStyle()).disabled(complete)
+            .accessibilityIdentifier("home-adventure")
+    }
+    #endif
 
     @ViewBuilder
     private var practiceStatus: some View {
@@ -325,7 +440,7 @@ struct HomeView: View {
         Button(action: action) {
             VStack(alignment: .leading, spacing: 0) {
                 // Size the buttons from their available width, not the artwork's intrinsic width.
-                accent.frame(height: compact ? 58 : 82)
+                accent.frame(height: compact ? 46 : 82)
                     .overlay {
                         Image(image).resizable().aspectRatio(contentMode: fitsArtwork ? .fit : .fill)
                     }
