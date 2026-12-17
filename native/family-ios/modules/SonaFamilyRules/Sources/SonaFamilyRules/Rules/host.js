@@ -306,6 +306,7 @@
         const booksTag = Sona.isFree() ? "Free" : booksOpen ? "Included" : freeBooks ?
             (freeBooks === 1 ? "1 free book" : freeBooks + " free books") : "Premium";
         function game(key) {
+            if (!key) return null;
             const act = Sona.gameAct(key);
             return act && !act.comingSoon && act.available !== false ? act : null;
         }
@@ -361,6 +362,7 @@
             playStyle: Sona.playStyle(),
             buddy: Sona.buddyId(),
             goal: Sona.dayGoal(),
+            practiceDates: Sona.practiceDates(),
             ring: Sona.todayRing(),
             weekReps: Sona.weekReps(0),
             parentProgress: parentProgress(),

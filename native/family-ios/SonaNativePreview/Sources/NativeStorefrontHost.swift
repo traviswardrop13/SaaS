@@ -24,7 +24,7 @@ struct NativeStorefrontHost: View {
         self.headline = name.isEmpty ? "Unlock every game" : "Unlock every game for \(name)"
         self.setupCopy = setupPlan.map { plan in
             var covers: [Image] = []
-            if let id = plan.firstGameID, let game = NativeGame.allCases.first(where: { $0.shippingID == id }) {
+            if let id = plan.firstGameID, let game = NativeGame.featured.first(where: { $0.shippingID == id }) {
                 covers.append(Image(game.cover))
             }
             if plan.format == "story" || plan.format == "both", !plan.recommendedBookID.isEmpty,

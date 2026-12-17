@@ -1,4 +1,4 @@
-"""Run the iPhone scene's collision, swipe, life, power and finale code on macOS.
+"""Drive the actual endless SpriteKit engine under a deterministic clock on macOS.
 
 Use 'python3 tests/fruit-checks.py [project]'. The only substitutes are macOS
 art loading, a touch with supplied coordinates and a record spy.
@@ -23,193 +23,141 @@ class NativeArcadeRoundRecord {
 }
 func sprite(named name: String) -> SKSpriteNode {
     let dir = URL(fileURLWithPath: CommandLine.arguments[1]+"/"+name+".imageset")
+    if let web = NSImage(contentsOfFile:CommandLine.arguments[1]+"/../../Artwork/crafted/"+name+".webp") {return SKSpriteNode(texture:SKTexture(image:web))}
     let file = try! FileManager.default.contentsOfDirectory(at:dir, includingPropertiesForKeys:nil).first{ ["png","jpg"].contains($0.pathExtension) }!
     return SKSpriteNode(texture:SKTexture(image:NSImage(contentsOf:file)!))
 }
 '''
-test = '''
+test = r'''
 extension FruitSliceScene {
-    @MainActor func validateLightning(_ level: Int, reduced: Bool) -> Set<String> {
-        var failures = Set<String>()
+    @MainActor func checkControls() {
+        let spy = NativeArcadeRoundRecord()
+        configure(level: 1, record: spy)
+        var hearts: [Int] = []
+        onHearts = { hearts.append($0) }
+        prepareArtwork()
+        prepareHearts(3)
+        enablesLives = true
+        accessibleSlice()
+        precondition(spy.row == 1 && childNode(withName:"swipe-guide") == nil)
+
+        throwFruit(gold:true)
+        let slow = NativeArcadePowerEffect(speed:0.75,revision:1,live:true,slowing:true)
+        spawnTime = 10
+        setPower(slow)
+        update(0)
+        update(0.1)
+        precondition(abs(fruit[0].age - 0.075) < 0.001 && abs(spawnTime - 9.925) < 0.001)
+        let airborne = fruit[0].node.position
+        setPower(.init(speed:0,live:true))
+        update(15)
+        accessibleSlice()
+        setPower(slow)
+        update(30)
+        precondition(fruit[0].node.position == airborne && spy.row == 1)
+        var now = 30.0
+        func nextFrame() { now += 0.1; update(now) }
+        func expire() {
+            for i in fruit.indices { fruit[i].age = fruit[i].duration }
+            nextFrame()
+            precondition(fruit.isEmpty)
+        }
+        expire()
+        precondition(hearts == [3] && spy.row == 1)
+
+        throwFruit()
+        throwFruit()
+        fruit[0].node.position = CGPoint(x:95,y:135)
+        fruit[1].node.position = CGPoint(x:170,y:210)
+        let swipe = UITouch()
+        swipe.point = CGPoint(x:50,y:90)
+        touchesBegan([swipe],with:nil)
+        swipe.point = CGPoint(x:210,y:250)
+        touchesEnded([swipe],with:nil)
+        touchesEnded([swipe],with:nil)
+        precondition(spy.row == 3 && progress.longest == 3 && fruit.isEmpty)
+        precondition((childNode(withName:"combo") as? SKLabelNode)?.text == "2 in one swipe!")
+
+        throwFruit()
+        throwFruit()
+        throwFruit()
+        expire()
+        precondition(hearts == [3,2] && spy.row == 0 && progress.longest == 3)
+        throwFruit()
+        expire()
+        precondition(hearts == [3,2])
+        for _ in 1...2 {
+            for _ in 1...16 { nextFrame() }
+            throwFruit()
+            expire()
+        }
+        let endTime = activeTime
+        for _ in 1...30 { nextFrame() }
+        precondition(hearts == [3,2,1,0] && activeTime == endTime)
+        restart()
+        prepareHearts(3)
+        precondition(fruit.count == 1 && fruit[0].held && progress.slicedFruit == 0 && lives.hearts == 3)
+        print("PASS slow motion, pause, gold, multi-cut, cooldown, zero hearts, reset")
+    }
+
+    @MainActor func continuous(_ level: Int, hz: Int, reduced: Bool) -> Bool {
         let spy = NativeArcadeRoundRecord()
         configure(level: level, record: spy)
         setReduceMotion(reduced)
         prepareArtwork()
-        prepareHearts(2)
+        prepareHearts(3)
         enablesLives = true
-        var finishes = 0
-        onFinish = { finishes += 1 }
-        func tick(_ count: Int, at start: TimeInterval) {
-            for i in 0...count { update(start + Double(i)/60) }
+        let touch = UITouch()
+        func drag(_ p: CGPoint, _ dx: CGFloat = 40) {
+            touch.point = CGPoint(x:p.x-dx, y:p.y-dx)
+            touchesBegan([touch],with:nil)
+            touch.point = CGPoint(x:p.x+dx, y:p.y+dx)
+            touchesEnded([touch],with:nil)
         }
-        let first = fruit[0].node
-        let carry = NativeArcadePowerEffect(speed:0.55, revision:1)
-        setPower(carry, allowBurst:false)
-        setPower(carry, allowBurst:true)
-        setPower(.init(revision:1), allowBurst:true)
-        setPower(.init(suppressesAudio:true, revision:1), allowBurst:true)
-        setPower(.init(revision:1), allowBurst:true)
-        if fruit.count != 1 { failures.insert("A carried power or unanswered prompt launched a burst") }
-        let earned = NativeArcadePowerEffect(speed:0.55, revision:2)
-        setPower(earned, allowBurst:true)
-        setPower(earned, allowBurst:true)
-        let extras = fruit.filter { $0.isBonus }
-        if extras.count != 5 || extras.filter({ $0.gold }).count != 1 {
-            failures.insert("One accepted turn must launch one five-fruit fan")
-            return failures
+        let start = fruit[0].node.position
+        drag(start,0)
+        for i in 0..<(hz*5) { update(Double(i)/Double(hz)) }
+        guard spy.row == 0 && fruit.count == 1 && lives.hearts == 3 else { print("FAIL fruit moved or multiple tosses before first action"); return false }
+        drag(start)
+        guard spy.row == 1 else { return false }
+        var pace = ArcadePace()
+        var peak = 0
+        for i in 0..<(185*hz) {
+            let t = Double(i)/Double(hz)
+            pace.advance(to:t, active:true)
+            if i == hz*30 || i == hz*92 { pace.boost() }
+            setPower(.init(speed:pace.speed, live:true, slowing:pace.remaining > 0))
+            update(5+t)
+            peak = max(peak,fruit.count)
+            for item in fruit where item.node.position.y > size.height * 0.43 {
+                if item.node.position.x < 0 || item.node.position.x > size.width || item.node.position.y > size.height {return false}
+                drag(item.node.position)
+            }
+            if i > hz * 60 && spy.row <= 24 { print("FAIL Fruit run ended at",spy.row); return false }
+            // There is no SKView display link under this harness to execute
+            // removeFromParent fade actions. Purge transient effects only.
+            for node in children where node.hasActions() && !fruit.contains(where:{ $0.node === node }) { node.removeFromParent() }
         }
-        isPaused = true
-        tick(60, at:0)
-        if progress.slicedFruit != 0 || wavePlay > 0 { failures.insert("Paused scene advanced") }
-        isPaused = false
-        resetClock()
-        tick(36, at:10)
-        if progress.bonusSliced != 3 || spy.row != 3 { failures.insert("Lightning did not split three bonus fruit exactly once") }
-        if !fruit.contains(where: { $0.node === first }) || progress.wavePoints != 0 || progress.normalSliced != 0 ||
-            finishes != 0 || lives.hearts != 2 || progress.giantCuts != 0 { failures.insert("Lightning changed ordinary play") }
-        if !fruit.contains(where: { $0.gold && $0.isBonus }) { failures.insert("Golden bonus lost") }
-        if children.contains(where: { $0.name == "super-slice-bolt" }) == reduced {
-            failures.insert("Full sweep must be drawn only with motion on")
-        }
-        let count = thrown
-        setPower(carry, allowBurst:true)
-        setPower(earned, allowBurst:true)
-        if thrown != count { failures.insert("Replayed or older revision launched again") }
-        restart()
-        setPower(.init(speed:0.55, revision:3),allowBurst:true)
-        setPower(.init(revision:3),allowBurst:true)
-        tick(36, at:20)
-        if progress.bonusSliced > 0 { failures.insert("A cancelled power still struck") }
-        restart()
-        setPower(.init(speed:0.55, revision:4),allowBurst:true)
-        // Remove a target with a real swipe immediately before the arc.
-        let p = fruit.first(where:{ $0.isBonus })!.node.position
-        let t = UITouch()
-        t.point = CGPoint(x:p.x-10,y:p.y)
-        touchesBegan([t],with:nil)
-        t.point = CGPoint(x:p.x+10,y:p.y)
-        touchesEnded([t],with:nil)
-        if progress.bonusSliced != 1 { failures.insert("Fan overlaps before the first strike") }
-        tick(36,at:30)
-        if progress.bonusSliced != 3 { failures.insert("Swipe before strike caused missing or duplicate cuts") }
-        restart()
-        setPower(.init(speed:0.55, revision:5), allowBurst:true)
-        progress.endNormal(at:stroke)
-        if progress.isFinale { serveFinale() }
-        reportProgress()
-        setPower(.init(speed:0.55, revision:6), allowBurst:true)
-        tick(36,at:40)
-        if progress.slicedFruit != 0 || progress.giantCuts != 0 || finishes != (progress.isFinale ? 0 : 1) {
-            failures.insert("A late power leaked across the end of the wave")
-        }
-        return failures
-    }
-
-    @MainActor func validate(_ level: Int) -> Set<String> {
-        var failures = Set<String>()
-        let spy = NativeArcadeRoundRecord()
-        configure(level: level, record: spy)
-        prepareArtwork()
-        precondition(jungle.parent === self && jungle.zPosition < fruit[0].node.zPosition)
-        precondition(jungle.frame.contains(CGRect(origin:.zero, size:size)))
-        var completions = 0
-        onFinish = { completions += 1 }
-        let t = UITouch()
-        func drag(_ point: CGPoint) {
-            t.point = CGPoint(x:point.x-30,y:point.y)
-            touchesBegan([t], with:nil)
-            t.point = CGPoint(x:point.x+30,y:point.y)
-            touchesEnded([t], with:nil)
-        }
-        t.point = fruit[0].node.position
-        touchesBegan([t],with:nil); touchesEnded([t],with:nil)
-        precondition(progress.slicedFruit==0)
-        // One diagonal swipe across multiple frames should never duplicate the cut.
-        drag(fruit[0].node.position)
-        precondition(spy.row == 1)
-        throwFruit(bonus:true, gold:true)
-        fruit[0].node.position = CGPoint(x:110,y:180)
-        drag(fruit[0].node.position)
-        precondition(progress.normalSliced == 1)
-        if spy.row != 2 { failures.insert("Super Slice fruit lost from streak") }
-        throwFruit(gold:true)
-        fruit[0].node.position = CGPoint(x:100,y:160)
-        drag(fruit[0].node.position)
-        var regularNeeded = 0
-        while !progress.normalEnded {
-            if fruit.isEmpty { throwFruit() }
-            fruit[0].node.position = CGPoint(x:90,y:150)
-            drag(fruit[0].node.position)
-            regularNeeded += 1
-            precondition(regularNeeded <= progress.normalGoal)
-        }
-        if regularNeeded != progress.normalGoal - 4 { failures.insert("Gold fruit only worth one wave point") }
-        if progress.giantGoal > 0 {
-            let original = size
-            size = CGSize(width:320,height:500)
-            if !frame.contains(fruit[0].node.position) { failures.insert("Watermelon offscreen after resize") }
-            size = original
-            let p = fruit[0].node.position
-            t.point = CGPoint(x:p.x-30,y:p.y)
-            touchesBegan([t],with:nil)
-            for dx in [30,-30,30] { t.point = CGPoint(x:p.x+CGFloat(dx),y:p.y); touchesMoved([t],with:nil) }
-            touchesEnded([t],with:nil)
-            precondition(progress.giantCuts == 1)
-            for _ in 1..<progress.giantGoal { drag(fruit[0].node.position) }
-        }
-        precondition(completions==1 && progress.isComplete)
-        restart()
-        precondition(jungle.parent === self && progress.slicedFruit==0 && fruit.count==1)
-        enablesLives = true
-        prepareHearts(1)
-        drag(fruit[0].node.position)
-        let beforePrompt = spy.row
-        precondition(beforePrompt > 0)
-        func drop() {
-            throwFruit()
-            let i = fruit.count - 1
-            fruit[i].node.position.y = -500
-            fruit[i].velocity.dy = -20
-        }
-        setPower(.init(speed:1, suppressesAudio:true, revision:1),allowBurst:false)
-        drop(); update(1)
-        if spy.row != beforePrompt { failures.insert("Miss during spoken power prompt cleared streak") }
-        precondition(lives.hearts == 1)
-        setPower(.init(),allowBurst:false)
-        drop(); update(2)
-        precondition(lives.hearts == 0 && spy.row == 0)
-        restoreLife()
-        precondition(lives.hearts == 3)
-        return failures
+        guard peak <= 6, spy.row == progress.slicedFruit, spy.row > 120, lives.hearts == 3 else {return false}
+        print(Int(size.width),hz,"Hz, 185 s",spy.row,"slices, peak",peak)
+        return true
     }
 }
-@main struct Demo {
-    @MainActor static func main(){
-        var failures = Set<String>()
-        for size in [CGSize(width:320,height:568),CGSize(width:390,height:844),CGSize(width:834,height:1194)] {
-            for level in 1...3 {
-                for stage in 0..<3 {
-                    let scene = FruitSliceScene(stage:stage)
-                    scene.size = size
-                    failures.formUnion(scene.validate(level))
-                    for reduced in [false,true] {
-                        let powered = FruitSliceScene(stage:stage)
-                        powered.size = size
-                        failures.formUnion(powered.validateLightning(level, reduced:reduced))
-                    }
-                }
-            }
-            print("Checked all 3 levels and waves at", size)
+@main struct Check {
+    @MainActor static func main() {
+        for (w,h,hz,level) in [(320,510,30,1), (390,755,60,2), (430,810,120,3)] {
+            let board = FruitSliceScene(stage:0)
+            board.size = CGSize(width:w,height:h)
+            guard board.continuous(level, hz:hz, reduced:hz == 60) else {exit(1)}
         }
-        for f in failures.sorted() { print("FAIL",f) }
-        if !failures.isEmpty { exit(1) }
+        FruitSliceScene(stage:0).checkControls()
     }
 }
 '''
 with tempfile.TemporaryDirectory() as work:
     path = Path(work)
     srcpath = path/'check.swift'
-    srcpath.write_text(setup+(d/'NativeArcadeDifficulty.swift').read_text()+(d/'NativeArcadeMotionClock.swift').read_text()+'struct NativeArcadePowerEffect:'+power+progress+scene+test)
+    srcpath.write_text(setup+(d/'NativeArcadeRun.swift').read_text()+'\n'+(d/'NativeArcadeDifficulty.swift').read_text()+(d/'NativeArcadeMotionClock.swift').read_text()+'struct NativeArcadePowerEffect:'+power+progress+scene+test)
     cmd = ['xcrun','swiftc','-parse-as-library','-module-cache-path',str(Path(tempfile.gettempdir())/'sona-fruit-cache'),str(srcpath),'-o',str(path/'check')]
     subprocess.run(cmd,check=True)
     sys.exit(subprocess.run([cmd[-1],str((root/'Assets.xcassets').resolve())]).returncode)

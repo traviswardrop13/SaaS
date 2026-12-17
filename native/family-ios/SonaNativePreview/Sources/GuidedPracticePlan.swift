@@ -41,7 +41,7 @@ struct GuidedPracticePlan {
 
 enum GuidedPracticeVoiceMode: Equatable { case initial, replay, slow }
 enum GuidedPracticeVoiceRequest {
-    case turn(PracticeFlowMachine.Turn, GuidedPracticeVoiceMode)
+    case turn(PracticeFlowMachine.Turn, GuidedPracticeVoiceMode, remaining: Int? = nil)
     case feedback(PracticeFlowMachine.Feedback)
     case quietNotice
 }

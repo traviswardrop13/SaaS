@@ -330,7 +330,7 @@ import SonaFamilyMigration
                 .foregroundStyle(coral).padding(.horizontal, 13).padding(.vertical, 8)
                 .background(peach, in: Capsule())
 
-            if let id = summary.firstGameID, let game = NativeGame.allCases.first(where: { $0.shippingID == id }) {
+            if let id = summary.firstGameID, let game = NativeGame.featured.first(where: { $0.shippingID == id }) {
                 activityCard(title: game.title, detail: "Game") {
                     Image(game.cover).resizable().scaledToFill()
                 }

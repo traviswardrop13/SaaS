@@ -1,14 +1,16 @@
 # Sona Family for iOS
 
-This project combines the shorter six-question setup, the 1.0.18 game fixes, Voice Powers, and the Sona Studio creator. It includes the family iPhone and iPad app and a separate Mac workshop for reviewing activities.
+This project contains the Swift family app for iPhone and iPad, Sona Studio, and a separate Mac workshop. The daily arcade is local to each player on a device.
 
 ## Try it in Debug
 
 Open `SonaNativePreview.xcodeproj` and run the SonaNativePreview scheme on an iPhone simulator. Use a fictional age-seven profile with R selected.
 
 1. In setup, check that families can choose session length without a question about days per week. An older draft on the retired question resumes at the next step.
-2. Under **Games**, tap **Voice powers** to see how an earned power changes each game. Try Fruit Slice or Feed Echo. The [power guide](Review/Power-guide.md) covers 25 games and 14 adventures. Normal access rules still apply. The standalone Powers simulator's all-access fixture lives only in the tests.
-3. Open **Grown-ups → Sona Studio → From scratch → More ways to create → Offline builder**. Try “Make a dinosaur race in space,” then “Make round two a swipe.” Review the result, save it, and return to Games to see the child's shelf. See the [creator guide](STUDIO-WORLDS.md) and [Imagine walkthrough](Review/IMAGINE.md).
+2. Under **Games**, choose Flappy Glide, Sound Sprint, Piano Tiles, Fruit Slice, Rise Up or Dino Dig. Only eligible games appear. The other built-in IDs remain decodable for existing data. Found Adventures and family-made activities stay separate.
+3. Give four distinct accepted reps and pause. Resume and give a fifth. The first move starts the run and spends a ranked try. In the five moving games, a new rep slows play before it gradually recovers. Keep moving to avoid losing hearts. In Dino Dig it widens the brush. Finish all eight discoveries.
+4. Play again, charge and finish another run. A third run is practice. Open the streak card. The board sums the higher rep count of the two ranked attempts in each game, including five reps per charge. Tries reset at local midnight. Book reps and further practice still count toward the streak. To compare two fictional players, enable **Family leaderboard settings** on each profile behind the adult check. Each must have a ranked attempt today. Otherwise the board shows personal best days.
+5. Open **Grown-ups → Sona Studio → From scratch → More ways to create → Offline builder**. Try “Make a dinosaur race in space,” then “Make round two a swipe.” Review the result, save it, and return to Games to see the child's shelf. See the [creator guide](STUDIO-WORLDS.md) and [Imagine walkthrough](Review/IMAGINE.md).
 
 ## Release settings
 
@@ -58,4 +60,4 @@ The game checks compile Swift controllers or extract the actual gesture and moti
 - Verify permission denial, recovery, backgrounding during a word and switching audio routes. A child should have to resume listening explicitly. A turn must never charge twice.
 - With a consenting adult present, compare quiet, room noise, a held sound, an unrelated word and the target spoken naturally. Check the game and the on-device practice history separately. Keep the comparison on the phone.
 - Check tapping, swiping, haptics, speaker level, frame rate and VoiceOver. Repeat on the smallest supported phone and on an iPad after rotation.
-- All six guided openings in the tested R profile ask for five attempts. One accepted sound can start play when 20 seconds of listening expires. No input stays locked. Review that existing behavior with Rachel before changing it.
+- Check all six guided openings. Silence and expiry at fewer than five accepted reps must keep the child on the charging screen with progress preserved. Confirm an interruption at the fifth rep results in a single launch and a single write.

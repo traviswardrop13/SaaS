@@ -6,7 +6,7 @@ import sys
 
 tests = Path(__file__).resolve().parent
 failures = []
-suites = ("check-model-assets", "run-setup-continuation-tests", "fruit-checks", "turn-checks",
+suites = ("curated-arcade", "daily-arcade", "arcade-session", "piano-medley", "check-model-assets", "run-setup-continuation-tests", "fruit-checks", "turn-checks",
                "arcade-checks", "play-checks", "story-checks", "voice-checks", "arcade-voice-checks",
                "voice-preview", "voice-catalog", "voice-power-checks", "voice-journey", "voice-sports", "voice-stories", "voice-makers",
                "DiscoveryChecks", "DiscoveryMeadowChecks", "MeadowSceneChecks", "StackWorkshopChecks",

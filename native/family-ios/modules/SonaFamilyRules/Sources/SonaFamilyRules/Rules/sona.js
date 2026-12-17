@@ -1126,9 +1126,8 @@
   // Match only the seven interests offered at setup. Games keep their existing
   // catalog order within the matching group and their normal access checks.
   const INTEREST_GAMES = {
-    sports: ["hoops", "soccer", "racecar"], music: ["tiles"], dinosaurs: ["dino"],
-    animals: ["run", "feed", "puppy", "fishtank"], space: ["rise", "glide", "bubbles", "space", "rocket", "stars"],
-    building: ["stack", "castle", "robot", "snowman"], food: ["slice", "feed", "pizza", "cake"]
+    sports: ["run"], music: ["tiles"], dinosaurs: ["dino"],
+    animals: ["dino", "run"], space: ["glide", "rise"], building: ["rise"], food: ["slice"]
   };
   function assignmentGames(hw) {
     const games = [];
@@ -1231,7 +1230,7 @@
       const g = (load(HWKEY, {}) || {}).games;
       if (!Array.isArray(g)) return null;
       const ok = g.filter((k, i) => typeof k === "string" && GAME_ACTS[k] && !GAME_ACTS[k].comingSoon && g.indexOf(k) === i);
-      return ok.length ? ok : null;
+      return ok;
     } catch (e) { return null; }
   }
   function _slpHidden(key) { const g = slpGames(); return !!g && g.indexOf(key) < 0; }
@@ -6144,53 +6143,24 @@
   //     price. See STORY1 below.)
   //   - Home only reads questToday(). questEnd() is called by a game's end
   //     card and does nothing unless that game is today's open quest.
-  // Ages 5-8 get the big-kid games; 3-4 get Feed Echo and Bubble Pop
-  // (playStyle()). After day 14 it starts again at day 1. Since 22 Oct 2026
-  // the stories (STORY1) come before the game of the day, for both ages.
+  // Native arcade rotation. Keep the 14 saved positions and story calendar
+  // intact, including on phones that already completed the old rotation.
   const QUESTKEY = "sona.quest.v1", QUEST_LEN = 14;
-  const QUEST_DAYS = {
-    arcade: [
-      { game: "slice", line: "Echo is packing a picnic. Slice some fruit for the basket!" },
-      { game: "tiles", line: "It's the meadow concert tonight. Play a song with Echo!" },
-      { game: "stack", line: "The wind blew Echo's tower down. Help him build it back up!" },
-      { game: "run", line: "Race Echo to the beach before the waves roll in!" },
-      { game: "glide", line: "Take the balloon up high and look at the whole meadow!" },
-      { game: "hoops", line: "It's game day! Shoot some hoops with Echo." },
-      { game: "dino", line: "Something is buried by the cliff. Dig it up!" },
-      { game: "soccer", line: "Can you kick the ball past Bo the bear?" },
-      { game: "slice", line: "The fruit trees are full again. Slice a big feast!" },
-      { game: "tiles", line: "Echo made up a new song. Play it with him!" },
-      { game: "rise", line: "Toy blocks are falling! Keep the balloon safe all the way up to the stars." },
-      { game: "stack", line: "Build a tower so tall it touches the clouds!" },
-      { game: "glide", line: "Fly the balloon home over the hills!" },
-      { game: "hoops", line: "The big final game! Shoot hoops with Echo." },
-    ],
-    simple: [
-      { game: "feed", line: "Echo is hungry! Help him eat his lunch." },
-      { game: "bubbles", line: "It's a bubble day! Pop Echo's bubbles." },
-      { game: "feed", line: "Echo wants a snack. Can you feed him?" },
-      { game: "bubbles", line: "The wind is full of bubbles. Pop them all!" },
-      { game: "feed", line: "Echo's tummy is rumbling. Time for breakfast!" },
-      { game: "bubbles", line: "Echo found his bubble wand. Pop, pop, pop!" },
-      { game: "feed", line: "Echo is having a picnic. Feed him a treat!" },
-      { game: "bubbles", line: "Big bubbles, little bubbles. Pop them with Echo!" },
-      { game: "feed", line: "Echo played all day. Now he needs his dinner!" },
-      { game: "bubbles", line: "The sky is full of bubbles. Can you pop them?" },
-      { game: "feed", line: "Echo is very, very hungry. Help him eat!" },
-      { game: "bubbles", line: "Echo blew the biggest bubbles ever. Pop them!" },
-      { game: "feed", line: "It's Echo's party! Feed him some party food." },
-      { game: "bubbles", line: "One more bubble day! Pop them all with Echo." },
-    ],
-  };
-  // a day whose own game cannot open here borrows another game's day line
   const QUEST_LINE = {
-    slice: "Echo needs fruit. Slice some for him!", tiles: "Play a song with Echo!",
-    stack: "Help Echo build a tall tower!", run: "Race with Echo!",
-    glide: "Fly the balloon with Echo!", hoops: "Shoot hoops with Echo!",
-    soccer: "Kick the ball past Bo the bear!", dino: "Dig for dinosaur bones!",
+    slice: "Echo is packing a picnic. Slice some fruit for the basket!",
+    tiles: "It's the meadow concert tonight. Play a song with Echo!",
+    run: "Race with Echo and collect the stars!",
+    glide: "Help Echo glide through the gates!",
+    dino: "Something is buried by the cliff. Dig it up!",
     rise: "Keep the balloon safe from the falling blocks!",
-    feed: "Echo is hungry! Help him eat.", bubbles: "Pop Echo's bubbles!",
   };
+  const QUEST_DAYS = {
+    arcade: ["slice", "tiles", "rise", "run", "glide", "dino", "tiles", "run", "slice", "glide", "rise", "dino", "tiles", "run"],
+    simple: ["dino", "slice", "dino", "tiles", "slice", "dino", "tiles", "dino", "slice", "tiles", "dino", "slice", "dino", "tiles"],
+  };
+  for (const style of Object.keys(QUEST_DAYS)) {
+    QUEST_DAYS[style] = QUEST_DAYS[style].map(game => ({ game, line: QUEST_LINE[game] }));
+  }
   // ── STORY1: the daily story comes first (22 Oct 2026; Travis chose both
   // age groups, today's painted clay look, and the story is Premium). A story
   // day is this same one-a-day scheduler with a story in front of the game:
@@ -6615,11 +6585,13 @@
       const q = list[(n + j) % list.length];
       if (open(q.game)) return { game: q.game, line: QUEST_LINE[q.game] || q.line };
     }
-    // CHILDGAMES1: a therapist's list with none of this age group's games on
-    // it plays the first game of the list that opens
+    // Respect a therapist's selection even if no games from this age
+    // rotation match. Never reopen retired titles or widen the selection.
     const picked = slpGames();
-    if (picked) for (const k of picked) if (open(k)) return { game: k, line: QUEST_LINE[k] || ("Play " + GAME_ACTS[k].name + " with Echo!") };
-    return { game: own.game, line: own.line };
+    if (!picked) return own;
+    const featured = picked.filter(k => Object.prototype.hasOwnProperty.call(QUEST_LINE, k));
+    const game = featured.find(open) || featured[0];
+    return game ? { game, line: QUEST_LINE[game] } : { game: "", line: "" };
   }
   // CAL1: what the adventure is on calendar day D (_dayNo) for a child who
   // has not finished that day's: a story while one is left to show, else the
@@ -6709,6 +6681,7 @@
   // or null. Every save MERGES into the record: a game day's write used to
   // replace the whole object, and would now wipe the stories finished.
   function questEnd(gameKey) {
+    if (!gameKey) return null;
     try {
       let q = questToday();
       if (q.state !== "open" || q.game !== gameKey) {
@@ -7167,7 +7140,11 @@
   // then "Fruit Slice for everyone"); Feed Echo was the 3-4s' first game.
   // Fruit Slice, unless the child's therapist left it off their list: then
   // the first game on it (CHILDGAMES1)
-  function firstGameKey() { const g = slpGames(); return !g || g.indexOf("slice") >= 0 ? "slice" : g[0]; }
+  function firstGameKey() {
+    const g = slpGames();
+    if (!g || g.includes("slice")) return "slice";
+    return g.find(k => Object.prototype.hasOwnProperty.call(QUEST_LINE, k)) || "";
+  }
   function firstGameStart() {
     const key = firstGameKey();
     try { sessionStorage.setItem(FIRSTKEY, key); } catch (e) {}
@@ -11032,4 +11009,6 @@
   try { installDebug(); } catch (e) {}
 
   global.Sona = { sessionPlay, questToday, questEnd, QUEST_DAYS, QUEST_LEN, STORY_DAYS, STORY_TALK_MORE, storyOpen, storyShown, storyEnding, storySeen, storyPlace, storyFound, storyReplay, STORY_SAY_TIMES, STORY_TALK, storyDay, day1For, pcmWave, mediaPCM, voiceAsMedia, libraryPreview, previewPlan, setPreviewPlan, gameKey, gameAccess, gameBounce, finishGameTurn, catalogRun, simpleAdventure, MIC_PROMISE, playStyle, pic, ICONS, icon, heartRow, WORD_STICKERS, COVER_FACES, momWeek, weeklyGoalDays, goalDays, dayReps, dayGoal, weekWins, ALL_SOUNDS, PLAY_ORDER, playMode, soundLabel, SOUND_NORM, soundNorm, STAGES, CHARACTERS, OUTFITS, BACKDROPS, VOICE_PITCH, TTS_CACHE_VERSION, voiceDiagnostic, voiceStatus, HOUSE_PALETTE, goClip, GO_WAIT_MS, WORDS, wordsFor, GAME_WORDS, gameWords, POSITIONS, FAMILY_POSITIONS, posInfo, posPhrase, posHas, soundPos, sylPos, playWords, playPool, hasSound, GAMES_FOLLOW_POS, THEMES, houseArt, dayNum, dayTheme, dailyPick, characterById, outfitById, backdropById, buddyMarkup, kids, activeKid, addKid, switchKid, removeKid, kkey, saveFor, getProfile, saveProfile, getProgress, recordSession, resetProgress, exportData, exportString, importData, undoImport, tickets, addTickets, spendTicket, chargeState, chargeAdd, chargeReset, dailyInfo, dailyFinish, micDenied, stageOf, completeStage, LADDER, LADDER_LABEL, rungOf, rungName, rungLabel, recordRung, rungWin, ladderKey, ladderContent, PRACTICE_TOP, ladderSteps, ladderTop, ladderStart, stepDown, stepLabel, ladderWhere, ladderPlan, GAME_LEVELS, gameTop, gameAsk, gameHold, FREE_MODE, isFree, WEB_SALES, webSales, HUMAN_CLIPS, humanClipsOn, onBackground, ROT_LEN, rotSounds, rotState, rotSound, targetSound, targetSoundOptions, setTargetSound, rotRound, rotAdvance, todayRing, track, EPISODES, episode, episodeNum, episodeBeat, episodeHook, episodeAdvance, dailyStory, dailyChapterNum, chapterScene, chapterPose, storyRead, markStoryRead, dailyGames, adventureGames, DAILY_GAMES, GAME_ACTS, GAME_KEYS, gameAct, activityLibrary, homePicks, bumpReps, repsToday, repGoal, goalState, mintCoins, mintStoryBonus, mysteryCost, mysteryGame, canBuyMystery, buyMystery, pathState, localDay: () => _localDay(), soundFamily, frameShape, soundStory, chestClaimed, claimChest, getMissed: () => getProgress().missed, getCoins, addCoins, spendCoins, owns, addOwned, getSub, saveSub, isSubscribed, premium, caseCovered, caseRefresh, gated, freeVersion, trialFirst, offerOnLock, FREE_BOOKS, freeBooksOnShelf, bookFree, booksOpen, bookLocked, seasonPick, gateVerify, gateOk, requireGate, gateDest, slpCode, slpRedeem, slpChildTicket, familyLogin, loginUser, changeLoginPassword, slpVerified, slpJoinCaseload, slpSharing, slpStopSharing, isFounder, founderUnlock, offerCode, homework, homeworkSounds, homeworkGames, syncHomework, slpGames, practicePos, planMoment, planEligible, planShown, firstGameKey, firstGameStart, firstGameEnd, FREE_PLAY_ON, freePlayOn, freePlayDue, freePlayStart, freePlayActive, freePlayEnd, CRAFTED_CARDS, speak, speakNow, speakUnlock, speechAvailable, speechPerm, speechStart, speechStop, speechTurn, hasSpeechBridge, micNative, micOpen, micProbe, micSource, micDeaf, micRecorder, micQuiet, micStats, micFifo: nmFifo, NATIVE_MIC_GAIN, hearVerdict, stickerSheet, stickerBox, paintSticker, gameSticker, STICKER_FIELDS, isNativeApp, iapAvailable, iapProduct, iapPurchase, iapRestore, iapRefresh, getTrial, startTrial, ensureTrial, demoState, demoDone, demoStart, demoFinish, runActive, gateBounce, trialActive, trialExpired, trialDaysLeft, restore, saveRecording, listRecordings, sfx, music, confetti, pop, GAME_META, gameMeta, session, diff, markLevelDone, levelDone, sessionButtons, utm, startPilot, isPilot, pilotInfo, unlockedThru, logAttempt, outcomes, fid, isoWeek, weekReps, repWeeks, gameRep, repsBeacon, gameBest, gameBestOffer, hasNativeAudio, captureClip, sendProgress, sendFeedback, reportError, debugOn, STICKERS, stickersEarned, hasSticker, awardSticker, awardNextSticker, awardRandomSticker, cue, CUES, coachLine, soundSay, SOUND_SAY, actionCue, repeatCue, praiseLine, PRAISES, trophyState, trophies, coinsNow, PLAY_LEVEL_AT, PLAY_LEVEL_LINES, playLevelsOpen, playLevel, playLevelAsk, setPlayLevel, playLevelInfo, playBest, playBestOffer, buddyId, buddySprite, chestState, chestOpen, ROAD_LANDS, ROAD_STOPS, MONTH_STEPS, roadStop, roadState, roadOpen, monthOpen, roadSettle, roadRolledSeen, buddiesKept, shopItem, buyItem, undoBuy, equip, BOARD_LIVE, boardLive, boardAllowed, boardState, boardStart, boardClaim, boardFlush, boardView, boardNick, boardLeave, boardAsk, boardCancel, parentEmail, reportEmail, reportSync, reportStatus, reportSet, reportOff, reportFlush, homeOfferDue, offerSeen, notifyAvailable, notifyState, notifyRefresh, notifyAsk, trialReminderOn, trialReminderArm, trialReminderSync, trialReminderSold, nudgeConsent, nudgeState, soundMark, clipsSettled, storePlan, buyPlan, planWords, planSay, planBillDate, setupWall, setupAfterMark, setupAfter, setupAfterClear, setupAsks, setupAsksSave, SETUP_THERAPY };
+  // Native streaks use the same accepted practice, book and game days as dayGoal.
+  global.Sona.practiceDates = () => Object.keys(_repDays(null, false));
 })(window);

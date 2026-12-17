@@ -37,7 +37,7 @@ import SonaSpeechCore
     private var appliedReadyFlows = Set<UUID>()
     private var startedTerminalLines = Set<String>()
 
-    init(plan: GuidedPracticePlan?, isCurrent: @escaping @MainActor () -> Bool,
+    init(plan: GuidedPracticePlan?, arcadeGameID: String? = nil, isCurrent: @escaping @MainActor () -> Bool,
          apply: @escaping @MainActor (PracticeFlowMachine.Effect) async throws -> Void,
          onReady: @escaping @MainActor (PracticeFlowMachine.Ready) -> Void,
          driver: PracticeAudioDriver? = nil, provider: GuidedPracticePromptProviding? = nil,
@@ -55,13 +55,14 @@ import SonaSpeechCore
         self.driver = driver
         #endif
         self.provider = provider ?? (try? GuidedPracticeNarration())
+        let arcade = ["glide", "run", "tiles", "slice", "rise", "dino"].contains(arcadeGameID ?? "")
         guard let plan, plan.hasSupportedEvidence, self.driver != nil, self.provider != nil,
               !plan.content.text.isEmpty, !plan.content.cueTip.isEmpty,
               let value = try? PracticeFlowMachine(content: plan.content, masteredRung: plan.masteredRung,
                   stepNext: plan.stepNext, requiredReps: plan.requiredReps,
-                  demoReplay: plan.demoReplay, alreadyRinged: plan.alreadyRinged, isDaily: plan.isDaily) else { return }
+                  demoReplay: plan.demoReplay, alreadyRinged: plan.alreadyRinged, isDaily: plan.isDaily, isArcadeCharge: arcade) else { return }
         self.flow = value
-        self.requiredReps = plan.requiredReps
+        self.requiredReps = arcade ? PracticeFlowMachine.arcadeGoal : plan.requiredReps
         self.targetText = displayText(plan.content)
         presentation = .ready
         status = "Ready when you are."
@@ -210,10 +211,15 @@ import SonaSpeechCore
     private func begin(_ turn: PracticeFlowMachine.Turn) async {
         await session?.cancelAndClose()
         guard current(), foreground, let plan, let provider, let driver else { return }
-        reps = 0; requiredReps = turn.requiredReps; targetText = displayText(turn.content)
+        let arcade = flow?.isArcadeCharge == true
+        let banked = flow?.chargedReps ?? 0
+        reps = banked
+        requiredReps = arcade ? PracticeFlowMachine.arcadeGoal : turn.requiredReps
+        targetText = displayText(turn.content)
         presentation = .preparing; status = "Getting ready…"; canReplay = false
         let wrapped = GuidedPracticeAudioDriver(base: driver, provider: provider, plan: plan, turn: turn,
             isCurrent: { [weak self] in self?.current() == true && self?.foreground == true })
+        if arcade { wrapped.remaining = turn.requiredReps }
         wrapped.onModelState = { [weak self] preparing in
             guard let self, self.current() else { return }
             self.presentation = preparing ? .preparing : .speaking
@@ -230,7 +236,10 @@ import SonaSpeechCore
             prompt: PracticePrompt(text: turn.prompt, parts: []), requiredReps: turn.requiredReps, driver: wrapped,
             automaticallyAdvance: automaticClock, nowMilliseconds: nowMilliseconds)
         session = value
-        value.onChange = { [weak self] machine in self?.observe(machine, id: turn.id) }
+        value.onChange = { [weak self, weak wrapped] machine in
+            if arcade { wrapped?.remaining = max(1, turn.requiredReps - machine.reps) }
+            self?.observe(machine, id: turn.id, banked: banked)
+        }
         value.onResult = { [weak self] result in
             guard let self, self.current(), var flow = self.flow else { return }
             let occurrence = self.occurrenceNow()
@@ -242,10 +251,15 @@ import SonaSpeechCore
         value.startAfterGrownUpConsent()
     }
 
-    private func observe(_ machine: PracticeTurnMachine, id: PracticeFlowMachine.TurnID) {
+    private func observe(_ machine: PracticeTurnMachine, id: PracticeFlowMachine.TurnID, banked: Int) {
         guard current(), flow?.currentTurn?.id == id else { return }
-        reps = machine.reps
-        canReplay = foreground && machine.phase == .listening && machine.listeningReady
+        if machine.phase == .quiet || machine.phase == .microphoneUnavailable || machine.phase == .completed {
+            reps = flow?.isArcadeCharge == true ? flow?.chargedReps ?? 0 : machine.reps
+        } else {
+            reps = banked + machine.reps
+        }
+        let chargeComplete = flow?.isArcadeCharge == true && machine.reps == machine.requiredReps
+        canReplay = foreground && machine.phase == .listening && machine.listeningReady && !chargeComplete
         switch machine.phase {
         case .quiet, .microphoneUnavailable:
             guard var flow else { return }
@@ -277,8 +291,17 @@ import SonaSpeechCore
     }
 
     private func handoff(_ ready: PracticeFlowMachine.Ready) async throws {
-        guard let plan, let provider, let driver, current() else { throw CancellationError() }
+        guard let plan, let provider, let driver, current(), !handedOffAudio else { throw CancellationError() }
+        let arcade = flow?.isArcadeCharge == true
+        guard !arcade || flow?.chargedReps == PracticeFlowMachine.arcadeGoal else { throw CancellationError() }
+        if arcade {
+            // cancelAndClose publishes the completed turn again. Its final
+            // callback must not replace the launch scene with “Checking…”.
+            session?.onChange = nil
+            session?.onResult = nil
+        }
         presentation = .launching; status = "Game ready!"; canReplay = false
+        let animationEnd = ProcessInfo.processInfo.systemUptime + 0.38
         await session?.cancelAndClose()
         driver.setInterruptionHandler { [weak self] in self?.pause() }
         for (index, feedback) in ready.feedbackBeforeBookkeeping.enumerated() {
@@ -298,7 +321,9 @@ import SonaSpeechCore
             try await applyCaptured(.readyForGame(ready))
             appliedReadyFlows.insert(ready.flowID)
         }
-        if !ready.feedbackAfterBookkeeping.isEmpty {
+        // The final charge animation hands off to the real board. Do not
+        // queue a second network voice line and an “up next” delay here.
+        if !arcade && !ready.feedbackAfterBookkeeping.isEmpty {
             try await Task.sleep(nanoseconds: UInt64(PracticeFlowContent.afterChimeMilliseconds * 1_000_000))
             for (index, feedback) in ready.feedbackAfterBookkeeping.enumerated() {
                 let key = ready.flowID.uuidString + "|after|" + String(index)
@@ -312,11 +337,19 @@ import SonaSpeechCore
                 guard foreground, current() else { throw CancellationError() }
             }
         }
-        try await Task.sleep(nanoseconds: UInt64(PracticeFlowContent.launchDelayMilliseconds * 1_000_000))
+        if arcade {
+            // Let the final light and the launch spring finish while the
+            // receipt is written. A slow write already covers this interval.
+            let remaining = animationEnd - ProcessInfo.processInfo.systemUptime
+            if remaining > 0 { try await Task.sleep(nanoseconds: UInt64(remaining * 1_000_000_000)) }
+        } else {
+            try await Task.sleep(nanoseconds: UInt64(PracticeFlowContent.launchDelayMilliseconds * 1_000_000))
+        }
         guard foreground, current(), flow?.phase == .ready else { throw CancellationError() }
         await session?.cancelAndClose()
         _ = await driver.closeMicrophone()
-        guard current(), foreground else { throw CancellationError() }
+        try Task.checkCancellation()
+        guard current(), foreground, !handedOffAudio else { throw CancellationError() }
         driver.setInterruptionHandler(nil)
         handedOffAudio = true
         presentation = .finished
@@ -333,6 +366,7 @@ import SonaSpeechCore
 /// input. The wrapper has no path from microphone frames to the voice service.
 @MainActor final class GuidedPracticeAudioDriver: PracticeAudioDriver {
     var nextMode: GuidedPracticeVoiceMode?
+    var remaining: Int?
     var onModelState: ((Bool) -> Void)?
     var onModelFailure: (() -> Void)?
     private let base: PracticeAudioDriver
@@ -355,7 +389,7 @@ import SonaSpeechCore
         let mode = nextMode ?? (spokenInitial ? .replay : .initial)
         onModelState?(true)
         do {
-            let prepared = try await provider.prepare(.turn(turn, mode), plan: plan)
+            let prepared = try await provider.prepare(.turn(turn, mode, remaining: remaining), plan: plan)
             try Task.checkCancellation()
             guard generation == token, isCurrent() else { throw CancellationError() }
             onModelState?(false)

@@ -216,8 +216,8 @@ struct NativeSetupPlanSummary: Equatable {
 
     fileprivate static let games: [String: (id: String, title: String)] = [
         "dinosaurs": ("dino", "Dino Dig"), "music": ("tiles", "Piano Tiles"),
-        "sports": ("hoops", "Hoops"), "animals": ("feed", "Feed Echo"),
-        "space": ("rocket", "Rocket Blast"), "building": ("stack", "Block Stacker"),
+        "sports": ("run", "Sound Sprint"), "animals": ("dino", "Dino Dig"),
+        "space": ("glide", "Flappy Glide"), "building": ("rise", "Rise Up"),
         "food": ("slice", "Fruit Slice")
     ]
     // Editorial first-book picks. Display titles and sound associations come

@@ -31,7 +31,7 @@ struct SonaPressStyle: ButtonStyle {
 struct HomeView: View {
     let buddy: PreviewBuddy
     let targetSound: String
-    let completedGames: Set<String>
+    let hasGames: Bool
     var goal: NativePracticeSummary.Goal?
     let dailyStory: NativeAdventure?
     var dailyGame: NativeGame?
@@ -94,7 +94,9 @@ struct HomeView: View {
                 .foregroundStyle(SonaPalette.teal)
             }
 
-            gameHero(compact: compact)
+            DailyArcadeTile()
+
+            if hasGames { gameHero(compact: compact) }
 
             if typeSize.isAccessibilitySize {
                 VStack(spacing: 10) { paintedLinks(compact: true) }
@@ -118,7 +120,7 @@ struct HomeView: View {
             }
 
             if let home {
-                if let card = home.card {
+                if let card = home.card, dailyStory != nil || dailyGame != nil {
                     adventureCard(card.title, artwork: "echo-welcome", open: !card.locked, expanded: expandedAdventure, card: card)
                 }
             } else if let dailyStory {
@@ -218,24 +220,17 @@ struct HomeView: View {
 
     @ViewBuilder
     private var headerActions: some View {
-        Button(action: onCollection) {
-            Image("road-chest")
-                .resizable()
-                .scaledToFit()
-                .frame(width: 32, height: 32)
-                .frame(width: 46, height: 46)
-                .background(.white.opacity(0.72), in: Circle())
-                .overlay(alignment: .topTrailing) {
-                    if !completedGames.isEmpty {
-                        Image(systemName: "star.circle.fill")
-                            .font(.system(size: 17))
-                            .foregroundStyle(SonaPalette.teal, SonaPalette.yellow)
-                    }
-                }
+        if hasGames {
+            Button(action: onCollection) {
+                Image(systemName: "slider.horizontal.3")
+                    .font(.title3.bold())
+                    .frame(width: 46, height: 46)
+                    .background(.white.opacity(0.72), in: Circle())
+            }
+            .buttonStyle(SonaPressStyle())
+            .accessibilityLabel("Game levels")
+            .accessibilityIdentifier("home-levels")
         }
-        .buttonStyle(SonaPressStyle())
-        .accessibilityLabel("Play collection")
-        .accessibilityIdentifier("home-collection")
 
         Button(action: onGrownUps) {
             Label("Grown-ups", systemImage: "lock.fill")
@@ -419,53 +414,6 @@ struct HomeBuddySheet: View {
             .foregroundStyle(SonaPalette.ink)
             .navigationTitle("Choose your buddy")
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Done") { dismiss() } } }
-        }
-    }
-}
-
-struct PlayCollectionView: View {
-    let completedGames: Set<String>
-    @Environment(\.dismiss) private var dismiss
-
-    var body: some View {
-        SonaNavigation {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 12) {
-                    NavigationLink {
-                        TrophyRoadPreviewView()
-                    } label: {
-                        HStack(alignment: .center, spacing: 12) {
-                            Image("road-chest").resizable().scaledToFit().frame(width: 42, height: 42)
-                                .accessibilityHidden(true)
-                            Text("Trophy Road").font(.system(.headline, design: .rounded).weight(.heavy))
-                            Spacer()
-                            Image(systemName: "chevron.right").accessibilityHidden(true)
-                        }
-                        .foregroundStyle(SonaPalette.ink)
-                        .padding(12)
-                        .background(SonaPalette.yellow, in: RoundedRectangle(cornerRadius: 16))
-                    }
-                    .accessibilityIdentifier("collection-trophy-road")
-
-                    if completedGames.isEmpty {
-                        Label("Finish a game to add it here.", systemImage: "star")
-                            .font(.system(.body, design: .rounded))
-                            .padding(16)
-                    } else {
-                        ForEach(NativeGame.allCases.filter { completedGames.contains($0.id) }) { game in
-                            Label(game.title, systemImage: "star.circle.fill")
-                                .font(.system(.headline, design: .rounded).weight(.bold))
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .padding(16)
-                                .background(.white, in: RoundedRectangle(cornerRadius: 16))
-                        }
-                    }
-                }
-                .padding(20)
-            }
-            .background(SonaPalette.paper)
-            .navigationTitle("Play collection")
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
         }
     }
 }

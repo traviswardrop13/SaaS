@@ -6,16 +6,16 @@ enum NativeGame: String, CaseIterable, Identifiable {
     case balloon, flower, rocket, snowman, train, stars, cake
     case robot, castle, pizza
 
+    // Keep historical cases decodable for old saves. Only these titles can be
+    // offered or routed into a new arcade run.
+    static let featured: [NativeGame] = [.glide, .sprint, .tiles, .slice, .rise, .dino]
+
     var id: String { rawValue }
     var shippingID: String { self == .sprint ? "run" : rawValue }
     var cover: String { "game-\(rawValue)" }
 
-    /// These are the six Arcade entries routed through charge.html today.
     var guidedPracticeFile: String? {
-        switch self {
-        case .slice, .tiles, .stack, .glide, .rise, .sprint: return "arcade-\(shippingID).html"
-        default: return nil
-        }
+        Self.featured.contains(self) ? "arcade-\(shippingID).html" : nil
     }
 
     var title: String {
@@ -101,6 +101,7 @@ struct GamesView: View {
     @State private var quietGames = false
     @State private var showPowers = false
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.horizontalSizeClass) private var widthClass
 
     private var heading: some View {
         Text("Games")
@@ -108,16 +109,22 @@ struct GamesView: View {
             .accessibilityAddTraits(.isHeader)
     }
 
+    private var canFilter: Bool {
+        access.shows(.dino) && NativeGame.featured.contains { !$0.gentle && access.shows($0) }
+    }
+
+    private var quietOnly: Bool { quietGames && canFilter }
+
     private var games: [NativeGame] {
-        let visible = NativeGame.allCases.filter { access.shows($0) && (!quietGames || $0.gentle) }
+        let visible = NativeGame.featured.filter { access.shows($0) && (!quietOnly || $0.gentle) }
         guard !preferredGameIDs.isEmpty else { return visible }
         return visible.filter { preferredGameIDs.contains($0.shippingID) }
             + visible.filter { !preferredGameIDs.contains($0.shippingID) }
     }
 
     private var columns: [GridItem] {
-        if typeSize.isAccessibilitySize { return [GridItem(.flexible())] }
-        return [GridItem(.adaptive(minimum: 148, maximum: 280), spacing: 14, alignment: .top)]
+        let count = typeSize.isAccessibilitySize ? 1 : (widthClass == .regular ? 3 : 2)
+        return Array(repeating: GridItem(.flexible(), spacing: 14, alignment: .top), count: count)
     }
 
     var body: some View {
@@ -125,32 +132,108 @@ struct GamesView: View {
             VStack(alignment: .leading, spacing: 16) {
                 if typeSize.isAccessibilitySize {
                     heading
-                    VoicePowerToggle(showing: $showPowers)
+                    if !games.isEmpty { VoicePowerToggle(showing: $showPowers) }
                 } else {
                     HStack(spacing: 6) {
                         heading
                         Spacer(minLength: 0)
-                        VoicePowerToggle(showing: $showPowers)
+                        if !games.isEmpty { VoicePowerToggle(showing: $showPowers) }
                     }
                 }
 
-                if showPowers {
-                    Text("Choose a game to see what your voice can do.")
+                DailyArcadeTile()
+
+                if showPowers && !games.isEmpty {
+                    Text("Say your sound as you play to use your voice power.")
                         .font(.system(.body, design: .rounded).weight(.semibold))
                         .foregroundStyle(SonaPalette.teal)
                         .fixedSize(horizontal: false, vertical: true)
                 }
 
                 HStack(spacing: 8) {
-                    filterButton("All games", showsGentle: false)
-                    filterButton("No rush", showsGentle: true)
+                    if canFilter {
+                        filterButton("All games", showsGentle: false)
+                        filterButton("No rush", showsGentle: true)
+                    }
                 }
                 #if DEBUG || SONA_STUDIO
                 .modifier(StudioCreateButton(kind: "game"))
                 #endif
 
+                if games.isEmpty {
+                    Text("Your assigned games aren’t available in this version. Ask your speech therapist to choose a new game.")
+                        .font(.body)
+                        .foregroundStyle(SonaPalette.muted)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                LazyVGrid(columns: columns, alignment: .leading, spacing: 16) {
+                    ForEach(games) { game in
+                        let unlocked = access.allows(game)
+                        Button {
+                            onPlay(game)
+                        } label: {
+                            VStack(alignment: .leading, spacing: 0) {
+                                // Size to the grid cell first. A wide cover must not dictate
+                                // the column width or take touches from its neighbor.
+                                Color.clear
+                                    .frame(height: 110)
+                                    .overlay(Image(game.cover).resizable().scaledToFill())
+                                    .clipped()
+                                    .allowsHitTesting(false)
+                                    .accessibilityHidden(true)
+                                    .overlay(alignment: .bottomTrailing) {
+                                        if showPowers, unlocked, let power = VoicePower.guide[game.shippingID] {
+                                            VoicePowerSeal(symbol: power.symbol, size: 34).padding(9)
+                                        }
+                                    }
+                                VStack(alignment: .leading, spacing: 5) {
+                                    HStack(alignment: .top) {
+                                        Text(game.title)
+                                            .font(.system(.headline, design: .rounded).weight(.heavy))
+                                            .fixedSize(horizontal: false, vertical: true)
+                                        if game == .dino && completed.contains(game.id) {
+                                            Image(systemName: "star.fill")
+                                                .font(.caption)
+                                                .foregroundStyle(SonaPalette.teal)
+                                                .accessibilityHidden(true)
+                                        }
+                                    }
+                                    if unlocked { DailyAttemptsLabel(game: game) }
+                                    if unlocked, let card = levelCards[game.shippingID], card.allowed {
+                                        if card.info.pick > 1 { Text("Level \(card.info.pick)").font(.caption.bold()).foregroundStyle(SonaPalette.teal) }
+                                        if card.best > 0 { Label("Best: \(card.best)", systemImage: "trophy.fill").font(.caption.bold()).foregroundStyle(SonaPalette.teal) }
+                                    }
+                                    if showPowers, unlocked, let power = VoicePower.guide[game.shippingID] {
+                                        VoicePowerDetails(power: power)
+                                    } else {
+                                        Text(unlocked ? game.instruction : "Premium")
+                                            .font(.system(.footnote, design: .rounded))
+                                            .foregroundStyle(SonaPalette.muted)
+                                            .fixedSize(horizontal: false, vertical: true)
+                                    }
+                                }
+                                .padding(12)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                            }
+                            .background(.white, in: RoundedRectangle(cornerRadius: 20))
+                            .clipShape(RoundedRectangle(cornerRadius: 20))
+                            .contentShape(RoundedRectangle(cornerRadius: 20))
+                            .overlay(RoundedRectangle(cornerRadius: 20).strokeBorder(SonaPalette.ink.opacity(0.10)))
+                        }
+                        .buttonStyle(SonaPressStyle())
+                        .disabled(!unlocked && !access.offersLockedContent)
+                        .opacity(unlocked ? 1 : 0.60)
+                        .accessibilityElement(children: .combine)
+                        .accessibilityValue(game == .dino && completed.contains(game.id) ? "Finished" : "")
+                        .accessibilityIdentifier("play-\(game.id)")
+                        #if DEBUG || SONA_STUDIO
+                        .modifier(StudioCustomize(source: .game(game.shippingID), title: game.title))
+                        #endif
+                    }
+                }
+
                 #if DEBUG || SONA_STUDIO
-                StudioShelf(kind: "game", quietOnly: quietGames)
+                StudioShelf(kind: "game", quietOnly: quietOnly)
                 #endif
 
                 if access.allowsStory && !foundStories.isEmpty {
@@ -187,74 +270,9 @@ struct GamesView: View {
                         }
                     }
                 }
-
-                LazyVGrid(columns: columns, alignment: .leading, spacing: 16) {
-                    ForEach(games) { game in
-                        let unlocked = access.allows(game)
-                        Button {
-                            onPlay(game)
-                        } label: {
-                            VStack(alignment: .leading, spacing: 0) {
-                                // Size to the grid cell first. A wide cover must not dictate
-                                // the column width or take touches from its neighbor.
-                                Color.clear
-                                    .frame(height: 110)
-                                    .overlay(Image(game.cover).resizable().scaledToFill())
-                                    .clipped()
-                                    .allowsHitTesting(false)
-                                    .accessibilityHidden(true)
-                                    .overlay(alignment: .bottomTrailing) {
-                                        if showPowers, unlocked, let power = VoicePower.guide[game.shippingID] {
-                                            VoicePowerSeal(symbol: power.symbol, size: 34).padding(9)
-                                        }
-                                    }
-                                VStack(alignment: .leading, spacing: 5) {
-                                    HStack(alignment: .top) {
-                                        Text(game.title)
-                                            .font(.system(.headline, design: .rounded).weight(.heavy))
-                                            .fixedSize(horizontal: false, vertical: true)
-                                        if completed.contains(game.id) {
-                                            Image(systemName: "star.fill")
-                                                .font(.caption)
-                                                .foregroundStyle(SonaPalette.teal)
-                                                .accessibilityHidden(true)
-                                        }
-                                    }
-                                    if unlocked, let card = levelCards[game.shippingID], card.allowed {
-                                        if card.info.pick > 1 { Text("Level \(card.info.pick)").font(.caption.bold()).foregroundStyle(SonaPalette.teal) }
-                                        if card.best > 0 { Label("Best: \(card.best)", systemImage: "trophy.fill").font(.caption.bold()).foregroundStyle(SonaPalette.teal) }
-                                    }
-                                    if showPowers, unlocked, let power = VoicePower.guide[game.shippingID] {
-                                        VoicePowerDetails(power: power)
-                                    } else {
-                                        Text(unlocked ? game.instruction : "Premium")
-                                            .font(.system(.footnote, design: .rounded))
-                                            .foregroundStyle(SonaPalette.muted)
-                                            .fixedSize(horizontal: false, vertical: true)
-                                    }
-                                }
-                                .padding(12)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                            }
-                            .background(.white, in: RoundedRectangle(cornerRadius: 20))
-                            .clipShape(RoundedRectangle(cornerRadius: 20))
-                            .contentShape(RoundedRectangle(cornerRadius: 20))
-                            .overlay(RoundedRectangle(cornerRadius: 20).strokeBorder(SonaPalette.ink.opacity(0.10)))
-                        }
-                        .buttonStyle(SonaPressStyle())
-                        .disabled(!unlocked && !access.offersLockedContent)
-                        .opacity(unlocked ? 1 : 0.60)
-                        .accessibilityElement(children: .combine)
-                        .accessibilityValue(completed.contains(game.id) ? "Finished" : "")
-                        .accessibilityIdentifier("play-\(game.id)")
-                        #if DEBUG || SONA_STUDIO
-                        .modifier(StudioCustomize(source: .game(game.shippingID), title: game.title))
-                        #endif
-                    }
-                }
             }
             .frame(maxWidth: 760)
-            .padding(20)
+            .padding(16)
             .frame(maxWidth: .infinity)
         }
         .foregroundStyle(SonaPalette.ink)
@@ -267,9 +285,9 @@ struct GamesView: View {
                 .font(.system(.subheadline, design: .rounded).weight(.bold))
                 .padding(.horizontal, 14)
                 .frame(minHeight: 44)
-                .background(quietGames == showsGentle ? SonaPalette.mint : .white, in: Capsule())
+                .background(quietOnly == showsGentle ? SonaPalette.mint : .white, in: Capsule())
         }
         .buttonStyle(SonaPressStyle())
-        .accessibilityAddTraits(quietGames == showsGentle ? .isSelected : [])
+        .accessibilityAddTraits(quietOnly == showsGentle ? .isSelected : [])
     }
 }

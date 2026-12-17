@@ -53,17 +53,17 @@ struct DiscoveryGamesView: View {
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.guidedReplay) private var guidedReplay
+    @Environment(\.guidedArcadeExit) private var guidedExit
     @Environment(\.dynamicTypeSize) private var typeSize
     @ScaledMetric(relativeTo: .body) private var minimumBoardHeight: CGFloat = 400
     @State private var discoveryArt: [String: UIImage] = [:]
     @State private var roundID = UUID()
     @State private var finished = false
-    @State private var dinoCompletion: NativeDinoCompletion?
 
     var body: some View {
         GeometryReader { geometry in
             Group {
-                if typeSize >= .xxLarge || geometry.size.height < 490 {
+                if typeSize >= .xxLarge || geometry.size.height < (game == .dino ? 350 : 490) {
                     ScrollView {
                         content(boardHeight: max(minimumBoardHeight, geometry.size.height - 112))
                     }
@@ -100,7 +100,7 @@ struct DiscoveryGamesView: View {
         .foregroundStyle(DiscoveryPalette.ink)
         .preferredColorScheme(.light)
         .overlay {
-            if finished { finishCard }
+            if finished && game != .dino { finishCard }
         }
         .accessibilityIdentifier("discovery-\(game.identifier)")
     }
@@ -124,7 +124,9 @@ struct DiscoveryGamesView: View {
     private func content(boardHeight: CGFloat?) -> some View {
         VStack(spacing: 14) {
             HStack {
-                Button { dismiss() } label: {
+                Button {
+                    if let guidedExit { guidedExit() } else { dismiss() }
+                } label: {
                     Image(systemName: "xmark")
                         .font(.body.weight(.bold))
                         .frame(width: 46, height: 46)
@@ -149,7 +151,7 @@ struct DiscoveryGamesView: View {
                 case .bubbles: BubblePopRound(artwork: discoveryArt, onComplete: complete)
                 case .peekaboo: PeekabooRound(artwork: discoveryArt, onComplete: complete)
                 case .dino:
-                    NativeDinoDigRound(onFound: { dinoCompletion = $0 }, onComplete: complete)
+                    NativeDinoDigRound(onComplete: complete)
                         .tint(DiscoveryPalette.teal)
 
                 }
@@ -182,21 +184,17 @@ struct DiscoveryGamesView: View {
             VStack(spacing: 18) {
                 Image("echo-cheer").resizable().scaledToFit().frame(height: 86)
                     .accessibilityHidden(true)
-                Text(dinoCompletion.map { "You found \($0.dino.a) \($0.dino.name)!" } ?? "You did it!")
+                Text("You did it!")
                     .font(.system(.largeTitle, design: .rounded).weight(.heavy))
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
-                if let dinoCompletion {
-                    NativeDinoPicture(dino: dinoCompletion.dino, found: true).frame(height: 125)
-                    NativeDinoCollectionRow(catalog: (try? NativeDinoCatalog.load()) ?? NativeDinoCatalog(dinos: [dinoCompletion.dino]), collection: dinoCompletion.collection).frame(height: 64)
-                }
-                Text(game == .dino ? "Eight words, eight bones. What a digger!" : "\(game.title) round finished.")
+                Text("\(game.title) round finished.")
                     .font(.body)
                     .foregroundStyle(DiscoveryPalette.muted)
                     .multilineTextAlignment(.center)
                 DiscoveryAction(title: "Play again", systemImage: "arrow.clockwise") {
                     if let guidedReplay { guidedReplay() }
-                    else { finished = false; dinoCompletion = nil; roundID = UUID() }
+                    else { finished = false; roundID = UUID() }
                 }
                 .accessibilityIdentifier("discovery-replay")
                 Button("Back to games") { dismiss() }

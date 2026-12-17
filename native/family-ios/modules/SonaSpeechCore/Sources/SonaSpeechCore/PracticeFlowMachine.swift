@@ -85,6 +85,11 @@ public struct PracticeFlowMachine {
     public private(set) var currentTurn: Turn?
     public private(set) var anyReps = false
     public private(set) var verifiedReps = 0
+    /// Only successful evidence charges an arcade launch. The existing
+    /// practice ledger still records all verified attempts, including misses.
+    public private(set) var chargedReps = 0
+    public static let arcadeGoal = 5
+    public let isArcadeCharge: Bool
     public private(set) var lastVerdict: PracticeWordVerdict = .unknown
     private let initialContent: PracticeFlowContent
     private let masteredRung: Int
@@ -99,7 +104,7 @@ public struct PracticeFlowMachine {
     public init(content: PracticeFlowContent, masteredRung: Int,
                 stepNext: PracticeFlowContent? = nil, requiredReps: Int = 5,
                 demoReplay: Bool = false, alreadyRinged: Bool = false,
-                isDaily: Bool = false, flowID: UUID = UUID()) throws {
+                isDaily: Bool = false, flowID: UUID = UUID(), isArcadeCharge: Bool = false) throws {
         guard requiredReps > 0 else { throw ConfigurationError.invalidRepetitionCount }
         if let stepNext {
             guard stepNext.target.sound.uppercased() == content.target.sound.uppercased(),
@@ -110,7 +115,8 @@ public struct PracticeFlowMachine {
         self.initialContent = content
         self.masteredRung = masteredRung
         self.stepNext = stepNext
-        self.requiredReps = requiredReps
+        self.isArcadeCharge = isArcadeCharge
+        self.requiredReps = isArcadeCharge ? Self.arcadeGoal : requiredReps
         self.demoReplay = demoReplay
         self.alreadyRinged = alreadyRinged
         self.isDaily = isDaily
@@ -127,12 +133,13 @@ public struct PracticeFlowMachine {
             guard phase == .awaitingTurn, let turn = currentTurn, turn.id == id else { return [] }
             // Defensive as well as source-equivalent: a transcript, a deadline
             // or an unknown acoustic result cannot manufacture saved practice.
-            guard result.reps > 0, result.verdict != .unknown else {
+            guard result.reps > 0, result.verdict != .unknown, !isArcadeCharge || result.reps <= turn.requiredReps else {
                 phase = .quiet
                 return [.showQuiet(PracticeFlowContent.quiet)]
             }
             anyReps = true
             verifiedReps += result.reps
+            if isArcadeCharge && result.verdict == .pass { chargedReps += result.reps }
             lastVerdict = result.verdict
             var effects: [Effect] = demoReplay ? [] : [
                 .saveVerifiedAttempt(VerifiedAttempt(id: turn.id, content: turn.content, result: result))
@@ -152,6 +159,21 @@ public struct PracticeFlowMachine {
                     effects.append(begin(stage: .stepDown, content: stepNext))
                     return effects
                 }
+            }
+            if isArcadeCharge && chargedReps < requiredReps {
+                // Keep the accepted portion through a timeout. A fresh turn
+                // has a new receipt and asks only for the remaining count.
+                // After exhausting the usual coaching steps, offer a break
+                // instead of either a launch on failure or an endless prompt.
+                if result.verdict == .fail {
+                    phase = .quiet
+                    effects.append(.showQuiet(.init(
+                        title: "Take a breath", body: "We can try together when you’re ready.",
+                        spoken: nil, retryTitle: "Try again", laterTitle: "Maybe later")))
+                } else {
+                    effects.append(begin(stage: turn.stage, content: turn.content, quietReplay: true))
+                }
+                return effects
             }
             phase = .ready
             let feedback: [Feedback]
@@ -185,12 +207,14 @@ public struct PracticeFlowMachine {
 
     private mutating func begin(stage: Stage, content: PracticeFlowContent, quietReplay: Bool = false) -> Effect {
         sequence &+= 1
+        let count = stage == .initial ? requiredReps : 3
+        let listeningGoal = isArcadeCharge ? min(count, requiredReps - chargedReps) : count
         let prompt: String
         if quietReplay {
             // burstAndVerify restores global NEED before showQuiet/sayAgain:
             // a quiet retry's spoken regular ask uses that original count,
             // even when the retry listening window still needs three.
-            prompt = content.initialPrompt(requiredReps: requiredReps, includeFirstCue: false)
+            prompt = content.initialPrompt(requiredReps: isArcadeCharge ? listeningGoal : requiredReps, includeFirstCue: false)
         } else {
             switch stage {
             case .initial: prompt = content.initialPrompt(requiredReps: requiredReps)
@@ -199,7 +223,7 @@ public struct PracticeFlowMachine {
             }
         }
         let turn = Turn(id: TurnID(flow: flowID, sequence: sequence), stage: stage, content: content,
-                        requiredReps: stage == .initial ? requiredReps : 3, prompt: prompt)
+                        requiredReps: listeningGoal, prompt: prompt)
         currentTurn = turn
         phase = .awaitingTurn
         return .beginTurn(turn)

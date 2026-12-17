@@ -21,40 +21,24 @@ struct PianoKeyboard: View {
             for effect in roll.effects { paintEffect(effect, ink, layout) }
         }
         .overlay(alignment: .top) {
-            if roll.elapsed < 1.9 {
-                songBanner
-                    .padding(.top, 174)
-            } else if let flash = roll.flash {
-                Text(flash.text)
-                    .font(.system(size: 29, weight: .heavy, design: .rounded))
-                    .foregroundStyle(color(0xfff0a3))
-                    .shadow(color: color(0x3a244a), radius: 0, y: 3)
-                    .opacity(min(1, (0.75 - roll.elapsed + flash.time) * 6))
-                    .scaleEffect(reduceMotion ? 1 : 1 + 0.15 * max(0, 1 - 5 * (roll.elapsed - flash.time)))
-                    .padding(.top, 174)
+            HStack(spacing: 7) {
+                if let flash = roll.flash {
+                    Image(systemName: "sparkles").foregroundStyle(Color.yellow)
+                    Text(flash.text)
+                } else {
+                    Image(systemName: "music.note.list").foregroundStyle(Color.yellow)
+                    Text(roll.song.title)
+                }
             }
+            .font(.system(size: 16, weight: .bold, design: .rounded))
+            .foregroundStyle(.white)
+            .lineLimit(1).minimumScaleFactor(0.75)
+            .padding(.horizontal, 14).padding(.vertical, 7)
+            .background(color(0x251441).opacity(0.8), in: Capsule())
+            .padding(.top, 60)
         }
         .allowsHitTesting(false)
         .accessibilityHidden(true)
-    }
-
-    private var songBanner: some View {
-        let time = roll.elapsed
-        let spring = 1 - 0.25 * exp(-9 * time) * cos(15 * time)
-        return VStack(spacing: 3) {
-            Text(roll.song.finale ? "Grand finale!" : "Song \(roll.stageNumber)")
-                .font(.system(size: 26, weight: .heavy, design: .rounded))
-                .foregroundStyle(color(0x644090))
-            Text(roll.song.title)
-                .font(.system(size: 14, weight: .bold, design: .rounded))
-                .foregroundStyle(color(0x786959))
-        }
-        .padding(.vertical, 10)
-        .padding(.horizontal, 22)
-        .background(color(0xfffbf0), in: RoundedRectangle(cornerRadius: 20))
-        .shadow(color: color(0x301542).opacity(0.4), radius: 7, y: 4)
-        .scaleEffect(reduceMotion ? 1 : spring)
-        .opacity(min(1, (1.9 - time) * 4))
     }
 
     private func paintKeys(_ ink: GraphicsContext, _ board: PianoRoll.Layout) {
@@ -128,7 +112,7 @@ struct PianoKeyboard: View {
         if note.atRest {
             let outline = Path(roundedRect: rect.insetBy(dx: -2, dy: -2), cornerRadius: rect.width * 0.3 + 2)
             ink.stroke(outline, with: .color(color(0xffeda9).opacity(0.7 + 0.2 * pulse)), lineWidth: 3)
-            let tap = Text(note.star ? "★ Tap!" : "Tap!").font(.system(size: 17, weight: .heavy, design: .rounded))
+            let tap = Text("Tap!").font(.system(size: 17, weight: .heavy, design: .rounded))
             ink.draw(tap.foregroundColor(color(0xfff6db)), at: CGPoint(x: rect.midX, y: rect.minY - 18))
         }
     }
@@ -150,8 +134,8 @@ struct PianoKeyboard: View {
             let glint = rect.insetBy(dx: 0, dy: age * 300)
             ink.fill(Path(roundedRect: glint, cornerRadius: min(glint.height / 2, rect.width * 0.3)), with: .color(color(0xfff4d3)))
         }
-        let finale = roll.song.finale
-        let count = finale ? 22 : note.gold ? 16 : 8
+        let finale = note.gold
+        let count = finale ? 16 : 8
         let life = max(0, 1 - age * 1.5), frame = age * 60
         let y = finale ? rect.minY : board.keysY - 10
         for i in 0..<count {
@@ -166,7 +150,7 @@ struct PianoKeyboard: View {
             spark.rotate(by: .radians(life * 2))
             let size = 3 + 3 * life
             spark.scaleBy(x: size, y: size)
-            let tint = note.gold ? color(0xffd21c) : Self.colors[finale ? i % 4 : note.lane]
+            let tint = finale ? color(0xffd21c) : Self.colors[note.lane]
             spark.fill(Self.spark, with: .color(tint))
         }
     }

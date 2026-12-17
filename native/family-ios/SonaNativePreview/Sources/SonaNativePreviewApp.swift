@@ -96,6 +96,7 @@ struct SonaNativePreviewApp: App {
         let game: NativeGame?
         let playerID: String
         let selection: NativePracticeSelection
+        let dinoMemory: NativeDinoCollectionMemory?
         let arcadeRound: NativeArcadeRoundContext?
     }
 
@@ -264,13 +265,13 @@ struct SonaNativePreviewApp: App {
 
     private var recentGame: NativeGame? {
         guard let owner = records.activeID, let id = records.document?.lastPlayedGame(for: owner),
-              let game = NativeGame(rawValue: id), family.libraryAccess.allows(game) else { return nil }
+              let game = NativeGame.featured.first(where: { $0.rawValue == id || $0.shippingID == id }), family.libraryAccess.allows(game) else { return nil }
         return game
     }
 
     private var dailyGame: NativeGame? {
         guard let quest = records.summary?.quest, quest.kind == "game" else { return nil }
-        guard let game = NativeGame.allCases.first(where: { $0.shippingID == quest.game }),
+        guard let game = NativeGame.featured.first(where: { $0.shippingID == quest.game }),
               family.libraryAccess.shows(game) else { return nil }
         return game
     }
@@ -583,7 +584,7 @@ struct SonaNativePreviewApp: App {
         var bookSound: String?
         switch source {
         case .game(let key):
-            guard let game = NativeGame.allCases.first(where: { $0.shippingID == key }),
+            guard let game = NativeGame.featured.first(where: { $0.shippingID == key }),
                   access.allows(game) else { return nil }
             title = game.title
         case .adventure(let key):
@@ -650,13 +651,26 @@ struct SonaNativePreviewApp: App {
     }
     #endif
 
+    private func arcadeOwner(_ id: NativeFamilyChildID) -> String {
+        let familyKey = records.document?.sourceFingerprints[id.origin.rawValue] ?? "local"
+        return (records.isPreview ? "preview-" : "") + familyKey + "|" + NativeFamilyState.scope(of: id)
+    }
+
+    private var dailyArcade: DailyArcadeContext? {
+        guard let child = records.activeID, let familyData = records.document?.primaryFamily else { return nil }
+        let peers = familyData.children.map { arcadeOwner($0.id) }
+        return DailyArcadeContext(owner: arcadeOwner(child), household: peers,
+                                  dates: Set(records.summary?.practiceDates ?? []),
+                                  games: NativeGame.featured.filter { family.libraryAccess.allows($0) })
+    }
+
     private var mainTabs: some View {
         TabView(selection: $section) {
             HomeView(
                 buddy: records.activeChild.flatMap { NativeFamilyState.profile(of: $0)["character"] as? String }
                     .flatMap(PreviewBuddy.init(rawValue:)) ?? player.buddy,
                 targetSound: selectedSound,
-                completedGames: Set(NativeGame.allCases.filter { family.libraryAccess.shows($0) && player.completedGames.contains($0.id) }.map(\.id)),
+                hasGames: NativeGame.featured.contains(where: family.libraryAccess.shows),
                 goal: records.summary?.goal,
                 dailyStory: dailyStory,
                 dailyGame: dailyGame,
@@ -721,6 +735,7 @@ struct SonaNativePreviewApp: App {
         .environment(\.studioShelf, studioShelf)
         #endif
         .tint(SonaPalette.teal)
+        .environment(\.dailyArcade, dailyArcade)
     }
 
     @ViewBuilder private func experienceContent(_ experience: Experience) -> some View {
@@ -764,24 +779,31 @@ struct SonaNativePreviewApp: App {
         case .practice(let destination):
             if let launch = practiceLaunch, launch.id == destination.id, let game = destination.game {
                 let live = { !reminderExiting && records.activeID == destination.owner && self.experience?.id == destination.id.uuidString }
-                NativeGuidedArcadeView(game: game, isCurrent: live, load: { card in
+                NativeGuidedArcadeView(game: game, ledger: ArcadeLedger(owner: arcadeOwner(destination.owner)),
+                    gentle: records.summary?.playStyle == "simple", isCurrent: live, load: {
                     guard live() else { throw NativeFamilyRuleError.playerChanged }
                     return try await records.read(.arcadeCheckpoint, input: .init(
-                        sound: launch.content.target.sound, game: game.shippingID, card: card,
+                        sound: launch.content.target.sound, game: game.shippingID, card: 0,
                         boostLevel: launch.content.rung.rawValue, boostAsk: launch.content.target.word,
                         boostPosition: destination.selection.practicePosition))
                 }, credit: { saying in
                     guard live() else { throw NativeFamilyRuleError.playerChanged }
-                    try await applyPlayRep(saying, owner: destination.owner)
+                    var accepted = false
+                    try await applyPlayRep(saying, owner: destination.owner) { accepted = true }
+                    return accepted
                 }, onFinish: { won in
                     finishVerifiedGame(game, after: destination, won: won)
                 }, onReplay: {
-                    startPractice(game, replacing: destination.id, retainingLevel: destination.arcadeRound?.level)
+                    startPractice(game, replacing: destination.id, retainingLevel: destination.arcadeRound?.level, dinoMemory: destination.dinoMemory)
                 }, onExit: {
                     self.experience = nil
-                }) { stage, finish, loseLife in
-                    play(game, stage: stage, onLifeLost: loseLife, onFinish: finish)
+                }) { finish, loseLife in
+                    play(game, stage: 0, onLifeLost: loseLife, onFinish: finish)
                 }
+                .environment(\.dinoCollectionAccess, destination.dinoMemory.map { memory in
+                    records.dinoCollectionAccess(owner: destination.owner, memory: memory,
+                        isCurrent: { live() && family.libraryAccess.allows(.dino) })
+                })
                 .environment(\.arcadeRoundContext, destination.arcadeRound)
                 .environment(\.arcadeBuddy, selectedArcadeBuddy)
                 .id(destination.id)
@@ -1055,7 +1077,7 @@ struct SonaNativePreviewApp: App {
             queuedSetupPractice = nil
             guard marker.isValid(currentOwner: records.scope), family.libraryAccess.allowsPractice else { return }
             // Wait for the setup cover to leave before mounting the speech owner.
-            guard let first = NativeGame.allCases.first(where: { $0.shippingID == family.libraryAccess.firstGameID }) else { return }
+            guard let first = family.libraryAccess.firstGame else { section = .games; return }
             if first.guidedPracticeFile != nil, family.libraryAccess.allows(first) {
                 startPractice(first, setupGuide: marker)
             } else {
@@ -1251,6 +1273,7 @@ struct SonaNativePreviewApp: App {
                 try studio.erase(StudioOwner(origin: child.origin.rawValue, slot: child.slot,
                                              fingerprint: fingerprint, preview: false))
                 #endif
+                ArcadeLedger(owner: arcadeOwner(child)).erase()
                 try family.discardRemovedChild(child, isPreview: false)
                 NativeSetupDraftStore(defaults: .standard, owner: NativeFamilyState.scope(of: child)).remove()
                 try await records.removeObsoletePlayerCopies(child)
@@ -1394,7 +1417,7 @@ struct SonaNativePreviewApp: App {
     private var arcadeLevelsAccess: NativeArcadeLevelsAccess? {
         guard let owner = records.activeID else { return nil }
         return records.arcadeLevelsAccess(owner: owner, revision: arcadeLevelRevision, canOpen: { key in
-            guard let game = NativeGame.allCases.first(where: { $0.shippingID == key }) else { return false }
+            guard let game = NativeGame.featured.first(where: { $0.shippingID == key }) else { return false }
             return family.libraryAccess.allows(game)
         }, didChange: { arcadeLevelRevision += 1 })
     }
@@ -1408,7 +1431,7 @@ struct SonaNativePreviewApp: App {
         Task { @MainActor in
             defer { if arcadeLevelLoad == token { arcadeLevelLoad = nil } }
             do {
-                let preparation = try await NativeArcadeLevels(access: access).prepare(gameID: game.shippingID)
+                let preparation = try await NativeArcadeLevels(access: access).prepare(gameID: game.shippingID, askIfNew: false)
                 guard records.activeID == owner, arcadeLevelLoad == token, experience == nil else { return }
                 switch preparation {
                 case .choose(let info):
@@ -1507,8 +1530,8 @@ struct SonaNativePreviewApp: App {
 
     private func startPractice(_ game: NativeGame? = nil, replacing previous: UUID? = nil,
                                preparedRound: NativeArcadeRoundContext? = nil, retainingLevel: Int? = nil,
-                               setupGuide: NativeSetupHandoff? = nil) {
-        if let game, !family.libraryAccess.shows(game) { return }
+                               setupGuide: NativeSetupHandoff? = nil, dinoMemory: NativeDinoCollectionMemory? = nil) {
+        if let game, !family.libraryAccess.allows(game) { return }
         guard family.libraryAccess.allowsPractice else { openStoreIfEligible(); return }
         guard practiceLoad == nil, let owner = records.activeID else { return }
         let id = UUID(), playerID = player.id
@@ -1529,8 +1552,11 @@ struct SonaNativePreviewApp: App {
                 let round = try await capturedArcadeRound(for: game, prepared: preparedRound, retainingLevel: retainingLevel)
                 let selection: NativePracticeSelection = try await records.read(.practiceTarget, input: .init(game: game?.guidedPracticeFile))
                 guard records.activeID == owner, experience?.id == previous?.uuidString, practiceLoad == id else { return }
+                if let game, !family.libraryAccess.allows(game) { return }
                 practiceLaunch = nil
-                experience = .practice(PracticeDestination(id: id, owner: owner, game: game, playerID: playerID, selection: selection, arcadeRound: round))
+                let memory = game == .dino ? (dinoMemory.flatMap { $0.owner == owner ? $0 : nil } ?? NativeDinoCollectionMemory(owner: owner)) : nil
+                experience = .practice(PracticeDestination(id: id, owner: owner, game: game, playerID: playerID, selection: selection,
+                                                          dinoMemory: memory, arcadeRound: round))
             } catch {
                 practiceStatus = "Sona couldn’t open this practice. Try again."
             }

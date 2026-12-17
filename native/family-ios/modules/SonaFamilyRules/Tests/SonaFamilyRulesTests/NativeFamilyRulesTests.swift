@@ -61,6 +61,35 @@ final class NativeFamilyRulesTests: XCTestCase {
         }
     }
 
+    func testFiveToLaunchAndThreeWhilePlayingPersistAsEightRepsOnOnePracticeDay() throws {
+        var storage = family
+        struct Charge: Encodable {
+            let sound = "S", word = "s", level = "isolation", pos = ""
+            let pass = true, reps = 5
+        }
+        func summary() throws -> [String: Any] {
+            try value(NativeFamilyRules.evaluate(.summary, input: [String: String](), storage: storage))
+        }
+        XCTAssertEqual(try summary()["practiceDates"] as? [String], [])
+        let charge = try NativeFamilyRules.evaluate(.attempt, input: Charge(), storage: storage)
+        storage.merge(charge.changes) { _, new in new }
+        for _ in 0..<3 {
+            let rep = try NativeFamilyRules.evaluate(.gameRep, input: ["sound": "S"], storage: storage)
+            storage.merge(rep.changes) { _, new in new }
+        }
+        let saved = try summary()
+        XCTAssertEqual((saved["practiceDates"] as? [String])?.count, 1)
+        let progress = try XCTUnwrap(saved["parentProgress"] as? [String: Any])
+        XCTAssertEqual(progress["thisWeek"] as? Int, 5)
+        XCTAssertEqual(progress["gameWeek"] as? Int, 3)
+        // A new book or game rep on its own also lights up the streak.
+        var gameOnly = family
+        let single = try NativeFamilyRules.evaluate(.gameRep, input: ["sound": "S"], storage: gameOnly)
+        gameOnly.merge(single.changes) { _, new in new }
+        let live = try value(NativeFamilyRules.evaluate(.summary, input: [String: String](), storage: gameOnly))
+        XCTAssertEqual(live["practiceDates"] as? [String], saved["practiceDates"] as? [String])
+    }
+
     func testParentProgressSeparatesPracticeAndGameRepCountsByChild() throws {
         var storage = family
         storage["sona.profile.v1@k2"] = profile
@@ -81,6 +110,7 @@ final class NativeFamilyRulesTests: XCTestCase {
         XCTAssertEqual((siblingProgress["sounds"] as? [[String: Any]])?.first?["id"] as? String, "S")
         storage["sona.kids.v1"] = #"{"list":[{"slot":""},{"slot":"k2"}],"active":"","hi":2}"#
         let original = try value(NativeFamilyRules.evaluate(.summary, input: [String: String](), storage: storage))
+        XCTAssertEqual(original["practiceDates"] as? [String], [])
         let originalProgress = try XCTUnwrap(original["parentProgress"] as? [String: Any])
         XCTAssertEqual(originalProgress["thisWeek"] as? Int, 0)
         XCTAssertEqual(originalProgress["gameWeek"] as? Int, 0)

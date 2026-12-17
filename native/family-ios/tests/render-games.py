@@ -28,16 +28,19 @@ parser.add_argument('--powered', action='store_true', help='Show a speech-earned
 parser.add_argument('--simple', action='store_true', help='Use the younger story paths and motor settings')
 parser.add_argument('--only', nargs='+', help='Render only these board IDs, for example --only hoops soccer')
 parser.add_argument('--piano-seconds', type=float, default=0, help='Simulate the first few seconds of falling keys at 60 fps')
-parser.add_argument('--stage', type=int, choices=(1,2,3), default=1, help='Stage number for Sprint, Tiles and Stack')
+parser.add_argument('--stage', type=int, choices=(1,2,3), default=1, help='Starting song for Tiles or stage for legacy Stack')
 args = parser.parse_args()
 if not 0 <= args.piano_seconds <= 3:
-    parser.error('--piano-seconds must be from 0 to 3, before any tile can expire')
+    parser.error('--piano-seconds must be from 0 to 3')
 out = (args.out or Path(tempfile.mkdtemp(prefix='sona-boards-'))).resolve()
 out.mkdir(parents=True, exist_ok=True)
 root = args.project.resolve()
 app = root / 'SonaNativePreview'
 rules = root / 'modules/SonaFamilyRules/Sources/SonaFamilyRules'
 sizes = [(320, 540), (390, 755)]
+featured = ('glide', 'sprint', 'tiles', 'slice', 'rise', 'dino')
+arcade_effect = ('NativeArcadePowerEffect(speed:0.76,revision:1,live:true,slowing:true)'
+                 if args.powered else 'NativeArcadePowerEffect(live:true)')
 print('Rendering to', out, flush=True)
 
 
@@ -222,7 +225,7 @@ func sprite(named name: String) -> SKSpriteNode {
     return n
 }
 // ImageRenderer cannot snapshot an SKView. Traverse the real scene graph
-// (the stand stocks its own fruit, and stars and timber belong to gates).
+// (stars and timber belong to gates).
 // SwiftUI points down, so invert y and rotation at each SpriteKit node.
 struct SceneFrame: View {
     let scene: SKScene
@@ -295,7 +298,10 @@ preload = {
         'tileArt': ['tile-blue','tile-coral','tile-purple','tile-gold','tile-green'],
     },
     'SprintView': {
-        'sprintArt': ['fox-runner','run-rock-v2','run-tree-v2','run-palm-v2','run-pine-v2','star','sprint-lane','run-log-v2','run-cactus-v2','run-cone-v2','run-coin-v2','finish-banner'],
+        'sprintArt': ['fox-runner','run-rock-v2','run-tree-v2','run-palm-v2','run-pine-v2','star','sprint-lane','run-log-v2','run-cactus-v2','run-cone-v2'],
+    },
+    'NativeDinoBoard': {
+        'buddyArt': ['rest','cheer'],
     },
     'DiscoveryGamesView': {
         'discoveryArt': ['bubbles-sky','bubble','bubbles-wand','peekaboo-bg','peekaboo-door','peekaboo-door-open','dino-site','echo-wave','bubbles-basket','monster-salon-v1'],
@@ -320,11 +326,15 @@ for name in boards:
     code = code.replace('Slider(value:', 'SliderFrame(value:').replace('Stepper("Counterweights:', 'StepperFrame("Counterweights:')
     code = re.sub(r'Picker\("[^"]+", selection: \$(\w+)\) \{\s+ForEach\(names\.indices[^\n]+\s+\}\s+\.pickerStyle\(\.segmented\)', r'PickerFrame(names:names, selected:\1)', code)
     if name == 'ArcadeRoundView' and args.piano_seconds:
-        code = code.replace('_roll = State(initialValue: PianoRoll(song: song, stage: stage))', """
-        var preview = PianoRoll(song: song, stage: stage)
+        code = code.replace('_roll = State(initialValue: PianoRoll(song: song, stage: stage, level: level))', """
+        var preview = PianoRoll(song: song, stage: stage, level: level)
         let layout = PianoRoll.Layout(CGSize(width: 320, height: 540))
+        _ = preview.tap(preview.notes[0].lane, layout: layout, startingBest: 0)
         for _ in 0..<""" + str(round(args.piano_seconds * 60)) + """ {
-            precondition(preview.tick(1.0/60, layout: layout, power: .init(), accessible: false) == nil)
+            precondition(preview.tick(1.0/60, layout: layout, power: """ + arcade_effect + """, accessible: false) == nil)
+            if let next = preview.notes.first, layout.rect(next).maxY >= layout.keysY {
+                _ = preview.tap(next.lane, layout: layout, startingBest: 0)
+            }
         }
         _roll = State(initialValue: preview)
         """)
@@ -337,12 +347,16 @@ for name in boards:
         marker = '.accessibilityIdentifier("robot-test")'
         code = code.replace(marker, marker + '.overlay { if probeButton { Color(red: 1, green: 0, blue: 1) } }')
     for prop, names in preload.get(name, {}).items():
-        code = code.replace(prop + ': [String: NSImage] = [:]', prop + ' = Dictionary(uniqueKeysWithValues: ' + json.dumps(names) + '.map { ($0, loadArt($0)!) })')
+        image = '"buddy-fox-" + $0' if prop == 'buddyArt' else '$0'
+        code = code.replace(prop + ': [String: NSImage] = [:]', prop + ' = Dictionary(uniqueKeysWithValues: ' + json.dumps(names) + '.map { ($0, loadArt(' + image + ')!) })')
     if name in ('FlyingGamesView', 'FruitSliceView'):
         scene = 'round.scene' if name == 'FlyingGamesView' else 'game.scene'
         code = code.replace('override func didMove(to view: SKView)', 'func prepareFrame()')
         code = code.replace('override func touches', 'func touches').replace('SKSpriteNode(imageNamed:', 'sprite(named:')
-        code = code.replace(f'SpriteView(scene: {scene})', f'SceneFrame(scene: {scene}, prepare: {scene}.prepareFrame)')
+        code, count = re.subn(r'SpriteView\(scene: ' + re.escape(scene) + r'(?:, options: \[\.allowsTransparency\])?\)',
+                              f'SceneFrame(scene: {scene}, prepare: {scene}.prepareFrame)', code)
+        if count != 1:
+            raise RuntimeError(f'Update SceneFrame shim for {name}')
         if name == 'FlyingGamesView':
             # Mirror the onAppear configuration. A hovering balloon should be
             # able to see its first collectible before the first actual tap.
@@ -350,13 +364,13 @@ for name in boards:
     func prepareFrame() {
         defer {
             configureBuddy("fox")
+            power = """ + arcade_effect + """
             prepareLaunch(hearts: 3)
         }
     """)
         else:
-            code = code.replace('        stand.addChild(buddy)', """
-        stand.addChild(buddy)
-        buddy.name = "buddy-fox-peek"\n    """)
+            code = code.replace('func prepareFrame() {',
+                                'func prepareFrame() {\n        setPower(' + arcade_effect + ')')
     if name == 'StoryWorkshopGamesView' and 'SonaNavigation {' in code:
         code = between(code.replace('SonaNavigation {', 'Group {'), '.navigationTitle(game.title)', '    @ViewBuilder private var board', '\n        }\n    }\n')
     if name in ('NativeSpaceFlightBoard', 'NativeRaceBoard'):
@@ -469,6 +483,7 @@ if args.only:
     keep.update(arcade)
     if args.turn: keep.update(['DiscoveryWordPicture','WordTurnPanel'])
     if 'feed' in entries: keep.add('DiscoveryWordPicture')
+    if 'slice' in entries: keep.add('ArcadeChargeScene')
     keep.update(board.split('(')[0] for board in entries.values())
     if 'JourneyGamesView' in keep:
         keep.update(['NativeTreasureBoard','NativeRaceBoard','NativeRaceCourse','NativeSpaceFlight','NativeSpaceFlightBoard'])
@@ -480,10 +495,13 @@ if args.only:
         keep.update(discovery)
     boards = [b for b in boards if b in keep]
 if args.charge is not None:
+    if args.only and set(args.only) - set(featured):
+        parser.error('--charge only supports ' + ', '.join(featured))
     boards = ['ArcadeChargeScene', 'NativeArcadePowerBoard', 'NativeDinoDig']
     entries = {}
     phase = '.launching' if args.charge == 5 else '.listening'
-    for key in ('tiles', 'stack', 'slice', 'sprint', 'rise', 'glide'):
+    for key in featured:
+        if args.only and key not in args.only: continue
         entries[key] = ('ArcadeChargeScene(game:.' + key + ',target:"rrrr",reps:' + str(args.charge)
             + ',total:5,phase:' + phase + ',status:"' + ('Game ready!' if args.charge == 5 else 'Your turn')
             + '",echo:"' + ('echo-cheer' if args.charge == 5 else 'echo-listen') + '",canReplay:'
@@ -491,20 +509,23 @@ if args.charge is not None:
 power_names = dict(re.findall(r'"(\w+)": \.init\("([^"]+)"', src('VoicePowers')))
 calls = []
 for key, view in entries.items():
-    if key not in ('slice','tiles','stack','sprint','rise','glide','feed'):
+    has_word_turn = key not in featured and key not in ('stack', 'feed')
+    if has_word_turn:
         story_steps = 6 if key in ('lighthouse','windup','bridge') else 5
         count = spec.get(key, {}).get('steps', story_steps if args.simple else 8)
         simple = 'true' if args.simple else 'false'
         help_request = '{ _ in false }' if key in supports_help else 'nil'
         view += rf'.environment(\.speechGameProgress, NativeSpeechGameProgress(count:{count},advance:{{}},wordIndex:0,isSimple:{simple},requestHelp:{help_request}))'
-    if key in ('bubbles','peekaboo','dino'):
+    if key in ('bubbles','peekaboo'):
         picture = 'word:"rocket", emoji:"🚀"' if args.turn else 'word:"ball", emoji:"⚽️"'
         view += r'.environment(\.discoveryTarget, .init(' + picture + '))'
     if args.powered:
         view = view.replace('requestHelp:', 'voicePower:{true},requestHelp:')
-        if key in ('slice','tiles','stack','sprint','rise','glide'):
+        if key == 'stack':
             view += r'.environment(\.arcadePowerEffect, NativeArcadePowerEffect(speed:0.55,revision:1))'
-    if args.turn and key not in ('slice','tiles','stack','sprint','rise','glide','feed'):
+    if key in featured and args.charge is None:
+        view += rf'.environment(\.arcadePowerEffect, {arcade_effect})'
+    if args.turn and has_word_turn:
         view += '.overlay { WordTurnPanel(word:"rocket", marked:AttributedString("rocket"), emoji:"🚀", echo:"echo-listen", status:"Your turn", heard:1, required:2, listening:true, canReplay:true, canPause:true, reward:' + json.dumps(power_names[key], ensure_ascii=False) + ',close:{}, pause:{}, replay:{}) }'
     calls.append(f'try capture("{key}", {view})')
     if key == 'robot':
@@ -571,7 +592,9 @@ for w, h in sizes:
         keys = list(entries)[group:group+12]
         thumb = 234
         row = int(thumb * h / w) + 44
-        canvas = Image.new('RGB', (4 * (thumb+14) + 14, ((len(keys)+3)//4) * row + 14), '#eceef1')
+        columns = 3 if len(keys) == 6 else min(4, len(keys))
+        rows = (len(keys) + columns - 1) // columns
+        canvas = Image.new('RGB', (columns * (thumb+14) + 14, rows * row + 14), '#eceef1')
         draw = ImageDraw.Draw(canvas)
         font = ImageFont.truetype('/System/Library/Fonts/Helvetica.ttc', 17)
         for i, key in enumerate(keys):
@@ -580,7 +603,7 @@ for w, h in sizes:
             if image.size != (w*2,h*2) or max(ImageStat.Stat(image).stddev) < 3:
                 raise RuntimeError(f'Check {file} for unexpected frame or empty board')
             image.thumbnail((thumb,row-36), Image.Resampling.LANCZOS)
-            left, top = 14 + (i%4)*(thumb+14), 14 + (i//4)*row
+            left, top = 14 + (i%columns)*(thumb+14), 14 + (i//columns)*row
             draw.text((left, top), key, font=font, fill='#172531')
             canvas.paste(image,(left,top+25))
         canvas.save(out / f'sheet-{w}-{1+group//12}.jpg', quality=92)

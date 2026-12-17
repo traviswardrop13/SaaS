@@ -106,4 +106,29 @@ final class NativeHomePresentationTests: XCTestCase {
         XCTAssertEqual(shown["dayLabel"] as? String, "")
         XCTAssertEqual((shown["imagePaths"] as? [String])?.first, try canonical("'/assets/crafted/home-' + Sona.CRAFTED_CARDS['\(key)'] + '.webp'", s) as? String)
     }
+    func testGameCalendarUsesOnlyFeaturedGamesAndKeepsTherapistRestrictions() throws {
+        let featured = Set(["glide", "run", "tiles", "slice", "rise", "dino"])
+        var s = storage()
+        for age in ["3", "7"] {
+            s["sona.profile.v1"] = storage()["sona.profile.v1"]?.replacingOccurrences(of: #""childAge":"7""#, with: #""childAge":"\#(age)""#)
+            for last in 0..<14 {
+                s["sona.quest.v1"] = #"{"f":[0,1,2,3,4,5,6,7,8,9,10,11,12,13],"last":\#(last)}"#
+                let q = try XCTUnwrap(try summary(s)["quest"] as? [String:Any])
+                XCTAssertTrue(featured.contains(try XCTUnwrap(q["game"] as? String)))
+            }
+        }
+        for key in featured {
+            s["sona.homework.v1"] = #"{"games":["stack","\#(key)"]}"#
+            let q = try XCTUnwrap(try summary(s)["quest"] as? [String:Any])
+            XCTAssertEqual(q["game"] as? String, key)
+        }
+        s["sona.homework.v1"] = #"{"games":["stack","rocket"]}"#
+        let hidden = try summary(s)
+        let q = try XCTUnwrap(hidden["quest"] as? [String:Any])
+        XCTAssertEqual(q["game"] as? String, "")
+        XCTAssertTrue(try home(hidden)["card"] is NSNull)
+        for key in ["", "stack", "rocket"] {
+            XCTAssertEqual(try mutate(.questFinish, input: ["game":key], s), s)
+        }
+    }
 }

@@ -11,7 +11,7 @@ struct TherapistQuickStartView: View {
 
     private var games: [NativeGame] {
         let query = search.trimmingCharacters(in: .whitespacesAndNewlines)
-        return NativeGame.allCases.filter { access.shows($0) && (query.isEmpty || $0.title.localizedCaseInsensitiveContains(query)) }
+        return NativeGame.featured.filter { access.shows($0) && (query.isEmpty || $0.title.localizedCaseInsensitiveContains(query)) }
     }
 
     var body: some View {
@@ -25,7 +25,7 @@ struct TherapistQuickStartView: View {
                         .accessibilityAddTraits(.isHeader)
 
                     if games.isEmpty {
-                        Text("No games match your search.")
+                        Text(access.selectedGameCount == 0 ? "Choose one of the six current games for this learner first." : "No games match your search.")
                             .font(.body)
                             .foregroundStyle(SonaPalette.muted)
                     } else {

@@ -26,16 +26,14 @@ struct ArcadeRoundView: View {
     private var level: Int { arcadeRound?.level ?? 1 }
     private var song: NativeArcadeDifficulty.Song { NativeArcadeDifficulty.songs(level: level)[stage] }
     private var powerBoard: Bool { [.tiles, .stack].contains(game) && onLifeLost != nil }
-    private var finale: Bool { game == .tiles && song.finale }
 
     private var goal: Int {
         if let progress = speechGameProgress { return progress.count }
-        return game == .tiles ? song.notes.count : NativeArcadeDifficulty.stackGoal(level: level, stage: stage)
+        return game == .tiles ? Int.max : NativeArcadeDifficulty.stackGoal(level: level, stage: stage)
     }
 
     @State private var streak = 0
     @State private var stackCelebrating = false
-    @State private var showEncore = false
     @State private var finished = false
 
     private var musicOrTower: Bool { game == .tiles || game == .stack }
@@ -48,11 +46,15 @@ struct ArcadeRoundView: View {
                 board.id(round)
                     .padding(.top, musicOrTower ? 0 : 60)
                     .allowsHitTesting(lives.hearts > 0 && moves < goal)
-                if showEncore { encore }
             }
-            ArcadeHUD(game: game, stage: stage, level: level, moves: stackCelebrating ? goal : moves, goal: goal,
-                      streak: streak, hearts: powerBoard && moves < goal && !finale ? lives.hearts : nil,
-                      finale: finale, close: close)
+            if game == .tiles {
+                ArcadeRunHeader(symbol: "music.note", count: streak, unit: "best note streak",
+                                hearts: lives.hearts, close: close)
+            } else {
+                ArcadeHUD(game: game, stage: stage, level: level, moves: stackCelebrating ? goal : moves, goal: goal,
+                          streak: streak, hearts: powerBoard && moves < goal ? lives.hearts : nil,
+                          finale: false, close: close)
+            }
         }
         .frame(maxWidth: 640)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -62,26 +64,13 @@ struct ArcadeRoundView: View {
         .onAppear {
             if !preparedHearts { lives = NativeArcadeLives(startingHearts: startingHearts); preparedHearts = true }
         }
-        // Preserve the last note and the web game's short celebration.
-        // This task only follows a completed song. It never credits a rep.
-        .task(id: game == .tiles && moves == goal && !finished && scenePhase == .active) {
-            guard game == .tiles, moves == goal, !finished, scenePhase == .active else { return }
-            do {
-                try await Task.sleep(nanoseconds: 600_000_000)
-                withAnimation(.easeOut(duration: 0.18)) { showEncore = true }
-                try await Task.sleep(nanoseconds: 1_700_000_000)
-                try Task.checkCancellation()
-                guard scenePhase == .active else { return }
-                finished = true
-                onRoundFinished()
-            } catch { return }
-        }
         .onDisappear { piano.stop() }
         .onChange(of: scenePhase) { phase in if phase != .active { piano.stop() } }
         .onChange(of: restoredLives) { _ in lives.restore(at: ProcessInfo.processInfo.systemUptime) }
         .preference(key: NativeArcadePowerBoardPreference.self, value: NativeArcadePowerBoard(
-            playing: powerBoard && !stackCelebrating && moves < goal && lives.hearts > 0 && !finale,
-            fractionComplete: Double(moves) / Double(goal), clearsPower: finale, hearts: powerBoard ? lives.hearts : nil))
+            playing: powerBoard && !stackCelebrating && moves < goal && lives.hearts > 0 && (game != .tiles || moves > 0),
+            fractionComplete: game == .tiles ? nil : Double(moves) / Double(goal),
+            hearts: powerBoard ? lives.hearts : nil, score: streak))
     }
 
     @ViewBuilder
@@ -111,7 +100,7 @@ struct ArcadeRoundView: View {
     }
 
     private func miss() -> (lostHeart: Bool, outOfHearts: Bool) {
-        guard let onLifeLost, !finale else { return (false, false) }
+        guard let onLifeLost else { return (false, false) }
         let lostHeart = lives.miss(at: ProcessInfo.processInfo.systemUptime, protected: power.protectsHearts)
         let outOfHearts = lives.hearts == 0
         if lostHeart && outOfHearts { piano.stop(); onLifeLost() }
@@ -119,20 +108,6 @@ struct ArcadeRoundView: View {
     }
 
     private func close() { if let guidedArcadeExit { guidedArcadeExit() } else { dismiss() } }
-
-    private var encore: some View {
-        VStack(spacing: 8) {
-            Image("echo-cheer").resizable().scaledToFit().frame(height: 130).accessibilityHidden(true)
-            Text(finale ? "Bravo!" : "You played it!")
-                .font(.system(size: 30, weight: .heavy, design: .rounded))
-            Text(song.title).font(.system(.title3, design: .rounded).bold())
-        }
-        .multilineTextAlignment(.center)
-        .padding(24).background(.white, in: RoundedRectangle(cornerRadius: 30))
-        .shadow(color: .black.opacity(0.24), radius: 20, y: 9)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .transition(.opacity)
-    }
 
     private var finishCard: some View {
         ScrollView {
@@ -149,7 +124,7 @@ struct ArcadeRoundView: View {
                     if let guidedReplay { guidedReplay() }
                     else {
                         moves = 0; round += 1; streak = 0
-                        finished = false; showEncore = false; stackCelebrating = false
+                        finished = false; stackCelebrating = false
                     }
                 }
                     .buttonStyle(RoundActionStyle())
@@ -173,6 +148,44 @@ extension EnvironmentValues {
     var guidedReplay: (() -> Void)? {
         get { self[GuidedReplayKey.self] }
         set { self[GuidedReplayKey.self] = newValue }
+    }
+}
+
+/// No course indicator or target to refill in an endless run.
+struct ArcadeRunHeader: View {
+    let symbol: String
+    let count: Int
+    let unit: String
+    let hearts: Int
+    let close: () -> Void
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Button(action: close) {
+                Image(systemName: "xmark").frame(width: 46, height: 46).background(.white, in: Circle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Back to games")
+            .accessibilityIdentifier("arcade-close")
+            HStack(spacing: 6) {
+                Image(systemName: symbol).foregroundStyle(Color(red: 0.77, green: 0.3, blue: 0.11))
+                Text("\(count)").monospacedDigit()
+            }
+            .padding(.horizontal, 13).frame(height: 44).background(.white, in: Capsule())
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("\(unit), \(count)")
+            .allowsHitTesting(false)
+            Spacer(minLength: 0)
+            NativeArcadeHearts(count: hearts)
+                .padding(.horizontal, 12).frame(height: 44)
+                .background(Color(red: 1, green: 0.98, blue: 0.92), in: Capsule())
+                .allowsHitTesting(false)
+        }
+        .font(.system(size: 19, weight: .heavy, design: .rounded))
+        .lineLimit(1).minimumScaleFactor(0.7)
+        .foregroundStyle(SonaPalette.ink)
+        .shadow(color: .black.opacity(0.16), radius: 4, y: 3)
+        .padding(.horizontal, 14).frame(height: 60)
     }
 }
 
@@ -208,7 +221,7 @@ private struct PianoBoard: View {
     init(song: NativeArcadeDifficulty.Song, move: Int, stage: Int, level: Int, running: Bool,
          piano: PianoVoice, hit: @escaping () -> Void, skip: @escaping () -> Void,
          miss: @escaping () -> (lostHeart: Bool, outOfHearts: Bool)) {
-        _roll = State(initialValue: PianoRoll(song: song, stage: stage))
+        _roll = State(initialValue: PianoRoll(song: song, stage: stage, level: level))
         self.move = move
         self.running = running
         self.piano = piano
@@ -218,7 +231,7 @@ private struct PianoBoard: View {
     }
 
     private var active: Bool { running && scenePhase == .active && power.speed > 0 }
-    private var playing: Bool { active && move < roll.noteCount }
+    private var playing: Bool { active }
 
     var body: some View {
         GeometryReader { geometry in
@@ -238,10 +251,9 @@ private struct PianoBoard: View {
                 let now = ProcessInfo.processInfo.systemUptime
                 let delta = now - (lastTick ?? now)
                 lastTick = now
-                guard let slipped = roll.tick(delta, layout: layout, power: power, accessible: voiceOver || reduceMotion) else { return }
-                let result = slipped.protected ? (lostHeart: false, outOfHearts: false) : miss()
-                if slipped.protected { _ = round?.record?.recordMove(qualifies: false) }
-                roll.slip(lostHeart: result.lostHeart, outOfHearts: result.outOfHearts)
+                guard roll.tick(delta, layout: layout, power: power, accessible: voiceOver || reduceMotion) != nil else { return }
+                let result = miss()
+                roll.slip()
                 if !result.outOfHearts { skip() }
             }
         }
@@ -249,7 +261,10 @@ private struct PianoBoard: View {
         .onAppear {
             if let record = round?.record { roll.resume(streak: record.currentCount, longest: record.roundBest) }
         }
-        .onChange(of: active) { _ in lastTick = nil }
+        .onChange(of: active) { active in
+            lastTick = nil
+            if !active { piano.stop() }
+        }
         .onChange(of: power.suppressesAudio) { if $0 { piano.stop() } }
         .task { await piano.prepare() }
     }
@@ -259,7 +274,7 @@ private struct PianoBoard: View {
         guard let index = roll.ready(in: lane, layout: layout) else { return key }
         let note = roll.notes[index]
         let name = ["C", "D", "E", "F", "G", "A", "B"][note.pitch]
-        return note.star ? "\(key), star, play \(name) now" : "\(key), play \(name) now"
+        return "\(key), play \(name) now"
     }
 
     private func tap(_ lane: Int, _ layout: PianoRoll.Layout) {
@@ -277,8 +292,9 @@ private struct PianoBoard: View {
     }
 
     private func sound(_ pitch: Int) {
-        guard !power.suppressesAudio, willPlayAudio(PianoSound.duration(pitch)) else { return }
-        piano.play(pitch)
+        let volume = power.effectsVolume ?? 1
+        guard volume > 0, !power.suppressesAudio, willPlayAudio(PianoSound.duration(pitch)) else { return }
+        piano.play(pitch, volume: volume)
     }
 }
 
@@ -317,12 +333,14 @@ private struct PianoLane: View {
         }
     }
 
-    func play(_ pitch: Int) {
-        guard PianoSound.notes.indices.contains(pitch) else { return }
+    func play(_ pitch: Int, volume: Float = 1) {
+        guard volume > 0, PianoSound.notes.indices.contains(pitch) else { return }
         do {
-            try AVAudioSession.sharedInstance().setCategory(.soloAmbient)
+            // The live microphone owns the audio session. Changing category here
+            // tears down input each time a key is struck.
             if players[pitch] == nil { players[pitch] = try AVAudioPlayer(data: PianoSound.wave(pitch)) }
             guard let player = players[pitch] else { return }
+            player.volume = min(1, volume)
             player.currentTime = 0
             player.play()
         } catch {

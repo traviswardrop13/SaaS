@@ -6,10 +6,11 @@ private struct Fixture: Decodable {
     let game: String
     let round: NativePracticeSelection
     let cards: [NativeArcadeCheckpointSelection]
+    let hiss: NativeArcadeCheckpointSelection
 }
 
 @MainActor private final class Input: PracticeAudioDriver, GuidedPracticePromptProviding,
-    NativeArcadeCheckpointPromptProviding, NativeArcadePowerPromptProviding {
+    NativeArcadeCheckpointPromptProviding {
     var granted = true, opened = false, current = true, recognition = true, missingModel = false
     var transcript = "", now = 0.0, opens = 0, models = 0, wins = 0, ends = 0
     var saves = 0, hold = false, receiptWait: CheckedContinuation<Void, Never>?
@@ -18,7 +19,10 @@ private struct Fixture: Decodable {
     var sampleRate = 48_000.0, stream = PracticePCMWindowStream()
     var shapeMagnitudes = [Double](repeating: 0, count: 256)
 
-    func setInterruptionHandler(_ handler: (@MainActor () -> Void)?) {}
+    var interruption: (@MainActor () -> Void)?
+    var checked = 0, recognitionStarts = 0
+    var holdCheck = false, checkWait: CheckedContinuation<Void, Never>?
+    func setInterruptionHandler(_ handler: (@MainActor () -> Void)?) { interruption = handler }
     func requestPermissions() async -> Bool { granted }
     func playPrompt(_ prompt: PracticePrompt) async throws { precondition(!opened); models += 1 }
     func stopPlayback() {}
@@ -34,9 +38,18 @@ private struct Fixture: Decodable {
         defer { transcript = "" }
         return transcript
     }
-    func startRecognition(words: [String], maxMilliseconds: Double) async -> Bool { recognition }
+    func startRecognition(words: [String], maxMilliseconds: Double) async -> Bool {
+        recognitionStarts += 1
+        return recognition
+    }
     func finishRecognition() async -> PracticeRecognitionResult {
-        recognition ? .onDevice(transcript) : .unavailable
+        checked += 1
+        if holdCheck {
+            holdCheck = false
+            await withCheckedContinuation { checkWait = $0 }
+        }
+        defer { transcript = "" }
+        return recognition ? .onDevice(transcript) : .unavailable
     }
     func prepare(_ request: GuidedPracticeVoiceRequest, plan: GuidedPracticePlan) async throws -> PracticePrompt {
         .init(text: plan.content.text, parts: [])
@@ -61,10 +74,40 @@ private struct Fixture: Decodable {
         let phase = 2 * Double.pi * 187.5 * Double(index) / 48_000
         return Float((1...24).reduce(0.0) { $0 + 0.12 / Double($1) * sin(Double($1) * phase) })
     }
-    func emit(_ count: Int, voice: Bool = false) {
+    // A low, three-harmonic tone rather than the 24-harmonic voice fixture.
+    // The latter has energy above 3.5 kHz and can validly pass both families.
+    static let lowTone = (0..<800).map { index -> Float in
+        let phase = 2 * Double.pi * Double(index) / 48_000
+        return Float(0.1 * sin(180 * phase) + 0.05 * sin(360 * phase) + 0.03 * sin(540 * phase))
+    }
+    static let hiss = (0..<800).map { index -> Float in
+        let phase = 2 * Double.pi * Double(index) / 48_000
+        return Float(0.09 * sin(4200 * phase) + 0.08 * sin(5760 * phase) + 0.05 * sin(7680 * phase))
+    }
+    func emit(_ count: Int, voice: Bool = false, extra: [Float]? = nil) {
         for i in 0..<count {
             let k = (i % 4) * 800
-            let data = voice ? Array(Self.signal[k..<(k + 800)]) : [Float](repeating: 0, count: 800)
+            let data = voice ? Array(Self.signal[k..<(k + 800)]) : (extra ?? [Float](repeating: 0, count: 800))
+            stream.append(data, sampleRate: sampleRate, startedAtMilliseconds: now)
+            now += 1000.0 / 60
+            for slice in stream.drain(windowSize: 1024) { analyse(slice) }
+        }
+    }
+    // Feed the game's own 24 kHz WAV through the production 48 kHz analyser.
+    func piano(_ pitch: Int, withVoice: Bool = false, overlapping: Int? = nil) {
+        let wav = [UInt8](PianoSound.wave(pitch).dropFirst(44))
+        let second = overlapping.map { [UInt8](PianoSound.wave($0).dropFirst(44)) } ?? []
+        let count = wav.count / 2
+        for offset in stride(from: 0, to: count * 2, by: 800) {
+            var data: [Float] = []
+            for n in offset..<(offset+800) {
+                let j = n / 2
+                let sample = j < count ? Int16(bitPattern: UInt16(wav[j*2]) | (UInt16(wav[j*2+1]) << 8)) : 0
+                let speech: Float = withVoice && n < 12_800 ? Self.signal[n % 3200] : 0
+                let other: Float = j * 2 + 1 < second.count ?
+                    Float(Int16(bitPattern: UInt16(second[j*2]) | (UInt16(second[j*2+1]) << 8))) / 32_768 : 0
+                data.append(Float(sample) / 32_768 + speech + other)
+            }
             stream.append(data, sampleRate: sampleRate, startedAtMilliseconds: now)
             now += 1000.0 / 60
             for slice in stream.drain(windowSize: 1024) { analyse(slice) }
@@ -95,9 +138,11 @@ private struct Fixture: Decodable {
               onEarned: { self.wins += 1; earn() }, onEnd: { self.ends += 1 }, driver: self, provider: self,
               automaticallyAdvance: false, nowMilliseconds: { self.now })
     }
-    func practice(_ plan: GuidedPracticePlan) -> GuidedPracticeController {
-        .init(plan: plan, isCurrent: { self.current }, apply: { effect in
+    var readyWrites = 0
+    func practice(_ plan: GuidedPracticePlan, game: String) -> GuidedPracticeController {
+        .init(plan: plan, arcadeGameID: game, isCurrent: { self.current }, apply: { effect in
             if case .saveVerifiedAttempt(let attempt) = effect { self.attempts.append(attempt.result.reps) }
+            if case .readyForGame = effect { self.readyWrites += 1 }
         }, onReady: { self.launched.append($0.verifiedReps) }, driver: self, provider: self,
         automaticallyAdvance: false, nowMilliseconds: { self.now })
     }
@@ -121,8 +166,9 @@ private struct Fixture: Decodable {
 
     static func charge(_ f: Fixture, partial: Bool = false) async {
         let a = Input(), plan = f.round.plan!
-        let g = a.practice(plan)
         let game = f.game
+        let g = a.practice(plan, game: game)
+        check(!plan.gameTitle.isEmpty && plan.gameTitle != "Game" && g.requiredReps == 5, game + " has its own five-rep opening")
         g.startAfterConsent()
         var window = 0.0
         for cycle in 0..<(partial ? 1 : 2) {
@@ -168,87 +214,235 @@ private struct Fixture: Decodable {
         g.advance()
         await wait(game + " closes after practice") { !a.opened }
         a.now += 250; g.advance()
-        await wait(game + " settles practice") { !a.launched.isEmpty || (partial && g.presentation == .quiet) }
-        check(a.attempts == [count] && (a.launched == [count] || (partial && a.launched.isEmpty)),
-              game + " saves only detected practice attempts")
         if partial {
-            print("OBSERVED", game, "requested", plan.requiredReps, "one input at 12s, timeout at 20s, launched with", a.launched)
-        }
-        await g.close()
-    }
-
-    static func checkpoints(_ f: Fixture) async {
-        var run = NativeArcadeRun(stageCount: f.game == "tiles" ? 4 : 3)
-        let a = Input()
-        for n in 0...2 {
-            let board = NativeArcadeRun.Board(stage: max(0, n - 1))
-            let advanced = n == 0 ? run.loseLife(board) : run.finishBoard(board)
-            guard !advanced, case .checkpoint(let card) = run.phase else { check(false, f.game + " missing checkpoint"); return }
-            let selection = f.cards[card.number]
-            let tag = f.game + " card \(n)"
-            check(card.number == n && selection.gameID == f.game && selection.sound == f.round.sound, tag + " charged sound")
-            let gate = a.card(selection) { run.earn(card) }
-            gate.startAfterConsent()
-            guard await wait(tag + " opens", { gate.phase == .listening }) else { await gate.close(); return }
-            a.emit(35)
-            check(gate.listeningReady && a.wins == n && a.credits.count == n, tag + " no voice, no move")
-            if n == 0 {
-                a.now += 20_000; gate.advance()
-                check(gate.phase == .listening && run.phase == .checkpoint(card), tag + " silence cannot revive")
-                gate.setForeground(false)
-                await wait(tag + " pauses") { !a.opened }
-                gate.setForeground(true)
-                check(!a.opened && gate.phase == .paused, tag + " no automatic reopen")
-                gate.startAfterConsent()
-                await wait(tag + " resumes") { gate.phase == .listening }
-                a.emit(32)
-                a.say("taco")
-                await wait(tag + " rejects unrelated speech") { gate.phase == .listening && a.opens == 3 }
-                check(a.credits.isEmpty && a.wins == 0, tag + " no credit for wrong word")
-                a.emit(34)
+            // One at 12s then a timeout. Reopen only for the missing four.
+            // A second timeout after three more leaves just one, even across
+            // interruption, replay, stale callbacks and silence.
+            for banked in [1, 4] {
+                guard await wait(game + " remaining attempt", { a.opened && !a.attempts.isEmpty }) else {
+                    await g.close()
+                    return
+                }
+                check(g.reps == banked && g.requiredReps == 5 && a.launched.isEmpty, game + " partial never launches")
+                a.emit(42)
+                await wait(game + " closes before reminder") { !a.opened }
+                let before = a.models
+                a.now += 250; g.advance()
+                await wait(game + " remaining reminder") { a.models > before }
+                a.now += 300; g.advance()
+                await wait(game + " listens again") { a.opened }
+                window = a.now
+                a.emit(30)
+                if banked == 4 {
+                    let stale = a.frameHandler
+                    g.setForeground(false)
+                    await wait(game + " paused with four") { !a.opened && g.presentation == .paused }
+                    g.setForeground(true)
+                    check(!a.opened && g.reps == 4 && a.launched.isEmpty, game + " must explicitly resume")
+                    g.resumeAfterTap()
+                    a.now += 350; g.advance()
+                    await wait(game + " resumes after tap") { a.opened }
+                    a.emit(30)
+                    let current = a.frameHandler
+                    a.frameHandler = stale
+                    a.say(plan.content.target.word)
+                    a.frameHandler = current
+                    check(g.reps == 4 && a.launched.isEmpty, game + " old microphone frames are ignored")
+                    g.replay(slow: false)
+                    await wait(game + " closes for replay") { !a.opened }
+                    let models = a.models
+                    a.now += 250; g.advance()
+                    await wait(game + " one remaining model") { a.models > models }
+                    a.now += 300; g.advance()
+                    await wait(game + " ready after replay") { a.opened }
+                    a.emit(30)
+                    check(g.reps == 4 && a.launched.isEmpty, game + " replay preserves four")
+                }
+                for _ in 0..<(banked == 1 ? 3 : 1) { a.say(plan.content.target.word) }
+                a.now = banked == 1 ? window + 20_000 : a.now + 500
+                g.advance()
+                await wait(game + " closes partial") { !a.opened }
+                a.now += 250; g.advance()
             }
-            let expected = gate.ask.text
-            check(expected == selection.desired.text, tag + " matching prompt")
-            a.say(expected)
-            await wait(tag + " earns one move") { gate.phase == .earned }
-            check(!a.opened && a.wins == n + 1 && a.credits.count == n + 1, tag + " saved once")
-            check(a.credits.last?.gameID == f.game && a.credits.last?.word == expected, tag + " saved target")
-            check(run.phase == .board(.init(stage: n)) && run.restoredLives == 1, tag + " right board after credit")
-            await gate.close()
         }
-        if f.game == "tiles" { check(!run.finishBoard(.init(stage: 2)), "Piano finale starts after song 3") }
-        check(run.finishBoard(.init(stage: run.stageCount - 1)), f.game + " wins once")
-        print("CHECK", f.game, "opening", f.round.requiredReps, "life + two gates", a.credits.map(\.word))
+        if partial {
+            await wait(game + " fifth light") { g.presentation == .launching && a.readyWrites == 1 }
+            check(g.reps == 5 && !a.opened && a.launched.isEmpty, game + " finished charging before transition")
+            g.pause()
+            await Task.yield()
+            check(a.launched.isEmpty && g.presentation == .paused, game + " pause can interrupt the launch animation")
+            g.resumeAfterTap()
+        }
+        await wait(game + " settles practice") { !a.launched.isEmpty }
+        g.advance()
+        check(a.attempts == (partial ? [1, 3, 1] : [5]) && a.readyWrites == 1 && a.launched == [5] && !a.opened,
+              game + " saves actual reps only, then launches once with exactly five")
+        await g.close()
     }
 
     static func power(_ f: Fixture) async {
         let a = Input()
-        let power = NativeArcadePowerController(isCurrent: { a.current }, credit: { try await a.save($0) },
-            driver: a, provider: a, automaticallyTimeOut: false, nowMilliseconds: { a.now },
-            wait: { _ in try Task.checkCancellation() })
+        let power = NativeArcadePowerController(isCurrent: { a.current }, credit: { event in
+            check(a.opened && NativePracticeOccurrenceScope.current != nil, f.game + " one live capture with occurrence")
+            a.credits.append(event)
+        }, driver: a, nowMilliseconds: { a.now })
+        let target = f.cards[0].bare.text
         power.install(f.cards[0])
-        for _ in 0..<6 { power.poll(playing: true); a.now += 1000 }
-        check(power.phase == .idle, f.game + " early automatic power")
+        check(!a.opened && power.title == target, f.game + " charge target, mic waits for play")
         power.poll(playing: true)
-        await wait(f.game + " automatic power") { power.phase == .listening }
-        check(!power.willPlayGameAudio(duration: 0.5), f.game + " audio properly gated")
-        a.emit(31)
-        a.now += 8_001; power.poll(playing: true)
-        await wait(f.game + " quiet power closes") { power.phase == .idle && !a.opened }
-        check(power.powerRemaining == 0 && a.credits.isEmpty, f.game + " no silent power")
-        for text in ["taco", f.cards[0].bare.text] {
-            power.tap()
-            await wait(f.game + " tap-to-ask") { power.phase == .listening }
-            a.emit(31)
-            a.say(text)
-            await wait(f.game + " settles") { power.phase == .idle && !a.opened }
-            let expected = text == "taco" ? 0 : 1
-            check(a.credits.count == expected && power.powerRevision == expected, f.game + " power result for " + text)
+        guard await wait(f.game + " listens immediately", { power.phase == .listening }) else { return }
+        check(a.opened && a.models == 0, f.game + " no mid-game prompt")
+        a.emit(41)
+        a.transcript = target
+        a.now += 20_000
+        a.emit(38)
+        power.poll(playing: true)
+        try? await Task.sleep(nanoseconds: 10_000_000)
+        check(a.credits.isEmpty && a.opens == 1, f.game + " no timer or transcript-only credit")
+        a.emit(45, extra: Input.lowTone.map { $0 * 0.25 })
+        a.emit(40)
+        await Task.yield()
+        check(a.checked == 0 && a.credits.isEmpty, f.game + " quiet background hum never earns a boost")
+        check(power.willPlayGameAudio(duration: 0.55), f.game + " audible during live listening")
+        if f.game == "tiles" || f.game == "slice" {
+            for pitch in PianoSound.notes.indices {
+                _ = power.willPlayGameAudio(duration: PianoSound.duration(pitch))
+                a.piano(pitch)
+                a.emit(12)
+                await Task.yield()
+            }
+        } else {
+            a.emit(30, voice: true)
         }
-        check(power.speedFactor == 0.55 && power.powerRemaining == (f.game == "slice" ? 10_000 : 8_000),
-              f.game + " power duration")
-        for _ in 0..<11 { a.now += 1000; power.poll(playing: true) }
-        check(power.speedFactor == 1 && a.credits.count == 1, f.game + " returns to full speed")
+        a.emit(50)
+        try? await Task.sleep(nanoseconds: 10_000_000)
+        check(a.credits.isEmpty && a.checked == 0, f.game + " no speaker-only credit")
+        if f.game == "dino" {
+            // Two brief noises on opposite sides of a roar are not one saying.
+            a.emit(4, voice: true)
+            _ = power.willPlayGameAudio(duration: 0.08)
+            a.emit(12, voice: true)
+            a.emit(4, voice: true)
+            a.emit(50)
+            try? await Task.sleep(nanoseconds: 10_000_000)
+            check(a.credits.isEmpty && a.checked == 0, "no joining clicks across a speaker mask")
+        }
+        a.say("taco")
+        await wait(f.game + " recognition checked") { a.checked == 1 }
+        check(a.credits.isEmpty, f.game + " wrong word veto")
+        if f.game == "tiles" || f.game == "slice" {
+            _ = power.willPlayGameAudio(duration: 0.55)
+            a.transcript = target
+            a.piano(4, withVoice: true)
+            a.emit(32)
+        } else { a.say(target) }
+        await wait(f.game + " live credit") { a.credits.count == 1 }
+        a.transcript = target
+        a.emit(53, voice: true)
+        await wait(f.game + " following rep during boost") { a.credits.count == 2 }
+        a.emit(85, voice: true)
+        a.now += 1_000
+        a.emit(55, voice: true)
+        try? await Task.sleep(nanoseconds: 10_000_000)
+        check(a.credits.count == 2, f.game + " sustained sound and starved frames cannot rearm")
+        a.emit(28)
+        a.say(target)
+        await wait(f.game + " released and rearmed") { a.credits.count == 3 }
+        check(a.credits.map(\.sequence) == [1,2,3] && Set(a.credits.map(\.gateID)).count == 1 &&
+              a.credits.allSatisfy { $0.gameID == f.game && $0.word == target && $0.sound == f.round.sound },
+              f.game + " unique captured sayings")
+        let stale = a.frameHandler
+        a.interruption?()
+        power.poll(playing: true)
+        await wait(f.game + " interruption closes") { !a.opened && power.phase == .interrupted }
+        check(a.opens == 1, f.game + " waits for explicit resume")
+        power.poll(playing: false)
+        power.poll(playing: true)
+        await wait(f.game + " resume") { a.opens == 2 && power.phase == .listening }
+        let fresh = a.frameHandler
+        a.frameHandler = stale
+        a.emit(34)
+        a.say(target)
+        a.frameHandler = fresh
+        a.current = false
+        a.emit(34)
+        a.say(target)
+        await power.interrupt()
+        check(a.credits.count == 3 && !a.opened, f.game + " no stale or sibling credit")
+        a.current = true
+        a.granted = false
+        power.poll(playing: true)
+        await wait(f.game + " mic denied") { power.phase == .unavailable }
+        check(a.credits.count == 3 && !a.opened, f.game + " no denial credit")
+        a.granted = true
+        a.recognition = false
+        power.retry()
+        await wait(f.game + " mic recovered") { power.phase == .listening }
+        a.emit(45)
+        a.say(target)
+        await wait(f.game + " acoustic fallback") { a.credits.count == 4 }
+        await power.interrupt()
+        check(!a.opened && a.opens == 3 && a.credits.last?.gateID != a.credits.first?.gateID,
+              f.game + " fresh owner after re-entry")
+        print("CHECK", f.game, "live target", target, "held sound, veto, bleed, interruption, recovery")
+    }
+
+    static func continuousListening(_ f: Fixture) async {
+        let a = Input()
+        let power = NativeArcadePowerController(isCurrent: { a.current }, credit: { a.credits.append($0) },
+            driver: a, nowMilliseconds: { a.now })
+        power.poll(playing: true)
+        power.install(f.hiss)
+        power.install(f.cards[0])
+        guard await wait("start before target loads", { power.phase == .listening }) else { return }
+        check(power.title == f.hiss.bare.text && f.hiss.family == "hiss", "first target stays fixed")
+        a.emit(42)
+        // Three minutes elapse, spanning twelve on-device recognition budgets.
+        for interval in 1...15 {
+            a.now += 12_000
+            a.emit(12)
+            await wait("refresh local recognition without mic reopen") { a.recognitionStarts == interval + 1 }
+        }
+        check(a.opens == 1 && a.credits.isEmpty, "no silence credit in a three-minute run")
+        a.emit(40)
+        a.transcript = f.hiss.bare.text
+        a.emit(18, extra: Input.lowTone)
+        a.emit(40)
+        await Task.yield()
+        check(a.credits.isEmpty && a.checked == 0, "recognition alone cannot override a wrong sound family")
+        a.emit(18, extra: Input.hiss)
+        a.emit(40)
+        await wait("hiss after three minutes") { a.credits.count == 1 }
+        check(a.credits.first?.sound == "S" && a.opens == 1, "S sound credits against S")
+        a.holdCheck = true
+        a.emit(16, extra: Input.hiss)
+        a.emit(40)
+        guard await wait("checking paused", { a.checkWait != nil }) else { return }
+        power.cancel()
+        power.poll(playing: true)
+        a.checkWait?.resume()
+        a.checkWait = nil
+        await wait("serialized close and reopen") { power.phase == .listening && a.opens == 2 }
+        check(a.credits.count == 1, "a late recognition result cannot earn a boost")
+        await power.interrupt()
+    }
+
+    static func overlappingMusic(_ f: Fixture) async {
+        let a = Input()
+        let power = NativeArcadePowerController(isCurrent: { a.current }, credit: { a.credits.append($0) },
+            driver: a, nowMilliseconds: { a.now })
+        power.install(f.cards[0])
+        power.poll(playing: true)
+        guard await wait("chord test opens", { power.phase == .listening }) else { return }
+        a.emit(40)
+        for (lead, other) in [(0,5), (2,3), (1,6)] {
+            _ = power.willPlayGameAudio(duration: 0.55)
+            _ = power.willPlayGameAudio(duration: 0.55)
+            a.piano(lead, overlapping: other)
+            a.emit(40)
+            try? await Task.sleep(nanoseconds: 5_000_000)
+        }
+        check(a.credits.isEmpty && a.checked == 0, "two simultaneous notes never award a voice boost")
         await power.interrupt()
     }
 
@@ -291,12 +485,13 @@ private struct Fixture: Decodable {
             Task { @MainActor in
                 await charge(f)
                 await charge(f, partial: true)
-                await checkpoints(f)
                 await power(f)
             }
         }
         for task in tasks { await task.value }
         await recovery(fixtures[0])
+        await continuousListening(fixtures[0])
+        await overlappingMusic(fixtures.first { $0.game == "tiles" }!)
         print("\(checks) checks, \(failures) failures")
         if failures != 0 { exit(1) }
     }

@@ -26,7 +26,7 @@ for screen, source in [(games, ".game(game.shippingID)"), (games, ".adventure(st
                        (books, ".book(book.id)")]:
     if "StudioCustomize(source: " + source not in screen:
         sys.exit("Missing parent customization on " + source)
-gate = between(grownups, "struct StudioCatalogGate:", "private struct GrownUpsCodeCheck:")
+gate = between(grownups, "struct StudioCatalogGate:", "struct GrownUpsCodeCheck:")
 assert "if unlocked {" in gate and "entry.editor()" in gate and "GrownUpsCodeCheck" in gate
 assert "StudioCatalogGate(entry: entry)" in app
 assert "catalogStart(request.source) == request" in app
@@ -160,7 +160,8 @@ enum FamilyHomework {
         precondition(sheet == .studioCatalog && newStudioRequest?.kind == "game")
         sheet = nil
         newStudioRequest = nil
-        let game = StudioCatalogSource.game("rocket")
+        precondition(catalogAction(.game("rocket")) == nil)
+        let game = StudioCatalogSource.game("dino")
         let book = StudioCatalogSource.book("rabbit-rocket-rescue")
         let tap = catalogAction(game)!
         let read = catalogAction(book)!
@@ -231,6 +232,10 @@ enum FamilyHomework {
                 sheet = nil
             }
             for game in NativeGame.allCases {
+                guard NativeGame.featured.contains(game) else {
+                    precondition(catalogStart(.game(game.shippingID)) == nil)
+                    continue
+                }
                 let start = catalogStart(.game(game.shippingID))!
                 precondition(start.title == game.title)
                 verify(start)

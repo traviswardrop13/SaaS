@@ -53,6 +53,7 @@ struct NativePracticeSummary: Decodable, Equatable {
     let found: [Quest.Story]
     let quest: Quest
     var home: NativeHomePresentation? = nil
+    var practiceDates: [String]? = nil
 }
 
 struct NativePracticeSelection: Decodable {

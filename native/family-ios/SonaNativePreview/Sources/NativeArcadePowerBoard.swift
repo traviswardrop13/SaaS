@@ -7,6 +7,7 @@ struct NativeArcadePowerBoard: Equatable {
     var secondsLeft: Double?
     var clearsPower = false
     var hearts: Int?
+    var score: Int = 0
 }
 
 struct NativeArcadePowerBoardPreference: PreferenceKey {
@@ -20,10 +21,15 @@ struct NativeArcadePowerEffect: Equatable {
     var speed = 1.0
     var suppressesAudio = false
     var revision = 0
-    // Listening protects hearts too. Only an actual, unexpired award can
-    // change the board. Opening the microphone never powers a move.
-    var earnedBoost: Bool { revision > 0 && speed > 0 && speed < 1 && !suppressesAudio }
-    var protectsHearts: Bool { suppressesAudio || speed < 1 }
+    var live = false
+    var slowing = false
+    var effectsVolume: Float? = nil
+    var boostStrength = 1.0
+
+    // Only legacy boards use the old automatic powers. A live listener and
+    // an earned slowdown both leave the player's controls and hearts active.
+    var earnedBoost: Bool { !live && revision > 0 && speed > 0 && speed < 1 && !suppressesAudio }
+    var protectsHearts: Bool { !live && (suppressesAudio || speed < 1) }
 }
 
 private struct NativeArcadePowerEffectKey: EnvironmentKey {

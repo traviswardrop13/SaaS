@@ -1,11 +1,9 @@
 #!/usr/bin/env python3
-"""Render the real Fruit Slice board immediately after a Super Slice award.
+"""Render Fruit Slice during an earned slowdown with two or three fruit in flight.
 
-Supply the accepted power event and tick the production SpriteKit scene. This
-macOS harness draws the resulting scene graph with CoreGraphics where a Metal
-device is unavailable. Frame-based physics, cut paths, textures and the SwiftUI
-overlay come from the game. GPU-only fade/particle actions remain at their
-initial frame. This does not simulate the microphone or claim a device capture.
+Tick the production SpriteKit scene with supplied speed and gestures. Use the
+same macOS render harness as render-games.py to show the airborne fruit and
+SwiftUI orchard. This does not simulate a microphone or a device capture.
 """
 import argparse
 import subprocess
@@ -14,7 +12,9 @@ from pathlib import Path
 
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument('--project', type=Path, default=Path(__file__).resolve().parents[1])
-parser.add_argument('--out', type=Path, default=Path(tempfile.gettempdir()) / 'lightning.png')
+parser.add_argument('--out', type=Path, default=Path(tempfile.gettempdir()) / 'fruit-mid-run.png')
+parser.add_argument('--trio', action='store_true', help="Capture the later purple, yellow and red cluster")
+parser.add_argument('--width', type=int, choices=(320, 390, 430), default=390)
 args = parser.parse_args()
 root = args.project.resolve()
 dest = args.out.resolve()
@@ -35,7 +35,9 @@ support = ('import AppKit\nimport SpriteKit\nimport SwiftUI\n' +
            part(host, 'let project = URL', 'class NativeArtworkLoader') +
            part(host, 'struct RenderedProgress:', 'struct SliderFrame:') +
            part(host, 'struct UIImpactFeedbackGenerator {', 'struct NativeMotorChime {') +
-           part(host, 'struct NativeArcadeRoundRecord {', 'struct SceneFrame:') +
+           part(host, 'struct NativeArcadeRoundRecord {', "''' + src('HomeView')") +
+           src('ArcadeChargeScene')[src('ArcadeChargeScene').index('struct FruitOrchardBackdrop:'):] +
+           src('PianoSound') +
            src('HomeView').split('struct HomeView:')[0].replace('import UIKit', '') +
            part(src('ArcadeRoundView'), 'private struct GuidedReplayKey:', 'struct RoundActionStyle:') +
            src('NativeArcadePowerBoard') + src('NativeArcadeDifficulty') + src('NativeArcadeMotionClock'))
@@ -43,77 +45,48 @@ scene = (src('FruitSliceView').replace('import UIKit', '')
          .replace('override func didMove(to view: SKView)', 'func prepareFrame()')
          .replace('override func touches', 'func touches')
          .replace('SKSpriteNode(imageNamed:', 'sprite(named:')
-         .replace('let half = SKSpriteNode(texture: halfTexture)', 'let half = SKSpriteNode(texture: halfTexture); half.name = original.name')
-         .replace('SpriteView(scene: game.scene)', 'Snapshot(scene: game.scene)')
+         .replace('SpriteView(scene: game.scene, options: [.allowsTransparency])', 'SceneFrame(scene: game.scene, prepare: {})')
          .replace('@StateObject private var game: FruitSliceGame', 'private let game: FruitSliceGame')
          .replace('_game = StateObject(wrappedValue: FruitSliceGame(stage: min(2, max(0, stage))))',
                   'game = FruitSliceGame(stage: min(2, max(0, stage)))'))
 capture = r'''
-private struct Snapshot: View {
-    let scene: SKScene
-    var body: some View {
-        Image(decorative: image(), scale: 2)
-    }
 
-    func image() -> CGImage {
-        let g = CGContext(data: nil, width: Int(scene.size.width*2), height: Int(scene.size.height*2),
-                          bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
-                          bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
-        g.scaleBy(x: 2, y: 2)
-        g.setFillColor(scene.backgroundColor.cgColor)
-        g.fill(CGRect(origin: .zero, size: scene.size))
-        func draw(_ node: SKNode) {
-            guard !node.isHidden else { return }
-            g.saveGState()
-            g.translateBy(x: node.position.x, y: node.position.y)
-            g.rotate(by: node.zRotation)
-            g.scaleBy(x: node.xScale, y: node.yScale)
-            g.setAlpha(node.alpha)
-            if let shape = node as? SKShapeNode, let path = shape.path {
-                g.setLineWidth(shape.lineWidth)
-                g.setLineCap(shape.lineCap)
-                g.setLineJoin(shape.lineJoin)
-                g.setFillColor(shape.fillColor.cgColor)
-                g.setStrokeColor(shape.strokeColor.cgColor)
-                g.addPath(path)
-                g.drawPath(using: .fillStroke)
+@MainActor class PianoVoice: ObservableObject {
+    func prepare() async {}
+    func play(_ pitch: Int, volume: Float = 1) {}
+    func stop() {}
+}
+
+extension FruitSliceScene {
+    @MainActor func playSample(trio: Bool) {
+        let sample = trio ? 35 : 4
+        accessibleSlice()
+        for frame in 0...(sample * 120) {
+            if tosses == sample {
+                setPower(.init(speed:0.75,revision:1,live:true,slowing:true))
             }
-            if let sprite = node as? SKSpriteNode, let name = sprite.name, let tex = sprite.texture {
-                let rect = tex.textureRect()
-                let bitmap = loadArt(name)!.cgImage(forProposedRect:nil, context:nil, hints:nil)!
-                let crop = rect.applying(CGAffineTransform(scaleX:CGFloat(bitmap.width), y:CGFloat(bitmap.height)))
-                let bounds = CGRect(x: -sprite.size.width*sprite.anchorPoint.x,
-                                    y: -sprite.size.height*sprite.anchorPoint.y,
-                                    width:sprite.size.width, height:sprite.size.height)
-                g.beginTransparencyLayer(auxiliaryInfo:nil)
-                g.draw(bitmap.cropping(to:crop)!, in:bounds)
-                if sprite.colorBlendFactor > 0 {
-                    g.setBlendMode(.sourceAtop)
-                    g.setAlpha(sprite.colorBlendFactor)
-                    g.setFillColor(sprite.color.cgColor)
-                    g.fill(bounds)
-                }
-                g.endTransparencyLayer()
-            }
-            for child in node.children.sorted(by: { $0.zPosition < $1.zPosition }) { draw(child) }
-            g.restoreGState()
+            update(Double(frame)/60)
+            let age = fruit.first?.age ?? 0
+            if tosses < sample && age > 0.75 { accessibleSlice() }
+            if tosses == sample && age > 0.95 { break }
         }
-        for child in scene.children.sorted(by: { $0.zPosition < $1.zPosition }) { draw(child) }
-        return g.makeImage()!
+        for node in children where node.hasActions() && !fruit.contains(where: { $0.node === node }) {
+            node.removeFromParent()
+        }
+        precondition(fruit.count == (trio ? 3 : 2) && power.slowing)
     }
 }
 
 extension FruitSliceView {
     @MainActor func capture() async throws {
         let board = game.scene
-        board.size = CGSize(width:390, height:755)
+        let width = CGFloat(Int(CommandLine.arguments[3])!)
+        let height: CGFloat = width == 320 ? 510 : (width == 390 ? 755 : 810)
+        board.size = CGSize(width:width, height:height)
         board.prepareFrame()
-        board.setPower(.init(speed:0.55, revision:1), allowBurst:true)
-        for frame in 0...27 { board.update(Double(frame)/60) }
+        board.playSample(trio: CommandLine.arguments[4] == "3")
         await Task.yield()
-        precondition(game.sliced == 3 && game.wavePoints == 0)
-        precondition(board.children.filter { $0.name == "super-slice-bolt" }.count == 3)
-        let view = self.frame(width:390, height:755)
+        let view = self.frame(width:width, height:height)
             .environment(\.colorScheme,.light).environment(\.scenePhase,.active)
             .environment(\.dynamicTypeSize,.large).buttonStyle(.plain)
             .progressViewStyle(RenderedProgress())
@@ -138,5 +111,5 @@ with tempfile.TemporaryDirectory() as tmp:
     subprocess.run(['xcrun', 'swiftc', '-parse-as-library', '-suppress-warnings',
                     '-module-cache-path', str(Path(tempfile.gettempdir()) / 'sona-fruit-cache'),
                     str(code), '-o', str(executable)], check=True)
-    subprocess.run([str(executable), str(root), str(dest)], check=True)
+    subprocess.run([str(executable), str(root), str(dest), str(args.width), "3" if args.trio else "2"], check=True)
 print(dest)

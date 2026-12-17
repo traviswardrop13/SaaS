@@ -14,17 +14,17 @@ struct VoicePower {
     }
 
     static let guide: [String: Self] = [
-        "slice": .init("Super Slice", "Lightning slices three bonus fruits. Swipe for the gold one!", "bolt.fill"),
-        "tiles": .init("Star keys", "Bright keys wait for your tap.", "music.note"),
+        "slice": .init("Slow motion", "Say your sound to keep fruit in the air longer.", "bolt.fill"),
+        "tiles": .init("Easy beat", "Say your sound to slow the falling notes.", "music.note"),
         "stack": .init("Magnet blocks", "Drop close and the edges snap together.", "square.stack.3d.up.fill"),
-        "run": .init("Star magnet", "Pull in stars from the next lane.", "star.fill"),
-        "glide": .init("Wide gates", "The beams open wider to let you fly through.", "paperplane.fill"),
-        "rise": .init("Giant shield", "Your shield reaches farther to push blocks away.", "shield.fill"),
+        "run": .init("Cruise control", "Say your sound to slow the track and dodge obstacles.", "star.fill"),
+        "glide": .init("Gentle glide", "Say your sound to slow the gates.", "paperplane.fill"),
+        "rise": .init("Soft landing", "Say your sound to slow the falling blocks.", "shield.fill"),
         "bubbles": .init("Twin pop", "Tap either bubble in the glowing pair.", "circle.grid.2x2.fill"),
         "peekaboo": .init("Fox tracks", "Follow the tracks to narrow the search to two doors.", "pawprint.fill"),
         "hoops": .init("Magnet rim", "The hoop pulls in close shots.", "scope"),
         "soccer": .init("Curve kick", "Close kicks bend around the keeper.", "arrow.turn.up.right"),
-        "dino": .init("Super brush", "Sweep a wider path through the sand.", "paintbrush.fill"),
+        "dino": .init("Super brush", "Say your sound for a wider brush.", "paintbrush.fill"),
         "feed": .init("Sleepy snack", "One picture takes a nap. Find Echo’s snack!", "moon.zzz.fill"),
         "racecar": .init("Turbo trail", "Zoom off the line and catch stars from farther away.", "speedometer"),
         "treasure": .init("Harbor magnet", "Draw close to the ring to snap into port.", "location.fill"),

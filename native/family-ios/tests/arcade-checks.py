@@ -46,8 +46,6 @@ def make_source():
     stack = block(arcade, "private struct StackerBoard:")
     sprint = read("SprintView")
     flying = read("FlyingGamesView")
-    power = read("NativeArcadePowerController")
-    host = read("NativeGuidedArcadeView")
     # Drive the production piano tick and tap handlers with a fixed clock.
     tick = block(piano, ".onReceive(timer)").split("_ in", 1)[1][:-1]
     result = (HERE / "ArcadeChecks.swift").read_text()
@@ -77,11 +75,11 @@ final class Piano {
     var outOnMiss = false
     let audio = AudioGate()
     init(level: Int = 1, stage: Int = 0, size: CGSize = CGSize(width: 390, height: 743)) {
-        roll = PianoRoll(song: NativeArcadeDifficulty.songs(level: level)[stage], stage: stage)
+        roll = PianoRoll(song: NativeArcadeDifficulty.songs(level: level)[stage], stage: stage, level: level)
         layout = PianoRoll.Layout(size)
     }
     var piano: Piano { self }
-    func play(_ key: Int) { pitches.append(key) }
+    func play(_ key: Int, volume: Float = 1) { pitches.append(key) }
     func willPlayAudio(_ duration: TimeInterval) -> Bool { audio.willPlayGameAudio(duration: duration) }
     func hit() { move += 1 }
     func skip() { move += 1; skipped += 1 }
@@ -110,20 +108,17 @@ final class Stacker {
     result += block(stack, "private struct Block").replace("private ", "") + "\n"
     result += block(stack, "private var speed").replace("private ", "") + "\n"
     result += stack[stack.index("private func movingCenter"):].replace("private ", "").replace("Date()", "Date(timeIntervalSinceReferenceDate: now)")
+    result += "\n" + block(sprint, "struct SprintCourse {")
     result += """
 final class Sprint {
     var scenePhase = Phase.active
-    var startingHearts = 3, stage = 0, now: TimeInterval = 0
-    var power = NativeArcadePowerEffect()
+    var startingHearts = 3, now: TimeInterval = 0
+    var power = NativeArcadePowerEffect(live: true)
     var arcadeRound: Round? = Round()
-    var onLifeLost: (() -> Void)? = {}
-    var completions = 0
-    func onRoundFinished() { completions += 1 }
+    var onLifeLost: (() -> Void)?
 """
     result += state(sprint) + "\n"
-    result += section(sprint, "private static let courses", "private let timer").replace("private ", "")
-    result += block(sprint, "private func arrival").replace("private ", "") + "\n"
-    result += section(sprint, "private func rockArrival", "private func close").replace("private ", "")
+    result += section(sprint, "private func advance()", "private func close").replace("private ", "")
     lane_tap = block(sprint[sprint.index("private var laneButtons:"):], "Button {")
     result += "func tapLane(_ index: Int) " + lane_tap.removeprefix("Button ") + "\n"
     appearance = block(sprint, ".onAppear {")
@@ -133,23 +128,15 @@ final class AudioGate {
     struct Selection { var voiceOn = true; var volume: Float = 0.8 }
     var selection: Selection? = .init(), suppressesGameAudio = false
     var gameplayAudioEnd = -Double.infinity
-    func now() -> Double { 0 }
+    // Capture commands emitted by the piano. Audio detection and real speaker
+    // gating run separately in arcade-voice-checks.py against the live service.
+    func willPlayGameAudio(duration: TimeInterval) -> Bool {
+        guard let selection, selection.volume > 0, !suppressesGameAudio else { return false }
+        gameplayAudioEnd = max(gameplayAudioEnd, duration * 1_000)
+        return true
+    }
+}
 """
-    result += block(power, "func willPlayGameAudio") + "\n}\n"
-    # Test the same early-stop closure before and after the outcome parameter
-    # was added. An unqualified onFinish() is how the old host reported wins.
-    result += """
-final class Ending {
-    var run = NativeArcadeRun(stageCount: 3), calls = [Bool]()
-    func isCurrent() -> Bool { true }
-    func onFinish(_ won: Bool = true) { calls.append(won) }
-    func end(_ checkpoint: NativeArcadeRun.Checkpoint) """
-    result += block(host, "onEnd: { if isCurrent()").removeprefix("onEnd: ") + "\n"
-    for modifier in ("allowsHitTesting", "accessibilityHidden"):
-        condition = section(host, "." + modifier + "(", "\n").strip()
-        result += "func " + modifier + "(_ activeBoard: NativeArcadeRun.Board, leavingBoard: Bool) -> Bool { "
-        result += condition[len(modifier) + 2:-1] + " }\n"
-    result += "}\n"
     return result
 
 

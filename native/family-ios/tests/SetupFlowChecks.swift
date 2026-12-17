@@ -123,7 +123,7 @@ struct SetupFlowChecks {
         check(plan.paywallSubtitle == "Play Piano Tiles, then read Lion and the Lock. Practice the L sound for 5 minutes after dinner.", "paywall copy reflects minutes, sound and routine")
         check(plan.routine == "5 minutes" && plan.moment == "After dinner" && plan.together == "With you", "routine recap")
         check(plan.firstGameID == "tiles" && plan.firstGameTitle == "Piano Tiles" && plan.recommendedBookTitle == "Lion and the Lock", "play then read")
-        let games = ["sports":"hoops", "music":"tiles", "dinosaurs":"dino", "animals":"feed", "space":"rocket", "building":"stack", "food":"slice"]
+        let games = ["sports":"run", "music":"tiles", "dinosaurs":"dino", "animals":"dino", "space":"glide", "building":"rise", "food":"slice"]
         for (interest, id) in games {
             d.interests = [interest]
             check(d.planSummary(using: catalog).firstGameID == id, "playable game for " + interest)

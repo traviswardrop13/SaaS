@@ -12,7 +12,7 @@ import SonaSpeechCore
          apply: @escaping @MainActor (PracticeFlowMachine.Effect) async throws -> Void,
          onReady: @escaping @MainActor (PracticeFlowMachine.Ready) -> Void) {
         self.game = game
-        _model = StateObject(wrappedValue: GuidedPracticeController(plan: plan, isCurrent: isCurrent, apply: apply, onReady: onReady))
+        _model = StateObject(wrappedValue: GuidedPracticeController(plan: plan, arcadeGameID: game?.shippingID, isCurrent: isCurrent, apply: apply, onReady: onReady))
     }
 
     var body: some View {

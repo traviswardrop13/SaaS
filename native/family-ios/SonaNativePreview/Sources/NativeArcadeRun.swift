@@ -1,80 +1,43 @@
 import Foundation
 
-/// The game may keep its own mechanics, but the two source intermissions
-/// still require a separate saying before the next board can open.
-struct NativeArcadeRun {
-    struct Board: Equatable, Hashable {
-        let stage: Int
-    }
+/// One clock per run. Real foreground seconds drive both the baseline and
+/// recovery, independently of the simulation seconds consumed by a board.
+struct ArcadePace {
+    private var last: TimeInterval?
+    private(set) var elapsed: TimeInterval = 0
+    private var atBoost: TimeInterval?
+    private var previousHelp = 0.0
 
-    struct Checkpoint: Equatable, Identifiable {
-        enum Kind: Equatable { case nextStage, newLife }
-        let id: UUID
-        let board: Board
-        let kind: Kind
-
-        /// Fruit Slice's authored harder cards are numbered one and two.
-        var number: Int { kind == .newLife ? 0 : board.stage + 1 }
-    }
-
-    enum Phase: Equatable {
-        case board(Board)
-        case checkpoint(Checkpoint)
-        case endedEarly
-    }
-
-    let stageCount: Int
-    private(set) var phase: Phase = .board(.init(stage: 0))
-    private(set) var remainingSayings = 3
-    private(set) var restoredLives = 0
-    private(set) var didFinish = false
-
-    init(stageCount: Int) { self.stageCount = stageCount }
-
-    /// Returns true once, when the original round can be saved as finished.
-    mutating func finishBoard(_ board: Board, checkpointID: UUID = UUID()) -> Bool {
-        guard phase == .board(board), !didFinish else { return false }
-        if board.stage == stageCount - 1 {
-            didFinish = true
-            return true
+    mutating func advance(to time: TimeInterval, active: Bool) {
+        guard active else { last = nil; return }
+        guard time.isFinite else { return }
+        if let last {
+            guard time >= last else { return }
+            elapsed += min(0.25, time - last)
         }
-        if board.stage < 2 {
-            return stopForCheckpoint(board, kind: .nextStage, id: checkpointID)
-        }
-        phase = .board(.init(stage: board.stage + 1))
-        return false
+        last = time
     }
 
-    mutating func loseLife(_ board: Board, checkpointID: UUID = UUID()) -> Bool {
-        guard phase == .board(board), !didFinish else { return false }
-        return stopForCheckpoint(board, kind: .newLife, id: checkpointID)
+    mutating func boost() {
+        previousHelp = help
+        atBoost = elapsed
     }
 
-    mutating func earn(_ checkpoint: Checkpoint) {
-        guard phase == .checkpoint(checkpoint), remainingSayings > 0 else { return }
-        if checkpoint.kind == .newLife {
-            restoredLives += 1
-            phase = .board(checkpoint.board)
-        } else {
-            remainingSayings -= 1
-            phase = .board(.init(stage: checkpoint.board.stage + 1))
-        }
+    private func ease(_ fraction: Double) -> Double {
+        let t = min(1, max(0, fraction))
+        return t * t * (3 - 2 * t)
     }
 
-    mutating func end(_ checkpoint: Checkpoint) -> Bool {
-        guard phase == .checkpoint(checkpoint) else { return false }
-        phase = .endedEarly
-        didFinish = true
-        return true
+    var help: Double {
+        guard let atBoost else { return 0 }
+        let age = elapsed - atBoost
+        if age < 0.2 { return previousHelp + (1 - previousHelp) * ease(age / 0.2) }
+        return 1 - ease((age - 2.7) / 2.5)
     }
-
-    private mutating func stopForCheckpoint(_ board: Board, kind: Checkpoint.Kind, id: UUID) -> Bool {
-        if remainingSayings == 0 {
-            phase = .endedEarly
-            didFinish = true
-            return true
-        }
-        phase = .checkpoint(.init(id: id, board: board, kind: kind))
-        return false
+    var remaining: Double { atBoost.map { max(0, 1 - (elapsed - $0) / 5.2) } ?? 0 }
+    var speed: Double { speed(gentle: false) }
+    func speed(gentle: Bool) -> Double {
+        let base = 0.90 + (gentle ? 0.34 : 0.70) * (1 - exp(-elapsed / (gentle ? 85 : 65)))
+        return max(0.7, base * (1 - help * 0.25))
     }
 }

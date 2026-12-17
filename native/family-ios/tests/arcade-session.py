@@ -1,0 +1,266 @@
+#!/usr/bin/env python3
+"""Run the Swift arcade session, pace and daily ledger without a microphone or UI."""
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+
+project = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(__file__).resolve().parents[1]
+sources = project / "SonaNativePreview/Sources"
+
+
+def extract(name, start, end):
+    source = (sources / (name + ".swift")).read_text()
+    return source[source.index(start):source.index(end, source.index(start))]
+
+
+# Compile the private class in the same Swift file as its tests. These excerpts
+# include the actual event and preference types sent by the ear and the board.
+host = "import Foundation\nimport Combine\n"
+host += extract("NativeGuidedArcadeView", "@MainActor private final class ArcadeSession:",
+                "@MainActor struct NativeGuidedArcadeView")
+host += extract("NativeArcadePowerBoard", "struct NativeArcadePowerBoard:",
+                "struct NativeArcadePowerBoardPreference:")
+host += extract("GameSpeechGatePlan", "struct GameSayingCredit:", "@MainActor protocol GameSpeechPromptProviding")
+host += r"""
+struct NativeGame { let shippingID: String }
+struct NativeArcadeCheckpointSelection {
+    let gameID: String
+    var isSupported = true
+    var volume: Float = 0.75
+}
+
+// Hold a specific await open so race coverage never depends on a sleep.
+@MainActor final class Hold {
+    var blocked: CheckedContinuation<Void, Never>?
+    func wait() async { await withCheckedContinuation { blocked = $0 } }
+    func release() { blocked!.resume(); blocked = nil }
+}
+
+@MainActor final class NativeArcadePowerController {
+    let isCurrent: () -> Bool
+    let credit: (GameSayingCredit) async throws -> Void
+    var installs = 0, starts = 0, interrupts = 0
+    var listening = false
+    var shutdown: Hold?
+    init(isCurrent: @escaping () -> Bool, credit: @escaping (GameSayingCredit) async throws -> Void) {
+        self.isCurrent = isCurrent
+        self.credit = credit
+    }
+    func install(_ selection: NativeArcadeCheckpointSelection) { installs += 1 }
+    func poll(playing: Bool) {
+        if playing && !listening && installs > 0 && isCurrent() { starts += 1; listening = true }
+    }
+    func cancel() { listening = false }
+    func interrupt() async { interrupts += 1; cancel(); await shutdown?.wait() }
+    // Deliver even stale callbacks. The session must reject them independently.
+    func send(_ n: Int, _ gate: UUID, game: String = "glide") async throws {
+        try await credit(.init(gateID: gate, sequence: n, gameID: game,
+                              sound: "R", word: "rrrr", position: ""))
+    }
+}
+
+@MainActor private final class Owner {
+    let prefs: UserDefaults
+    var current = true, accept = true
+    var pending: Hold?
+    var requests = [GameSayingCredit]()
+    var finishes = 0, leaves = 0
+    var game = "glide"
+    init(_ prefs: UserDefaults) { self.prefs = prefs }
+    var ledger: ArcadeLedger { .init(owner: "one", defaults: prefs) }
+    func session() -> ArcadeSession {
+        ArcadeSession(game: .init(shippingID: game), ledger: ledger, isCurrent: { self.current }) { saying in
+            self.requests.append(saying)
+            await self.pending?.wait()
+            return self.accept
+        }
+    }
+}
+
+@main @MainActor private struct Checks {
+    static var checks = 0
+    static var failed = 0
+    static func check(_ ok: Bool, _ message: String) {
+        checks += 1
+        if !ok { failed += 1; print("FAIL", message) }
+    }
+    static func until(_ ready: () -> Bool) async {
+        let limit = ProcessInfo.processInfo.systemUptime + 3
+        while !ready() {
+            precondition(ProcessInfo.processInfo.systemUptime < limit, "Timed out waiting for host callback")
+            await Task.yield()
+        }
+    }
+
+    static func firstRun(_ player: Owner) async throws {
+        let run = player.session(), ear = run.ear, gate = UUID()
+        await run.install { .init(gameID: "run") }
+        check(run.loadFailed && ear.installs == 0, "wrong game cannot own the microphone")
+        await run.install { .init(gameID: "glide") }
+        run.observe(.init())
+        run.pause()
+        run.observe(.init(playing: true))
+        run.resume()
+        try await ear.send(1, gate)
+        check(run.state == .ready && run.ticket == nil && player.ledger.history.isEmpty,
+              "no ticket before a real gesture")
+        check(!run.loadFailed && run.volume == 0.75 && !ear.listening && player.requests.isEmpty,
+              "retry installs without listening early")
+        run.observe(.init(playing: true))
+        let ticket = run.ticket!
+        run.observe(.init(playing: true, score: 8))
+        run.observe(.init(playing: true, score: 3))
+        check(run.state == .playing && ticket.number == 1 && run.ticket == ticket && ear.starts == 1,
+              "only the first playing report starts the mic and consumes a try")
+        check(run.total == 5 && player.ledger.board(ticket.day).best("glide") == 5 && run.score == 8,
+              "opening reps stay separate from the board high score")
+        player.accept = false
+        try await ear.send(1, gate, game: "run")
+        try await ear.send(1, gate)
+        player.accept = true
+        try await ear.send(1, gate)
+        check(player.requests.count == 1 && run.liveReps == 0 && run.pace.remaining == 0,
+              "wrong game, rejected receipt and duplicate give no boost")
+        try await ear.send(2, gate)
+        try await ear.send(2, gate)
+        check(player.requests.count == 2 && run.liveReps == 1 && run.pace.remaining > 0,
+              "one accepted receipt produces one rep and a boost")
+        run.pause()
+        let elapsed = run.pace.elapsed
+        run.tick()
+        run.observe(.init(playing: true, score: 900))
+        run.finish { player.finishes += 1 }
+        try await ear.send(3, gate)
+        check(run.state == .paused && !ear.listening && player.requests.count == 2 &&
+              run.score == 8 && run.pace.elapsed == elapsed && player.finishes == 0,
+              "paused session ignores movement, game over, sayings and clock ticks")
+        run.resume()
+        run.resume()
+        try await ear.send(1, UUID())
+        check(run.ticket == ticket && ear.starts == 2 && run.total == 7,
+              "new capture can start a new sequence without spending another try")
+        run.finish { player.finishes += 1 }
+        run.finish { player.finishes += 1 }
+        run.observe(.init(playing: true, score: 1000))
+        try await ear.send(4, gate)
+        check(!ear.listening && !ear.isCurrent() && player.finishes == 1 && run.state == .results &&
+              run.total == 7 && player.requests.count == 3 && run.score == 8,
+              "results freeze both scores and resolve only once")
+        let close = Hold()
+        ear.shutdown = close
+        for _ in 0..<2 { run.leave { player.leaves += 1 } }
+        await until { close.blocked != nil }
+        check(player.leaves == 0 && run.state == .leaving && ear.interrupts == 1,
+              "one navigation waits for microphone teardown")
+        close.release()
+        await until { player.leaves == 1 }
+        check(run.state == .results, "failed replay can return to the previous result")
+    }
+
+    static func replay(_ player: Owner) async throws {
+        let run = player.session()
+        run.observe(.init(playing: true))
+        await run.install { .init(gameID: "glide") }
+        let ticket = run.ticket!
+        check(run.ear.listening && ticket.number == 2 && run.liveReps == 0 && run.score == 0 &&
+              player.ledger.board(ticket.day).best("glide") == 7,
+              "load after a gesture starts listening and retry preserves the saved best")
+        let gate = UUID(), save = Hold()
+        player.pending = save
+        let inFlight = Task { try await run.ear.send(1, gate) }
+        await until { save.blocked != nil }
+        try await run.ear.send(1, gate)
+        run.pause()
+        save.release()
+        try await inFlight.value
+        player.pending = nil
+        check(run.total == 6 && run.pace.remaining == 0 && player.requests.count == 4,
+              "an in-flight duplicate is ignored and a successful write while paused only adds a rep")
+        run.resume()
+        let load = Hold()
+        let lateLoad = Task { await run.install { await load.wait(); return .init(gameID: "glide", volume: 0) } }
+        await until { load.blocked != nil }
+        player.pending = save
+        let last = Task { try await run.ear.send(2, gate) }
+        await until { save.blocked != nil }
+        run.finish { player.finishes += 1 }
+        load.release()
+        save.release()
+        await lateLoad.value
+        try await last.value
+        player.pending = nil
+        check(!run.ear.listening && run.ear.installs == 1 && run.volume == 0.75,
+              "late target cannot replace the finished session's audio state")
+        check(run.total == 7 && run.pace.remaining == 0 && player.finishes == 2,
+              "a saying submitted before the loss can settle without boosting results")
+        let scores = player.ledger.board(ticket.day).games["glide"] ?? []
+        check(scores.map(\.reps) == [7, 7] && scores.last?.id == ticket.id,
+              "both tries retain the opening five and two accepted live reps each")
+        let practice = player.session()
+        await practice.install { .init(gameID: "glide") }
+        practice.observe(.init(playing: true, score: 19))
+        let practiceGate = UUID()
+        for n in 1...5 { try await practice.ear.send(n, practiceGate) }
+        let board = player.ledger.board(ticket.day)
+        check(practice.ticket != nil && practice.ticket?.number == nil && practice.total == 10 &&
+              practice.ear.listening && practice.pace.remaining > 0 && player.requests.count == 10,
+              "practice still counts real reps after two record tries")
+        check(board.left("glide") == 0 && board.best("glide") == 7 && board.total == 7,
+              "a stronger practice run leaves ranked scores untouched")
+        practice.leave { player.leaves += 1 }
+        await until { player.leaves == 2 }
+        check(!practice.ear.listening && player.finishes == 2, "early exit is not a game result")
+    }
+
+    static func stale(_ player: Owner) async throws {
+        player.game = "rise"
+        let run = player.session(), gate = UUID(), save = Hold()
+        await run.install { .init(gameID: "rise") }
+        run.observe(.init(playing: true))
+        player.pending = save
+        let send = Task { try await run.ear.send(1, gate, game: "rise") }
+        await until { save.blocked != nil }
+        player.current = false
+        save.release()
+        try await send.value
+        player.pending = nil
+        let before = player.requests.count
+        try await run.ear.send(2, gate, game: "rise")
+        run.finish { player.finishes += 1 }
+        run.pause()
+        run.resume()
+        run.observe(.init(playing: true, score: 55))
+        let oldDay = run.ticket!.day
+        let sibling = ArcadeLedger(owner: "two", defaults: player.prefs)
+        check(!run.ear.isCurrent() && !run.ear.listening && run.state == .paused &&
+              run.score == 0 && run.liveReps == 0 && run.pace.remaining == 0 &&
+              player.requests.count == before && player.finishes == 2,
+              "profile change rejects pending and future updates")
+        check(player.ledger.board(oldDay).best("rise") == 5 && sibling.history.isEmpty,
+              "neither player inherits an unverified late result")
+    }
+
+    static func main() async throws {
+        let suite = "test.sona.session.\(UUID())"
+        let prefs = UserDefaults(suiteName: suite)!
+        defer { prefs.removePersistentDomain(forName: suite) }
+        let owner = Owner(prefs)
+        try await firstRun(owner)
+        try await replay(owner)
+        try await stale(owner)
+        print("ArcadeSession", checks, "checks,", failed, "failures")
+        if failed > 0 { exit(1) }
+    }
+}
+"""
+
+with tempfile.TemporaryDirectory(prefix="sona-arcade-session-") as folder:
+    tmp = Path(folder)
+    fixture = tmp / "Session.swift"
+    fixture.write_text(host)
+    binary = tmp / "test"
+    subprocess.run(["swiftc", "-module-cache-path", tmp / "modules", "-parse-as-library",
+                    sources / "DailyArcade.swift", sources / "NativeArcadeRun.swift", fixture,
+                    "-o", binary], check=True)
+    subprocess.run([binary], check=True, timeout=30)

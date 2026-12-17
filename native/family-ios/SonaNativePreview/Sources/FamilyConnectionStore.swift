@@ -11,7 +11,8 @@ struct FamilyLibraryAccess {
     private static let policy = configuration.map(FamilyAccessPolicy.init)
     private let state: FamilyEntitlementState
     private let canSellHere: Bool
-    private let selectedGames: [String]?
+    private static let released = Set((configuration?.games ?? []).filter { $0.available && !$0.parked }.map(\.id))
+    private let selectedGames: Set<String>?
     private let now = Date()
 
     init(link: FamilyLink?, state: FamilyEntitlementState = .init(), canSellHere: Bool? = nil, games: [String]? = nil) {
@@ -24,17 +25,22 @@ struct FamilyLibraryAccess {
         }
         self.state = merged
         self.canSellHere = canSellHere ?? false
-        let released = Set((Self.configuration?.games ?? []).filter { $0.available && !$0.parked }.map(\.id))
-        let selected = games?.filter { released.contains($0) } ?? []
-        selectedGames = selected.isEmpty ? nil : selected
+        // If all assigned games are retired, keep the restriction. Treating
+        // that empty intersection as nil would open every other game.
+        selectedGames = games.map { Set($0).intersection(Self.released).intersection(NativeGame.featured.map(\.shippingID)) }
+    }
+    private func inLibrary(_ game: NativeGame) -> Bool {
+        NativeGame.featured.contains(game) && Self.released.contains(game.shippingID)
+            && (selectedGames?.contains(game.shippingID) ?? true)
     }
     func shows(_ game: NativeGame) -> Bool {
-        selectedGames?.contains(game.shippingID) ?? true
+        // Only show a locked tile where its tap can actually open the store.
+        offersLockedContent ? inLibrary(game) : allows(game)
     }
-    var selectedGameCount: Int? { selectedGames.map { Set($0).count } }
-    var firstGameID: String {
-        guard let selectedGames, !selectedGames.contains("slice") else { return "slice" }
-        return selectedGames.first ?? "slice"
+    var selectedGameCount: Int? { selectedGames?.count }
+    var firstGame: NativeGame? {
+        if allows(.slice) { return .slice }
+        return NativeGame.featured.first(where: allows)
     }
     var allowsStory: Bool { Self.policy?.story(state, at: now) ?? false }
     var allowsPractice: Bool { Self.policy?.practice(state, canSellHere: canSellHere, at: now) ?? false }
@@ -42,7 +48,7 @@ struct FamilyLibraryAccess {
     var premium: Bool { state.premium }
     var requiresTrialFirst: Bool { Self.policy?.requiresTrialFirst(state, canSellHere: canSellHere, at: now) ?? false }
     func allows(_ game: NativeGame) -> Bool {
-        shows(game) && (Self.policy?.game(game.shippingID, state: state, canSellHere: canSellHere, at: now).allowed ?? false)
+        inLibrary(game) && (Self.policy?.game(game.shippingID, state: state, canSellHere: canSellHere, at: now).allowed ?? false)
     }
     func allowsBook(named title: String) -> Bool {
         Self.policy?.book(title, state: state, canSellHere: canSellHere, at: now) ?? false

@@ -45,8 +45,8 @@ struct NativeDinoCollection: Codable, Equatable {
 }
 struct NativeDinoCompletion { let dino: NativeDinoDefinition; let collection: NativeDinoCollection }
 
-/// Source-derived finger game only. The speech host alone earns a brush and
-/// counts sayings. Time can animate a found bone, but cannot uncover a bone.
+/// Only a finger or an accessibility action digs. Voice temporarily widens
+/// that stroke. The arcade host owns the opening charge and practice counts.
 struct NativeDinoDig {
     enum Phase: Equatable { case idle, ready, found, flying, placed, awake, complete }
     enum Event { case boneFound, flying, placed, moveCompleted(final: Bool), roundCompleted }
@@ -57,6 +57,7 @@ struct NativeDinoDig {
     private(set) var phase: Phase = .idle
     private(set) var found = 0
     private(set) var rubs = 0
+    private(set) var hasDug = false
     private(set) var clock = 0.0
     private(set) var cleared: Set<Int> = []
     private(set) var size = CGSize(width: 440, height: 560)
@@ -64,9 +65,11 @@ struct NativeDinoDig {
     private(set) var boneOrigin = CGPoint.zero
     private(set) var boneScale = 1.0
     private(set) var phaseAt = 0.0
-    private var brushAt = 0.0, glowAt = 0.0, crumbleAt = 0.0
+    private var brushAt = 0.0, glowAt = 0.0
     private var lastPoint: CGPoint?
+    private var uncovered = false
     static let columns = 28, rows = 14
+    static let awakeDuration = 1.90
     init(catalog: NativeDinoCatalog, collection: NativeDinoCollection = .empty, level: Int = 1) {
         precondition(catalog.dinos.count > 0 && catalog.dinos.allSatisfy { $0.bones.count == 8 })
         self.catalog = catalog; let kept = collection.sanitized(using: catalog); self.collection = kept
@@ -74,16 +77,16 @@ struct NativeDinoDig {
         self.dino = catalog.dinos[(last + 1) % catalog.dinos.count]
         self.level = level == 2 || level == 3 ? level : 1
     }
-    var pit: CGRect { CGRect(x: size.width * 0.07, y: size.height * 0.6, width: size.width * 0.86, height: size.height * 0.34) }
-    var boardScale: Double { size.width / 440 }
-    var boardOrigin: CGPoint { .init(x: 0, y: size.height * 0.07) }
+    var pit: CGRect { CGRect(x: size.width * 0.04, y: size.height * 0.54, width: size.width * 0.92, height: size.height * 0.425) }
+    var boardScale: Double { min(size.width / 440, size.height * 0.44 / 210) }
+    var boardOrigin: CGPoint { .init(x: (size.width - 440 * boardScale) / 2, y: size.height * 0.038) }
     var currentBone: NativeDinoDefinition.Bone? { dino.bones.indices.contains(found) ? dino.bones[found] : nil }
     var brushSize: Double { clock - brushAt >= 6 ? 1 : [1,0.85,0.72][level - 1] }
     var need: Double { clock - brushAt >= 6 ? 0.6 : [0.6,0.68,0.76][level - 1] }
     var glow: Bool { phase == .ready && clock >= glowAt }
     var phaseProgress: Double {
         let duration: Double
-        switch phase { case .found: duration = 0.55; case .flying: duration = 0.75; case .placed: duration = 0.9; case .awake: duration = 1.35; default: return 0 }
+        switch phase { case .found: duration = 0.55; case .flying: duration = 0.75; case .placed: duration = 0.9; case .awake: duration = Self.awakeDuration; default: return 0 }
         return min(1, max(0, (clock - phaseAt) / duration))
     }
     var boneCells: [Int] {
@@ -98,59 +101,74 @@ struct NativeDinoDig {
     var revealed: Double { let cells = boneCells; return cells.isEmpty ? 0 : Double(cells.filter { cleared.contains($0) }.count) / Double(cells.count) }
     mutating func resize(_ fresh: CGSize) {
         guard fresh.width.isFinite, fresh.height.isFinite, fresh.width > 0, fresh.height > 0 else { return }
+        if size != fresh { endStroke() }
         size = fresh; if currentBone != nil && phase != .idle { positionBone() }
     }
     @discardableResult mutating func earnBrush() -> Bool {
         guard phase == .idle, currentBone != nil else { return false }
-        positionBone(); cleared = []; lastPoint = nil; rubs = 0
-        phase = .ready; phaseAt = clock; brushAt = clock; glowAt = clock + 4; crumbleAt = clock + 8
+        positionBone(); cleared = []; lastPoint = nil; rubs = 0; uncovered = false
+        phase = .ready; phaseAt = clock; brushAt = clock; glowAt = clock + 3
         return true
     }
     var brushCenter: CGPoint? { lastPoint }
-    func brushRadius(powered: Bool) -> Double {
-        max(13, pit.width * 0.072) * brushSize * (powered ? 1.45 : 1)
+    private func brushMultiplier(powered: Bool, strength: Double) -> Double {
+        guard powered, strength.isFinite else { return 1 }
+        return 1 + 0.45 * min(1, max(0, strength))
+    }
+    func brushRadius(powered: Bool, strength: Double = 1) -> Double {
+        max(13, pit.width * 0.072) * brushSize * brushMultiplier(powered: powered, strength: strength)
     }
     mutating func endStroke() { lastPoint = nil }
-    mutating func rub(at point: CGPoint, powered: Bool = false) {
-        guard phase == .ready, pit.contains(point) else { return }
-        let radius = brushRadius(powered: powered)
+    mutating func rub(at point: CGPoint, powered: Bool = false, strength: Double = 1) {
+        guard phase == .ready, pit.contains(point) else { lastPoint = nil; return }
+        hasDug = true
+        let radius = brushRadius(powered: powered, strength: strength)
         if let lastPoint {
             let dx = point.x - lastPoint.x, dy = point.y - lastPoint.y
             let n = min(12, Int(ceil(hypot(dx,dy) / (radius * 0.5))))
             if n > 0 { for i in 1...n { erase(.init(x: lastPoint.x + dx * Double(i) / Double(n), y: lastPoint.y + dy * Double(i) / Double(n)), radius: radius) } }
         } else { erase(point, radius: radius) }
         lastPoint = point; rubs += 1
+        // Sample coverage on a brush action. A resizing board or an easier
+        // threshold after a hint must never finish a partial stroke itself.
+        uncovered = uncovered || revealed >= need
         if abs(point.x - digRect.midX) < digRect.width * 0.7 && abs(point.y - digRect.midY) < digRect.height * 0.8 {
-            glowAt = max(glowAt, clock + 2.5); crumbleAt = max(crumbleAt, clock + 5)
-        } else if clock >= crumbleAt {
-            erase(.init(x: digRect.midX + cos(Double(rubs) * 1.7) * digRect.width * 0.32,
-                        y: digRect.midY + sin(Double(rubs) * 2.3) * digRect.height * 0.32), radius: radius * 0.8)
+            glowAt = max(glowAt, clock + 1.25)
         }
     }
     /// The original Space/Enter alternative applies nine real brush circles.
-    mutating func accessibleBrush(powered: Bool = false) {
+    mutating func accessibleBrush(powered: Bool = false, strength: Double = 1) {
         guard phase == .ready else { return }
+        hasDug = true
         let radius = max(14, pit.width * 0.085, digRect.width * 0.2, digRect.height * 0.2)
         for i in 0..<9 {
             erase(.init(x: digRect.midX + Double(i % 3 - 1) * digRect.width * 0.35,
                         y: digRect.midY + Double(i / 3 - 1) * digRect.height * 0.35),
-                  radius: radius * (powered ? 1.45 : 1))
+                  radius: radius * brushMultiplier(powered: powered, strength: strength))
         }
+        uncovered = uncovered || revealed >= need
     }
     /// dt is bounded like the original requestAnimationFrame loop. A paused
     /// board supplies active=false; elapsed background time is never replayed.
     mutating func advance(seconds: Double, active: Bool = true) -> Event? {
         guard active, seconds.isFinite else { return nil }; clock += min(0.05, max(0, seconds))
         switch phase {
-        case .ready where revealed >= need: phase = .found; phaseAt = clock; return .boneFound
+        case .ready where uncovered: phase = .found; phaseAt = clock; return .boneFound
         case .found where clock - phaseAt > 0.55: phase = .flying; phaseAt = clock; return .flying
         case .flying where clock - phaseAt >= 0.75:
             found += 1; phase = .placed; phaseAt = clock; return .placed
         case .placed where clock - phaseAt >= 0.9:
             phase = .idle; cleared = []; return .moveCompleted(final: found == dino.bones.count)
-        case .awake where clock - phaseAt >= 1.35: phase = .complete; return .roundCompleted
+        case .awake where clock - phaseAt >= Self.awakeDuration: phase = .complete; return .roundCompleted
         default: return nil
         }
+    }
+    /// A single charge opens the entire dig. Advance the next patch directly,
+    /// leaving only the final reveal for the collection save and roar.
+    mutating func advanceExcavation(seconds: Double, active: Bool = true) -> Event? {
+        let event = advance(seconds: seconds, active: active)
+        if case .moveCompleted(final: false) = event { earnBrush() }
+        return event
     }
     mutating func wake() -> NativeDinoCompletion? {
         guard phase == .idle, found == dino.bones.count else { return nil }

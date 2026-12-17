@@ -1,4 +1,4 @@
-"""Exercise simulator-only review fixtures with the real 25-game access policy and bundled stories."""
+"""Exercise simulator-only review fixtures with the real access policy and bundled stories."""
 from pathlib import Path
 import tempfile, sys, subprocess
 project=Path(sys.argv[1]).resolve() if len(sys.argv)>1 else Path(__file__).resolve().parents[1]
@@ -20,7 +20,8 @@ policy=(path/'FamilyAccessPolicy.swift').read_text().replace('import SonaFamilyM
 policy=policy[:policy.index('    public static func legacy')]+'}\n'+policy[policy.index('public enum FamilyAccessReason'):]
 product=(path/'FamilyStoreCompatibility.swift').read_text()
 product=product[product.index("public enum FamilyProductKind"):].split("\n}",1)[0]+"\n}\n"
-policy=product+policy
+identifiers=(project/'modules/SonaFamilyMigration/Sources/SonaFamilyMigration/FamilyStoreProduct.swift').read_text().split('public enum FamilyBillingPeriod',1)[0]
+policy=identifiers+product+policy
 games=(app/'Sources/GamesView.swift').read_text().split('struct GamesView:')[0].replace('import SwiftUI','')
 test='''
 extension Bundle { static var module: Bundle { .main } }

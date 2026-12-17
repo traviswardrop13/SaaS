@@ -136,12 +136,12 @@ struct NativeFamilyPreferencesView: View {
         .onAppear { refreshWordCheckHelp() }
         .onChange(of: scenePhase) { if $0 == .active { refreshWordCheckHelp() } }
         .task(id: records.activeID) { await load() }
-        .alert("Reset practice steps and coins?", isPresented: Binding(
+        .alert("Reset practice steps?", isPresented: Binding(
             get: { resetOwner != nil }, set: { if !$0 { resetOwner = nil } }
         ), presenting: resetOwner) { owner in
             Button("Cancel", role: .cancel) {}
             Button("Reset progress", role: .destructive) { Task { await save(.resetProgress, owner: owner) } }
-        } message: { _ in Text("Trophies, buddies and stickers stay. This cannot be undone.") }
+        } message: { _ in Text("Your buddies and stickers stay. This cannot be undone.") }
     }
 
     @ViewBuilder private func status(for action: NativeFamilyRules.Operation) -> some View {

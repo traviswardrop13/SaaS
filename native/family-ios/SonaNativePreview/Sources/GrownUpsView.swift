@@ -171,7 +171,9 @@ struct GrownUpsView: View {
                 .accessibilityIdentifier("grownups-sounds")
                 if let count = selectedGameCount {
                     divider
-                    Text("\(player.label)’s speech therapist picked \(count) \(count == 1 ? "game" : "games") to show on Home.")
+                    Text(count == 0
+                         ? "The assigned games aren’t available in this version. Ask your speech therapist to choose a new game."
+                         : "\(player.label)’s speech therapist picked \(count) \(count == 1 ? "game" : "games") available here.")
                         .font(.footnote)
                         .foregroundStyle(SonaPalette.muted)
                         .padding(.horizontal, 14)
@@ -500,7 +502,7 @@ struct StudioCatalogGate: View {
 }
 #endif
 
-private struct GrownUpsCodeCheck: View {
+struct GrownUpsCodeCheck: View {
     let onUnlock: () -> Void
 
     @FocusState private var answerFocused: Bool

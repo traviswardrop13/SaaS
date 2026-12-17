@@ -37,33 +37,34 @@ func sprite(named: String) -> SKSpriteNode { SKSpriteNode(color: .white, size: .
         third.wait(3)
         third.tap(0)
         check(third.move == 1 && third.pitches == [PianoSound.thud, 0], "Piano Tiles: double tap played two consecutive Cs")
-        third.wait(240); third.tap(0); third.wait(240); third.tap(2)
+        third.wait(44); third.tap(0); third.wait(46); third.tap(2)
         check(third.move == 3 && third.pitches.last == 4, "Piano Tiles: lane 2 plays G in Twinkle Twinkle")
         third.wait(6); third.tap(2)
         check(third.errors == 0 && third.move == 3, "Piano Tiles: early correct key cost a heart")
         third.reduceMotion = true
         third.wait(20); third.tap(2)
-        check(third.move == 4 && third.pitches.last == 4, "Piano Tiles: stationary note at keys refuses a correct tap")
+        check(third.move == 4 && third.errors == 0, "Piano Tiles: accessible key refuses a correct tap")
 
         let late = Piano(level: 3, stage: 1)
-        late.wait(156)
-        check(late.roll.notes.count >= 3, "Piano Tiles: the beat should leave multiple notes in flight")
+        late.tap(late.roll.notes[0].lane)
+        late.wait(20)
+        check(late.roll.notes.count >= 2, "Piano Tiles: multiple notes in flight")
         late.scenePhase = .inactive
         let paused = late.roll.elapsed
         late.wait(180)
         check(paused == late.roll.elapsed && late.skipped == 0, "Piano Tiles: inactive board advanced")
         late.scenePhase = .active
-        late.wait(60)
-        check(late.skipped == 1 && late.errors == 1 && late.roll.helped, "Piano Tiles: slip must cost a single heart and ease tempo")
-        late.wait(90)
-        check(late.skipped >= 2 && late.errors == 1, "Piano Tiles: adjacent flying notes drained multiple hearts")
-        let revive = Piano(stage: 1)
-        revive.outOnMiss = true
-        revive.wait(360)
-        check(revive.move == 0 && !revive.running && revive.roll.notes.first?.atRest == true, "Piano Tiles: lost last heart must hold key")
-        revive.running = true
-        revive.tap(1)
-        check(revive.move == 1 && revive.pitches == [2], "Piano Tiles: held note not playable after revive")
+        late.wait(58)
+        check(late.skipped == 1 && late.errors == 1, "Piano Tiles: slip must cost a single heart")
+        let lost = Piano(stage: 1)
+        lost.outOnMiss = true
+        lost.power = .init(speed: 0.75, revision: 1, live: true, slowing: true)
+        lost.tap(1)
+        lost.wait(360)
+        let frozen = lost.roll.elapsed
+        lost.tap(1); lost.wait(120)
+        check(lost.move == 1 && !lost.running && lost.roll.elapsed == frozen && lost.errors == 1,
+              "Piano Tiles: slowed or listening player must still lose once")
 
         let muted = Piano()
         muted.voiceOver = true
@@ -102,12 +103,20 @@ func sprite(named: String) -> SKSpriteNode { SKSpriteNode(color: .white, size: .
                     }
                     check(hand.move == pitches.count && hand.pitches == pitches && hand.errors == 0 && hand.roll.longest == pitches.count,
                           "Piano Tiles: \(song.title) at \(size.width)pt")
-                    hand.wait(120); hand.tap(1)
-                    check(hand.move == pitches.count && hand.roll.notes.isEmpty, "Piano Tiles: note after \(song.title) ended")
+                    for _ in 0..<80 {
+                        hand.wait(1)
+                        if let next = hand.roll.notes.first, hand.layout.rect(next).maxY >= hand.layout.keysY {
+                            hand.tap(next.lane)
+                            break
+                        }
+                    }
+                    let nextPitch = NativeArcadeDifficulty.songs(level: level)[(stage+1) % 4].notes[0]
+                    check(hand.move == pitches.count + 1 && hand.pitches.last == nextPitch,
+                          "Piano Tiles: missing continuation after \(song.title)")
                 }
             }
         }
-        print("Piano Tiles · 12 songs × 3 screen sizes, 8 waveforms, four lanes, timing, pause, revive, mute and repeat taps")
+        print("Piano Tiles · 12 songs × 3 screen sizes, 8 waveforms, four lanes, timing, pause, loss, audio, medley and repeat taps")
     }
 
     static func testStacker() {
@@ -133,64 +142,82 @@ func sprite(named: String) -> SKSpriteNode { SKSpriteNode(color: .white, size: .
     }
 
     static func testSprint() {
-        for lane in 0..<3 {
-            let first = Sprint()
-            first.prepare()
-            first.now = 60
-            first.advance()
-            check(!first.running && first.progress == 0 && first.lives.hearts == 3,
-                  "Sound Sprint: hazards must wait for the first touch")
-            first.tapLane(lane)
-            check(first.running && first.lane == lane, "Sound Sprint: first lane tap starts the run")
-            first.pause()
-            first.scenePhase = .inactive
-            first.tapLane(2)
-            check(!first.running && first.lane == lane, "Sound Sprint: no restart while inactive")
-        }
         for level in 1...3 {
-            let shared = Round(level: level)
-            for stage in 0..<3 {
+            for lane in 0..<3 {
+                let idle = Sprint()
+                idle.prepare()
+                idle.course = SprintCourse(seed: 4321, level: level)
+                idle.now = 60
+                idle.advance()
+                check(!idle.course.started && idle.course.progress == 0,
+                      "Sound Sprint: hazards must wait for the first touch")
+                idle.scenePhase = .inactive
+                idle.tapLane(lane)
+                check(!idle.course.started, "Sound Sprint: inactive tap started the road")
+                idle.scenePhase = .active
+                idle.tapLane(lane)
+                check(idle.course.running && idle.course.lane == lane, "Sound Sprint: first lane tap starts the run")
+                idle.power = .init(speed: 0, live: true)
+                idle.course.suspend()
+                idle.now += 80; idle.advance()
+                check(idle.course.progress == 0, "Sound Sprint: pause drift")
+                idle.power = .init(speed: 0.7, live: true, slowing: true)
+                var losses = 0
+                idle.onLifeLost = { losses += 1 }
+                var times = [Double]()
+                for _ in 0..<3600 {
+                    let before = idle.course.lives.hearts
+                    idle.now += 1.0 / 60
+                    idle.advance()
+                    if idle.course.lives.hearts != before { times.append(idle.now) }
+                }
+                check(times.count == 3 && times[2] - times[1] >= 1.5 && times[1] - times[0] >= 1.5,
+                      "Sound Sprint: hazards must take one heart each, with grace")
+                check(losses == 1 && !idle.course.running && idle.course.lives.hearts == 0,
+                      "Sound Sprint: idle lane \(lane) never lost or got multiple losses")
+                let end = idle.course.progress
+                idle.tapLane((lane + 1) % 3); idle.now += 4; idle.advance()
+                check(idle.course.progress == end && idle.course.lane == lane, "Sound Sprint: stale input revived the runner")
+                if level == 1 { print("Sprint idle lane", lane, "hits at active seconds", times.map { Int($0 - 140) }, "losses", losses) }
+            }
+            for fps in [30, 60, 120] {
                 let race = Sprint()
-                race.stage = stage; race.arcadeRound = shared
                 race.prepare()
-                race.resume()
-                for index in race.rhythm.indices {
-                    let target = race.arrival(at: index) + 0.01
-                    if index > 0 && race.rockAfter.contains(index - 1) {
-                        race.now = (race.arrival(at: index - 1) + 0.6) / race.runningSpeed
-                        race.advance()
+                race.course = SprintCourse(seed: 4321, level: level)
+                race.tapLane(1)
+                var pace = ArcadePace()
+                var invalid = false, boosted = 0
+                for frame in 1...(fps * 180) {
+                    race.now = Double(frame) / Double(fps)
+                    pace.advance(to: race.now, active: true)
+                    if frame == fps * 30 || frame == fps * 32 { pace.boost(); boosted += 1 }
+                    race.power.speed = pace.speed
+                    if let row = race.course.visibleRows.first {
+                        if row.blocked(row.star) || race.course.visibleRows.count > 3 { invalid = true }
+                        if row.star != race.course.lane { race.tapLane(row.star) }
                     }
-                    race.lane = race.rhythm[index]
-                    race.now = target / race.runningSpeed
                     race.advance()
                 }
-                race.advance()
-                check(race.finished && race.completions == 1 && race.lives.hearts == 3, "Sound Sprint: finish \(level)-\(stage)")
-                check(race.stars == (stage + 1) * race.rhythm.count && race.stars == shared.record?.currentCount,
-                      "Sound Sprint: counter reset at stretch \(stage + 1) of level \(level)")
+                check(!invalid && race.course.running && race.course.lives.hearts == 3 && boosted == 2, "Sprint: bad path \(level) \(fps)")
+                check(race.course.stars == race.course.next && race.course.stars > 130 &&
+                      race.course.stars == race.arcadeRound?.record?.currentCount,
+                      "Sprint: lost or repeated contact at \(fps) fps, stars \(race.course.stars) of \(race.course.next)")
             }
         }
-        let race = Sprint()
-        race.prepare(); race.resume()
-        race.now = 1; race.pause(); race.now = 100; race.advance()
-        check(!race.finished && race.nextItem == 0, "Sound Sprint: paused run continued")
-        race.resume(); race.lane = race.rockLane(0); race.now += 1.5; race.advance()
-        check(race.lives.hearts == 2, "Sound Sprint: collision did not cost exactly one heart")
-        print("Sound Sprint · 9 stretches, pause, rocks and star totals")
+        print("Sound Sprint · idle losses in all lanes, three-minute runs across 3 speeds and 3 frame rates")
     }
 
     static func testFlying() {
-        let ending = FlyingScene(game: .glide, goal: 1)
+        let ending = FlyingScene(game: .glide)
         ending.start(hearts: 1)
         ending.addGate()
         ending.gates[0].node.position.x = ending.balloon.position.x - 50.9
-        ending.balloon.position.y = 95
+        ending.balloon.position.y = ending.floorY
         ending.verticalSpeed = -150
         ending.updateGlide(0.01, worldSeconds: 0.01)
-        ending.restoreLife()
-        for _ in 0..<300 { ending.updateGlide(0.01, worldSeconds: 0.01) }
-        check(ending.progress == 1, "Flappy Glide: last-heart collision consumed final gate before revival")
-        let edge = FlyingScene(game: .rise, goal: 1)
+        for frame in 0..<300 { ending.update(Double(frame) / 60) }
+        check(ending.hearts == 0 && ending.progress == 0, "Flappy Glide: a loss must freeze scoring")
+        let edge = FlyingScene(game: .rise)
         edge.start(hearts: 3)
         edge.shield.position = CGPoint(x: 36, y: 420)
         edge.addBlock()
@@ -201,7 +228,7 @@ func sprite(named: String) -> SKSpriteNode { SKSpriteNode(color: .white, size: .
         touch.point.x -= 30
         edge.touchesMoved([touch], with: nil)
         check(edge.progress == 0, "Rise Up: dragging outward at the edge credited a stationary shield")
-        let pair = FlyingScene(game: .rise, goal: 1)
+        let pair = FlyingScene(game: .rise)
         pair.record = NativeArcadeRoundRecord()
         pair.start(hearts: 3)
         pair.addBlock(); pair.addBlock()
@@ -209,23 +236,24 @@ func sprite(named: String) -> SKSpriteNode { SKSpriteNode(color: .white, size: .
         pair.touchesBegan([touch], with: nil)
         touch.point.x += 120
         pair.touchesMoved([touch], with: nil)
-        check(pair.record?.currentCount == 1, "Rise Up: one swipe counted blocks after finish")
+        touch.point.x -= 120
+        pair.touchesMoved([touch], with: nil)
+        check(pair.record?.currentCount == 2 && pair.progress == 2, "Rise Up: each of two blocks counts once")
         for size in [CGSize(width: 320, height: 568), CGSize(width: 390, height: 844), CGSize(width: 1024, height: 1366)] {
             flyAndClimb(size)
         }
-        print("Flappy Glide and Rise Up · 27 flights and 27 climbs, final gate revival, edges and overcount")
+        print("Flappy Glide and Rise Up · 27 flights and 27 climbs, frozen loss, shield edges and no double count")
     }
 
     static func flyAndClimb(_ size: CGSize) {
         for level in 1...3 {
-            for stage in 0..<3 {
-                let goal = NativeArcadeDifficulty.glideGoal(level: level, stage: stage)
-                let flight = FlyingScene(game: .glide, goal: goal)
+            for speed in [0.75, 1.0, 1.6] {
+                let flight = FlyingScene(game: .glide)
                 flight.size = size
                 flight.start(hearts: 3)
-                flight.level = level; flight.stage = stage
+                flight.level = level; flight.power = .init(speed: speed, live: true)
                 var wins = 0
-                flight.onStop = { if $0 { wins += 1 } }
+                flight.onStop = { wins += 1 }
                 for frame in 0..<5000 where flight.playing {
                     // Only legal taps steer the balloon. Gravity, speed,
                     // gap placement, collisions and scoring are production code.
@@ -237,13 +265,13 @@ func sprite(named: String) -> SKSpriteNode { SKSpriteNode(color: .white, size: .
                     }
                     flight.update(Double(frame) / 60)
                 }
-                check(flight.progress == goal && wins == 1 && flight.hearts == 3, "Flappy Glide: \(size) \(level)-\(stage) hearts=\(flight.hearts), progress=\(flight.progress)")
-                let climb = FlyingScene(game: .rise, goal: 8 + stage)
+                check(flight.progress > 14 && wins == 0 && flight.hearts == 3, "Flappy Glide: \(size) \(level)-\(speed) hearts=\(flight.hearts), progress=\(flight.progress)")
+                let climb = FlyingScene(game: .rise)
                 climb.size = size
                 climb.start(hearts: 3)
-                climb.level = level; climb.stage = stage
+                climb.level = level; climb.power = .init(speed: speed, live: true)
                 var cleared = 0
-                climb.onStop = { if $0 { cleared += 1 } }
+                climb.onStop = { cleared += 1 }
                 for frame in 0..<5000 where climb.playing {
                     climb.update(Double(frame) / 60)
                     if let block = climb.blocks.first(where: { !$0.pushed && $0.node.position.y < size.height * 0.66 }) {
@@ -255,43 +283,26 @@ func sprite(named: String) -> SKSpriteNode { SKSpriteNode(color: .white, size: .
                         climb.touchesEnded([t], with: nil)
                     }
                 }
-                check(climb.progress == 8 + stage && cleared == 1 && climb.hearts == 3, "Rise Up: \(size) \(level)-\(stage)")
+                check(climb.progress > 12 && cleared == 0 && climb.hearts == 3, "Rise Up: \(size) \(level)-\(speed)")
             }
         }
     }
 
-    static func testCheckpoints() {
-        for stages in [3, 4] {
-            var run = NativeArcadeRun(stageCount: stages)
-            for n in 0..<stages {
-                let board = NativeArcadeRun.Board(stage: n)
-                check(run.phase == .board(board), "Missing stage \(n)")
-                check(!run.loseLife(board), "Life loss completed the game")
-                guard case .checkpoint(let life) = run.phase else { check(false, "Life checkpoint missing"); return }
-                check(!run.finishBoard(board), "Finish leaked through life gate")
-                run.earn(life); run.earn(life)
-                check(run.phase == .board(board) && run.restoredLives == n + 1, "Revive must resume same board once")
-                check(run.finishBoard(board) == (n == stages - 1), "Wrong stage finish")
-                if n < 2 {
-                    guard case .checkpoint(let next) = run.phase else { check(false, "Stage gate missing"); return }
-                    run.earn(life)
-                    check(run.phase == .checkpoint(next), "Old life reused on next card")
-                    run.earn(next)
-                }
-            }
+    static func testRunClock() {
+        var pace = ArcadePace()
+        for frame in 0...3600 { pace.advance(to: Double(frame)/60, active: true) }
+        let baseline = pace.speed
+        check(baseline > 1.31 && baseline < 1.33, "Ramp disappeared")
+        pace.boost()
+        pace.advance(to: 60.2, active: true)
+        check(abs(pace.speed / baseline - 0.75) < 0.01, "Spoken rep must slow the moving world")
+        let helped = NativeArcadePowerEffect(speed: pace.speed, revision: 1, live: true, slowing: true)
+        var lives = NativeArcadeLives()
+        for t in [0.0, 1.6, 3.2] {
+            check(lives.miss(at:t, protected:helped.protectsHearts), "A slowdown must not give invincibility")
+            check(!lives.miss(at:t+0.1, protected:false), "Double collision drained a second heart")
         }
-        for loss in [true, false] {
-            let host = Ending(), board = NativeArcadeRun.Board(stage: 0)
-            check(host.allowsHitTesting(board, leavingBoard: false) && !host.accessibilityHidden(board, leavingBoard: false),
-                  "Active board must remain usable")
-            check(!host.allowsHitTesting(board, leavingBoard: true) && host.accessibilityHidden(board, leavingBoard: true),
-                  "Retry or replay can race the checkpoint while audio closes")
-            _ = loss ? host.run.loseLife(board) : host.run.finishBoard(board)
-            guard case .checkpoint(let checkpoint) = host.run.phase else { check(false, "No checkpoint"); return }
-            host.end(checkpoint); host.end(checkpoint)
-            check(host.calls == [false] && host.run.phase == .endedEarly, "Stopping early claimed a full game, loss=\(loss)")
-        }
-        print("Arcade host · both stage counts, new lives, stale credit, early exit")
+        check(lives.hearts == 0 && !helped.earnedBoost, "No new-life or auto-play power")
     }
 
     static func testVoicePowers() {
@@ -304,22 +315,10 @@ func sprite(named: String) -> SKSpriteNode { SKSpriteNode(color: .white, size: .
             let keys = Piano(stage: 1)
             keys.power = effect
             keys.wait(6); keys.tap(1)
-            check(keys.move == (earned ? 1 : 0), "Star keys: only an earned power lights the next key early")
-            let hold = Piano(stage: 1)
-            hold.power = effect
-            hold.wait(470)
-            if earned {
-                hold.tap(2)
-                hold.power = .init(revision: 1)
-                hold.wait(120)
-                check(hold.move == 0 && hold.errors == 0 && hold.roll.notes.first?.star == true,
-                      "Star keys: timeout or a wrong tap consumed the held key")
-                hold.tap(1)
-                check(hold.move == 1 && hold.pitches.last == 2, "Star keys: the held key must still need its tap")
-            } else {
-                check(hold.skipped >= 1, "Star keys: waiting state leaked into a regular note")
-            }
-
+            check(keys.move == 1, "Piano: first note takes exactly one tap")
+            keys.wait(150)
+            check(keys.skipped > 0 && keys.roll.notes.first?.atRest == false,
+                  "Piano: slow motion must not park a flying note")
             let stack = Stacker()
             stack.power = effect
             stack.clock.restart(at: 0, speed: stack.speed)
@@ -334,32 +333,30 @@ func sprite(named: String) -> SKSpriteNode { SKSpriteNode(color: .white, size: .
             check(spam.placed < 8, "Magnet blocks: spamming Drop won a tower")
 
             let race = Sprint()
-            race.power = effect; race.prepare(); race.resume(); race.lane = 0
-            race.now = (race.arrival(at: 0) + 0.01) / race.runningSpeed
-            race.advance(); race.advance()
-            check(race.stars == (earned ? 1 : 0) && race.stars == race.arcadeRound?.record?.currentCount,
-                  "Star magnet: must collect an adjacent star once, only during a boost")
-            race.now = (race.arrival(at: 2) + 0.01) / race.runningSpeed
-            race.advance()
-            check(race.stars == (earned ? 2 : 1), "Star magnet: cannot reach across two lanes")
+            race.power = effect; race.prepare(); race.tapLane(0)
+            for _ in 1...120 {
+                race.now += 1.0 / 60 / effect.speed
+                race.advance()
+            }
+            check(race.course.stars == 0 && race.course.next == 1 && race.arcadeRound?.record?.currentCount == 0,
+                  "Sound Sprint: slowdown must never grab another lane's star")
 
-            let glide = FlyingScene(game: .glide, goal: 2)
+            let glide = FlyingScene(game: .glide)
             glide.start(hearts: 3)
             glide.addGate()
             let normal = glide.gates[0].lower.maxY
             glide.power = effect
             for _ in 0..<20 { glide.updateGlide(0.01, worldSeconds: 0.01) }
-            check((glide.gates[0].lower.maxY < normal - 10) == earned,
-                  "Wide gates: existing beams separate only after an earned turn")
+            check(glide.gates[0].lower.maxY == normal, "Glide: slowdown must not move gap geometry")
             glide.gates[0].node.position.x = glide.balloon.position.x
             glide.balloon.position.y = normal + 35
             glide.updateGlide(0.01, worldSeconds: 0.01)
-            check(glide.gates[0].hit != earned, "Wide gates: the drawn gap and collision disagree")
-            glide.power = .init(revision: 1)
+            check(glide.gates[0].hit && glide.hearts == 2, "Glide: collision while slow or listening must cost one heart")
+            glide.power = .init(revision: 1, live: true)
             for _ in 0..<25 { glide.updateGlide(0.01, worldSeconds: 0.01) }
-            if earned { check(!glide.gates[0].hit, "Wide gates: beams closed on a balloon as power expired") }
+            check(glide.hearts == 2, "Glide: one beam hit twice")
 
-            let rise = FlyingScene(game: .rise, goal: 2)
+            let rise = FlyingScene(game: .rise)
             rise.start(hearts: 3); rise.power = effect
             rise.addBlock()
             let start = rise.shield.position
@@ -373,40 +370,38 @@ func sprite(named: String) -> SKSpriteNode { SKSpriteNode(color: .white, size: .
             rise.touchesMoved([touch], with: nil)
             touch.point.x -= 40
             rise.touchesMoved([touch], with: nil)
-            check(rise.progress == (earned ? 1 : 0), "Giant shield: one drag through the outer ring should count once")
+            check(rise.progress == 0, "Rise Up: slowdown changed shield contact geometry")
         }
         let paused = Stacker()
         paused.power = boost; paused.scenePhase = .inactive
         paused.drop()
         check(paused.placed == 0, "Magnet blocks: a suspended touch cannot place a brick")
 
-        let lastStar = Sprint()
-        lastStar.power = boost; lastStar.prepare(); lastStar.resume(); lastStar.lane = 0
-        lastStar.now = (lastStar.arrival(at: 0) - 0.4) / lastStar.runningSpeed
-        lastStar.advance(); lastStar.pause(); lastStar.now += 30; lastStar.advance()
-        check(lastStar.stars == 0, "Star magnet: pulled star counted before arrival during pause")
-        lastStar.power = .init(revision: 1); lastStar.resume()
-        lastStar.now += 0.5; lastStar.advance()
-        check(lastStar.stars == 1, "Star magnet: a star already moving to the fox vanished on expiry")
-        lastStar.lane = 1; lastStar.now += 1.2; lastStar.advance()
-        check(lastStar.stars == 1, "Star magnet: the next star used an expired boost")
-
-        let compact = FlyingScene(game: .glide, goal: 3)
+        let runner = Sprint()
+        runner.prepare(); runner.tapLane(1)
+        for i in 1...90 { runner.now = Double(i) / 60; runner.advance() }
+        runner.course.suspend(); runner.now += 30; runner.advance()
+        check(runner.course.stars == 0, "Sprint star counted in pause")
+        for _ in 1...20 { runner.now += 1.0 / 60; runner.advance() }
+        check(runner.course.stars == 1, "Sprint star vanished after resume")
+        let compact = FlyingScene(game: .glide)
         compact.size = CGSize(width: 320, height: 480)
         compact.reduceMotion = true
         compact.start(hearts: 3); compact.addGate()
-        let before = compact.gates[0].upper.minY
-        compact.power = boost
-        compact.updateGlide(0.01, worldSeconds: 0.01)
-        check(compact.gates[0].upper.minY > before + 20, "Wide gates: reduced-motion gap should open in one frame")
-        compact.power = .init(revision: 1)
-        compact.updateGlide(0.01, worldSeconds: 0.01)
-        check(abs(compact.gates[0].upper.minY - before) < 0.001, "Wide gates: a distant gate stayed open after power ended")
-        print("Voice powers · five boards, live and expired effects, listening protection and stale speed")
+        let before = compact.gates[0].node.position.x
+        compact.power = .init(speed: 0.75, live: true)
+        compact.update(0)
+        for i in 1...15 { compact.update(Double(i) / 60) }
+        let slow = compact.gates[0].node.position.x
+        compact.power = .init(speed: 1.5, live: true)
+        for i in 16...30 { compact.update(Double(i) / 60) }
+        let fast = compact.gates[0].node.position.x
+        check(abs((slow - fast) - 2 * (before - slow)) < 0.001, "Glide: world speed and distance drift")
+        print("Voice powers · actual travel, audio, contacts, pause and expiry")
     }
 
     static func main() {
-        testPiano(); testStacker(); testSprint(); testFlying(); testCheckpoints()
+        testPiano(); testStacker(); testSprint(); testFlying(); testRunClock()
         testVoicePowers()
         print("\(assertions) checks, \(failures) failures")
         if failures != 0 { exit(1) }

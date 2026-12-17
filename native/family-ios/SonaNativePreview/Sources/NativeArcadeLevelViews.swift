@@ -73,7 +73,7 @@ struct NativeArcadeLevelSheet: View {
                                 .background(.white, in: RoundedRectangle(cornerRadius: 20))
                         }
                         .buttonStyle(.plain).disabled(settling || busy)
-                        .accessibilityLabel(level.open ? "Level \(level.n). \(level.line)" : "Level \(level.n). Opens at \(level.at) trophies. You have \(level.have).")
+                        .accessibilityLabel(level.open ? "Level \(level.n). \(level.line)" : "Level \(level.n). Keep practicing to unlock.")
                         .accessibilityIdentifier("arcade-level-\(level.n)")
                     }
                     if busy { ProgressView() }
@@ -93,11 +93,11 @@ struct NativeArcadeLevelSheet: View {
         }
     }
     private func lockedNote(_ level: NativeArcadeLevelInfo.Level) -> String {
-        "Level \(level.n) opens at \(level.at) trophies. Keep practicing!"
+        "Keep practicing to unlock level \(level.n)."
     }
 }
 
-/// The Road's persistent chooser never calls ask and never launches a game.
+/// This sheet only changes a saved motor level. It never launches a game.
 struct NativeArcadeLevelsRoadSection: View {
     let access: NativeArcadeLevelsAccess
     @State private var catalog: NativeArcadeLevelCatalog?
@@ -105,10 +105,18 @@ struct NativeArcadeLevelsRoadSection: View {
     @State private var note = ""
     var body: some View {
         Group {
-            if let catalog, catalog.open >= 2 {
+            if let catalog {
+                let games = NativeGame.featured.compactMap { game in
+                    catalog.games.first { $0.key == game.shippingID && $0.allowed && !$0.info.levels.isEmpty && access.canOpen($0.key) }
+                }
                 VStack(alignment: .leading, spacing: 16) {
-                    Text("Game levels").font(.system(.title2, design: .rounded).weight(.heavy))
-                    ForEach(catalog.games.filter { $0.allowed && !$0.info.levels.isEmpty }) { game in
+                    if games.isEmpty {
+                        Text("There are no adjustable levels for your games yet.")
+                    } else {
+                        Text("Pick a starting level for each game. Your choices apply the next time you play.")
+                            .font(.subheadline).foregroundStyle(SonaPalette.muted)
+                    }
+                    ForEach(games) { game in
                         VStack(alignment: .leading, spacing: 9) {
                             Text(game.name).font(.headline)
                             HStack {
@@ -116,14 +124,14 @@ struct NativeArcadeLevelsRoadSection: View {
                                     Button {
                                         guard !busy else { return }
                                         guard level.open else {
-                                            note = "Level \(level.n) opens at \(level.at) trophies. Keep practicing!"; return
+                                            note = "Keep practicing to unlock level \(level.n)."; return
                                         }
                                         busy = true
                                         Task { @MainActor in
                                             do {
                                                 self.catalog = try await NativeArcadeLevels(access: access).chooseOnRoad(gameID: game.key, level: level.n)
                                                 note = ""
-                                            } catch is CancellationError { self.catalog = nil }
+                                            } catch is CancellationError { note = "Close and reopen game levels to try again." }
                                             catch { note = "Sona couldn’t save that choice. Try again." }
                                             busy = false
                                         }
@@ -135,7 +143,7 @@ struct NativeArcadeLevelsRoadSection: View {
                                         }.frame(maxWidth: .infinity, minHeight: 48)
                                             .background(level.n == game.info.pick ? SonaPalette.mint : .white, in: Capsule())
                                     }.buttonStyle(.plain).disabled(busy)
-                                        .accessibilityLabel(level.open ? "Level \(level.n). \(level.line)" : "Level \(level.n). Opens at \(level.at) trophies. You have \(level.have).")
+                                        .accessibilityLabel(level.open ? "Level \(level.n). \(level.line)" : "Level \(level.n). Keep practicing to unlock.")
                                         .accessibilityIdentifier("road-level-\(game.key)-\(level.n)")
                                 }
                             }
@@ -143,12 +151,17 @@ struct NativeArcadeLevelsRoadSection: View {
                     }
                     if !note.isEmpty { Text(note).font(.subheadline).accessibilityIdentifier("road-level-note") }
                 }.padding(18).background(SonaPalette.paper, in: RoundedRectangle(cornerRadius: 22))
+            } else if note.isEmpty {
+                ProgressView("Opening levels").padding()
+            } else {
+                Text(note).padding()
             }
         }
         .task(id: "\(access.scope)/\(access.revision)") {
             catalog = nil
+            note = ""
             do { catalog = try await NativeArcadeLevels(access: access).catalog() }
-            catch { }
+            catch { if !Task.isCancelled { note = "Sona couldn’t open game levels. Close and try again." } }
         }
     }
 }
