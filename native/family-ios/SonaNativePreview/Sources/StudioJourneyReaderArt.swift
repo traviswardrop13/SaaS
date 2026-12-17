@@ -40,7 +40,7 @@ import ImagePlayground
                             guard phase == .active else {return}
                             onAccept(candidate)
                             dismiss()
-                        }.buttonStyle(.borderedProminent)
+                        }.buttonStyle(JourneyAction())
                         Button("Discard picture") {self.candidate=nil}.frame(minHeight:44)
                     } else if task != nil {
                         ProgressView("Drawing a new illustration…")
@@ -53,7 +53,7 @@ import ImagePlayground
                             }.pickerStyle(.segmented)
                             Button {make()} label: {
                                 Label("Make a new picture",systemImage:"sparkles").frame(minHeight:40)
-                            }.buttonStyle(.borderedProminent)
+                            }.buttonStyle(JourneyAction())
                         }
                         #endif
                         if previous != nil {

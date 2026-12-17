@@ -10,7 +10,7 @@ struct SetupPreviewChecks {
             return .init(id: id, label: id, pieces: [.init(text: word, marked: false)])
         }, showSales: true, askQuestions: true, showTherapistLogin: true)
         let steps = form.order
-        precondition(steps.filter(\.isQuestion).count == 6)
+        precondition(steps.filter(\.isQuestion).count == 5)
         precondition(steps.firstIndex(of: .demo) == steps.firstIndex(of: .sounds)! + 1)
         var draft = form.initialDraft
         draft.step = .demo
@@ -28,7 +28,7 @@ struct SetupPreviewChecks {
         precondition(NativeSetupDemoCopy.target(draft: draft, form: form) == "the voiced TH sound in “mother”")
         draft.chooseAllSounds()
         precondition(NativeSetupDemoCopy.target(draft: draft, form: form) == "a practice sound")
-        precondition(draft.next(in: form) && draft.step == .format)
+        precondition(draft.next(in: form) && draft.step == .minutes)
 
         var preview = NativeSetupDemoSession(kind: .fruit)
         preview.reconfigure(kind: .fruit, now: 0, foreground: true, reducedMotion: false, interactive: true)

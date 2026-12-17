@@ -41,9 +41,8 @@ struct SonaNativePreviewApp: App {
     @State private var sessionGameAfterSettings: (owner: NativeFamilyChildID, game: NativeGame)?
     @State private var openingFamilyAction = false
     @State private var clearingRemovedPlayers = false
-    @State private var setupHandoff: NativeSetupHandoff?
-    @State private var setupPlan: NativeSetupPlanSummary?
-    @State private var queuedSetupPractice: NativeSetupHandoff?
+    @State private var setupHandoff: SetupSession?
+    @State private var queuedSetupPractice: SetupSession?
     @State private var firstSetupGuide: NativeSetupHandoff?
     @State private var firstSetupGuidePresented = false
     @State private var setupRewalkOwner: NativeFamilyChildID?
@@ -61,7 +60,21 @@ struct SonaNativePreviewApp: App {
         let id = UUID()
         let owner: NativeFamilyChildID
         let name: String
+        let session: SetupSession
+    }
+
+    // The local plan travels with its expiring profile marker, including when
+    // setup skips the store or has to return to it after the microphone step.
+    private struct SetupSession: Equatable {
         let marker: NativeSetupHandoff
+        let plan: NativeSetupPlanSummary?
+
+        func firstGame(in access: FamilyLibraryAccess) -> NativeGame? {
+            if let id = plan?.firstGameID,
+               let game = NativeGame.featured.first(where: { $0.shippingID == id }),
+               access.allows(game) { return game }
+            return access.firstGame
+        }
     }
 
     private enum Experience: Identifiable {
@@ -201,9 +214,9 @@ struct SonaNativePreviewApp: App {
     /// A saved setup receipt and a durably covered household are both needed.
     /// Settings has no handoff marker, so its storefront keeps its own route.
     private var setupStoreContinuationKey: String? {
-        guard sheet == .setupStore, let marker = setupHandoff,
+        guard scenePhase == .active, sheet == .setupStore, let marker = setupHandoff?.marker,
               marker.isValid(currentOwner: records.scope), records.entitlement.premium,
-              !family.needsSharingChoice else { return nil }
+              family.libraryAccess.allowsPractice, !family.needsSharingChoice else { return nil }
         return marker.owner + "/" + String(marker.createdAt.timeIntervalSince1970)
     }
 
@@ -416,9 +429,9 @@ struct SonaNativePreviewApp: App {
             } message: { Text(practiceStatus ?? "") }
             .sheet(item: $sheet, onDismiss: routeAfterSheet, content: sheetContent)
             .task(id: setupStoreContinuationKey) {
-                guard let key = setupStoreContinuationKey, let marker = setupHandoff else { return }
+                guard let key = setupStoreContinuationKey, let marker = setupHandoff?.marker else { return }
                 try? await Task.sleep(nanoseconds: 1_200_000_000)
-                guard !Task.isCancelled, setupStoreContinuationKey == key, setupHandoff == marker,
+                guard !Task.isCancelled, setupStoreContinuationKey == key, setupHandoff?.marker == marker,
                       marker.afterStore(currentOwner: records.scope,
                           allowsPractice: family.libraryAccess.allowsPractice) == .microphone else { return }
                 sheet = nil
@@ -498,8 +511,12 @@ struct SonaNativePreviewApp: App {
                 arcadeLevelLoad = nil; arcadeLevelChoice = nil
                 sessionGameAfterSettings = nil
                 if sheet == .arcadeLevels || sheet == .contentStore { sheet = nil }
-                if setupHandoff?.owner != records.scope { setupHandoff = nil; setupPlan = nil }
-                if queuedSetupPractice?.owner != records.scope { queuedSetupPractice = nil }
+                if setupHandoff?.marker.owner != records.scope {
+                    setupHandoff = nil
+                    if sheet == .setupStore { sheet = nil }
+                }
+                if case .setup(let destination) = experience, destination.owner != records.activeID { experience = nil }
+                if queuedSetupPractice?.marker.owner != records.scope { queuedSetupPractice = nil }
                 if firstSetupGuide?.owner != records.scope { firstSetupGuide = nil; firstSetupGuidePresented = false }
                 if setupRewalkOwner != records.activeID { setupRewalkOwner = nil }
                 bindCurrentChild()
@@ -961,7 +978,7 @@ struct SonaNativePreviewApp: App {
             }
         case .setupStore, .contentStore:
             SonaNavigation {
-                if let storefront = storefront(setupPlan: destination == .setupStore ? setupPlan : nil) {
+                if let storefront = storefront(setupPlan: destination == .setupStore ? setupHandoff?.plan : nil) {
                     storefront()
                 }
             }
@@ -1055,11 +1072,11 @@ struct SonaNativePreviewApp: App {
         } else if openLoginAfterSettings {
             openLoginAfterSettings = false
             sheet = .login
-        } else if let handoff = setupHandoff {
+        } else if let session = setupHandoff {
             setupHandoff = nil
-            setupPlan = nil
-            if handoff.afterStore(currentOwner: records.scope, allowsPractice: family.libraryAccess.allowsPractice) == .microphone {
-                presentSetupContinuation(handoff)
+            if records.entitlement.premium,
+               session.marker.afterStore(currentOwner: records.scope, allowsPractice: family.libraryAccess.allowsPractice) == .microphone {
+                presentSetupContinuation(session)
             }
         } else if let sessionGame, sessionGame.owner == records.activeID, sheet == nil,
                   family.libraryAccess.allows(sessionGame.game) {
@@ -1115,15 +1132,15 @@ struct SonaNativePreviewApp: App {
         setupRewalkOwner = nil; section = .home
         guard !form.isClinician else { return }
         let scope = NativeFamilyState.scope(of: owner)
-        let marker = NativeSetupHandoff(owner: scope)
+        let session = SetupSession(marker: NativeSetupHandoff(owner: scope),
+                                   plan: form.usesToyBoxQuiz ? draft.planSummary : nil)
         switch NativeSetupHandoff.afterSave(owner: scope, currentOwner: records.scope,
             requiresTrialFirst: family.libraryAccess.requiresTrialFirst, allowsPractice: family.libraryAccess.allowsPractice) {
         case .store:
-            setupHandoff = marker
-            setupPlan = form.usesToyBoxQuiz ? draft.planSummary : nil
+            setupHandoff = session
             sheet = .setupStore
         case .microphone:
-            presentSetupContinuation(marker)
+            presentSetupContinuation(session)
         default:
             break
         }
@@ -1140,39 +1157,41 @@ struct SonaNativePreviewApp: App {
             }, isCurrent: { records.activeID == owner })
     }
 
-    private func presentSetupContinuation(_ marker: NativeSetupHandoff) {
-        guard marker.isValid(currentOwner: records.scope), let owner = records.activeID,
-              family.libraryAccess.allowsPractice else { return }
+    private func presentSetupContinuation(_ session: SetupSession) {
+        guard session.marker.isValid(currentOwner: records.scope), let owner = records.activeID,
+              sheet == nil, experience == nil, !family.needsSharingChoice, family.libraryAccess.allowsPractice else { return }
         let name = records.activeChild.map { NativeFamilyState.profile(of: $0)["childName"] as? String ?? "" } ?? ""
-        experience = .setup(.init(owner: owner, name: name.isEmpty ? "your child" : name, marker: marker))
+        experience = .setup(.init(owner: owner, name: name.isEmpty ? "your child" : name, session: session))
     }
 
     private func finishSetupHandoff(_ destination: SetupContinuationDestination) {
         guard records.activeID == destination.owner, experience?.id == destination.id.uuidString else { return }
-        switch destination.marker.afterHandoff(currentOwner: records.scope,
-            requiresTrialFirst: family.libraryAccess.requiresTrialFirst, allowsPractice: family.libraryAccess.allowsPractice) {
-        case .store:
-            experience = nil; setupHandoff = destination.marker
-            sheet = .setupStore
-        case .fruitSlice:
-            queuedSetupPractice = destination.marker
-            experience = nil
-        default:
-            experience = nil
-        }
+        // Let the full-screen cover dismiss before presenting a game or reopening the store.
+        queuedSetupPractice = destination.session
+        experience = nil
     }
 
     private func experienceDismissed() {
         guard experience == nil else { return }
-        if let marker = queuedSetupPractice {
+        if let session = queuedSetupPractice {
             queuedSetupPractice = nil
-            guard marker.isValid(currentOwner: records.scope), family.libraryAccess.allowsPractice else { return }
-            // Wait for the setup cover to leave before mounting the speech owner.
-            guard let first = family.libraryAccess.firstGame else { section = .games; return }
-            if first.guidedPracticeFile != nil, family.libraryAccess.allows(first) {
-                startPractice(first, setupGuide: marker)
-            } else {
-                openGame(first)
+            guard scenePhase == .active, sheet == nil, !family.needsSharingChoice, !reminderExiting else { return }
+            let access = family.libraryAccess
+            let marker = session.marker
+            switch marker.afterHandoff(currentOwner: records.scope,
+                requiresTrialFirst: access.requiresTrialFirst, allowsPractice: access.allowsPractice) {
+            case .store:
+                setupHandoff = session
+                sheet = .setupStore
+            case .fruitSlice:
+                guard let first = session.firstGame(in: access) else { section = .games; return }
+                if first.guidedPracticeFile != nil {
+                    startPractice(first, setupGuide: marker)
+                } else {
+                    openGame(first)
+                }
+            default:
+                break
             }
             return
         }
@@ -1602,6 +1621,11 @@ struct SonaNativePreviewApp: App {
                 let selection: NativePracticeSelection = try await records.read(.practiceTarget, input: .init(game: game?.guidedPracticeFile))
                 guard records.activeID == owner, experience?.id == previous?.uuidString, practiceLoad == id else { return }
                 if let game, !family.libraryAccess.allows(game) { return }
+                if let setupGuide {
+                    guard firstSetupGuide == setupGuide, setupGuide.isValid(currentOwner: records.scope),
+                          scenePhase == .active, sheet == nil, !family.needsSharingChoice, !reminderExiting,
+                          family.libraryAccess.allowsPractice else { return }
+                }
                 practiceLaunch = nil
                 let memory = game == .dino ? (dinoMemory.flatMap { $0.owner == owner ? $0 : nil } ?? NativeDinoCollectionMemory(owner: owner)) : nil
                 experience = .practice(PracticeDestination(id: id, owner: owner, game: game, playerID: playerID, selection: selection,

@@ -923,8 +923,7 @@ private struct DiscoveryAction: View {
                 .font(.system(.body, design: .rounded).weight(.bold))
                 .frame(maxWidth: .infinity, minHeight: 50)
                 .padding(.horizontal, 12)
-                .foregroundStyle(.white)
-                .background(DiscoveryPalette.teal, in: RoundedRectangle(cornerRadius: 18))
+                .modifier(EchoAction())
         }
         .buttonStyle(.plain)
     }

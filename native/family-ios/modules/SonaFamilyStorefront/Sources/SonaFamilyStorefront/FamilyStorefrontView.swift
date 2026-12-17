@@ -9,12 +9,14 @@ public struct FamilyStorefrontSetupCopy {
     public let headline: String
     public let subtitle: String
 
+    let gameCover: String?
     let covers: [Image]
 
-    public init(headline: String, subtitle: String, covers: [Image] = []) {
+    public init(headline: String, subtitle: String, covers: [Image] = [], gameCover: String? = nil) {
         self.headline = headline
         self.subtitle = subtitle
         self.covers = covers
+        self.gameCover = gameCover
     }
 }
 
@@ -38,7 +40,7 @@ public struct FamilyStorefrontView: View {
     /// own asset catalog; a missing picture simply draws nothing.
     public init(store: FamilyStorefrontStore, websiteRestore: FamilyEmailRestoreStore? = nil,
                 headline: String = "Unlock every game",
-                artwork: [String] = ["game-slice", "game-hoops"], mascot: String = "echo-cheer",
+                artwork: [String] = ["game-slice", "game-tiles"], mascot: String = "echo-cheer",
                 setupCopy: FamilyStorefrontSetupCopy? = nil,
                 reminderOn: @escaping @MainActor (FamilyStoreOffer) -> Bool = { _ in false }) {
         self.store = store
@@ -57,13 +59,18 @@ public struct FamilyStorefrontView: View {
     public var body: some View {
         VStack(spacing: 0) {
             HStack {
+                if isFamilyOffer {
+                    Image(systemName: "crown.fill")
+                        .font(.system(size: 17, weight: .bold))
+                        .foregroundStyle(accent).accessibilityHidden(true)
+                }
                 Text(store.accessHeadline == nil ? "Sona Premium" : "Your plan")
-                    .font(.system(.headline, design: .rounded))
+                    .font(.system(size: 18, weight: .heavy, design: .rounded))
                     .foregroundStyle(ink)
                 Spacer()
                 closeButton
             }
-            .padding(.horizontal, 18)
+            .padding(.leading, 22).padding(.trailing, 14)
             .frame(maxWidth: 580)
             if isFamilyOffer, let offer = store.selectedOffer {
                 familyOffer(offer)
@@ -71,10 +78,18 @@ public struct FamilyStorefrontView: View {
                 offerPage
             }
         }
-        .background(paper.ignoresSafeArea())
+        .background {
+            if isFamilyOffer {
+                LinearGradient(stops: [.init(color: wash, location: 0),
+                                       .init(color: paper, location: 0.45)],
+                               startPoint: .top, endPoint: .bottom).ignoresSafeArea()
+            } else {
+                paper.ignoresSafeArea()
+            }
+        }
         .navigationBarHidden(true)
         .interactiveDismissDisabled(isFamilyOffer)
-        .tint(teal)
+        .tint(isFamilyOffer ? accent : teal)
         .task { await store.open() }
         .onChange(of: scenePhase) { phase in
             if phase == .active && store.awaitingApproval { Task { await store.load() } }
@@ -94,60 +109,64 @@ public struct FamilyStorefrontView: View {
     private func familyOffer(_ selected: FamilyStoreOffer) -> some View {
         GeometryReader { area in
             let small = area.size.height < 635 || area.size.width < 360
-            let gap: CGFloat = small ? 8 : 14
+            let tight = area.size.height < 520
+            let gap: CGFloat = tight ? 7 : (small ? 11 : 16)
             VStack(spacing: 0) {
+                // All controls keep their intrinsic height. The artwork alone
+                // yields space on smaller phones and with larger text.
                 GeometryReader { space in
-                    let height: CGFloat = setupCopy == nil ? 154 : 98
-                    hero
-                        .frame(width: space.size.width, height: height)
-                        .scaleEffect(min(1, space.size.height / height))
+                    familyArtwork
+                        .frame(width: 360, height: 188)
+                        .scaleEffect(max(0, min(1.15, space.size.width / 360, space.size.height / 188)))
                         .position(x: space.size.width / 2, y: space.size.height / 2)
                 }
-                .frame(maxHeight: setupCopy == nil ? 172 : 116)
+                .frame(maxHeight: 244)
                 .clipped()
-                VStack(alignment: .leading, spacing: gap) {
-                    Text(setupCopy?.headline ?? headline)
-                        .font(.system(small ? .title2 : .title, design: .rounded).weight(.heavy))
-                        .foregroundStyle(ink)
-                        .lineLimit(2).minimumScaleFactor(0.8)
+                VStack(spacing: 0) {
+                    Text("Unlock every game")
+                        .font(.system(size: small ? 28 : 34, weight: .heavy, design: .rounded))
+                        .foregroundStyle(ink).lineLimit(1).minimumScaleFactor(0.78)
                         .accessibilityAddTraits(.isHeader)
                         .accessibilityIdentifier("family-store-headline")
-                        .privacySensitive()
-                    if let setupCopy, !small {
-                        Text(setupCopy.subtitle).font(.subheadline)
-                            .foregroundStyle(muted).lineLimit(3).minimumScaleFactor(0.85)
-                            .privacySensitive().accessibilityIdentifier("family-store-setup-summary")
-                    }
                     benefits
-                    VStack(spacing: small ? 8 : 12) {
+                        .padding(.top, gap).padding(.bottom, tight ? 5 : gap)
+                    if let setupCopy {
+                        VStack(spacing: 3) {
+                            Text(setupCopy.headline)
+                                .font(.system(size: small ? 16 : 18, weight: .heavy, design: .rounded))
+                                .foregroundStyle(accent).multilineTextAlignment(.center)
+                                .lineLimit(2).minimumScaleFactor(0.8)
+                            Text(setupCopy.subtitle)
+                                .font(.system(size: small ? 14 : 15, weight: .semibold, design: .rounded))
+                                .foregroundStyle(ink)
+                                .multilineTextAlignment(.center).lineLimit(2).minimumScaleFactor(0.88)
+                        }
+                        .frame(maxWidth: .infinity)
+                        .padding(.horizontal, 6).padding(.vertical, tight ? 5 : (small ? 8 : 11))
+                        .background(selection, in: RoundedRectangle(cornerRadius: 16))
+                        .padding(.bottom, gap)
+                        .accessibilityElement(children: .combine)
+                        .privacySensitive().accessibilityIdentifier("family-store-setup-summary")
+                    }
+                    VStack(spacing: small ? 10 : 14) {
                         planRows(compact: small, family: true)
                     }
                     Text("No commitment · Cancel anytime")
-                        .font(.system(.subheadline, design: .rounded).weight(.semibold))
-                        .foregroundStyle(muted).lineLimit(1).minimumScaleFactor(0.8)
-                        .frame(maxWidth: .infinity)
+                        .font(.system(size: small ? 14 : 15, weight: .semibold, design: .rounded))
+                        .foregroundStyle(muted).lineLimit(1).minimumScaleFactor(0.85)
+                        .padding(.top, gap)
                         .accessibilityIdentifier("family-store-cancellation")
-                    purchaseButton(selected, family: true, compact: small)
-                    // Reserve the taller of the localized disclosures for both choices.
-                    ZStack {
-                        ForEach(store.offers, id: \.productID) { plan in
-                            Text("Billed today. Renews at \(amount(plan)) until canceled.")
-                                .opacity(plan == selected ? 1 : 0)
-                                .accessibilityHidden(plan != selected)
-                        }
-                    }
-                    .font(.footnote).foregroundStyle(muted)
-                    .multilineTextAlignment(.center)
-                    .frame(maxWidth: .infinity)
-                    .accessibilityIdentifier("family-store-billing-terms")
+                    purchaseButton(selected, compact: small)
+                        .padding(.top, small ? 8 : 12)
+                    footerLinks
+                        .padding(.top, tight ? 6 : (small ? 8 : 15))
                 }
                 .padding(.horizontal, small ? 16 : 22)
-                .padding(.top, small ? 6 : 12)
+                .padding(.bottom, small ? 2 : 6)
                 .fixedSize(horizontal: false, vertical: true)
-                footerLinks.padding(.top, small ? 0 : 6)
             }
             .dynamicTypeSize(...(small ? DynamicTypeSize.large : .xxLarge))
-            .frame(maxWidth: 580, maxHeight: .infinity, alignment: .center)
+            .frame(maxWidth: 510, maxHeight: .infinity, alignment: .center)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .accessibilityIdentifier("family-store-plans")
@@ -198,7 +217,7 @@ public struct FamilyStorefrontView: View {
                     if store.needsSaveRetry {
                         Button { Task { await store.retrySave() } } label: {
                             Text("Try saving again").font(.headline).frame(maxWidth: .infinity, minHeight: 52)
-                        }.buttonStyle(.borderedProminent).disabled(store.busy)
+                        }.buttonStyle(EchoAction.Style()).disabled(store.busy)
                             .accessibilityIdentifier("family-store-save")
                     }
                     if websiteRestore.isAvailable, !store.freeMode, !store.access.premium {
@@ -219,11 +238,37 @@ public struct FamilyStorefrontView: View {
                 .font(.system(size: 15, weight: .bold))
                 .foregroundStyle(muted)
                 .frame(width: 44, height: 44)
-                .background(.white.opacity(0.78), in: Circle())
+                .background(Circle().fill(.white.opacity(0.84)).padding(5))
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Not now")
         .accessibilityIdentifier("family-store-close")
+    }
+
+    private var familyArtwork: some View {
+        let covers = setupCopy?.covers ?? []
+        // Avoid duplicating the selected game when only one cover was supplied.
+        let fallback = artwork.first(where: { $0 != setupCopy?.gameCover })
+        return ZStack {
+            HStack(spacing: 22) {
+                ForEach(0..<2, id: \.self) { index in
+                    let art = covers.indices.contains(index) ? covers[index] :
+                        (covers.isEmpty ? (artwork.indices.contains(index) ? Image(artwork[index]) : nil) : fallback.map { Image($0) })
+                    if let art {
+                        art.resizable().scaledToFill()
+                            .frame(width: 137, height: 99)
+                            .clipShape(RoundedRectangle(cornerRadius: 17))
+                            .padding(4)
+                            .background(.white, in: RoundedRectangle(cornerRadius: 21))
+                            .shadow(color: ink.opacity(0.16), radius: 7, y: 5)
+                            .rotationEffect(.degrees(index == 0 ? -10 : 10))
+                    }
+                }
+            }.offset(y: -7)
+            Image(mascot).resizable().scaledToFit()
+                .frame(width: 155, height: 155)
+                .offset(y: 15)
+        }.accessibilityHidden(true)
     }
 
     private var hero: some View {
@@ -263,20 +308,19 @@ public struct FamilyStorefrontView: View {
     }
 
     private var benefits: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: isFamilyOffer ? 10 : 6) {
             benefit("Every game and every book")
-            benefit("Real speech practice in every game")
-            benefit("Create games and books with Studio")
-                .accessibilityIdentifier("family-store-studio")
+            benefit("Practice your child’s speech sounds")
             benefit("No ads, ever")
         }
         .accessibilityElement(children: .combine)
     }
 
     private func benefit(_ text: String) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 10) {
-            Image(systemName: "checkmark.circle.fill").foregroundStyle(teal).accessibilityHidden(true)
-            Text(text).font(.system(.body, design: .rounded).weight(.semibold)).foregroundStyle(ink)
+        HStack(spacing: 11) {
+            Image(systemName: "checkmark.circle.fill").font(.system(size: 19, weight: .bold))
+                .foregroundStyle(isFamilyOffer ? accent : teal).accessibilityHidden(true)
+            Text(text).font(.system(size: 17, weight: .semibold, design: .rounded)).foregroundStyle(ink)
                 .lineLimit(1).minimumScaleFactor(0.76)
         }
     }
@@ -286,10 +330,12 @@ public struct FamilyStorefrontView: View {
             if !isFamilyOffer && typeSize.isAccessibilitySize {
                 VStack(spacing: 2) { accountLinks }
             } else {
-                HStack(spacing: 18) { accountLinks }
+                HStack(spacing: 19) { accountLinks }
             }
         }
-        .font(.footnote.weight(.semibold)).frame(maxWidth: .infinity)
+        .font(.system(size: 13, weight: .semibold, design: .rounded))
+        .lineLimit(1).minimumScaleFactor(0.8).frame(maxWidth: .infinity)
+        .tint(isFamilyOffer ? muted : teal)
         .confirmationDialog("Restore Purchases", isPresented: $chooseRestore) {
             Button("App Store") { Task { await store.restore() } }
             Button("Paid on speaksona.com") { showWebsiteRestore = true }
@@ -365,7 +411,7 @@ public struct FamilyStorefrontView: View {
                         .fixedSize(horizontal: false, vertical: true)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .accessibilityIdentifier("family-store-billing-terms")
-                    purchaseButton(offer, family: false, compact: false)
+                    purchaseButton(offer, compact: false)
                     // The timeline's middle step already says "Reminder"; say it once.
                     if reminderOn(offer), sureTrial(offer) == nil {
                         Text("We'll remind you the day before it ends.").font(.footnote).foregroundStyle(ink)
@@ -387,9 +433,11 @@ public struct FamilyStorefrontView: View {
             } label: {
                 HStack(alignment: .center, spacing: 12) {
                     Image(systemName: picked ? "largecircle.fill.circle" : "circle")
-                        .font(.title3).foregroundStyle(picked ? teal : muted)
+                        .font(.system(size: 23, weight: .medium))
+                        .foregroundStyle(picked ? (family ? accent : teal) : muted.opacity(0.6))
+                        .accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 3) {
-                        Text(title(offer)).font(.system(.headline, design: .rounded)).foregroundStyle(ink)
+                        Text(title(offer)).font(.system(size: 18, weight: .bold, design: .rounded)).foregroundStyle(ink).lineLimit(1)
                         if !family && typeSize >= .xLarge { Text(amount(offer)).font(.headline).fixedSize(horizontal: false, vertical: true) }
                         if !family {
                             Text(rowLine(offer)).font(.subheadline).foregroundStyle(muted)
@@ -398,19 +446,27 @@ public struct FamilyStorefrontView: View {
                     }
                     Spacer(minLength: 4)
                     if family || typeSize < .xLarge {
-                        Text(amount(offer)).font(.system(.headline, design: .rounded)).foregroundStyle(ink)
-                            .multilineTextAlignment(.trailing).lineLimit(2).minimumScaleFactor(0.8)
+                        if family {
+                            (Text(offer.localizedPrice).font(.system(size: 19, weight: .heavy, design: .rounded))
+                             + Text(offer.kind == .annual ? "/year" : "/week")
+                                .font(.system(size: 15, weight: .semibold, design: .rounded)))
+                                .foregroundStyle(ink).multilineTextAlignment(.trailing)
+                                .lineLimit(2).minimumScaleFactor(0.78)
+                        } else {
+                            Text(amount(offer)).font(.system(.headline, design: .rounded)).foregroundStyle(ink)
+                                .multilineTextAlignment(.trailing).lineLimit(2).minimumScaleFactor(0.8)
+                        }
                     }
                 }
                 .padding(.horizontal, 16).padding(.vertical, compact ? 9 : 12)
                 .frame(maxWidth: .infinity, minHeight: compact ? 52 : 66, alignment: .leading)
-                .background(picked && setupCopy != nil ? setupPeach : .white,
-                            in: RoundedRectangle(cornerRadius: setupCopy == nil ? 20 : 29))
-                .overlay(RoundedRectangle(cornerRadius: setupCopy == nil ? 20 : 29)
-                    .stroke(picked ? teal : line, lineWidth: picked ? 2.5 : 1))
+                .background(picked ? (family ? selection : (setupCopy != nil ? setupPeach : .white)) : .white,
+                            in: RoundedRectangle(cornerRadius: 18))
+                .overlay(RoundedRectangle(cornerRadius: 18)
+                    .stroke(picked ? (family ? accent : teal) : (family ? outline : line), lineWidth: picked ? 2.5 : 1.5))
                 .overlay(alignment: .topLeading) {
                     if recommended {
-                        recommendation.padding(.leading, 24).offset(y: -10)
+                        recommendation.padding(.leading, 46).offset(y: -11)
                     }
                 }
                 .padding(.top, recommended ? 10 : 0)
@@ -422,16 +478,15 @@ public struct FamilyStorefrontView: View {
         }
     }
 
-    private func purchaseButton(_ offer: FamilyStoreOffer, family: Bool, compact: Bool) -> some View {
+    private func purchaseButton(_ offer: FamilyStoreOffer, compact: Bool) -> some View {
         Button { Task { await store.purchaseSelected() } } label: {
             HStack {
-                if store.operation == .purchasing { ProgressView().tint(.white) }
-                Text(family ? "Start practicing!" : buttonTitle(offer)).font(.system(.title3, design: .rounded).weight(.heavy))
+                if store.operation == .purchasing { ProgressView().tint(EchoAction.ink) }
+                Text("Start practicing!").font(.system(size: 21, weight: .heavy, design: .rounded))
                     .multilineTextAlignment(.center)
             }
-            .frame(maxWidth: .infinity, minHeight: compact ? 48 : 58).foregroundStyle(.white)
-            .background(RoundedRectangle(cornerRadius: 18).fill(teal)
-                .shadow(color: tealDeep, radius: 0, y: 4))
+            .frame(maxWidth: .infinity, minHeight: compact ? 48 : 58)
+            .modifier(EchoAction())
         }.buttonStyle(.plain)
             .disabled(!store.canPurchase || websiteRestore.busy || websiteRestore.needsSaveRetry)
             .opacity(store.canPurchase ? 1 : 0.6)
@@ -463,28 +518,28 @@ public struct FamilyStorefrontView: View {
 
     private var recommendation: some View {
         Text("Recommended")
-            .font(.system(.caption, design: .rounded).weight(.heavy))
-            .padding(.horizontal, 10).padding(.vertical, 4)
-            .foregroundStyle(ink)
-            .background(butter, in: RoundedRectangle(cornerRadius: 12))
-            .fixedSize(horizontal: false, vertical: true)
+            .font(.system(size: 12, weight: .heavy, design: .rounded))
+            .padding(.horizontal, 11).padding(.vertical, 4)
+            .foregroundStyle(.white)
+            .background(accent, in: Capsule())
+            .fixedSize()
     }
 
+    private var accent: Color { EchoAction.accent }
+    private var wash: Color { EchoAction.wash }
+    private var selection: Color { EchoAction.selection }
+    private var outline: Color { Color(red: 0.82, green: 0.86, blue: 0.88) }
+
     private var paper: Color {
-        setupCopy == nil ? Color(red: 1, green: 0.972, blue: 0.927) : Color(red: 1, green: 0.974, blue: 0.937)
+        if isFamilyOffer { return Color(red: 1, green: 0.99, blue: 0.98) }
+        return setupCopy == nil ? Color(red: 1, green: 0.972, blue: 0.927) : Color(red: 1, green: 0.974, blue: 0.937)
     }
     private var ink: Color { Color(red: 0.153, green: 0.137, blue: 0.216) }
     private var muted: Color { Color(red: 0.40, green: 0.36, blue: 0.46) }
     private var line: Color { Color(red: 0.88, green: 0.85, blue: 0.81) }
     private var mint: Color { Color(red: 0.85, green: 0.94, blue: 0.93) }
-    private var butter: Color { Color(red: 1, green: 0.84, blue: 0.36) }
     private var setupPeach: Color { Color(red: 1, green: 0.918, blue: 0.831) }
-    private var tealDeep: Color {
-        setupCopy == nil ? Color(red: 0.04, green: 0.39, blue: 0.41) : Color(red: 0.55, green: 0.18, blue: 0.03)
-    }
-    private var teal: Color {
-        setupCopy == nil ? Color(red: 0.067, green: 0.498, blue: 0.518) : Color(red: 0.741, green: 0.271, blue: 0.047)
-    }
+    private var teal: Color { EchoAction.accent }
     private func title(_ offer: FamilyStoreOffer) -> String {
         switch offer.kind {
         case .monthly: return "Monthly"
@@ -520,13 +575,7 @@ public struct FamilyStorefrontView: View {
             return sure ? "\(n)-\(unit) free trial" : "\(n)-\(unit) free trial for new subscribers"
         }
     }
-    private func buttonTitle(_ offer: FamilyStoreOffer) -> String {
-        switch offer.terms {
-        case .onePayment: return "Buy lifetime access — \(offer.localizedPrice)"
-        case .freeTrial(let period, let sure) where sure: return "Try free for \(FamilyStoreOffer.duration(period))"
-        default: return "Subscribe — \(offer.localizedPrice) \(offer.cadence)"
-        }
-    }
+
 }
 #endif
 

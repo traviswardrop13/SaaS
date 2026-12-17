@@ -11,7 +11,7 @@ for image in ('buddy.asset', 'story.game.cover','recentGame?.cover','image).resi
     home = home.replace('Image('+image, 'assetImage('+image)
 gallery = src('GamesView').split('struct GamesView:')[0]
 daily = src('DailyArcadeView').split('private struct DailyBoardView:')[0]
-swift = home + gallery + src('DailyArcade') + daily + src('DailyStory') + src('DailyStoryProgress') + r"""
+swift = (root/'modules/SonaFamilyStorefront/Sources/SonaFamilyStorefront/EchoAction.swift').read_text() + home + gallery + src('DailyArcade') + daily + src('DailyStory') + src('DailyStoryProgress') + r"""
 struct NativeHomeArtwork: View {
     let paths: [String]
     var body: some View {

@@ -17,9 +17,9 @@ struct SetupFlowChecks {
     }
     static func checkRoutes() {
         let form = family(), ordinary = form.order
-        let keys = ["name", "interests", "therapy", "sounds", "format", "minutes"]
-        check(ordinary.filter(\.isQuestion).map(\.rawValue) == keys, "six questions before the first plan")
-        check(ordinary == [.welcome, .name, .interests, .therapy, .sounds, .demo, .format,
+        let keys = ["name", "interests", "therapy", "sounds", "minutes"]
+        check(ordinary.filter(\.isQuestion).map(\.rawValue) == keys, "five questions before the first plan")
+        check(ordinary == [.welcome, .name, .interests, .therapy, .sounds, .demo,
                            .minutes, .ready], "demo after sounds and plan before the store")
         check(family(sales: false).order == ordinary, "household questions do not depend on sale capability")
         check(family(updates: true).order.suffix(2) == [.updates, .ready], "weekly email consent outside quiz count")
@@ -46,9 +46,7 @@ struct SetupFlowChecks {
         check(d.skipCurrent(in: form) && d.step == .sounds, "therapy optional")
         check(!d.skipCurrent(in: form) && !d.next(in: form), "sound or unsure required")
         d.chooseAllSounds(); check(d.next(in: form) && d.step == .demo, "unsure accepted")
-        check(d.next(in: form) && d.step == .format && !d.skipCurrent(in: form), "demo has no speech requirement")
-        d.format = "unknown"; check(!d.next(in: form), "valid format required")
-        d.format = "both"; check(d.next(in: form) && d.step == .minutes, "format accepted")
+        check(d.next(in: form) && d.step == .minutes, "demo leads directly to length without a format or time question")
         check(d.minutes == nil && d.skipCurrent(in: form) && d.step == .ready, "skip minutes and see the plan")
         check(d.back(in: form) && d.step == .minutes, "the plan returns to the last quiz question")
     }
@@ -65,8 +63,8 @@ struct SetupFlowChecks {
         d.moment = "afterDinner"; d.companion = "me"; d.focusSounds = ["R"]; d.interests = ["sports"]
         try store.save(d)
         check(store.read() == d && other.read() == nil, "local, owner-scoped restart and round-trip")
-        check(store.read()?.normalized(in: f).step == .ready, "a saved routine question resumes on the plan")
-        check(store.read()?.normalized(in: family(updates: true)).step == .updates, "a resumed draft still sees the email choice")
+        check(store.read()?.normalized(in: f).step == .ready, "a retired question resumes at the plan")
+        check(store.read()?.normalized(in: family(updates: true)).step == .updates, "a resumed draft retains the email choice")
         check(store.read()?.normalized(in: f).moment == "afterDinner", "the existing routine choice survives")
         do {
             try other.save(d); check(false, "should block cross-child write")
@@ -83,16 +81,19 @@ struct SetupFlowChecks {
         retired["days"] = 4
         retired["minutes"] = 5
         let now = try decode(retired).normalized(in: f)
-        let expected = f.order.contains(.moment) ? NativeSetupDraft.Step.moment : .ready
-        check(now.step == expected && now.receipt == d.receipt && now.name == d.name && now.focusSounds == d.focusSounds,
+        check(now.step == .ready && now.receipt == d.receipt && now.name == d.name && now.focusSounds == d.focusSounds,
               "weekly frequency screen retires without losing a saved setup")
         check(!NativeSetupDraft.Step.allCases.map(\.rawValue).contains("days"), "no weekly frequency question")
         let saved = try JSONSerialization.jsonObject(with: JSONEncoder().encode(now)) as! [String:Any]
         check(saved["days"] == nil && now.minutes == 5, "no stored weekly frequency or invented default")
         let optIn = try decode(retired).normalized(in: family(updates: true))
-        check(optIn.step == (expected == .ready ? .updates : .moment), "retired question preserves the email choice")
+        check(optIn.step == .updates, "retired question preserves the email choice")
         let legacy = try decode(held)
-        check(legacy.normalized(in: f).step == .format, "old incomplete draft recovers missing required format")
+        check(legacy.normalized(in: f).step == .ready, "completed plan is not sent back to the old question")
+        held["step"] = "format"; held["format"] = "story"
+        let oldFormat = try decode(held).normalized(in: f)
+        check(oldFormat.step == .minutes && oldFormat.receipt == d.receipt, "retired format step goes to routine without losing answers")
+        check(oldFormat.planSummary.firstGameID == "run", "former story choice cannot override selected game")
         for alias in ["buddy","piano","reel","rachel"] {
             held["step"] = alias
             let restored = try decode(held).normalized(in: f)
@@ -108,7 +109,7 @@ struct SetupFlowChecks {
         catch is DecodingError { check(true, "never invent receipts for submitted transactions") }
         var invalid = d; invalid.format = "x"; invalid.moment = "outside"; invalid.companion = "unknown"
         invalid = invalid.normalized(in: f)
-        check(invalid.format.isEmpty && invalid.moment.isEmpty && invalid.companion.isEmpty && invalid.step == .format,
+        check(invalid.format.isEmpty && invalid.moment.isEmpty && invalid.companion.isEmpty && invalid.step == .ready,
               "stale optional choices sanitized")
     }
     static func checkSummary() throws {
@@ -119,21 +120,28 @@ struct SetupFlowChecks {
         d.name = "James"; d.interests = ["music"]; d.mode = "speech"; d.focusSounds = ["L"]; d.format = "both"
         d.minutes = 5; d.moment = "afterDinner"; d.companion = "me"
         let plan = d.planSummary(using: catalog)
-        check(plan.title == "James’ first session" && plan.paywallTitle == "James’ play plan", "personalized titles")
-        check(plan.paywallSubtitle == "Play Piano Tiles, then read Lion and the Lock. Practice the L sound for 5 minutes after dinner.", "paywall copy reflects minutes, sound and routine")
+        check(plan.title == "James’ first session" && plan.paywallTitle == "James’ first session", "personalized titles")
+        check(plan.paywallSubtitle == "L sound · Music · 5 min after dinner", "paywall copy reflects minutes, sound and routine")
         check(plan.routine == "5 minutes" && plan.moment == "After dinner" && plan.together == "With you", "routine recap")
         check(plan.firstGameID == "tiles" && plan.firstGameTitle == "Piano Tiles" && plan.recommendedBookTitle == "Lion and the Lock", "play then read")
-        let games = ["sports":"run", "music":"tiles", "dinosaurs":"dino", "animals":"dino", "space":"glide", "building":"rise", "food":"slice"]
+        let games = ["sports":"run", "music":"tiles", "dinosaurs":"dino", "food":"slice"]
+        check(Set(NativeSetupDraft.interestIDs) == Set(games.keys), "only interests with a matching live game")
         for (interest, id) in games {
             d.interests = [interest]
             check(d.planSummary(using: catalog).firstGameID == id, "playable game for " + interest)
         }
+        d.moment = ""
+        d.interests = ["music"]
+        check(d.planSummary(using: catalog).paywallSubtitle == "L sound · Music · 5 min", "no invented practice time")
         d.format = "story"
-        check(d.planSummary(using: catalog).firstGameID == nil && d.planSummary(using: catalog).firstGameTitle == nil, "story first")
+        d.interests = ["dinosaurs"]
+        check(d.planSummary(using: catalog).firstGameID == "dino", "a legacy format does not suppress the first game")
+        d.interests = ["building"]
+        check(d.normalized(in: family()).interests.isEmpty, "a retired interest is not offered again")
         let changedCatalog = NativeSetupBookCatalog(books: [.init(id: "lion-locked-box", sound: "L", title: "Updated title")])
         check(d.planSummary(using: changedCatalog).recommendedBookTitle == "Updated title", "recommendation uses current bundled title")
         let missing = d.planSummary(using: .init(books: []))
-        check(missing.recommendedBookID.isEmpty && missing.paywallSubtitle.contains("Choose a sound book."),
+        check(missing.recommendedBookID.isEmpty && !missing.paywallSubtitle.contains("Lion"),
               "missing resource cannot promise a specific book")
         for id in sounds {
             d.focusSounds = [id]; let summary = d.planSummary(using: catalog)
@@ -144,7 +152,7 @@ struct SetupFlowChecks {
         let skipped = d.planSummary(using: catalog)
         check(skipped.title == "Your family’s first session" && skipped.routine.isEmpty && skipped.together.isEmpty, "optional answer fallbacks")
         check(skipped.bookSoundID == nil && skipped.recommendedBookID == "rory-rainbow" && skipped.firstGameID == "slice", "unsure and skipped interest recommendations")
-        check(!skipped.paywallSubtitle.lowercased().contains("whenever") && skipped.paywallSubtitle.contains("different sounds"), "flexible/unsure phrasing")
+        check(!skipped.paywallSubtitle.lowercased().contains("whenever") && skipped.paywallSubtitle == "Explore different sounds", "flexible/unsure phrasing")
     }
 
     static func main() throws {

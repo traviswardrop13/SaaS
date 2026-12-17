@@ -346,9 +346,7 @@ import UIKit
                 .font(.system(.headline, design: .rounded).bold())
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: .infinity, minHeight: 50)
-                .foregroundStyle(.white)
-                .background(color(0x007771), in: RoundedRectangle(cornerRadius: 18))
-                .shadow(color: color(0x004f4d), radius: 0, y: 3)
+                .modifier(EchoAction())
         }
     }
 

@@ -103,9 +103,12 @@ import SwiftUI
             } label: {
                 Label("Play again",systemImage:"arrow.clockwise")
                     .font(.system(.headline,design:.rounded).weight(.heavy))
-                    .foregroundStyle(.white)
                     .frame(maxWidth:.infinity,minHeight:52)
-                    .background(SonaPalette.teal,in:RoundedRectangle(cornerRadius:17))
+                    #if os(iOS)
+                    .modifier(EchoAction())
+                    #else
+                    .foregroundStyle(.white).background(SonaPalette.teal,in:RoundedRectangle(cornerRadius:17))
+                    #endif
             }.buttonStyle(SonaPressStyle())
             Button("Back to my island",action:leave)
                 .font(.headline).frame(minHeight:44)

@@ -115,20 +115,26 @@ struct FamilySettingsButton: ButtonStyle {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     func makeBody(configuration: Configuration) -> some View {
-        let fill = enabled ? (secondary ? GrownUpsPalette.mint : GrownUpsPalette.teal) : GrownUpsPalette.ink.opacity(0.09)
-        let text = enabled ? (secondary ? GrownUpsPalette.teal : Color.white) : GrownUpsPalette.muted
-        return configuration.label
+        let label = configuration.label
             .font(.system(.body, design: .rounded).bold())
             .fixedSize(horizontal: false, vertical: true)
             .multilineTextAlignment(.center)
             .padding(.horizontal, 15).padding(.vertical, 12)
             .frame(maxWidth: .infinity, minHeight: 50)
-            .foregroundStyle(text)
-            .background(fill, in: RoundedRectangle(cornerRadius: 15, style: .continuous))
-            .contentShape(RoundedRectangle(cornerRadius: 15, style: .continuous))
-            .opacity(configuration.isPressed ? 0.82 : 1)
-            .scaleEffect(!reduceMotion && configuration.isPressed ? 0.98 : 1)
-            .animation(reduceMotion ? nil : .easeOut(duration: 0.13), value: configuration.isPressed)
+        return Group {
+            if secondary {
+                label
+                    .foregroundStyle(enabled ? GrownUpsPalette.teal : GrownUpsPalette.muted)
+                    .background(enabled ? GrownUpsPalette.mint : GrownUpsPalette.ink.opacity(0.09),
+                                in: RoundedRectangle(cornerRadius: 15, style: .continuous))
+                    .contentShape(RoundedRectangle(cornerRadius: 15, style: .continuous))
+            } else {
+                label.modifier(EchoAction())
+            }
+        }
+        .opacity(configuration.isPressed ? 0.82 : 1)
+        .scaleEffect(!reduceMotion && configuration.isPressed ? 0.98 : 1)
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.13), value: configuration.isPressed)
     }
 }
 

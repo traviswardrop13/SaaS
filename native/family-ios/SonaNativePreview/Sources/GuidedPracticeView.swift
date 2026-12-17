@@ -147,8 +147,7 @@ import SonaSpeechCore
                 .font(.system(.body, design: .rounded).weight(.bold))
                 .frame(maxWidth: .infinity, minHeight: 50)
                 .padding(.horizontal, 10)
-                .foregroundStyle(.white)
-                .background(Color(red: 0.067, green: 0.498, blue: 0.518), in: RoundedRectangle(cornerRadius: 18))
+                .modifier(EchoAction())
         }
         .buttonStyle(.plain)
     }

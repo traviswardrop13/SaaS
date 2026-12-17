@@ -193,10 +193,10 @@ struct RoundActionStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(.system(.headline, design: .rounded).weight(.heavy))
-            .foregroundStyle(.white)
             .padding(.horizontal, 20)
             .frame(maxWidth: .infinity, minHeight: 52)
-            .background(SonaPalette.teal.opacity(configuration.isPressed ? 0.8 : 1), in: RoundedRectangle(cornerRadius: 16))
+            .modifier(EchoAction())
+            .opacity(configuration.isPressed ? 0.8 : 1)
     }
 }
 

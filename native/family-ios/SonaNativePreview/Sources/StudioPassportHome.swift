@@ -234,10 +234,9 @@ extension EnvironmentValues {
                 Button(action:play) {
                     Label(playTitle,systemImage:activity.kind == "book" ? "book.fill" : "play.fill")
                         .font(.system(.headline,design:.rounded).weight(.heavy))
-                        .foregroundStyle(.white)
                         .padding(.vertical,10).padding(.horizontal,12)
                         .frame(maxWidth:.infinity,minHeight:50)
-                        .background(SonaPalette.teal,in:RoundedRectangle(cornerRadius:17))
+                        .modifier(EchoAction())
                 }
                 .buttonStyle(SonaPressStyle())
                 .accessibilityIdentifier("studio-island-replay")

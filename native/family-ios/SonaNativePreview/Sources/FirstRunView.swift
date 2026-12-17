@@ -100,7 +100,7 @@ struct FirstRunView: View {
             Text("Sona")
                 .font(.system(.title, design: .rounded).weight(.heavy))
                 .tracking(-1)
-                .foregroundStyle(FirstRunPalette.orange)
+                .foregroundStyle(EchoAction.accent)
                 .accessibilityLabel("Sona native preview")
 
             Spacer(minLength: 8)
@@ -116,7 +116,7 @@ struct FirstRunView: View {
                 .accessibilityIdentifier("onboarding-explore")
             }
         }
-        .foregroundStyle(FirstRunPalette.deepOrange)
+        .foregroundStyle(EchoAction.accent)
     }
 
     private func welcome(height: CGFloat, compact: Bool) -> some View {
@@ -129,7 +129,7 @@ struct FirstRunView: View {
 
             VStack(spacing: 12) {
                 (Text("Speech practice\n").foregroundColor(FirstRunPalette.ink) +
-                 Text("kids love.").foregroundColor(FirstRunPalette.orange))
+                 Text("kids love.").foregroundColor(EchoAction.accent))
                     .font(.system(size: welcomeHeadingSize, weight: .heavy, design: .rounded))
                     .tracking(-0.9)
                     .lineSpacing(-1)
@@ -243,12 +243,12 @@ struct FirstRunView: View {
             .padding(horizontal ? 14 : 10)
             .frame(maxWidth: .infinity, minHeight: 44)
             .background(
-                selected ? FirstRunPalette.selected : Color.white.opacity(0.72),
+                selected ? EchoAction.selection : Color.white.opacity(0.72),
                 in: RoundedRectangle(cornerRadius: 20)
             )
             .overlay {
                 RoundedRectangle(cornerRadius: 20)
-                    .strokeBorder(selected ? FirstRunPalette.button : FirstRunPalette.line, lineWidth: selected ? 2.5 : 1.5)
+                    .strokeBorder(selected ? EchoAction.accent : FirstRunPalette.line, lineWidth: selected ? 2.5 : 1.5)
             }
         }
         .buttonStyle(FirstRunPressStyle())
@@ -270,7 +270,7 @@ struct FirstRunView: View {
     private func selectionMark(_ selected: Bool) -> some View {
         Image(systemName: selected ? "checkmark.circle.fill" : "circle")
             .font(.system(.title3, design: .rounded).weight(.medium))
-            .foregroundStyle(selected ? FirstRunPalette.button : FirstRunPalette.line)
+            .foregroundStyle(selected ? EchoAction.accent : FirstRunPalette.line)
             .accessibilityHidden(true)
     }
 
@@ -284,13 +284,11 @@ struct FirstRunView: View {
                 }
             } label: {
                 Text(choosingBuddy ? "Explore Sona" : "Get started")
-                .font(.system(.title3, design: .rounded).weight(.heavy))
-                .foregroundStyle(.white)
-                .padding(.horizontal, 22)
-                .padding(.vertical, 16)
-                .frame(maxWidth: .infinity, minHeight: compact ? 54 : 58)
-                .background(FirstRunPalette.button, in: Capsule())
-                .shadow(color: FirstRunPalette.deepOrange, radius: 0, x: 0, y: 2)
+                    .font(.system(.title3, design: .rounded).weight(.heavy))
+                    .padding(.horizontal, 22)
+                    .padding(.vertical, 16)
+                    .frame(maxWidth: .infinity, minHeight: compact ? 54 : 58)
+                    .modifier(EchoAction())
             }
             .buttonStyle(FirstRunPressStyle())
             .accessibilityIdentifier(choosingBuddy ? "onboarding-play" : "onboarding-next")
@@ -311,9 +309,9 @@ struct FirstRunView: View {
             }
 
             HStack(spacing: 6) {
-                Capsule().fill(choosingBuddy ? FirstRunPalette.line : FirstRunPalette.button)
+                Capsule().fill(choosingBuddy ? FirstRunPalette.line : EchoAction.accent)
                     .frame(width: choosingBuddy ? 6 : 20, height: 6)
-                Capsule().fill(choosingBuddy ? FirstRunPalette.button : FirstRunPalette.line)
+                Capsule().fill(choosingBuddy ? EchoAction.accent : FirstRunPalette.line)
                     .frame(width: choosingBuddy ? 20 : 6, height: 6)
             }
             .accessibilityElement(children: .ignore)
@@ -331,11 +329,7 @@ private enum FirstRunPalette {
     static let ink = rgb(0x293444)
     static let secondary = rgb(0x62594F)
     static let sun = rgb(0xFFDDA5)
-    static let selected = rgb(0xFFEAD4)
     static let line = rgb(0xDFCCB7)
-    static let orange = rgb(0xB6400B)
-    static let button = rgb(0xBD450C)
-    static let deepOrange = rgb(0x913407)
 
     private static func rgb(_ value: UInt32) -> Color {
         Color(red: Double((value >> 16) & 255) / 255,

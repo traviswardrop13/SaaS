@@ -330,11 +330,7 @@ struct NativeFeedRound: View {
         Button(action: run) {
             Text(title).font(.system(.body, design: .rounded).weight(.bold))
                 .frame(maxWidth: .infinity, minHeight: 53).padding(.horizontal, 12)
-                .foregroundStyle(.white)
-                .background(LinearGradient(colors: [Color(red: 0.06, green: 0.63, blue: 0.66), FeedPalette.teal],
-                                           startPoint: .top, endPoint: .bottom), in: Capsule())
-                .compositingGroup()
-                .shadow(color: Color(red: 0.02, green: 0.36, blue: 0.4), radius: 0, y: 4)
+                .modifier(EchoAction())
         }.buttonStyle(.plain).accessibilityIdentifier(id)
     }
 

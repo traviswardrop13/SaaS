@@ -130,7 +130,7 @@ struct NativeFamilyPreferencesView: View {
                 Divider()
                 DisclosureGroup {
                     ForEach(NativeSetupDraft.interestIDs, id: \.self) { id in
-                        Toggle(id.capitalized, isOn: Binding(
+                        Toggle(NativeSetupDraft.interestLabel(id), isOn: Binding(
                             get: { interests.contains(id) },
                             set: { selected in
                                 if selected { interests.insert(id) } else { interests.remove(id) }
@@ -142,8 +142,9 @@ struct NativeFamilyPreferencesView: View {
                 } label: {
                     VStack(alignment: .leading, spacing: 4) {
                         Text("Interests").font(.body.weight(.semibold))
-                        Text(interests.isEmpty ? "Choose interests" :
-                            NativeSetupDraft.interestIDs.filter(interests.contains).map { $0.capitalized }.joined(separator: ", "))
+                        let visible = NativeSetupDraft.interestIDs.filter(interests.contains)
+                        Text(visible.isEmpty ? "Choose interests" :
+                            visible.map(NativeSetupDraft.interestLabel).joined(separator: ", "))
                             .font(.subheadline).foregroundStyle(GrownUpsPalette.muted)
                             .fixedSize(horizontal: false, vertical: true)
                     }.frame(minHeight: 44)
@@ -284,7 +285,9 @@ struct NativeFamilyPreferencesView: View {
         do {
             var input = NativeRuleFields(pos: position, name: name, age: age, start: start)
             if action == .savePreferences, let preferences, interests != Set(preferences.interests) {
-                input.interests = NativeSetupDraft.interestIDs.filter(interests.contains)
+                // Keep previously saved themes that are no longer offered.
+                let retained = preferences.interests.filter { !NativeSetupDraft.interestIDs.contains($0) }
+                input.interests = retained + NativeSetupDraft.interestIDs.filter(interests.contains)
             }
             let result: NativeFamilyPreferences = try await records.write(action, input: input, owner: owner)
             guard owner == records.activeID else { return }

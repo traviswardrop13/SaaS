@@ -31,7 +31,8 @@ buddy = read('FirstRunView').split('/// A local, two-screen welcome')[0]
 helpers = r'''
 struct FamilyHomework { var sounds:[String]; let title="Speech practice"; let note="Repeat the sounds in words." }
 struct NativeSetupDraft {
-    static let interestIDs = ["trains","animals","space"]
+    static let interestIDs = ["sports","music","dinosaurs","food"]
+    static func interestLabel(_ id:String) -> String { id == "sports" ? "Running" : id == "food" ? "Fruit" : id.capitalized }
     static func isValidAge(_ age:String) -> Bool { age.isEmpty || (2...14).contains(Int(age) ?? 0) }
 }
 enum NativeFamilyRules { enum Operation { case savePreferences, resetProgress, turnSoundOn } }
@@ -100,7 +101,7 @@ prefs = prefs[:prefs.index('        .toolbar {')] + '''    }
 ''' + prefs[prefs.index('    private var profile:'):] + '}\n'
 gate = read('GrownUpsView').split('struct GrownUpsCodeCheck: View {')[1]
 gate = 'struct GrownUpsCodeCheck: View {'+gate.replace('(0..<4).map { _ in Int.random(in: 0...9) }','[2,7,5,1]')
-swift = palette + buddy + helpers + read('FamilySettingsStyle') + players + read('ParentPreviewProgressView') + grown + gate + prefs
+swift = (root/'modules/SonaFamilyStorefront/Sources/SonaFamilyStorefront/EchoAction.swift').read_text() + palette + buddy + helpers + read('FamilySettingsStyle') + players + read('ParentPreviewProgressView') + grown + gate + prefs
 for replacement in ['.navigationBarTitleDisplayMode(.inline)', '.keyboardType(.numberPad)', '.textInputAutocapitalization(.never)', '.textContentType(.givenName)']:
     swift = swift.replace(replacement,'')
 swift = swift.replace('Image(player.buddy.asset)','imageForProfile(player.buddy.asset)').replace('ScrollView {','Group {')

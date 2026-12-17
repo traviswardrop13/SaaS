@@ -1011,14 +1011,12 @@ private struct StudioCover: View {
 
 struct StudioAction: ButtonStyle {
     var fullWidth = false
-    @Environment(\.isEnabled) private var enabled
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label.font(.system(.headline, design: .rounded).bold())
             .padding(.horizontal, 16).padding(.vertical, 10)
             .frame(maxWidth: fullWidth ? .infinity : nil, minHeight: fullWidth ? 52 : 44)
-            .foregroundStyle(.white)
-            .background(enabled ? Ink.teal : Ink.muted, in: RoundedRectangle(cornerRadius: 17))
+            .modifier(EchoAction())
             .opacity(configuration.isPressed ? 0.78 : 1)
     }
 }

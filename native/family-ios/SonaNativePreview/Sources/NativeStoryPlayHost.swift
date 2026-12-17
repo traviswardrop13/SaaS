@@ -74,7 +74,7 @@ struct NativeStoryPlayHost<Board: View>: View {
                     ProgressView("Saving the adventure")
                 } else {
                     Text("Sona couldn’t save this adventure.").font(.headline)
-                    Button("Retry save", action: finish).buttonStyle(.borderedProminent)
+                    Button("Retry save", action: finish).buttonStyle(EchoAction.Style())
                     Button("Back to story", action: onExit)
                 }
             }

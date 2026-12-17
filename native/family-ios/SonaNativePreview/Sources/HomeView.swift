@@ -62,7 +62,7 @@ struct HomeView: View {
     @ViewBuilder
     private func homeLayout(compact: Bool, height: CGFloat) -> some View {
         // Reserve room for the controls before cropping the illustration.
-        let available = height - (compact ? 416 : 478) - (hasHomework ? 60 : 0)
+        let available = height - (compact ? 438 : 500) - (hasHomework ? 60 : 0)
         let cover = min(310, max(106, available))
         if typeSize.isAccessibilitySize {
             ScrollView { contents(compact: compact, artHeight: 92) }
@@ -171,7 +171,7 @@ struct HomeView: View {
                         .accessibilityHidden(true)
                 }
                 .padding(.horizontal, 17).padding(.vertical, 10)
-                .foregroundStyle(.white).background(SonaPalette.teal)
+                .foregroundStyle(EchoAction.ink).background(EchoAction.fill)
             }
             .clipShape(RoundedRectangle(cornerRadius: 24))
             .contentShape(RoundedRectangle(cornerRadius: 24))
@@ -289,7 +289,9 @@ struct HomeView: View {
                         Spacer(minLength: 3)
                         Image(systemName: complete ? "checkmark.circle.fill" : storyAccess ? "arrow.right.circle.fill" : "lock.fill")
                             .font(.title3)
-                    }.foregroundStyle(SonaPalette.teal).padding(.top, 2)
+                    }
+                    .padding(.horizontal, 14).frame(minHeight: 44)
+                    .modifier(EchoAction()).padding(.top, 3)
                 }
                 .padding(.horizontal, 16).padding(.vertical, 13)
                 .fixedSize(horizontal: false, vertical: true)

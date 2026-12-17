@@ -23,15 +23,10 @@ struct NativeStorefrontHost: View {
         let name = childName?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         self.headline = name.isEmpty ? "Unlock every game" : "Unlock every game for \(name)"
         self.setupCopy = setupPlan.map { plan in
-            var covers: [Image] = []
-            if let id = plan.firstGameID, let game = NativeGame.featured.first(where: { $0.shippingID == id }) {
-                covers.append(Image(game.cover))
-            }
-            if plan.format == "story" || plan.format == "both", !plan.recommendedBookID.isEmpty,
-               let art = NativeSetupArtworkLoader.image(path: "/assets/books/\(plan.recommendedBookID)/cover.webp") {
-                covers.append(Image(uiImage: art))
-            }
-            return .init(headline: plan.paywallTitle, subtitle: plan.paywallSubtitle, covers: covers)
+            let game = NativeGame.featured.first { $0.shippingID == plan.firstGameID }
+            let covers = game.map { [Image($0.cover)] } ?? []
+            return .init(headline: plan.paywallTitle, subtitle: plan.paywallSubtitle,
+                         covers: covers, gameCover: game?.cover)
         }
         self.records = records
         self.reminders = reminders

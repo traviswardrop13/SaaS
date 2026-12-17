@@ -269,6 +269,7 @@ struct SceneFrame: View {
     }
 }
 ''' + src('HomeView').split('struct HomeView:')[0].replace('import UIKit', '') +
+      (root/'modules/SonaFamilyStorefront/Sources/SonaFamilyStorefront/EchoAction.swift').read_text() +
       src('GamesView').split('struct GamesView:')[0] +
       src('NativeDinoCollectionAccess').split('struct NativeDinoCollectionAccess')[1].split('@MainActor extension')[0].replace(' {', '\nstruct NativeDinoCollectionAccess {', 1))
 

@@ -188,7 +188,7 @@ struct AdventureView: View {
             .id(moment.id)
         } else if playback.needsResume {
             Button("Resume reading") { Task { await preparePage() } }
-                .buttonStyle(.borderedProminent).frame(minHeight: 44)
+                .buttonStyle(EchoAction.Style())
         } else if waitingForWord {
             ReadingEchoTurn(speaking: playback.narrating)
         } else {
@@ -367,11 +367,10 @@ struct AdventureView: View {
                     Image(systemName: phase == .complete ? "house" : "arrow.right")
                 }
                 .font(.system(.body, design: .rounded).weight(.bold))
-                .foregroundStyle(.white)
                 .padding(.horizontal, 18)
                 .padding(.vertical, 14)
                 .frame(maxWidth: .infinity, minHeight: 52)
-                .background(AdventureColors.teal, in: RoundedRectangle(cornerRadius: 16))
+                .modifier(EchoAction())
             }
             .accessibilityIdentifier(actionIdentifier)
         }

@@ -12,3 +12,6 @@ with tempfile.TemporaryDirectory(prefix="sona-setup-preview-") as folder:
                     *(str(src / (name + ".swift")) for name in sources),
                     str(tests / "SetupPreviewChecks.swift"), "-o", str(exe)], check=True)
     subprocess.run([str(exe)], check=True)
+    subprocess.run(["xcrun", "swiftc", "-parse-as-library", "-module-cache-path", str(Path(folder) / "cache"),
+                    str(src / "NativeSetupFlow.swift"), str(tests / "SetupFlowChecks.swift"), "-o", str(exe)], check=True)
+    subprocess.run([str(exe)], check=True)

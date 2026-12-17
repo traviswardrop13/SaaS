@@ -109,8 +109,7 @@ import SonaSpeechCore
         Button(action: perform) {
             Label(title, systemImage: symbol).font(.system(.body, design: .rounded).weight(.bold))
                 .frame(maxWidth: .infinity, minHeight: 48)
-                .foregroundStyle(.white)
-                .background(Color(red: 0.067, green: 0.498, blue: 0.518), in: RoundedRectangle(cornerRadius: 16))
+                .modifier(EchoAction())
         }.buttonStyle(.plain)
     }
 }

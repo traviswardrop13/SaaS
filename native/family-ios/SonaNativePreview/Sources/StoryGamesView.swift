@@ -66,9 +66,10 @@ struct StoryGamesView: View {
                     Text(game.detail).font(.body).multilineTextAlignment(.center)
                     Spacer(minLength: 0)
                     Button(action: continueStory) {
-                        Text("Continue").font(.headline).frame(maxWidth: .infinity).frame(minHeight: 52)
+                        Text("Continue").font(.headline).frame(maxWidth: .infinity, minHeight: 52)
+                            .modifier(EchoAction())
                     }
-                    .buttonStyle(.borderedProminent).tint(StoryGameStyle.ink)
+                    .buttonStyle(.plain)
                     .disabled(reported).accessibilityIdentifier("story-game-continue")
                     if let guidedReplay { Button("Play again", action: guidedReplay).frame(minHeight: 44) }
                 } else {

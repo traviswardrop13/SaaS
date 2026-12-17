@@ -435,7 +435,7 @@ private struct NativeBookReader: View {
             .id(moment.id)
         } else if playback.needsResume {
             Button("Resume reading") { Task { await preparePage() } }
-                .buttonStyle(.borderedProminent).frame(minHeight: 44)
+                .buttonStyle(EchoAction.Style())
         } else if waitingForWord {
             ReadingEchoTurn(speaking: playback.narrating)
         } else {
@@ -592,11 +592,10 @@ private struct NativeBookReader: View {
                     Image(systemName: isEnd ? "books.vertical" : "arrow.right")
                 }
                 .font(.system(.body, design: .rounded).weight(.bold))
-                .foregroundStyle(.white)
                 .padding(.horizontal, 18)
                 .padding(.vertical, 14)
                 .frame(maxWidth: .infinity, minHeight: 52)
-                .background(BookPalette.teal, in: RoundedRectangle(cornerRadius: 17))
+                .modifier(EchoAction())
             }
             .accessibilityIdentifier("book-next")
         }

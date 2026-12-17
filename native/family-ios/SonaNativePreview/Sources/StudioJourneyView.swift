@@ -45,12 +45,21 @@ struct JourneyAction:ButtonStyle {
     var primary=true
     @Environment(\.isEnabled) private var enabled
     func makeBody(configuration:Configuration)->some View {
-        configuration.label.font(.system(.body,design:.rounded).weight(.bold))
+        let label = configuration.label.font(.system(.body,design:.rounded).weight(.bold))
             .multilineTextAlignment(.center)
-            .foregroundColor(primary ? .white : J.teal)
             .padding(.horizontal,14).frame(maxWidth:.infinity,minHeight:47)
+        #if os(iOS)
+        if primary {
+            label.modifier(EchoAction()).opacity(configuration.isPressed ? 0.8 : 1)
+        } else {
+            label.foregroundColor(J.teal).background(J.mint, in: RoundedRectangle(cornerRadius: 16))
+                .opacity(enabled ? (configuration.isPressed ? 0.73 : 1) : 0.47)
+        }
+        #else
+        label.foregroundColor(primary ? .white : J.teal)
             .background(primary ? J.teal : J.mint,in:RoundedRectangle(cornerRadius:16))
             .opacity(enabled ? (configuration.isPressed ? 0.73 : 1):0.47)
+        #endif
     }
 }
 

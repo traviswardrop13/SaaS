@@ -239,7 +239,7 @@ extension View {
         VStack(spacing: 20) {
             Text(text).font(.headline).multilineTextAlignment(.center)
             if retry { Button("Try again") { attempt = UUID(); phase = .opening }.frame(minHeight: 44) }
-            Button("Go back", action: onExit).buttonStyle(.borderedProminent).tint(SonaPalette.teal)
+            Button("Go back", action: onExit).buttonStyle(EchoAction.Style())
         }.padding(24)
     }
 }
@@ -464,7 +464,7 @@ private extension StudioActivity {
             .id(plan.id)
         } else if retry || resume {
             Button(retry ? "Try again" : "Resume reading") { go(to: page) }
-                .buttonStyle(.borderedProminent).tint(SonaPalette.teal)
+                .buttonStyle(EchoAction.Style())
         } else if let selection {
             HStack(spacing: 12) {
                 if page > 0 {
@@ -494,9 +494,9 @@ private extension StudioActivity {
 extension View {
     func studioPrimary() -> some View {
         font(.system(.headline, design: .rounded).weight(.bold))
-            .foregroundStyle(.white).padding(.horizontal, 15).padding(.vertical, 14)
+            .padding(.horizontal, 15).padding(.vertical, 14)
             .frame(maxWidth: .infinity, minHeight: 54)
-            .background(SonaPalette.teal, in: RoundedRectangle(cornerRadius: 18))
+            .modifier(EchoAction())
     }
 }
 

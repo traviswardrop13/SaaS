@@ -33,7 +33,7 @@ def source(name):
 
 
 # Mirror the Assets catalog and the authored /assets paths on macOS.
-support = r'''
+support = (root/'modules/SonaFamilyStorefront/Sources/SonaFamilyStorefront/EchoAction.swift').read_text() + r'''
 import AppKit
 import SwiftUI
 

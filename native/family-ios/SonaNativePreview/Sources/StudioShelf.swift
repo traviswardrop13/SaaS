@@ -74,11 +74,9 @@ struct StudioCreateButton: ViewModifier {
             let button = Button { create() } label: {
                 Label("Create", systemImage: "sparkles")
                     .font(.system(.subheadline, design: .rounded).weight(.bold))
-                    .foregroundStyle(SonaPalette.ink)
                     .padding(.horizontal, 12)
                     .frame(minHeight: 44)
-                    .background(SonaPalette.yellow, in: Capsule())
-                    .contentShape(Capsule())
+                    .modifier(EchoAction())
             }
             .buttonStyle(SonaPressStyle())
             .accessibilityLabel(kind == "book" ? "Create a book" : "Create a game")

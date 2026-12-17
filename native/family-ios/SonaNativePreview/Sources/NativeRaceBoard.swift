@@ -2,6 +2,17 @@ import Combine
 import SwiftUI
 import UIKit
 
+private struct RaceSteeringStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.system(.headline, design: .rounded).weight(.heavy))
+            .foregroundStyle(.white)
+            .padding(.horizontal, 20)
+            .frame(maxWidth: .infinity, minHeight: 52)
+            .background(SonaPalette.teal.opacity(configuration.isPressed ? 0.8 : 1), in: RoundedRectangle(cornerRadius: 16))
+    }
+}
+
 struct NativeRaceBoard: View {
     let turn: Int
     let advance: () -> Void
@@ -56,7 +67,7 @@ struct NativeRaceBoard: View {
             }
             .frame(minHeight: 165)
             HStack(spacing: 8) {
-                Button("Left") { nudge(-1) }.buttonStyle(RoundActionStyle())
+                Button("Left") { nudge(-1) }.buttonStyle(RaceSteeringStyle())
                     .accessibilityIdentifier("race-left")
                 Text("Brake")
                     .font(.headline).foregroundStyle(.white)
@@ -67,7 +78,7 @@ struct NativeRaceBoard: View {
                     .accessibilityAddTraits(.isButton)
                     .accessibilityAction { if active { brakeUntil = now + 0.7 } }
                     .accessibilityIdentifier("race-brake")
-                Button("Right") { nudge(1) }.buttonStyle(RoundActionStyle())
+                Button("Right") { nudge(1) }.buttonStyle(RaceSteeringStyle())
                     .accessibilityIdentifier("race-right")
             }
             .disabled(!active || !course.driving)

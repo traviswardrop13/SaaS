@@ -40,7 +40,7 @@ struct NativeSetupDemoView: View {
                 Spacer()
                 Label("Mic off", systemImage: "mic.slash.fill").font(.footnote.bold())
             }
-            .foregroundStyle(SonaPalette.teal)
+            .foregroundStyle(EchoAction.accent)
             Text("More time to slice")
                 .font(.system(compact ? .title2 : .largeTitle, design: .rounded).weight(.heavy))
                 .foregroundStyle(SonaPalette.ink)
@@ -63,9 +63,8 @@ struct NativeSetupDemoView: View {
                     Image(systemName: slowed ? "arrow.counterclockwise" : "hand.tap.fill")
                         .accessibilityHidden(true)
                 }
-                .foregroundStyle(.white)
                 .padding(.horizontal, 16).padding(.vertical, 6)
-                .background(SonaPalette.teal, in: RoundedRectangle(cornerRadius: 19))
+                .modifier(EchoAction())
             }
             .buttonStyle(.plain)
             .accessibilityHint("Changes the preview only. The microphone stays off.")
@@ -76,7 +75,7 @@ struct NativeSetupDemoView: View {
         VStack(alignment: .leading, spacing: 16) {
             Text("See speech help").tracking(1.5).textCase(.uppercase)
                 .font(.system(size: 11, weight: .heavy, design: .rounded))
-                .foregroundStyle(NativeSetupArtworkStyle.coral)
+                .foregroundStyle(EchoAction.accent)
             Text(kind == .fruit ? "Speech practice.\nThrough play." : "Say the sound\nto slow the keys.")
                 .font(.system(size: compact ? 28 : 32, weight: .heavy, design: .rounded))
                 .foregroundStyle(NativeSetupArtworkStyle.ink)
@@ -183,9 +182,9 @@ struct NativeSetupDemoView: View {
         return Button { driver.select(phase) } label: {
             Text(title).font(.system(size: 13, weight: .heavy, design: .rounded))
                 .frame(maxWidth: .infinity, minHeight: 46)
-                .foregroundStyle(selected ? NativeSetupArtworkStyle.color(0x93422f) : NativeSetupArtworkStyle.muted)
-                .background(selected ? NativeSetupArtworkStyle.color(0xffe4cc) : .white, in: Capsule())
-                .overlay(Capsule().stroke(selected ? NativeSetupArtworkStyle.coral : NativeSetupArtworkStyle.color(0xead7bf)))
+                .foregroundStyle(selected ? EchoAction.accent : NativeSetupArtworkStyle.muted)
+                .background(selected ? EchoAction.selection : .white, in: Capsule())
+                .overlay(Capsule().stroke(selected ? EchoAction.accent : NativeSetupArtworkStyle.color(0xead7bf)))
         }
         .buttonStyle(.plain)
         .accessibilityValue(selected ? "Selected" : "Not selected")

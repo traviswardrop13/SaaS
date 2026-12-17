@@ -139,12 +139,15 @@ enum NativeSetupMicrophonePermission {
                 .multilineTextAlignment(.center).frame(maxWidth: 500)
                 .frame(maxWidth: .infinity).padding(24)
             }
-            Button(controller.phase == .handoff || controller.phase == .finished ? "Let’s play!" : "Turn on Echo’s ears") {
+            Button {
                 if controller.phase == .handoff { controller.play() } else { controller.allowMicrophone() }
+            } label: {
+                Text(controller.phase == .handoff || controller.phase == .finished ? "Let’s play!" : "Turn on Echo’s ears")
+                    .font(.system(.headline, design: .rounded).weight(.bold))
+                    .frame(maxWidth: .infinity, minHeight: 54)
+                    .modifier(EchoAction())
             }
-            .font(.system(.headline, design: .rounded).weight(.bold))
-            .frame(maxWidth: .infinity, minHeight: 54)
-            .background(SonaPalette.teal, in: Capsule()).foregroundStyle(.white)
+            .buttonStyle(.plain)
             .disabled([.requesting, .finished, .cancelled].contains(controller.phase))
             .accessibilityIdentifier(controller.phase == .handoff || controller.phase == .finished ? "setup-handoff-play" : "setup-microphone-yes")
             .padding(24)

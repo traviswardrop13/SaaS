@@ -60,7 +60,7 @@ import ImagePlayground
                     if draft != nil {
                         Text("Check the picture before your child sees it. Does it match this page?")
                         Button("Use this picture") { commit(draft) }
-                            .buttonStyle(.borderedProminent).disabled(!canCreate || request != nil)
+                            .buttonStyle(EchoAction.Style()).disabled(!canCreate || request != nil)
                         Button("Discard picture") { draft = nil }
                     } else if saved != nil {
                         Label("Saved on this device",systemImage:"checkmark.circle.fill").font(.subheadline.bold())
@@ -81,7 +81,7 @@ import ImagePlayground
                             Button { produce() } label: {
                                 Label(draft == nil ? "Make a picture" : "Try another", systemImage:"sparkles")
                                     .frame(maxWidth:.infinity,minHeight:44)
-                            }.buttonStyle(.borderedProminent)
+                            }.buttonStyle(EchoAction.Style())
                             Text("Uses the animal, setting and practice word on supported devices. Only pictures you approve appear in the book. Printouts keep the original illustrations.")
                                 .font(.footnote).foregroundStyle(.secondary)
                         }

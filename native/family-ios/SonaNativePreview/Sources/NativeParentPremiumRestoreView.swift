@@ -31,6 +31,7 @@ struct NativeParentPremiumRestoreView: View {
                             .privacySensitive()
                             .accessibilityIdentifier("parent-premium-email")
                         Button("Send my sign-in code", action: requestCode)
+                            .buttonStyle(EchoAction.Style())
                             .disabled(email.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                             .accessibilityIdentifier("parent-premium-send")
                     } header: { Text("Restore your family’s access") }
@@ -57,6 +58,7 @@ struct NativeParentPremiumRestoreView: View {
                 Section {
                     Text("No active web purchase is confirmed for this email. If you just paid, check again in a moment.")
                     Button("Check purchase") { perform { try await store.refresh(origin: origin) } }
+                        .buttonStyle(EchoAction.Style())
                         .accessibilityIdentifier("parent-premium-refresh")
                     signOut
                 } header: { Text("Signed in") }
@@ -99,7 +101,7 @@ struct NativeParentPremiumRestoreView: View {
                 .fontWeight(.semibold)
                 .frame(maxWidth: .infinity, minHeight: 44)
         }
-        .buttonStyle(.borderedProminent)
+        .buttonStyle(EchoAction.Style())
         .disabled(!validCode)
         .accessibilityIdentifier("parent-premium-verify")
         .frame(maxWidth: 492)

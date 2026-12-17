@@ -44,7 +44,6 @@ import SonaFamilyMigration
     private var ink: Color { NativeSetupArtworkStyle.color(0x293444) }
     private var coral: Color { NativeSetupArtworkStyle.color(0xbd450c) }
     private var line: Color { NativeSetupArtworkStyle.color(0xdfccb7) }
-    private var peach: Color { NativeSetupArtworkStyle.color(0xffead4) }
     private var toyBox: Bool { form?.usesToyBoxQuiz == true }
     // Screen bounds do not shrink with the keyboard. The name step therefore
     // keeps its type, field and age-chip sizes while iOS raises the footer.
@@ -97,7 +96,7 @@ import SonaFamilyMigration
         .background(paper.ignoresSafeArea())
         .preferredColorScheme(.light)
         .foregroundStyle(ink)
-        .tint(coral)
+        .tint(EchoAction.accent)
         .onAppear { visible = true }
         .task { visible = true; await load() }
         .onDisappear { leaveView() }
@@ -133,6 +132,7 @@ import SonaFamilyMigration
     private var skipIdentifier: String? {
         switch draft.step {
         case .therapy: "setup-therapy-skip"
+        case .moment: "setup-time-skip"
         case .minutes: "setup-minutes-skip"
         case .updates: "setup-email-skip"
         default: nil
@@ -171,7 +171,7 @@ import SonaFamilyMigration
             if let progress = questionProgress, !typeSize.isAccessibilitySize {
                 HStack(spacing: 5) {
                     ForEach(0..<progress.total, id: \.self) { index in
-                        Capsule().fill(index < progress.current ? coral : line)
+                        Capsule().fill(index < progress.current ? EchoAction.accent : line)
                             .frame(height: 3)
                     }
                 }
@@ -233,8 +233,6 @@ import SonaFamilyMigration
             Text("Sona practices — it doesn't test or diagnose.").font(.footnote).foregroundStyle(NativeSetupArtworkStyle.muted)
         case .demo:
             NativeSetupDemoView(kind: .fruit, compact: compact, previewTarget: previewTarget)
-        case .format:
-            formatPage
         case .minutes:
             heading("How long each day?")
             ForEach([3, 5, 10], id: \.self) { minutes in
@@ -280,7 +278,7 @@ import SonaFamilyMigration
             .accessibilityHidden(true)
 
             VStack(spacing: 10) {
-                (Text("Speech practice\n") + Text("kids love.").foregroundColor(coral))
+                (Text("Speech practice\n") + Text("kids love.").foregroundColor(EchoAction.accent))
                     .font(.system(.largeTitle, design: .rounded).weight(.heavy))
                     .tracking(-0.65)
                     .accessibilityAddTraits(.isHeader)
@@ -311,13 +309,31 @@ import SonaFamilyMigration
             let columns = Array(repeating: GridItem(.flexible(), spacing: 8),
                                 count: typeSize.isAccessibilitySize ? 1 : 2)
             LazyVGrid(columns: columns, spacing: 8) {
-                ForEach(["dinosaurs", "music", "sports", "animals", "space", "building", "food"], id: \.self) { id in
-                    choice(selected: draft.interests.contains(id), id: "setup-interest-" + id, illustrated: true) {
-                        draft.interests = [id]
-                    } content: {
-                        Image("toy-box-" + id).resizable().scaledToFill()
-                            .frame(width: 32, height: 32).clipShape(Circle()).accessibilityHidden(true)
-                        Text(id.capitalized).fixedSize(horizontal: false, vertical: true)
+                ForEach(NativeSetupDraft.favorites) { item in
+                    if let game = NativeGame.featured.first(where: { $0.shippingID == item.gameID }) {
+                        let picked = draft.interests.contains(item.id)
+                        Button { draft.interests = [item.id] } label: {
+                            VStack(alignment: .leading, spacing: 7) {
+                                Color.clear.frame(height: compact ? 62 : 90)
+                                    .overlay(Image(game.cover).resizable().scaledToFill())
+                                    .clipShape(RoundedRectangle(cornerRadius: 13))
+                                    .accessibilityHidden(true)
+                                HStack(spacing: 3) {
+                                    Text(item.label)
+                                        .font(.system(.headline, design: .rounded).bold())
+                                    Spacer(minLength: 0)
+                                    Image(systemName: picked ? "checkmark.circle.fill" : "circle")
+                                        .foregroundStyle(picked ? EchoAction.accent : NativeSetupArtworkStyle.muted)
+                                        .accessibilityHidden(true)
+                                }
+                                Text(game.title).font(.subheadline).foregroundStyle(EchoAction.accent)
+                            }
+                            .padding(9).frame(maxWidth: .infinity, alignment: .leading)
+                            .background(picked ? EchoAction.selection : Color.white, in: RoundedRectangle(cornerRadius: 19))
+                            .overlay(RoundedRectangle(cornerRadius: 19)
+                                .strokeBorder(picked ? EchoAction.accent : line, lineWidth: picked ? 2 : 1))
+                        }.buttonStyle(.plain).accessibilityAddTraits(picked ? .isSelected : [])
+                            .accessibilityIdentifier("setup-interest-" + item.id)
                     }
                 }
             }
@@ -326,48 +342,6 @@ import SonaFamilyMigration
 
     private var previewTarget: String { NativeSetupDemoCopy.target(draft: draft, form: form) }
 
-    /// Show the real picks even when returning from a story-only selection.
-    /// This copy is never submitted. The parent's format choice remains intact.
-    private var suggestedActivities: NativeSetupPlanSummary {
-        var options = draft
-        options.format = "both"
-        return options.planSummary
-    }
-
-    private var formatPage: some View {
-        let picks = suggestedActivities
-        return VStack(alignment: .leading, spacing: compact ? 10 : 14) {
-            heading("What should we start with?")
-            ForEach(NativeSetupDraft.formatOptions, id: \.id) { option in
-                let selected = draft.format == option.id
-                Button { draft.format = option.id } label: {
-                    let title = option.id == "game" ? (picks.firstGameTitle ?? "Choose a game")
-                        : option.id == "story" ? picks.recommendedBookTitle : "Play, then read together"
-                    activityCard(title: title, detail: option.label, selected: selected) {
-                        if option.id == "game", let game = NativeGame.featured.first(where: { $0.shippingID == picks.firstGameID }) {
-                            Image(game.cover).resizable().scaledToFill()
-                        } else if option.id == "story" {
-                            bookCover(picks)
-                        } else {
-                            NativeSetupArtworkImage(path: "/assets/crafted/echo-cheer.webp")
-                        }
-                    }
-                }
-                .buttonStyle(.plain).accessibilityValue(selected ? "Selected" : "Not selected")
-                .accessibilityAddTraits(selected ? .isSelected : [])
-                .accessibilityIdentifier("setup-format-" + option.id)
-            }
-        }
-    }
-
-    @ViewBuilder private func bookCover(_ summary: NativeSetupPlanSummary) -> some View {
-        if summary.recommendedBookID.isEmpty {
-            NativeSetupArtworkImage(path: "/assets/crafted/echo-cheer.webp")
-        } else {
-            NativeSetupArtworkImage(path: "/assets/books/\(summary.recommendedBookID)/cover.webp", contentMode: .fill)
-        }
-    }
-
     private var toyBoxPlan: some View {
         let summary = draft.planSummary
         return VStack(alignment: .leading, spacing: compact ? 8 : 14) {
@@ -375,21 +349,15 @@ import SonaFamilyMigration
                 .privacySensitive().accessibilityIdentifier("setup-ready")
             Text(summary.bookSoundID == nil ? "Explore different sounds" : "Start with \(previewTarget)")
                 .font(.system(.subheadline, design: .rounded).weight(.bold))
-                .foregroundStyle(coral).padding(.horizontal, 13).padding(.vertical, 8)
-                .background(peach, in: RoundedRectangle(cornerRadius: 16))
+                .foregroundStyle(EchoAction.accent).padding(.horizontal, 13).padding(.vertical, 8)
+                .background(EchoAction.selection, in: RoundedRectangle(cornerRadius: 16))
                 .fixedSize(horizontal: false, vertical: true)
                 .privacySensitive().accessibilityIdentifier("setup-plan-target")
 
             if let id = summary.firstGameID, let game = NativeGame.featured.first(where: { $0.shippingID == id }) {
-                let reason = draft.interests.first.map { "Favorite · " + $0.capitalized } ?? "Game"
+                let reason = summary.interest.isEmpty ? "First game" : "Favorite · " + summary.interest
                 activityCard(title: game.title, detail: reason) {
                     Image(game.cover).resizable().scaledToFill()
-                }
-            }
-            if summary.format == "both" || summary.firstGameID == nil {
-                activityCard(title: summary.recommendedBookTitle,
-                             detail: summary.format == "both" ? "Then read together" : "Read together") {
-                    bookCover(summary)
                 }
             }
             DisclosureGroup {
@@ -426,33 +394,26 @@ import SonaFamilyMigration
                 draft.step = .name
             } label: {
                 Text("Edit answers").font(.subheadline.weight(.semibold))
-                    .foregroundStyle(coral).frame(minHeight: 44)
+                    .foregroundStyle(EchoAction.accent).frame(minHeight: 44)
             }
             .buttonStyle(.plain).accessibilityIdentifier("setup-edit-answers")
         }
     }
 
-    private func activityCard<Art: View>(title: String, detail: String, selected: Bool? = nil,
+    private func activityCard<Art: View>(title: String, detail: String,
                                          @ViewBuilder art: () -> Art) -> some View {
         HStack(spacing: 12) {
             art().frame(width: compact ? 52 : 68, height: compact ? 46 : 58)
                 .clipShape(RoundedRectangle(cornerRadius: 12))
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 3) {
-                Text(detail).font(.caption.weight(.bold)).foregroundStyle(coral)
+                Text(detail).font(.caption.weight(.bold)).foregroundStyle(EchoAction.accent)
                 Text(title).font(.system(.headline, design: .rounded))
             }
             Spacer(minLength: 0)
-            if let selected {
-                Image(systemName: selected ? "checkmark.circle.fill" : "circle")
-                    .foregroundStyle(selected ? coral : line).accessibilityHidden(true)
-            }
         }
         .padding(compact ? 8 : 10)
-        .background(selected == true ? peach : Color.white, in: RoundedRectangle(cornerRadius: 20))
-        .overlay(RoundedRectangle(cornerRadius: 20).strokeBorder(
-            selected == nil ? Color.clear : (selected == true ? coral : line), lineWidth: selected == true ? 2 : 1))
-        .contentShape(Rectangle())
+        .background(.white, in: RoundedRectangle(cornerRadius: 20))
     }
 
     private func question(_ title: String, options: [(id: String, label: String)],
@@ -489,8 +450,8 @@ import SonaFamilyMigration
                         if typing { focusedField = .name }
                     } label: {
                         Text(label).font(.headline).frame(maxWidth: .infinity, minHeight: 48)
-                            .background(draft.ageBand == band ? NativeSetupArtworkStyle.color(0xffe4cc) : .white, in: Capsule())
-                            .overlay(Capsule().stroke(draft.ageBand == band ? coral : NativeSetupArtworkStyle.color(0xead7bf)))
+                            .background(draft.ageBand == band ? EchoAction.selection : .white, in: Capsule())
+                            .overlay(Capsule().stroke(draft.ageBand == band ? EchoAction.accent : NativeSetupArtworkStyle.color(0xead7bf)))
                     }
                     .buttonStyle(.plain).accessibilityValue(draft.ageBand == band ? "Selected" : "Not selected")
                     .accessibilityAddTraits(draft.ageBand == band ? .isSelected : [])
@@ -540,7 +501,7 @@ import SonaFamilyMigration
                     Text("Turn on reminders").font(.headline)
                 }.frame(maxWidth: .infinity, minHeight: 54)
             }
-            .buttonStyle(.borderedProminent).disabled(reminderBusy || draft.submitted)
+            .buttonStyle(EchoAction.Style()).disabled(reminderBusy || draft.submitted)
             .accessibilityIdentifier("setup-reminders-yes")
             Button("Not now") {
                 guard let form, takeTransition() else { return }; commit(form)
@@ -597,27 +558,27 @@ import SonaFamilyMigration
             ? .system(size: compact ? 27 : 34, weight: .heavy, design: .rounded)
             : .system(compact ? .title : .largeTitle, design: .rounded).weight(.heavy)
         return Text(text).font(font)
-            .foregroundStyle(toyBox ? NativeSetupArtworkStyle.color(0xb6400b) : ink)
+            .foregroundStyle(toyBox ? EchoAction.accent : ink)
             .fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
     }
-    private func choice<Content: View>(selected: Bool, id: String, illustrated: Bool = false,
+    private func choice<Content: View>(selected: Bool, id: String,
                                       action: @escaping () -> Void,
                                       @ViewBuilder content: () -> Content) -> some View {
         Button(action: action) {
-            HStack(spacing: illustrated ? 5 : 8) {
+            HStack(spacing: 8) {
                 content()
                 Spacer(minLength: 0)
-                if selected || illustrated {
-                    Image(systemName: selected ? "checkmark.circle.fill" : "circle")
+                if selected {
+                    Image(systemName: "checkmark.circle.fill")
                         .font(.caption)
-                        .foregroundStyle(selected ? coral : line).accessibilityHidden(true)
+                        .foregroundStyle(EchoAction.accent).accessibilityHidden(true)
                 }
             }
-            .font(.system(illustrated ? .subheadline : .body, design: .rounded).weight(.semibold))
-            .padding(.horizontal, illustrated ? 7 : 14).padding(.vertical, 8)
+            .font(.system(.body, design: .rounded).weight(.semibold))
+            .padding(.horizontal, 14).padding(.vertical, 8)
             .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
-            .background(selected ? peach : .white, in: Capsule())
-            .overlay(Capsule().stroke(selected ? coral : line))
+            .background(selected ? EchoAction.selection : .white, in: Capsule())
+            .overlay(Capsule().stroke(selected ? EchoAction.accent : line))
         }
         .buttonStyle(.plain).accessibilityValue(selected ? "Selected" : "Not selected")
         .accessibilityAddTraits(selected ? .isSelected : []).accessibilityIdentifier(id)
@@ -636,8 +597,7 @@ import SonaFamilyMigration
                 Text(footerTitle)
                     .font(.system(.headline, design: .rounded).weight(.heavy))
                     .frame(maxWidth: .infinity, minHeight: compact ? 52 : 56)
-                    .background(footerEnabled(form) ? coral : line, in: Capsule())
-                    .foregroundStyle(footerEnabled(form) ? Color.white : ink)
+                    .modifier(EchoAction())
             }
             .buttonStyle(.plain)
             .disabled(!footerEnabled(form))

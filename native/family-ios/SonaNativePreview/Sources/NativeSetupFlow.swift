@@ -4,12 +4,13 @@ import Foundation
 /// from this scratchpad. Eligibility comes from the canonical form projection.
 struct NativeSetupDraft: Codable, Equatable {
     enum Step: String, Codable, CaseIterable {
-        case welcome, name, interests, therapy, sounds, demo, rachel, format, minutes
+        case welcome, name, interests, therapy, sounds, demo, rachel, minutes
         case moment, companion, updates, ready
         case reminder = "remind"
         init(from decoder: Decoder) throws {
             let value = try decoder.singleValueContainer().decode(String.self)
             if value == "days" { self = .moment; return } // Continue past the retired weekly question.
+            if value == "format" { self = .minutes; return }
             if value == "buddy" { self = .name; return } // retired native draft alias
             if ["reel", "piano"].contains(value) { self = .sounds; return }
             guard let step = Self(rawValue: value) else {
@@ -18,14 +19,26 @@ struct NativeSetupDraft: Codable, Equatable {
             self = step
         }
         var isQuestion: Bool {
-            [.name, .interests, .therapy, .sounds, .format, .minutes, .moment, .companion].contains(self)
+            [.name, .interests, .therapy, .sounds, .minutes, .moment, .companion].contains(self)
         }
     }
 
-    static let interestIDs = ["sports", "music", "dinosaurs", "animals", "space", "building", "food"]
+    // Reuse the profile's established interest keys. Only show themes with a
+    // direct match in the playable arcade, using that game's actual cover.
+    struct Interest: Identifiable {
+        let id, label, gameID, title: String
+    }
+    static let favorites = [
+        Interest(id: "dinosaurs", label: "Dinosaurs", gameID: "dino", title: "Dino Dig"),
+        Interest(id: "music", label: "Music", gameID: "tiles", title: "Piano Tiles"),
+        Interest(id: "sports", label: "Running", gameID: "run", title: "Sound Sprint"),
+        Interest(id: "food", label: "Fruit", gameID: "slice", title: "Fruit Slice")
+    ]
+    static let interestIDs = favorites.map(\.id)
+    static func interestLabel(_ id: String) -> String {
+        favorites.first { $0.id == id }?.label ?? id.capitalized
+    }
     static let therapyIDs = ["t_yes", "t_none", "t_no"]
-    static let formatOptions = [(id: "game", label: "A game"), (id: "story", label: "A story"),
-                                (id: "both", label: "One of each")]
     static let momentOptions = [(id: "beforeSchool", label: "Before school"), (id: "afterSchool", label: "After school"),
                                 (id: "afterDinner", label: "After dinner"), (id: "flexible", label: "Whenever it fits")]
     static let companionOptions = [(id: "me", label: "Me"), (id: "grownup", label: "Another grown-up"),
@@ -114,7 +127,6 @@ struct NativeSetupDraft: Codable, Equatable {
         case .name: return hasName && Self.isValidAge(age)
         case .sounds: return mode == "play" || mode == "speech" && !focusSounds.isEmpty && focusSounds.allSatisfy(Set(form.sounds.map(\.id)).contains)
         case .interests: return interests.contains(where: Self.interestIDs.contains)
-        case .format: return Self.formatOptions.contains { $0.id == format }
         case .moment: return Self.momentOptions.contains { $0.id == moment }
         case .companion: return Self.companionOptions.contains { $0.id == companion }
         case .therapy: return Self.therapyIDs.contains(therapy)
@@ -178,7 +190,7 @@ struct NativeSetupDraft: Codable, Equatable {
         if draft.mode != "play" { draft.mode = "speech"; draft.pathReason = "" }
         else { draft.focusSounds = [] }
         draft.interests = Self.interestIDs.filter(draft.interests.contains)
-        if !form.usesToyBoxQuiz || !Self.formatOptions.contains(where: { $0.id == draft.format }) { draft.format = "" }
+        draft.format = "" // Retired format answers remain decodable for a pending save.
         if !form.usesToyBoxQuiz || !Self.momentOptions.contains(where: { $0.id == draft.moment }) { draft.moment = "" }
         if !form.usesToyBoxQuiz || !Self.companionOptions.contains(where: { $0.id == draft.companion }) { draft.companion = "" }
         if !Self.therapyIDs.contains(draft.therapy) { draft.therapy = "" }
@@ -199,10 +211,6 @@ struct NativeSetupDraft: Codable, Equatable {
            index > soundsIndex, !draft.hasSoundChoice {
             draft.step = .sounds
         }
-        if let index = order.firstIndex(of: draft.step), let formatIndex = order.firstIndex(of: .format),
-           index > formatIndex, draft.format.isEmpty {
-            draft.step = .format
-        }
         return draft
     }
 }
@@ -210,16 +218,10 @@ struct NativeSetupDraft: Codable, Equatable {
 /// Rendering data for the grown-up's local plan and store screen. Never a
 /// receipt, a login credential, or a transaction/analytics payload.
 struct NativeSetupPlanSummary: Equatable {
-    let title, paywallTitle, paywallSubtitle, sound, routine, moment, together, format: String
+    let title, paywallTitle, paywallSubtitle, sound, routine, moment, together, interest: String
     let firstGameID, firstGameTitle, bookSoundID: String?
     let recommendedBookID, recommendedBookTitle: String
 
-    fileprivate static let games: [String: (id: String, title: String)] = [
-        "dinosaurs": ("dino", "Dino Dig"), "music": ("tiles", "Piano Tiles"),
-        "sports": ("run", "Sound Sprint"), "animals": ("dino", "Dino Dig"),
-        "space": ("glide", "Flappy Glide"), "building": ("rise", "Rise Up"),
-        "food": ("slice", "Fruit Slice")
-    ]
     // Editorial first-book picks. Display titles and sound associations come
     // from the identical bundled content file that supplies the Books shelf.
     fileprivate static let bookIDs: [String: String] = [
@@ -271,26 +273,24 @@ extension NativeSetupDraft {
         let sound = chosenSound.map { $0 + " sound" } ?? "different sounds"
         let bookID = selected.flatMap { NativeSetupPlanSummary.bookIDs[$0] } ?? "rory-rainbow"
         let book = catalog.books.first { $0.id == bookID && (selected == nil || $0.sound == selected) }
-        let game = interests.first.flatMap { NativeSetupPlanSummary.games[$0] } ?? (id: "slice", title: "Fruit Slice")
+        let favorite = interests.compactMap { id in Self.favorites.first { $0.id == id } }.first
         let time = minutes.map { "\($0) minutes" }
         let momentTitle = Self.momentOptions.first(where: { $0.id == moment })?.label ?? ""
-        let when = momentTitle.isEmpty || moment == "flexible" ? "" : " " + momentTitle.lowercased()
+        let when = moment == "flexible" ? "" : momentTitle
         let together = ["me": "With you", "grownup": "With another grown-up",
                         "sibling": "With you and a sibling", "turns": "Take turns as a family"][companion] ?? ""
         let bookTitle = book?.title ?? "Sound books"
-        let firstActivity: String
-        switch format {
-        case "story": firstActivity = book.map { "Read " + $0.title + "." } ?? "Choose a sound book."
-        case "both": firstActivity = "Play " + game.title + (book.map { ", then read " + $0.title + "." } ?? ", then choose a sound book.")
-        default: firstActivity = "Play " + game.title + "."
-        }
-        let practice = chosenSound == nil ? "Explore different sounds" : "Practice the " + sound
+        // Never put these on-device strings into product metadata or analytics.
+        let duration = minutes.map { "\($0) min" } ?? ""
+        let schedule = duration.isEmpty ? when : (duration + (when.isEmpty ? "" : " " + when.lowercased()))
+        let details = [chosenSound == nil ? "Explore different sounds" : sound,
+                       favorite?.label ?? "", schedule].filter { !$0.isEmpty }
+        let title = family + " first session"
         return NativeSetupPlanSummary(
-            title: family + " first session", paywallTitle: family + " play plan",
-            paywallSubtitle: firstActivity + " " + practice + " for " + (time ?? "a few minutes") + when + ".",
+            title: title, paywallTitle: title, paywallSubtitle: details.joined(separator: " · "),
             sound: sound, routine: time ?? "",
-            moment: momentTitle, together: together, format: format,
-            firstGameID: format == "story" ? nil : game.id, firstGameTitle: format == "story" ? nil : game.title,
+            moment: momentTitle, together: together, interest: favorite?.label ?? "",
+            firstGameID: favorite?.gameID ?? "slice", firstGameTitle: favorite?.title ?? "Fruit Slice",
             bookSoundID: selected, recommendedBookID: book?.id ?? "", recommendedBookTitle: bookTitle)
     }
 }
@@ -355,9 +355,8 @@ struct NativeSetupForm: Decodable {
         let sales = showSales && !rewalk && !isClinician
         var steps: [NativeSetupDraft.Step] = [.welcome,.name]
         if usesToyBoxQuiz {
-            steps += [.interests, .therapy, .sounds, .demo, .format]
+            steps += [.interests, .therapy, .sounds, .demo]
             if askMinutes { steps.append(.minutes) }
-            // The plan offers optional time-of-day and practice partner choices.
         } else {
             if !sales && askQuestions && !isClinician { steps.append(.therapy) }
             steps.append(.sounds)
