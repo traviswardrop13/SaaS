@@ -20,6 +20,10 @@ import Foundation
             for sound in sounds {
                 let builder = StudioImagineAccess(sounds: [sound], books: [sound], profileLabel: "Avery")
                 let prompts = StudioCatalogIdeas.starters(kind: kind, sound: sound)
+                let suggestions = StudioCatalogIdeas.suggestions(kind: kind, sound: sound)
+                precondition(suggestions.map(\.prompt) == prompts)
+                precondition(suggestions.allSatisfy { !$0.title.isEmpty })
+                precondition(Set(suggestions.map(\.title)).count == prompts.count)
                 precondition(prompts.count == 4 && Set(prompts).count == 4)
                 let expected = kind == "game"
                     ? [("trex", "volcano", "race"), ("robot", "space", "rescue"),

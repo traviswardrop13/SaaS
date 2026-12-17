@@ -2,22 +2,31 @@
 /// Editable, fictional starting points. No passages or artwork are taken from
 /// a book, and speech prompts still come from the active plan.
 enum StudioCatalogIdeas {
+    struct Starter {
+        let title: String
+        let prompt: String
+    }
+
     static func starters(kind: String, sound: String) -> [String] {
+        suggestions(kind: kind, sound: sound).map(\.prompt)
+    }
+
+    static func suggestions(kind: String, sound: String) -> [Starter] {
         guard StudioCatalog.shared.words[sound]?.isEmpty == false else { return [] }
         switch kind {
         case "game":
             return [
-                "Build a dinosaur race for \(sound). Swipe to the finish!",
-                "Make a space game for \(sound). Tap and drag with a robot.",
-                "Build a game for \(sound). Tap to help a whale in the ocean.",
-                "Build a castle game for \(sound). Drag a purple dragon."
+                .init(title: "Dino race", prompt: "Build a dinosaur race for \(sound). Swipe to the finish!"),
+                .init(title: "Space robot", prompt: "Make a space game for \(sound). Tap and drag with a robot."),
+                .init(title: "Whale game", prompt: "Build a game for \(sound). Tap to help a whale in the ocean."),
+                .init(title: "Dragon game", prompt: "Build a castle game for \(sound). Drag a purple dragon.")
             ]
         case "book":
             return [
-                "Write a book for \(sound) about a puppy solving a forest mystery.",
-                "Write a book for \(sound) about a unicorn party at a castle.",
-                "Write a book for \(sound) about a turtle rescue under the sea.",
-                "Write a book for \(sound) about a robot racing through space."
+                .init(title: "Puppy story", prompt: "Write a book for \(sound) about a puppy solving a forest mystery."),
+                .init(title: "Unicorn party", prompt: "Write a book for \(sound) about a unicorn party at a castle."),
+                .init(title: "Turtle rescue", prompt: "Write a book for \(sound) about a turtle rescue under the sea."),
+                .init(title: "Robot story", prompt: "Write a book for \(sound) about a robot racing through space.")
             ]
         default:
             return []

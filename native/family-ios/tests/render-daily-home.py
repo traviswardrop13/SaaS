@@ -9,11 +9,11 @@ def src(name):
 home = src('HomeView').split('private struct NativeHomeArtwork')[0].replace('import UIKit','import AppKit')
 creator = "--creator" in sys.argv
 if creator:
-    home = home.replace("#if DEBUG || SONA_STUDIO","#if CREATOR").replace('Image("echo-cheer")','assetImage("echo-cheer")')
+    home = home.replace("#if DEBUG || SONA_STUDIO","#if CREATOR")
     home += src("StudioCatalogIdeas").split("    static let themes:")[0].replace("#if DEBUG || SONA_STUDIO","") + "}\n"
     home += r"""
 struct StudioCatalog { static let shared = StudioCatalog(); let words = ["R":["rocket"]] }
-struct StudioDictation { static let canDictate = true }
+struct StudioDictation { static var canDictate = true }
 struct StudioShelfItems {
     var create: (@MainActor (String) -> (@MainActor () -> Void)?)? = { _ in {} }
     var starter: (@MainActor (String, Int) -> (@MainActor () -> Void)?)? = { _,_ in {} }
@@ -40,7 +40,6 @@ private func assetImage(_ name:String) -> Image {
 }
 struct PreviewBuddy { let asset = "echo-welcome", title = "Echo" }
 enum Destination { case games, books }
-struct NativeHomePresentation { let booksTag: String }
 struct NativePracticeSummary { struct Goal { let n,goal:Int; let done:Bool } }
 struct DailyBoardView: View { let daily:DailyArcadeContext; var body:some View { EmptyView() } }
 
@@ -51,19 +50,25 @@ struct DailyBoardView: View { let daily:DailyArcadeContext; var body:some View {
         let story = DailyStory(day:"2026-12-17",sound:"R")
         let output = URL(fileURLWithPath:CommandLine.arguments[1])
         for (w,h) in [(320,534),(390,730),(768,900)] {
-            for n in [0,8,12] {
+            for n in [0,8,12,-1] {
+                let assigned = n == -1
+                #if CREATOR
+                StudioDictation.canDictate = !assigned
+                #endif
                 var cursor = DailyStoryProgress()
-                for i in 0..<n {
+                for i in 0..<max(0,n) {
                     if i == 8 { cursor.win() }
                     cursor.accept(page:i)
                 }
                 let content = HomeView(buddy:PreviewBuddy(),targetSound:"R",hasGames:true,
-                    goal:.init(n:n,goal:20,done:false),dailyStory:story,dailyProgress:cursor,
+                    goal:.init(n:max(0,n),goal:20,done:false),dailyStory:assigned ? nil : story,
+                    dailyProgress:cursor,hasHomework:assigned,
                     onReplay:{_ in}, onHomework:{}, storyAccess:true, onAdventure:{},onOpen:{_ in},
                     onGrownUps:{}, onBuddy:{}, onCollection:{})
                     .environment(\.dailyArcade,context).environment(\.colorScheme,.light)
                     .frame(width:CGFloat(w),height:CGFloat(h))
                 let render = ImageRenderer(content:content)
+                render.scale = 2
                 guard let cg = render.cgImage else { fatalError() }
                 let check = NSBitmapImageRep(cgImage: cg)
                 let colors = Set((0..<cg.height).map { y in check.colorAt(x:cg.width / 2, y:y)?.description ?? "" })
@@ -83,4 +88,4 @@ with tempfile.TemporaryDirectory() as folder:
     if creator: options += ["-DCREATOR"]
     subprocess.run(['swiftc',*options,'-parse-as-library','-module-cache-path',str(out/'cache'),str(path/'home.swift'),'-o',str(path/'sample')],check=True,cwd=root)
     subprocess.run([path/'sample',out.resolve()],check=True,cwd=root)
-print('Rendered three Home states at 320, 390 and 768 points in',out)
+print('Rendered four Home states at 320, 390 and 768 points in',out)
