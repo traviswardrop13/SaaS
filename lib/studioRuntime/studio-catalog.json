@@ -1,0 +1,976 @@
+{
+  "interests": [
+    {"tag":"lightning","buddy":"fox","world":"sky","item":"⚡","aliases":["electric","electricity","sparks","spark","thunder","thunderstorm","storms","pikachu","piikachu","pikatchu","pichaku","pokemon","pokémon","lightning bolts","thunderbolts","thunderbolt"]},
+    {"tag":"space","buddy":"penguin","world":"space","item":"🚀","aliases":["astronaut","astronauts","rocket","rockets","spaceship","spaceships","outer space","planets","planet","saturn","mars","galaxy","moon","jupiter","venus","mercury","uranus","neptune","solar system","space shuttle","space ship","ufo","astronomy","cosmos","black holes","meteor","meteors"]},
+    {"tag":"dinosaurs","buddy":"dino","world":"jungle","item":"🦕","aliases":["dinos","dinosaur","dino","t rex","trex","t-rex","triceratops","jurassic","stegosaurus","raptors","brontosaurus","velociraptor","brontosaur","raptor","velociraptors","pterodactyl","jurassic park","tyrannosaurus","sauropods"]},
+    {"tag":"ocean","buddy":"octopus","world":"sea","item":"🐚","aliases":["oceans","sea","underwater","submarine","deep sea","coral","scuba","snorkeling","sub","submarines","submersible","coral reef","marine life"]},
+    {"tag":"dragons","buddy":"dragon","world":"mountain","item":"🐉","aliases":["dragon","fire breathing"]},
+    {"tag":"puppies","buddy":"fox","world":"forest","item":"🐾","aliases":["dog","dogs","pup","puppy","pups","doggies","doggy","bluey","paw patrol","doggie","dogs and puppies","golden retrievers","golden retriever","poodles"]},
+    {"tag":"cats","buddy":"cat","world":"candy","item":"🐈","aliases":["cat","kitty","kittens","kitten","kitties"]},
+    {"tag":"trains","buddy":"panda","world":"mountain","item":"🚂","aliases":["train","choo choo","railroad","railway","locomotive","locomotives","train tracks","bullet train","steam engine","steam trains"]},
+    {"tag":"unicorns","buddy":"unicorn","world":"sky","item":"🦄","aliases":["unicorn","pegasus","ponycorns"]},
+    {"tag":"robots","buddy":"penguin","world":"space","item":"🤖","aliases":["robot","robotics","bots","androids","bot","robotic"]},
+    {"tag":"trucks","buddy":"lion","world":"mountain","item":"🚚","aliases":["truck","dump truck","monster truck","monster trucks","monster jam","semi trucks","garbage truck","tow truck","dump trucks","tractors and trucks","monster machines"]},
+    {"tag":"cars","buddy":"fox","world":"mountain","item":"🏎️","aliases":["car","racing","race cars","race car","racecars","racecar","hot wheels","formula one","speed","rover","rovers","buggy","buggies","jeep","jeeps","go karts","go kart","formula 1","go carts"]},
+    {"tag":"construction","buddy":"dino","world":"mountain","item":"🚜","aliases":["bulldozer","excavator","excavators","digger","cranes","building site"]},
+    {"tag":"blocks","buddy":"panda","world":"forest","item":"🧱","aliases":["lego","legos","minecraft","building blocks","brick","bricks"]},
+    {"tag":"castles","buddy":"dragon","world":"mountain","item":"🏰","aliases":["castle","knights","knight","royal","king","queen"]},
+    {"tag":"princesses","buddy":"unicorn","world":"candy","item":"👑","aliases":["princess","crown","princes","tiara","tiaras","princes and princesses"]},
+    {"tag":"pirates","buddy":"octopus","world":"beach","item":"🏴‍☠️","aliases":["pirate","pirate ship","treasure","treasures","treasure hunt"]},
+    {"tag":"fairies","buddy":"unicorn","world":"forest","item":"🧚","aliases":["fairy","pixies","pixie"]},
+    {"tag":"magic","buddy":"dragon","world":"sky","item":"🪄","aliases":["magical","wizard","wizards","magic tricks","spells","magic potions","potions","sorcery","magic spell","magicians","magician"]},
+    {"tag":"superheroes","buddy":"lion","world":"sky","item":"🦸","aliases":["hero","super heroes","super hero","superhero","heroes","super powers","superpowers","spiderman","spider-man","batman"]},
+    {"tag":"mermaids","buddy":"octopus","world":"sea","item":"🧜‍♀️","aliases":["mermaid"]},
+    {"tag":"sharks","buddy":"octopus","world":"sea","item":"🦈","aliases":["shark","baby shark"]},
+    {"tag":"whales","buddy":"penguin","world":"sea","item":"🐳","aliases":["whale","orcas","orca"]},
+    {"tag":"dolphins","buddy":"penguin","world":"sea","item":"🐬","aliases":["dolphin"]},
+    {"tag":"fish","buddy":"octopus","world":"sea","item":"🐠","aliases":["fishing","fishes","aquarium","goldfish","fishies"]},
+    {"tag":"turtles","buddy":"frog","world":"beach","item":"🐢","aliases":["turtle","sea turtles","tortoise"]},
+    {"tag":"octopuses","buddy":"octopus","world":"sea","item":"🐙","aliases":["octopus","octopi","squid"]},
+    {"tag":"beach","buddy":"bunny","world":"beach","item":"🏖️","aliases":["sandcastles","sandcastle","beaches","sand","seashells","shells"]},
+    {"tag":"boats","buddy":"penguin","world":"beach","item":"⛵","aliases":["sailing","sailboat","boat","ship","ships","sailboats","yacht","yachts","motorboat","sailing ship"]},
+    {"tag":"airplanes","buddy":"bee","world":"sky","item":"✈️","aliases":["airplane","plane","planes","jets","helicopters","helicopter","airport","flying","jet","aeroplanes","aeroplane","pilot training"]},
+    {"tag":"fire trucks","buddy":"lion","world":"forest","item":"🚒","aliases":["firetruck","firetrucks","fire truck","fire engines","firefighter","firefighters"]},
+    {"tag":"bikes","buddy":"bunny","world":"forest","item":"🚲","aliases":["bike","bicycle","bicycles","cycling","motorcycles"]},
+    {"tag":"soccer","buddy":"lion","world":"jungle","item":"⚽","aliases":["soccer ball","futbol","fútbol"]},
+    {"tag":"basketball","buddy":"bunny","world":"sky","item":"🏀","aliases":["basketballs","hoops"]},
+    {"tag":"baseball","buddy":"panda","world":"forest","item":"⚾","aliases":["softball"]},
+    {"tag":"football","buddy":"dino","world":"mountain","item":"🏈","aliases":["touchdowns"]},
+    {"tag":"tennis","buddy":"frog","world":"beach","item":"🎾","aliases":["rackets","pickleball"]},
+    {"tag":"hockey","buddy":"penguin","world":"snow","item":"🏒","aliases":["ice hockey"]},
+    {"tag":"swimming","buddy":"frog","world":"beach","item":"🥽","aliases":["swim","pool","diving"]},
+    {"tag":"sports","buddy":"lion","world":"forest","item":"🏆","aliases":["sport","medals","playing ball","balls"]},
+    {"tag":"skating","buddy":"penguin","world":"snow","item":"⛸️","aliases":["ice skating","roller skating","skateboard","skateboarding"]},
+    {"tag":"dancing","buddy":"bunny","world":"candy","item":"🩰","aliases":["dance","ballet","ballerina","dancers","dancer"]},
+    {"tag":"music","buddy":"cat","world":"sky","item":"🎵","aliases":["song","singing","songs","sing","bands","concerts","instruments","instruments and songs","melodies","songs and music","band","musical notes"]},
+    {"tag":"guitars","buddy":"cat","world":"beach","item":"🎸","aliases":["guitar"]},
+    {"tag":"piano","buddy":"panda","world":"candy","item":"🎹","aliases":["pianos","keyboards"]},
+    {"tag":"drums","buddy":"lion","world":"jungle","item":"🥁","aliases":["drumming","drum"]},
+    {"tag":"art","buddy":"unicorn","world":"sky","item":"🎨","aliases":["drawing","draw","painting","paint","coloring","colors","crafts","craft","crayons","colouring","colour","crayon","markers"]},
+    {"tag":"rainbows","buddy":"unicorn","world":"sky","item":"🌈","aliases":["rainbow"]},
+    {"tag":"stars","buddy":"fox","world":"space","item":"⭐","aliases":["star","stargazing","shooting stars"]},
+    {"tag":"weather","buddy":"frog","world":"sky","item":"☁️","aliases":["rain","clouds","wind","tornadoes","hurricanes","cloud","storms and rain","rainy days","cloudy days"]},
+    {"tag":"snow","buddy":"penguin","world":"snow","item":"⛄","aliases":["ice","snowflakes","snowman","snowmen","winter","frozen","snowboarding","skiing"]},
+    {"tag":"camping","buddy":"fox","world":"forest","item":"⛺","aliases":["camp","hiking","exploring","hikes","campfire","adventurers"]},
+    {"tag":"forest","buddy":"fox","world":"forest","item":"🌲","aliases":["forests","woods","trees","woodland","nature"]},
+    {"tag":"jungle","buddy":"lion","world":"jungle","item":"🌴","aliases":["safari","rainforest","jungles"]},
+    {"tag":"mountains","buddy":"panda","world":"mountain","item":"🏔️","aliases":["mountain","climbing"]},
+    {"tag":"volcanoes","buddy":"dino","world":"mountain","item":"🌋","aliases":["volcano","lava"]},
+    {"tag":"gardens","buddy":"bee","world":"forest","item":"🌻","aliases":["garden","gardening","plants","flower","flowers","roses","sunflowers"]},
+    {"tag":"bugs","buddy":"bee","world":"forest","item":"🐞","aliases":["bug","ladybug","ladybugs","insects","beetles","spiders","caterpillars"]},
+    {"tag":"butterflies","buddy":"bee","world":"forest","item":"🦋","aliases":["butterfly"]},
+    {"tag":"bees","buddy":"bee","world":"forest","item":"🍯","aliases":["bee","honey","bumblebees"]},
+    {"tag":"frogs","buddy":"frog","world":"jungle","item":"🐸","aliases":["frog","toads","tadpoles"]},
+    {"tag":"pandas","buddy":"panda","world":"forest","item":"🐼","aliases":["panda"]},
+    {"tag":"bears","buddy":"panda","world":"forest","item":"🧸","aliases":["bear","teddy","teddy bears","stuffed animals"]},
+    {"tag":"bunnies","buddy":"bunny","world":"forest","item":"🐰","aliases":["rabbit","bunny","rabbits"]},
+    {"tag":"penguins","buddy":"penguin","world":"snow","item":"🐧","aliases":["penguin"]},
+    {"tag":"horses","buddy":"unicorn","world":"mountain","item":"🐴","aliases":["horse","pony","ponies","horseback riding"]},
+    {"tag":"farm","buddy":"bunny","world":"forest","item":"🐮","aliases":["barn","farms","farming","farm animals","cows","chickens","pigs","cow","tractor","tractors","sheep","goats","chicks","ducklings","roosters","ducks and chickens","calves","lambs","piglets"]},
+    {"tag":"birds","buddy":"bee","world":"sky","item":"🪶","aliases":["bird","eagle","parrot","owls","ducks","duck"]},
+    {"tag":"lions","buddy":"lion","world":"jungle","item":"🦁","aliases":["lion","tigers","tiger"]},
+    {"tag":"foxes","buddy":"fox","world":"forest","item":"🦊","aliases":["fox"]},
+    {"tag":"zoo","buddy":"lion","world":"jungle","item":"🐘","aliases":["animals","animal","zoos","elephants","elephant","giraffe","giraffes","monkeys","monkey","gorillas","wild animals"]},
+    {"tag":"pizza","buddy":"cat","world":"candy","item":"🍕","aliases":["pizzas","pizzeria"]},
+    {"tag":"baking","buddy":"bunny","world":"candy","item":"🧁","aliases":["cook","cooking","bake","cakes","cake","cookies","cupcakes","chef","chefs","food","bakery","bread","pastries"]},
+    {"tag":"ice cream","buddy":"penguin","world":"candy","item":"🍦","aliases":["icecream","popsicles"]},
+    {"tag":"candy","buddy":"panda","world":"candy","item":"🍭","aliases":["sweets","chocolate","lollipops","candies"]},
+    {"tag":"fruit","buddy":"frog","world":"jungle","item":"🍓","aliases":["watermelon","strawberries","strawberry","bananas","banana","apples"]},
+    {"tag":"birthdays","buddy":"cat","world":"candy","item":"🎂","aliases":["birthday","party","parties","balloons"]},
+    {"tag":"buses","buddy":"panda","world":"forest","item":"🚌","aliases":["bus","school bus"]},
+    {"tag":"puzzles","buddy":"fox","world":"mountain","item":"🧩","aliases":["puzzle","riddles","jigsaw","maze","mazes"]},
+    {"tag":"bubbles","buddy":"frog","world":"sea","item":"🫧","aliases":["bubble","bubble pop"]},
+    {"tag":"kites","buddy":"bunny","world":"sky","item":"🪁","aliases":["kite"]},
+    {"tag":"monsters","buddy":"dragon","world":"candy","item":"👾","aliases":["monster","aliens","alien"]},
+    {"tag":"science","buddy":"fox","world":"space","item":"🔭","aliases":["experiments","scientists","labs","telescope"]},
+    {"tag":"libraries","buddy":"cat","world":"forest","item":"📚","aliases":["reading","library"]}
+  ],
+  "words": {
+    "R": [{"word":"rabbit","emoji":"🐰"},{"word":"rocket","emoji":"🚀"},{"word":"ring","emoji":"💍"},{"word":"rain","emoji":"🌧️"},{"word":"robot","emoji":"🤖"},{"word":"rose","emoji":"🌹"},{"word":"rock","emoji":"🪨"}],
+    "S": [{"word":"sun","emoji":"☀️"},{"word":"soap","emoji":"🧼"},{"word":"sock","emoji":"🧦"},{"word":"soup","emoji":"🍲"},{"word":"seal","emoji":"🦭"},{"word":"sandwich","emoji":"🥪"},{"word":"sand","emoji":"🏖️"}],
+    "L": [{"word":"lion","emoji":"🦁"},{"word":"leaf","emoji":"🍃"},{"word":"lemon","emoji":"🍋"},{"word":"ladder","emoji":"🪜"},{"word":"lamp","emoji":"💡"},{"word":"lollipop","emoji":"🍭"},{"word":"lock","emoji":"🔒"}],
+    "K": [{"word":"cat","emoji":"🐱"},{"word":"key","emoji":"🔑"},{"word":"cake","emoji":"🍰"},{"word":"kite","emoji":"🪁"},{"word":"king","emoji":"👑"},{"word":"cow","emoji":"🐮"},{"word":"cookie","emoji":"🍪"}],
+    "G": [{"word":"goat","emoji":"🐐"},{"word":"girl","emoji":"👧"},{"word":"gift","emoji":"🎁"},{"word":"game","emoji":"🎮"},{"word":"guitar","emoji":"🎸"},{"word":"goose","emoji":"🪿"},{"word":"gate","emoji":"🚪"}],
+    "F": [{"word":"fish","emoji":"🐟"},{"word":"fox","emoji":"🦊"},{"word":"fan","emoji":"🪭"},{"word":"fire","emoji":"🔥"},{"word":"foot","emoji":"🦶"},{"word":"fork","emoji":"🍴"},{"word":"farm","emoji":"🚜"}],
+    "SH": [{"word":"shoe","emoji":"👟"},{"word":"ship","emoji":"🚢"},{"word":"shark","emoji":"🦈"},{"word":"sheep","emoji":"🐑"},{"word":"shell","emoji":"🐚"},{"word":"shirt","emoji":"👕"},{"word":"shower","emoji":"🚿"}],
+    "CH": [{"word":"cheese","emoji":"🧀"},{"word":"chair","emoji":"🪑"},{"word":"cherry","emoji":"🍒"},{"word":"chicken","emoji":"🐔"},{"word":"chocolate","emoji":"🍫"},{"word":"chips","emoji":"🍟"}],
+    "TH": [{"word":"thumb","emoji":"👍"},{"word":"three","emoji":"3️⃣"},{"word":"thread","emoji":"🧵"},{"word":"think","emoji":"💭"},{"word":"thirty","emoji":"🔢"},{"word":"thorn","emoji":"🌹"}],
+    "P": [{"word":"pig","emoji":"🐷"},{"word":"pizza","emoji":"🍕"},{"word":"pen","emoji":"🖊️"},{"word":"paint","emoji":"🎨"},{"word":"pumpkin","emoji":"🎃"},{"word":"pie","emoji":"🥧"},{"word":"pan","emoji":"🍳"}],
+    "B": [{"word":"ball","emoji":"⚽"},{"word":"banana","emoji":"🍌"},{"word":"bear","emoji":"🐻"},{"word":"bus","emoji":"🚌"},{"word":"bed","emoji":"🛏️"},{"word":"book","emoji":"📖"},{"word":"bee","emoji":"🐝"},{"word":"boat","emoji":"⛵"}],
+    "M": [{"word":"moon","emoji":"🌙"},{"word":"mouse","emoji":"🐭"},{"word":"milk","emoji":"🥛"},{"word":"mom","emoji":"👩"},{"word":"monkey","emoji":"🐵"},{"word":"mountain","emoji":"⛰️"},{"word":"mug","emoji":"☕"}],
+    "N": [{"word":"nose","emoji":"👃"},{"word":"nest","emoji":"🪺"},{"word":"net","emoji":"🥅"},{"word":"nut","emoji":"🥜"},{"word":"noodle","emoji":"🍜"},{"word":"nail","emoji":"💅"},{"word":"nine","emoji":"9️⃣"}],
+    "T": [{"word":"top","emoji":"🔝"},{"word":"toe","emoji":"🦶"},{"word":"tiger","emoji":"🐯"},{"word":"tooth","emoji":"🦷"},{"word":"toy","emoji":"🧸"},{"word":"ten","emoji":"🔟"},{"word":"turtle","emoji":"🐢"},{"word":"table","emoji":"🪑"}],
+    "D": [{"word":"dog","emoji":"🐶"},{"word":"duck","emoji":"🦆"},{"word":"door","emoji":"🚪"},{"word":"doll","emoji":"🪆"},{"word":"deer","emoji":"🦌"},{"word":"dinosaur","emoji":"🦕"},{"word":"desk","emoji":"🪑"},{"word":"dad","emoji":"👨"}],
+    "V": [{"word":"van","emoji":"🚐"},{"word":"violin","emoji":"🎻"},{"word":"vase","emoji":"🏺"},{"word":"vest","emoji":"🦺"},{"word":"volcano","emoji":"🌋"},{"word":"vegetable","emoji":"🥦"},{"word":"video","emoji":"📹"}],
+    "Z": [{"word":"zebra","emoji":"🦓"},{"word":"zoo","emoji":"🦁"},{"word":"zipper","emoji":"🤐"},{"word":"zero","emoji":"0️⃣"},{"word":"zigzag","emoji":"➰"},{"word":"zip","emoji":"🧥"}],
+    "J": [{"word":"jam","emoji":"🍓"},{"word":"juice","emoji":"🧃"},{"word":"jet","emoji":"✈️"},{"word":"jeep","emoji":"🚙"},{"word":"jar","emoji":"🫙"},{"word":"jacket","emoji":"🧥"},{"word":"giraffe","emoji":"🦒"}]
+  },
+  "stories": {
+    "R": {
+      "title": "{hero} and the Hiccup Rocket",
+      "lines": [
+        [
+          "rocket",
+          "In {place}, {hero} found a rocket painted with {theme}. Hiccup! It shook."
+        ],
+        [
+          "robot",
+          "A little robot poked its head out. “My engine has the hiccups!”"
+        ],
+        [
+          "rabbit",
+          "A passing rabbit offered a carrot. Hiccup! The carrot flew into the clouds."
+        ],
+        [
+          "rock",
+          "“Try sitting still,” said {hero}. They sat on a rock. Even the rock hiccuped."
+        ],
+        [
+          "rain",
+          "A drop of rain landed on the engine. It took one big breath. All quiet!"
+        ],
+        [
+          "ring",
+          "Whoosh! The two friends drew a ring of light around the moon."
+        ]
+      ]
+    },
+    "S": {
+      "title": "A Very Special Sock",
+      "lines": [
+        [
+          "seal",
+          "A little seal in {place} lost a very special sock."
+        ],
+        [
+          "sun",
+          "It had a picture of {theme} on it. {hero} looked everywhere under the sun."
+        ],
+        [
+          "soup",
+          "A cook checked the soup. Just carrots."
+        ],
+        [
+          "sandwich",
+          "A mouse peeked under a sandwich. Just crumbs."
+        ],
+        [
+          "sand",
+          "Then a lump of sand wiggled. Out popped a crab in a tall hat."
+        ],
+        [
+          "sock",
+          "The crab tipped its hat to say hello. The hat was the missing sock!"
+        ]
+      ]
+    },
+    "L": {
+      "title": "A Moon for the Moths",
+      "lines": [
+        [
+          "leaf",
+          "One evening in {place}, {hero} found a tiny moon resting on a leaf."
+        ],
+        [
+          "lemon",
+          "It was the size of a lemon and covered in pictures of {theme}."
+        ],
+        [
+          "lion",
+          "A lion tried to blow it back into the sky. Puff! It barely moved."
+        ],
+        [
+          "lollipop",
+          "The lion tried to lift it with a lollipop. Too sticky!"
+        ],
+        [
+          "ladder",
+          "{hero} climbed a ladder and hung the little moon on a high branch."
+        ],
+        [
+          "lamp",
+          "Click! It was a porch lamp. A family of moths fluttered home for dinner."
+        ]
+      ]
+    },
+    "K": {
+      "title": "The Kite That Purred",
+      "lines": [
+        [
+          "king",
+          "The king of {place} sent {hero} a birthday present tied with a bow."
+        ],
+        [
+          "kite",
+          "It was a kite with a picture of {theme} on it. It purred."
+        ],
+        [
+          "cake",
+          "It licked a crumb of cake off its string."
+        ],
+        [
+          "cow",
+          "Then it curled up beside a cow and took a nap."
+        ],
+        [
+          "cookie",
+          "{hero} rattled the cookie jar. Two little ears poked out of the kite."
+        ],
+        [
+          "cat",
+          "A sleepy cat slipped out and stretched. Two presents in one!"
+        ]
+      ]
+    },
+    "G": {
+      "title": "The Honking Guitar",
+      "lines": [
+        [
+          "gift",
+          "At the music fair in {place}, {hero} unwrapped a gift. The paper had pictures of {theme} all over it."
+        ],
+        [
+          "guitar",
+          "Inside was a tiny guitar. When {hero} played a note, it honked!"
+        ],
+        [
+          "goat",
+          "A goat tried one string at a time. Honk, honk, honk!"
+        ],
+        [
+          "girl",
+          "A girl played all the strings at once. HONK!"
+        ],
+        [
+          "gate",
+          "{hero} held the strings still. Another honk came from behind the gate."
+        ],
+        [
+          "goose",
+          "A goose stepped out and bowed. Now {hero} had a singing partner!"
+        ]
+      ]
+    },
+    "F": {
+      "title": "A Tap in the Box",
+      "lines": [
+        [
+          "farm",
+          "It was show night at the farm in {place}. {hero} decorated the stage with pictures of {theme}."
+        ],
+        [
+          "fox",
+          "A fox opened a music box. No music came out."
+        ],
+        [
+          "fish",
+          "A fish in a bowl blew bubbles to make a beat. Blip, blip."
+        ],
+        [
+          "fork",
+          "Someone tapped a cup with a fork. Plink, plink."
+        ],
+        [
+          "foot",
+          "{hero} tapped one foot. Something inside the box tapped back."
+        ],
+        [
+          "fan",
+          "Out popped a tiny tap dancer! The crowd cheered, and {hero} became the biggest fan."
+        ]
+      ]
+    },
+    "SH": {
+      "title": "All Aboard the Shoe",
+      "lines": [
+        [
+          "shoe",
+          "{hero} found a shoe in {place}. It had a picture of {theme} on the side."
+        ],
+        [
+          "sheep",
+          "A tiny sheep climbed inside and called out, “All aboard!”"
+        ],
+        [
+          "shell",
+          "A shell made a fine horn. Toot, toot!"
+        ],
+        [
+          "shirt",
+          "A little shirt made an even better sail."
+        ],
+        [
+          "shower",
+          "A quick shower filled a puddle. The shoe sailed all the way across."
+        ],
+        [
+          "ship",
+          "The sheep wanted a bigger ship. {hero} went looking for a boot."
+        ]
+      ]
+    },
+    "CH": {
+      "title": "{hero} and the Singing Picnic",
+      "lines": [
+        [
+          "chair",
+          "At the picnic in {place}, a chair began to sing. {hero} peeked underneath."
+        ],
+        [
+          "chicken",
+          "A tiny chicken was singing a song about {theme}."
+        ],
+        [
+          "cherry",
+          "She held a cherry like a microphone."
+        ],
+        [
+          "chips",
+          "She tapped a little drum with two crunchy chips."
+        ],
+        [
+          "cheese",
+          "When she stopped, a slice of cheese squeaked the tune right back."
+        ],
+        [
+          "chocolate",
+          "Then the chocolate cake joined in. What a big, deep voice!"
+        ]
+      ]
+    },
+    "TH": {
+      "title": "{hero} and the Little Parade",
+      "lines": [
+        [
+          "thumb",
+          "In {place}, {hero} found a flag no bigger than a thumb."
+        ],
+        [
+          "three",
+          "It had a picture of {theme} on it. Up marched three ants to claim it."
+        ],
+        [
+          "thorn",
+          "The first ant tied the flag to a rose thorn."
+        ],
+        [
+          "thread",
+          "The others rolled in a spool of thread and played it like a drum."
+        ],
+        [
+          "think",
+          "Where could they march? {hero} sat down to think."
+        ],
+        [
+          "thirty",
+          "Around a cookie! They marched all the way around and took home thirty crumbs."
+        ]
+      ]
+    },
+    "P": {
+      "title": "{hero} and the Flying Lunch",
+      "lines": [
+        [
+          "pig",
+          "In {place}, {hero} helped a pig open a tiny cafe."
+        ],
+        [
+          "pen",
+          "Their magic pen could draw any lunch. The menu was full of pictures of {theme}."
+        ],
+        [
+          "pumpkin",
+          "One squiggle made a pumpkin bigger than the cafe."
+        ],
+        [
+          "pie",
+          "One dot made a pie as small as a pea."
+        ],
+        [
+          "pizza",
+          "The pig drew a pizza with wings. Off it flew!"
+        ],
+        [
+          "pan",
+          "{hero} drew a flying pan to catch it. Lunch was served in the sky!"
+        ]
+      ]
+    },
+    "B": {
+      "title": "{hero} and the Paper Ferry",
+      "lines": [
+        [
+          "bee",
+          "In {place}, a bee with wet wings asked {hero} for a ride across a puddle."
+        ],
+        [
+          "book",
+          "{hero} found a loose page from a book about {theme}. What could they fold?"
+        ],
+        [
+          "bus",
+          "They folded a bus. Its wheels got soggy."
+        ],
+        [
+          "ball",
+          "They tried a ball. It rolled the wrong way."
+        ],
+        [
+          "boat",
+          "A tuck here and a fold there made a little boat. The bee climbed aboard."
+        ],
+        [
+          "bear",
+          "Across the puddle they sailed. A bear on the other side asked for a ride back!"
+        ]
+      ]
+    },
+    "M": {
+      "title": "{hero} and the Two Moons",
+      "lines": [
+        [
+          "mouse",
+          "In {place}, {hero} heard a little mouse call for help."
+        ],
+        [
+          "moon",
+          "The moon was stuck inside a cup painted with pictures of {theme}!"
+        ],
+        [
+          "monkey",
+          "A monkey tried to scoop it out with a spoon."
+        ],
+        [
+          "mountain",
+          "They even carried the cup to the top of a mountain to set it free."
+        ],
+        [
+          "mug",
+          "{hero} peeked into a second mug. Another moon!"
+        ],
+        [
+          "milk",
+          "They looked up and laughed. The real moon was shining into both cups of milk."
+        ]
+      ]
+    },
+    "N": {
+      "title": "{hero} and the Flying Hats",
+      "lines": [
+        [
+          "nine",
+          "Over {place}, nine tiny hats came sailing down from the sky."
+        ],
+        [
+          "nose",
+          "One hat had a picture of {theme}. It landed on the very tip of {hero}'s nose!"
+        ],
+        [
+          "nut",
+          "The smallest hat was the size of a nut."
+        ],
+        [
+          "noodle",
+          "The silliest one had a curly noodle for a feather."
+        ],
+        [
+          "net",
+          "{hero} caught the rest in a soft net. Who could wear such tiny hats?"
+        ],
+        [
+          "nest",
+          "Nine little heads popped up from a nest. A hat for every baby bird!"
+        ]
+      ]
+    },
+    "T": {
+      "title": "The Dancing Cake",
+      "lines": [
+        [
+          "table",
+          "In {place}, {hero} set a birthday cake on a little table."
+        ],
+        [
+          "top",
+          "A picture of {theme} sparkled on top. Then the table began to dance!"
+        ],
+        [
+          "tiger",
+          "A tiger tried to hold it still. Tap, tap, tap!"
+        ],
+        [
+          "toe",
+          "First one toe wiggled. Then the whole tiger danced!"
+        ],
+        [
+          "turtle",
+          "The cake slid off! A turtle held out a plate and {hero} caught the cake."
+        ],
+        [
+          "ten",
+          "{hero} cut ten slices. Now everybody could dance, even the table!"
+        ]
+      ]
+    },
+    "D": {
+      "title": "Tea for Tiny Guests",
+      "lines": [
+        [
+          "desk",
+          "In {place}, {hero} heard a little knock from inside a desk."
+        ],
+        [
+          "door",
+          "A tiny door painted with {theme} swung open. A voice called, 'More chairs, please!'"
+        ],
+        [
+          "dog",
+          "A dog in a bow tie balanced on a button."
+        ],
+        [
+          "duck",
+          "A duck tried sitting on a grape. Squish!"
+        ],
+        [
+          "doll",
+          "{hero} brought a box of doll chairs and peeked inside."
+        ],
+        [
+          "dinosaur",
+          "It was a dinosaur tea party! The tiniest guest saved a seat for {hero}."
+        ]
+      ]
+    },
+    "V": {
+      "title": "The One-String Band",
+      "lines": [
+        [
+          "van",
+          "{hero} rode into {place} in a bright red van. Everyone wanted a song about {theme}."
+        ],
+        [
+          "violin",
+          "Out came the violin. Oh no, only one string!"
+        ],
+        [
+          "vest",
+          "A mouse in a green vest offered a whisker. Too short!"
+        ],
+        [
+          "vegetable",
+          "A vegetable seller offered a bean sprout. Too bendy!"
+        ],
+        [
+          "vase",
+          "{hero} tapped a vase and plucked the one string. Plink, plonk!"
+        ],
+        [
+          "volcano",
+          "Even the sleepy volcano joined in. Boom, plink, plonk!"
+        ]
+      ]
+    },
+    "Z": {
+      "title": "The Giggling Pocket",
+      "lines": [
+        [
+          "zoo",
+          "At the zoo in {place}, {hero} found a loose pocket with a picture of {theme}."
+        ],
+        [
+          "zipper",
+          "The zipper shook. Something inside was giggling!"
+        ],
+        [
+          "zigzag",
+          "The pocket ran in a zigzag across the path."
+        ],
+        [
+          "zero",
+          "{hero} counted the feet underneath it. Exactly zero!"
+        ],
+        [
+          "zip",
+          "{hero} gave the pocket one quick zip. Out flew a cloud of black stripes!"
+        ],
+        [
+          "zebra",
+          "They landed on a very happy zebra. 'I wondered where those went!'"
+        ]
+      ]
+    },
+    "J": {
+      "title": "A Song for Breakfast",
+      "lines": [
+        [
+          "jacket",
+          "In {place}, {hero} put on a jacket with a picture of {theme}."
+        ],
+        [
+          "jar",
+          "One pocket held a humming jar. What could be making that sound?"
+        ],
+        [
+          "jet",
+          "Was it a tiny jet? No, the hum was too soft."
+        ],
+        [
+          "jeep",
+          "Was it a little jeep? No, the hum had a tune!"
+        ],
+        [
+          "jam",
+          "{hero} lifted the lid. Inside was a spoonful of singing jam!"
+        ],
+        [
+          "juice",
+          "{hero} blew bubbles in a glass of juice. La, la, la, blub, blub, blub!"
+        ]
+      ]
+    }
+  },
+  "moreStories": {
+    "R": {
+      "title": "A Smile for the Rose",
+      "lines": [
+        ["rose", "Picture day in {place}! One shy rose kept all its petals shut."],
+        ["ring", "{hero} showed the bud a shiny ring decorated with {theme}. One petal peeked out."],
+        ["rock", "{hero} put a sock on a rock. One more petal peeked out."],
+        ["rabbit", "A rabbit wore a sock on each ear. Two more petals peeked out!"],
+        ["rain", "Then {hero} made the sound of silly rain. Plip, plop, PLOOP!"],
+        ["robot", "The rose burst out laughing. A little robot snapped a picture of that big pink grin!"]
+      ],
+      "branch": [
+        "Get silly",
+        "Wait a little",
+        "{hero} sat on a warm rock. One more petal peeked out.",
+        "A rabbit settled down beside the bud. Two more petals peeked out.",
+        "A soft rain fell. The rose opened wide to catch every drop.",
+        "Click! A little robot took a picture of a flower full of tiny rainbows."
+      ]
+    },
+    "S": {
+      "title": "One Last Bubble",
+      "lines": [
+        ["soap", "In {place}, {hero} blew one last bubble with the last drop of soap."],
+        ["sun", "In the sun, a picture of {theme} shimmered inside it. How could they keep the picture?"],
+        ["sock", "{hero} rolled a sock into a soft ball and dipped it in paint."],
+        ["sandwich", "The lid of a sandwich box made a fine stamp pad."],
+        ["seal", "A seal held up a sheet of paper. {hero} stamped the picture onto it, dot by dot."],
+        ["sand", "Pop! The bubble was gone, but a little art show opened right there on the sand."]
+      ],
+      "branch": [
+        "Stamp a picture",
+        "Tell a story",
+        "“Once there was a bubble in a sock,” began {hero}.",
+        "“It packed a sandwich and set off to see the world.”",
+        "“The bubble met a seal,” said {hero}. “And the seal met a bubble!” said the seal.",
+        "Pop! The two friends sat on the sand and told the story all over again."
+      ]
+    },
+    "L": {
+      "title": "The Library Under a Leaf",
+      "lines": [
+        ["leaf", "Under a giant leaf in {place}, {hero} found a library."],
+        ["lock", "A book about {theme} had a tiny lock. “I open for a sound,” it whispered."],
+        ["lemon", "{hero} squeezed a lemon. Squirt!"],
+        ["lollipop", "A lollipop rattled in a jar. Clatter, clatter!"],
+        ["lion", "A lion took a big breath and let out a mighty ROAR. The book sprang open!"],
+        ["lamp", "Out popped a stage, a lamp and a velvet curtain. The lion bowed to a room full of cheers."]
+      ],
+      "branch": [
+        "Try a big sound",
+        "Try a tiny sound",
+        "A lemon seed fell on the floor. Tick.",
+        "A lollipop wrapper rustled. Shhh.",
+        "A lion curled up by the book and purred. The cover opened just a crack.",
+        "A little lamp glowed between the pages. By its light, the book read the lion a bedtime story."
+      ]
+    },
+    "K": {
+      "title": "Too Big for the Bakery",
+      "lines": [
+        ["cow", "A cow opened the smallest bakery in {place}. {hero} was the first customer."],
+        ["cookie", "Her first cookie showed {theme}. It was bigger than the bakery!"],
+        ["cake", "The cow tried her cake cutter. It made one little dent."],
+        ["king", "The king sent a windup cutter in a little wooden box."],
+        ["key", "{hero} turned the key on a cookie cutter. Click, click, out popped a hundred little stars!"],
+        ["cat", "Every customer got a star. A sleepy cat curled up on the last warm crumb."]
+      ],
+      "branch": [
+        "Make little cookies",
+        "Build a bigger bakery",
+        "A bowl of cake icing held four gingerbread walls together.",
+        "The king sent a crew of builders to put in the windows.",
+        "The cookie made a splendid roof. {hero} turned the key in a brand new door.",
+        "In walked a cat with a very tall order. “One cupcake as big as a house, please!”"
+      ]
+    },
+    "G": {
+      "title": "Who Is on the Other End?",
+      "lines": [
+        ["gift", "A gift arrived for {hero} in {place}. The wrapping paper was covered in {theme}."],
+        ["game", "A ribbon slipped out of the box and hid. “A game of hide and seek!”"],
+        ["goat", "The ribbon curled around a goat. {hero} went around too."],
+        ["girl", "It slipped under a bench. A girl pointed to a trail of green loops."],
+        ["gate", "{hero} followed the ribbon to a gate. Someone on the other side tugged twice."],
+        ["goose", "There stood a goose in a big green bow. “You found me!”"]
+      ],
+      "branch": [
+        "Follow the ribbon",
+        "Hide too",
+        "A goat offered a hiding place in a haystack. Too tickly!",
+        "A girl held up a narrow scarf. Two elbows stuck out.",
+        "{hero} hid behind a gate. The ribbon found a friend and tied a floppy bow.",
+        "A goose peeked around the corner. “A gift for me!”"
+      ]
+    },
+    "F": {
+      "title": "A Fair for One Fish",
+      "lines": [
+        ["fish", "A fish in {place} longed to see the big show about {theme}."],
+        ["farm", "The fair was across the farm. How could {hero} bring the show to the pond?"],
+        ["fan", "At the fair, {hero} opened a fan covered in tiny mirrors."],
+        ["fork", "A shiny fork caught the picture and bounced it around a bend in the path."],
+        ["foot", "At the foot of the hill, {hero} tilted a mirror until the show appeared in it."],
+        ["fox", "A fox held the last mirror just above the water. The fish had a front row seat!"]
+      ],
+      "branch": [
+        "Make a mirror path",
+        "Move the fair",
+        "A fan made the little paper flags flutter all the way down the hill.",
+        "A cook waving a fork led the wagons down the path.",
+        "A little stage rolled right up to the pond. {hero} put one foot on the brake.",
+        "A fox pulled back the curtain. This time the fish was in the show!"
+      ]
+    },
+    "SH": {
+      "title": "The Shadow Show",
+      "lines": [
+        ["shark", "A shark in {place} asked {hero} to help put on a shadow show about {theme}."],
+        ["shell", "The screen was huge. All they had was one tiny shell."],
+        ["shoe", "{hero} held up a shoe. Its shadow looked like a whale."],
+        ["ship", "A paper ship floated past the whale on the screen."],
+        ["shirt", "The folds of a shirt made a whole sea of waves around the little shell."],
+        ["shower", "A shower of wiggly shadows splashed into the waves. “Look at all those fish!”"]
+      ],
+      "branch": [
+        "Make more shadows",
+        "Grow one big shadow",
+        "The shark stood the shell in a shoe. Still tiny.",
+        "{hero} moved it closer to the light. Now it was as big as a ship!",
+        "Behind a white shirt, {hero} held the shell close to the lamp. Its shadow filled the whole screen.",
+        "A shower of cheers went up. The star of the show took a very tiny bow."
+      ]
+    },
+    "CH": {
+      "title": "The Chair That Grew",
+      "lines": [
+        ["chair", "In {place}, {hero} shaped a lump of bread dough into a chair."],
+        ["chicken", "A chicken drew {theme} on the back. The dough began to grow and grow!"],
+        ["chocolate", "The seat puffed up like a pillow. A chocolate button went in the middle."],
+        ["cherry", "A cherry perched on top like a little red crown."],
+        ["cheese", "{hero} added two cheese curls for arms. Out of the oven came a golden throne."],
+        ["chips", "The chicken sat down with a bag of chips. “Crunch, was that my snack or my seat?”"]
+      ],
+      "branch": [
+        "Bake a throne",
+        "Make room for friends",
+        "The chicken stretched the dough as long as the chocolate counter.",
+        "{hero} marked each seat with a cherry.",
+        "A row of cheese cushions went on top. Out of the oven came a long, warm bench.",
+        "The whole bakery sat down together. Everyone shared a bag of chips and a little bit of bench."
+      ]
+    },
+    "TH": {
+      "title": "A Dab of Blue",
+      "lines": [
+        ["thumb", "At the {place} art show, {hero} had one dab of blue paint on one thumb."],
+        ["three", "The big poster about {theme} had three empty corners. What could go there?"],
+        ["thorn", "One blue print landed beside a little painted thorn. A rosebud!"],
+        ["thread", "A piece of green thread made a curly stem."],
+        ["thirty", "Press, lift, press! {hero} made thirty little blue flowers around the poster."],
+        ["think", "A bee came to think it over. “Pretty, but a little short on honey!”"]
+      ],
+      "branch": [
+        "Grow a garden",
+        "Make a night sky",
+        "A painted thorn became the tip of a tiny blue star.",
+        "A silver thread curled across the paper like the tail of a comet.",
+        "Press, lift, press! {hero} filled the empty corners with thirty blue stars.",
+        "“I think I know that sky,” said a little owl. “There’s my way home!”"
+      ]
+    },
+    "P": {
+      "title": "A House on the Roll",
+      "lines": [
+        ["pumpkin", "In {place}, {hero} saw a pumpkin with curtains covered in {theme}."],
+        ["pig", "A pig waved from the window. “I love my house, but it keeps rolling away!”"],
+        ["pie", "{hero} tried a pie dish for a stand. Too small!"],
+        ["pizza", "A pizza box squashed flat. Too soft!"],
+        ["pan", "At last, a big round pan fit under the house. No more wobble."],
+        ["paint", "With a dab of paint, the pig made a welcome sign. Now friends knew just where to find the house."]
+      ],
+      "branch": [
+        "Make it stay put",
+        "Make it a wagon",
+        "{hero} found two pie tins for the front wheels.",
+        "Two round pizza trays made the back wheels.",
+        "{hero} set the house on a pan with wheels. The long handle was just right for pulling.",
+        "With a dab of paint, the pig made a sign that said, “Home on wheels!” Off went the pig, house and all."
+      ]
+    },
+    "B": {
+      "title": "Boing at Bedtime",
+      "lines": [
+        ["bear", "In {place}, a bear finished a story about {theme} and gave a great big yawn."],
+        ["bed", "Boing went the bed. “Someone else is wide awake,” said {hero}."],
+        ["bee", "A bee bounced right out of a slipper."],
+        ["banana", "A banana bounced right out of its yellow pajamas."],
+        ["ball", "Boing! {hero} bounced like a ball and landed in a pile of pillows."],
+        ["book", "One last bounce, one last yawn. The whole bed fell asleep with a book on its tummy."]
+      ],
+      "branch": [
+        "Bounce along",
+        "Look underneath",
+        "A bee peeked under the blanket. Boing!",
+        "A banana rolled out from under the bed. Boing, boing!",
+        "{hero} looked underneath. A little ball was practicing its highest bounce.",
+        "The bear opened a book and read to the ball until it settled into a fuzzy slipper."
+      ]
+    },
+    "M": {
+      "title": "{hero} and the Smallest Mountain",
+      "lines": [
+        ["mouse", "A mouse asked {hero} to help make a tiny model of {place} for Mom."],
+        ["mountain", "They had little flags with {theme} on them. Now they needed a mountain."],
+        ["monkey", "A monkey piled up soft white pillows. Too big for the little town!"],
+        ["milk", "The mouse stirred a splash of milk into a bowl of mashed potatoes."],
+        ["mug", "{hero} packed a mug with mashed potatoes and tipped it over. A perfect peak!"],
+        ["mom", "Mom planted a flag at the top. Then she made a river of gravy right through town."]
+      ],
+      "branch": [
+        "Scoop a mountain",
+        "Build it upside down",
+        "A monkey balanced a little cup on its rim.",
+        "The mouse added a winding path of silver milk bottle tops.",
+        "{hero} turned a mug upside down. The handle made a tunnel through the mountain!",
+        "Mom planted a flag on top and sent a little train through the tunnel. Choo, choo!"
+      ]
+    },
+    "N": {
+      "title": "Behind the Next Door",
+      "lines": [
+        ["nine", "At the inn in {place}, nine doors had pictures of {theme} on them."],
+        ["nose", "Which door led to supper? {hero} pressed a nose to the first door."],
+        ["nest", "Behind it was a nest of baby birds. It smelled like fresh hay."],
+        ["net", "A fishing net hung behind the next door. It smelled of the sea."],
+        ["nut", "Then came the warm smell of a roasted nut. {hero} followed it to the kitchen."],
+        ["noodle", "A chef in a tall hat served noodle soup with crunchy bits on top. Supper at last!"]
+      ],
+      "branch": [
+        "Follow a smell",
+        "Listen for a slurp",
+        "Chirp, chirp. A baby bird peeped from a nest.",
+        "Swish, swish. A butterfly net swept through the air.",
+        "Someone cracked a nut. Then came a mighty slurp behind the last door.",
+        "A family of rabbits was sharing one very long noodle. They saved the curly end for {hero}."
+      ]
+    },
+    "T": {
+      "title": "The Toy Repair Shop",
+      "lines": [
+        ["toy", "At the toy shop in {place}, {hero} put up a sign painted with {theme}."],
+        ["turtle", "A turtle rolled in a little car. “It needs wheels, but I only have three!”"],
+        ["table", "{hero} looked under the table. Just a spool of string."],
+        ["top", "A spinning top wobbled by. Round, but much too pointy!"],
+        ["tiger", "A tiger found a round button. {hero} fitted it in place of the missing wheel."],
+        ["ten", "The car rolled ten laps around the shop. On every lap, the button winked."]
+      ],
+      "branch": [
+        "Find a new wheel",
+        "Build a three-wheeler",
+        "On the table, {hero} drew a triangle.",
+        "The turtle put one wheel at the top of the triangle and two at the bottom.",
+        "A tiger helped {hero} fit one wheel in front and two in back.",
+        "The turtle took ten laps around the shop in a brand new three-wheeled car!"
+      ]
+    },
+    "D": {
+      "title": "A Letter for Dad",
+      "lines": [
+        ["deer", "A deer in {place} asked {hero} to help mail Dad a drawing of {theme}."],
+        ["door", "The picture was as big as a door. The mail slot was as small as a smile."],
+        ["desk", "They spread the picture out on a desk."],
+        ["dog", "A dog showed them how to fold a corner. Then another and another."],
+        ["duck", "A duck helped {hero} fold the whole picture into a tiny square. In it went!"],
+        ["dad", "When Dad opened his letter, out sprang a picture big enough to cover the wall."]
+      ],
+      "branch": [
+        "Fold it small",
+        "Deliver it in person",
+        "At the desk, {hero} drew a map of the way to Dad’s house.",
+        "A dog found a wagon with room for the whole picture.",
+        "A duck pulled a wagon and {hero} held the picture high. It was a one-wagon parade!",
+        "Dad saw the drawing coming down the road and ran out to join the parade."
+      ]
+    },
+    "V": {
+      "title": "A Pocketful of Peas",
+      "lines": [
+        ["vegetable", "At the {place} vegetable fair, {hero} found a pea pod as long as a canoe."],
+        ["vest", "Pop! The peas bounced into every pocket of a vest stitched with {theme}."],
+        ["vase", "{hero} poured the peas into a vase to measure them. Three whole vases full!"],
+        ["violin", "A cook with a carrot and a violin played a little lunch tune."],
+        ["van", "In a bright yellow soup van, {hero} stirred the peas into a bubbling pot."],
+        ["volcano", "A little volcano of steam puffed from the lid. There was enough pea soup for everyone at the fair!"]
+      ],
+      "branch": [
+        "Make a pot of soup",
+        "Plant the peas",
+        "A little vase held just enough water for the first seeds.",
+        "A violin player at the fair played a little growing song.",
+        "{hero} took the peas in a van to a patch of soft earth and planted them in rows.",
+        "By summer the vines climbed all the way up a hill. A little green volcano of peas!"
+      ]
+    },
+    "Z": {
+      "title": "The Very Last Race",
+      "lines": [
+        ["zebra", "A zebra asked {hero} to help with the last race of the day in {place}."],
+        ["zero", "The finish flag showed {theme}. At the starting line there were exactly zero runners."],
+        ["zoo", "The whole zoo had come to watch. Nobody wanted to run."],
+        ["zipper", "A snail in a jacket with a shiny zipper slowly lifted one eye."],
+        ["zigzag", "“A slow race!” said {hero}. A line of snails set off down the zigzag track."],
+        ["zip", "The sun had time to zip across the sky before the first snail finished. What a cheer!"]
+      ],
+      "branch": [
+        "Hold a slow race",
+        "Race the wind",
+        "A breeze lifted every little flag at the zoo.",
+        "It made the zipper on a tent jingle like a bell.",
+        "{hero} set a paper sail at the start of the zigzag track. The wind filled it.",
+        "Off it went! The zebra watched the sail zip past the flag without a single foot on the ground."
+      ]
+    },
+    "J": {
+      "title": "{hero} and a Pocket Full of Sky",
+      "lines": [
+        ["giraffe", "A giraffe in {place} wanted to bring a bit of sky to a friend who lived underground."],
+        ["jacket", "{hero} had a jacket stitched with {theme}. One pocket was just the right size."],
+        ["jeep", "They drove a little jeep to the top of a hill."],
+        ["jet", "A jet left a fluffy stripe across the blue."],
+        ["jar", "{hero} tucked a jar of fluffy white cloud into the pocket and carried it down the tunnel."],
+        ["juice", "A little mole opened the lid. Plip, plop, the cloud rained right into the apple juice!"]
+      ],
+      "branch": [
+        "Bring a cloud",
+        "Bring a sunset",
+        "They waited in a jeep until the sky turned pink.",
+        "A little jet drew a purple line across the clouds.",
+        "{hero} caught the last pink light in a jar and tucked it into the pocket.",
+        "A little mole poured two cups of juice. They watched the first sunset ever seen in a tunnel."
+      ]
+    }
+  }
+}
