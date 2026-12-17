@@ -30,8 +30,10 @@ struct NativeFamilyFeedbackView: View {
                         if enabled { selected.insert(topic) } else { selected.remove(topic) }
                     }))
                 }
+                Text("Anything else? (optional)").font(.subheadline.bold()).accessibilityHidden(true)
                 TextEditor(text: $note)
                     .frame(minHeight: 96)
+                    .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(GrownUpsPalette.line).allowsHitTesting(false))
                     .accessibilityLabel("Anything else? Optional.")
                 TextField("Your email for a reply (optional)", text: $email)
                     .keyboardType(.emailAddress)
@@ -43,6 +45,7 @@ struct NativeFamilyFeedbackView: View {
             .disabled(sending)
             Section {
                 Button(sending ? "Sending…" : "Send feedback") { Task { await send() } }
+                    .buttonStyle(FamilySettingsButton())
                     .disabled(sending || (selected.isEmpty && note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty))
                 if !message.isEmpty { Text(message).font(.footnote) }
             }

@@ -54,68 +54,88 @@ struct PreviewPlayersView: View {
     var onRemove: ((String) async throws -> Bool)?
 
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var removing: PreviewPlayer?
     @State private var working = false
     @State private var message = ""
 
     var body: some View {
-        List {
-            Section {
-                ForEach(players) { player in
-                    HStack(spacing: 10) {
-                        Button {
-                            onSelect(player.id)
-                            dismiss()
-                        } label: {
-                            HStack(spacing: 12) {
-                                Image(player.buddy.asset)
-                                    .resizable()
-                                    .scaledToFit()
-                                    .frame(width: 42, height: 42)
-                                    .accessibilityHidden(true)
-                                VStack(alignment: .leading, spacing: 3) {
-                                    Text(player.label).font(.headline)
-                                    if !player.targetSound.isEmpty {
-                                        Text("Practice sound • \(player.targetSound == "THV" ? "TH (voiced)" : player.targetSound)")
-                                            .font(.subheadline)
-                                            .foregroundStyle(.secondary)
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                FamilySettingsGroup(title: "Choose a player") {
+                    ForEach(players) { player in
+                        if player.id != players.first?.id { Divider().padding(.leading, 16) }
+                        HStack(spacing: 6) {
+                            Button {
+                                onSelect(player.id)
+                                dismiss()
+                            } label: {
+                                HStack(spacing: 12) {
+                                    if !typeSize.isAccessibilitySize {
+                                        Image(player.buddy.asset).resizable().scaledToFit()
+                                            .frame(width: 44, height: 44)
+                                            .background(GrownUpsPalette.mint, in: Circle())
+                                            .clipShape(Circle())
+                                            .accessibilityHidden(true)
+                                    }
+                                    VStack(alignment: .leading, spacing: 3) {
+                                        Text(player.label)
+                                            .font(.system(.headline, design: .rounded).bold())
+                                            .privacySensitive()
+                                        if !player.targetSound.isEmpty {
+                                            Text("Practice sound · \(player.targetSound == "THV" ? "TH (voiced)" : player.targetSound)")
+                                                .font(.subheadline).foregroundStyle(GrownUpsPalette.muted)
+                                        }
+                                    }
+                                    .multilineTextAlignment(.leading)
+                                    .fixedSize(horizontal: false, vertical: true)
+                                    Spacer(minLength: 0)
+                                    if activeID == player.id {
+                                        Image(systemName: "checkmark.circle.fill")
+                                            .font(.title3).foregroundStyle(GrownUpsPalette.teal)
+                                            .accessibilityLabel("Current player")
                                     }
                                 }
-                                Spacer()
-                                if activeID == player.id {
-                                    Image(systemName: "checkmark.circle.fill")
-                                        .accessibilityLabel("Current player")
-                                }
+                                .frame(minHeight: 44)
+                                .padding(13)
+                                .background(activeID == player.id ? GrownUpsPalette.mint.opacity(0.46) : Color.clear)
+                                .contentShape(Rectangle())
                             }
-                            .frame(minHeight: 44)
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityIdentifier("preview-player-\(player.number)")
-
-                        if onRemove != nil, player.id != activeID, players.count > 1 {
-                            Button(role: .destructive) { removing = player } label: {
-                                Text("Remove").frame(minHeight: 44).contentShape(Rectangle())
-                            }.buttonStyle(.borderless)
-                            .accessibilityLabel("Remove \(player.label)")
+                            .buttonStyle(FamilySettingsPress())
+                            .accessibilityAddTraits(activeID == player.id ? .isSelected : [])
+                            .accessibilityIdentifier("preview-player-\(player.number)")
+                            if onRemove != nil, player.id != activeID, players.count > 1 {
+                                Button(role: .destructive) { removing = player } label: {
+                                    Image(systemName: "trash").font(.body.weight(.medium))
+                                        .foregroundStyle(GrownUpsPalette.danger)
+                                        .frame(minWidth: 44, minHeight: 44)
+                                        .contentShape(Rectangle())
+                                }
+                                .buttonStyle(SonaPressStyle())
+                                .padding(.trailing, 6)
+                                .accessibilityLabel("Remove \(player.label)")
+                            }
                         }
                     }
                 }
-            } footer: {
-                Text("Each player keeps a separate buddy, sound, book position, and list of games finished on this phone.")
-            }
-            Section {
+                Text("Each player has separate practice sounds, a buddy, reading progress and game history on this device.")
+                    .font(.subheadline).foregroundStyle(GrownUpsPalette.muted)
+                    .fixedSize(horizontal: false, vertical: true)
                 Button {
                     onAdd()
                     dismiss()
                 } label: {
-                    Label("Add a player", systemImage: "plus.circle.fill")
-                        .frame(minHeight: 44)
+                    Label("Add a player", systemImage: "person.badge.plus")
                 }
+                .buttonStyle(FamilySettingsButton())
                 .accessibilityIdentifier("preview-add-player")
-                if !message.isEmpty { Text(message).font(.footnote) }
+                if working { ProgressView("Removing player…") }
+                if !message.isEmpty { Text(message).font(.footnote).accessibilityAddTraits(.updatesFrequently) }
             }
+            .familySettingsContent()
         }
+        .foregroundStyle(GrownUpsPalette.ink)
+        .background(GrownUpsPalette.paper.ignoresSafeArea())
         .disabled(working)
         .navigationTitle("Players")
         .alert("Remove \(removing?.label ?? "this player")?", isPresented: Binding(

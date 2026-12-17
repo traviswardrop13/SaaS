@@ -155,20 +155,37 @@ struct NativeSetupPianoScene {
     mutating func clearSparks() { sparks = [] }
 }
 
+enum NativeSetupDemoCopy {
+    static func target(draft: NativeSetupDraft, form: NativeSetupForm?) -> String {
+        guard draft.mode == "speech", let first = draft.focusSounds.first,
+              let sound = form?.sounds.first(where: { $0.id == first }) else { return "a practice sound" }
+        let name = first == "THV" ? "voiced TH" : first
+        return "the \(name) sound" + (sound.example.isEmpty ? "" : " in “\(sound.example)”")
+    }
+}
+
 struct NativeSetupDemoSession {
     let kind: NativeSetupDemoKind
     private(set) var clock = NativeSetupDemoClock()
     private(set) var size = CGSize(width: 320, height: 320)
     private(set) var fruit = NativeSetupFruitScene(), piano = NativeSetupPianoScene()
     private var lastFrame: Double?
+    // A local visual preview uses the same timed boost as a real run.
+    // No board, credit, score, permission or practice session is created.
+    private(set) var previewPace: ArcadePace?
+    private var needsOpeningFruit = false
+
+    init(kind: NativeSetupDemoKind) { self.kind = kind }
 
     mutating func appear(now: Double, foreground: Bool, reducedMotion: Bool) {
         clock.appear(now: now, foreground: foreground, reducedMotion: reducedMotion)
         resetScene()
     }
-    mutating func reconfigure(kind: NativeSetupDemoKind, now: Double, foreground: Bool, reducedMotion: Bool) {
+    mutating func reconfigure(kind: NativeSetupDemoKind, now: Double, foreground: Bool, reducedMotion: Bool,
+                              interactive: Bool = false) {
         let currentSize = size
         self = NativeSetupDemoSession(kind: kind)
+        if interactive && kind == .fruit { previewPace = ArcadePace() }
         resize(currentSize)
         appear(now: now, foreground: foreground, reducedMotion: reducedMotion)
     }
@@ -178,6 +195,11 @@ struct NativeSetupDemoSession {
     }
     mutating func reducedMotion(_ value: Bool, now: Double) {
         clock.setReducedMotion(value, now: now); lastFrame = nil
+        if previewPace != nil {
+            clock.select(.normal, now: now)
+            resetScene()
+            return
+        }
         if value { fruit.still(size: size); piano.clearSparks() }
         else { fruit = .init() }
     }
@@ -186,12 +208,35 @@ struct NativeSetupDemoSession {
         size = value
         if clock.reducedMotion { fruit.still(size: size) }
     }
-    mutating func select(_ value: NativeSetupDemoPhase, now: Double) { clock.select(value, now: now) }
+    mutating func select(_ value: NativeSetupDemoPhase, now: Double) {
+        guard clock.mounted, clock.foreground else { return }
+        clock.select(value, now: now)
+        if previewPace != nil {
+            if value == .afterPractice {
+                previewPace?.advance(to: now, active: true)
+                previewPace?.boost()
+            } else {
+                previewPace = ArcadePace()
+            }
+        }
+    }
     mutating func advance(now: Double) {
         guard clock.isAnimating, now.isFinite else { lastFrame = nil; return }
-        clock.advance(now: now)
         let dt = lastFrame.map { max(0, now - $0) } ?? 0
         lastFrame = now
+        if var pace = previewPace {
+            if needsOpeningFruit {
+                // Show fruit in mid-flight even before the first swipe.
+                for _ in 0..<16 { fruit.advance(1.0 / 30, slow: false, size: size) }
+                needsOpeningFruit = false
+            }
+            pace.advance(to: now, active: true)
+            previewPace = pace
+            if clock.phase == .afterPractice && pace.remaining <= 0 { clock.select(.normal, now: now) }
+            fruit.advance(dt * (1 - pace.help * 0.25), slow: false, size: size)
+            return
+        }
+        clock.advance(now: now)
         if kind == .fruit { fruit.advance(dt, slow: clock.phase == .afterPractice, size: size) }
         else { piano.advance(dt, slow: clock.phase == .afterPractice, size: size) }
     }
@@ -205,6 +250,10 @@ struct NativeSetupDemoSession {
     }
     private mutating func resetScene() {
         lastFrame = nil; fruit = .init(); piano = .init()
+        if previewPace != nil {
+            previewPace = ArcadePace()
+            needsOpeningFruit = true
+        }
         if clock.mounted && clock.foreground && clock.reducedMotion { fruit.still(size: size) }
     }
 }

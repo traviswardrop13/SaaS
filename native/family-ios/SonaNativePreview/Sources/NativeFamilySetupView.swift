@@ -120,8 +120,12 @@ import SonaFamilyMigration
     }
 
     private var questionProgress: (current: Int, total: Int)? {
-        guard let form, draft.step.isQuestion else { return nil }
+        guard let form else { return nil }
         let questions = form.order.filter(\.isQuestion)
+        if toyBox && draft.step == .demo {
+            return (form.order.prefix { $0 != .demo }.filter(\.isQuestion).count, questions.count)
+        }
+        if toyBox && draft.step == .ready { return (questions.count, questions.count) }
         guard let index = questions.firstIndex(of: draft.step) else { return nil }
         return (index + 1, questions.count)
     }
@@ -151,7 +155,8 @@ import SonaFamilyMigration
                 }
                 Spacer(minLength: 0)
                 if let progress = questionProgress {
-                    Text("Question \(progress.current) of \(progress.total)")
+                    Text(draft.step == .demo ? "Preview · \(progress.current) of \(progress.total)"
+                         : draft.step == .ready ? "Your plan" : "Question \(progress.current) of \(progress.total)")
                         .font(.subheadline.weight(.semibold)).monospacedDigit()
                         .fixedSize(horizontal: false, vertical: true)
                         .accessibilityIdentifier("setup-progress")
@@ -227,10 +232,9 @@ import SonaFamilyMigration
             }
             Text("Sona practices — it doesn't test or diagnose.").font(.footnote).foregroundStyle(NativeSetupArtworkStyle.muted)
         case .demo:
-            NativeSetupDemoView(kind: .fruit, compact: compact)
+            NativeSetupDemoView(kind: .fruit, compact: compact, previewTarget: previewTarget)
         case .format:
-            question("What should we start with?", options: NativeSetupDraft.formatOptions,
-                prefix: "format", selection: $draft.format)
+            formatPage
         case .minutes:
             heading("How long each day?")
             ForEach([3, 5, 10], id: \.self) { minutes in
@@ -320,24 +324,72 @@ import SonaFamilyMigration
         }
     }
 
+    private var previewTarget: String { NativeSetupDemoCopy.target(draft: draft, form: form) }
+
+    /// Show the real picks even when returning from a story-only selection.
+    /// This copy is never submitted. The parent's format choice remains intact.
+    private var suggestedActivities: NativeSetupPlanSummary {
+        var options = draft
+        options.format = "both"
+        return options.planSummary
+    }
+
+    private var formatPage: some View {
+        let picks = suggestedActivities
+        return VStack(alignment: .leading, spacing: compact ? 10 : 14) {
+            heading("What should we start with?")
+            ForEach(NativeSetupDraft.formatOptions, id: \.id) { option in
+                let selected = draft.format == option.id
+                Button { draft.format = option.id } label: {
+                    let title = option.id == "game" ? (picks.firstGameTitle ?? "Choose a game")
+                        : option.id == "story" ? picks.recommendedBookTitle : "Play, then read together"
+                    activityCard(title: title, detail: option.label, selected: selected) {
+                        if option.id == "game", let game = NativeGame.featured.first(where: { $0.shippingID == picks.firstGameID }) {
+                            Image(game.cover).resizable().scaledToFill()
+                        } else if option.id == "story" {
+                            bookCover(picks)
+                        } else {
+                            NativeSetupArtworkImage(path: "/assets/crafted/echo-cheer.webp")
+                        }
+                    }
+                }
+                .buttonStyle(.plain).accessibilityValue(selected ? "Selected" : "Not selected")
+                .accessibilityAddTraits(selected ? .isSelected : [])
+                .accessibilityIdentifier("setup-format-" + option.id)
+            }
+        }
+    }
+
+    @ViewBuilder private func bookCover(_ summary: NativeSetupPlanSummary) -> some View {
+        if summary.recommendedBookID.isEmpty {
+            NativeSetupArtworkImage(path: "/assets/crafted/echo-cheer.webp")
+        } else {
+            NativeSetupArtworkImage(path: "/assets/books/\(summary.recommendedBookID)/cover.webp", contentMode: .fill)
+        }
+    }
+
     private var toyBoxPlan: some View {
         let summary = draft.planSummary
-        return VStack(alignment: .leading, spacing: 14) {
+        return VStack(alignment: .leading, spacing: compact ? 8 : 14) {
             heading(summary.title)
                 .privacySensitive().accessibilityIdentifier("setup-ready")
-            Text(summary.sound)
+            Text(summary.bookSoundID == nil ? "Explore different sounds" : "Start with \(previewTarget)")
                 .font(.system(.subheadline, design: .rounded).weight(.bold))
                 .foregroundStyle(coral).padding(.horizontal, 13).padding(.vertical, 8)
-                .background(peach, in: Capsule())
+                .background(peach, in: RoundedRectangle(cornerRadius: 16))
+                .fixedSize(horizontal: false, vertical: true)
+                .privacySensitive().accessibilityIdentifier("setup-plan-target")
 
             if let id = summary.firstGameID, let game = NativeGame.featured.first(where: { $0.shippingID == id }) {
-                activityCard(title: game.title, detail: "Game") {
+                let reason = draft.interests.first.map { "Favorite · " + $0.capitalized } ?? "Game"
+                activityCard(title: game.title, detail: reason) {
                     Image(game.cover).resizable().scaledToFill()
                 }
             }
             if summary.format == "both" || summary.firstGameID == nil {
-                activityCard(title: summary.recommendedBookTitle, detail: "Storybook") {
-                    NativeSetupArtworkImage(path: "/assets/books/\(summary.recommendedBookID)/cover.webp", contentMode: .fill)
+                activityCard(title: summary.recommendedBookTitle,
+                             detail: summary.format == "both" ? "Then read together" : "Read together") {
+                    bookCover(summary)
                 }
             }
             DisclosureGroup {
@@ -359,14 +411,14 @@ import SonaFamilyMigration
                 .padding(.top, 6)
             } label: {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("Practice routine").font(.headline)
+                    Text("Practice routine · Optional").font(.headline)
                     let details = [summary.routine, summary.moment, summary.together].filter { !$0.isEmpty }
-                    Text(details.isEmpty ? "Add a routine (optional)" : details.joined(separator: " · "))
+                    Text(details.isEmpty ? "Choose a time or a practice partner" : details.joined(separator: " · "))
                         .font(.subheadline).foregroundStyle(NativeSetupArtworkStyle.muted)
                 }
                 .padding(.vertical, 6)
             }
-            .padding(14).background(.white, in: RoundedRectangle(cornerRadius: 20))
+            .padding(compact ? 9 : 14).background(.white, in: RoundedRectangle(cornerRadius: 20))
             .accessibilityIdentifier("setup-plan-routine")
 
             Button {
@@ -380,10 +432,10 @@ import SonaFamilyMigration
         }
     }
 
-    private func activityCard<Art: View>(title: String, detail: String,
+    private func activityCard<Art: View>(title: String, detail: String, selected: Bool? = nil,
                                          @ViewBuilder art: () -> Art) -> some View {
         HStack(spacing: 12) {
-            art().frame(width: 68, height: 58)
+            art().frame(width: compact ? 52 : 68, height: compact ? 46 : 58)
                 .clipShape(RoundedRectangle(cornerRadius: 12))
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 3) {
@@ -391,8 +443,16 @@ import SonaFamilyMigration
                 Text(title).font(.system(.headline, design: .rounded))
             }
             Spacer(minLength: 0)
+            if let selected {
+                Image(systemName: selected ? "checkmark.circle.fill" : "circle")
+                    .foregroundStyle(selected ? coral : line).accessibilityHidden(true)
+            }
         }
-        .padding(10).background(.white, in: RoundedRectangle(cornerRadius: 20))
+        .padding(compact ? 8 : 10)
+        .background(selected == true ? peach : Color.white, in: RoundedRectangle(cornerRadius: 20))
+        .overlay(RoundedRectangle(cornerRadius: 20).strokeBorder(
+            selected == nil ? Color.clear : (selected == true ? coral : line), lineWidth: selected == true ? 2 : 1))
+        .contentShape(Rectangle())
     }
 
     private func question(_ title: String, options: [(id: String, label: String)],

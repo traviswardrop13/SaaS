@@ -66,7 +66,7 @@ struct SonaNativePreviewApp: App {
 
     private enum Experience: Identifiable {
         case setup(SetupContinuationDestination)
-        case story(NativeAdventure, owner: NativeFamilyChildID?)
+        case daily(DailyRoute)
         case storyReplay(NativeAdventure, owner: NativeFamilyChildID, id: UUID)
         case practice(PracticeDestination)
         case speechGame(SpeechGameDestination)
@@ -78,7 +78,7 @@ struct SonaNativePreviewApp: App {
         var id: String {
             switch self {
             case .setup(let value): return value.id.uuidString
-            case .story(let story, _): return "story-\(story.id)"
+            case .daily(let route): return route.id.uuidString
             case .storyReplay(_, _, let id): return id.uuidString
             case .practice(let practice): return practice.id.uuidString
             case .speechGame(let speech): return speech.id.uuidString
@@ -245,34 +245,145 @@ struct SonaNativePreviewApp: App {
         }
     }
 
-    private var dailyStory: NativeAdventure? {
-        guard let catalog = try? NativeAdventureCatalog.bundled.get() else { return nil }
-        if let quest = records.summary?.quest, let story = quest.story {
-            return catalog.stories.first { $0.id == story.id }
+    private struct DailyRoute {
+        let id = UUID()
+        let owner: NativeFamilyChildID
+        let story: DailyStory
+        let page: Int
+        let round: NativeArcadeRoundContext?
+        let dinoMemory: NativeDinoCollectionMemory?
+
+        init(_ story: DailyStory, owner: NativeFamilyChildID, page: Int = 0,
+             round: NativeArcadeRoundContext? = nil, dinoMemory: NativeDinoCollectionMemory? = nil) {
+            self.story = story
+            self.owner = owner
+            self.page = page
+            self.round = round
+            self.dinoMemory = dinoMemory
         }
-        if !records.isPreview { return nil }
-        let first = player.adventureStart ?? today
-        let calendar = Calendar.current
-        let elapsed = calendar.dateComponents([.day], from: calendar.startOfDay(for: first),
-                                              to: calendar.startOfDay(for: today)).day ?? 0
-        let count = catalog.stories.filter { !$0.talk }.count
-        guard count > 0 else { return nil }
-        let day = max(0, elapsed) % count + 1
-        let assignmentSounds = assignedHomework?.sounds.map { $0.uppercased() }.filter(GrownUpsView.sounds.contains) ?? []
-        let sounds = !assignmentSounds.isEmpty ? assignmentSounds : [player.targetSound.isEmpty ? "R" : player.targetSound]
-        return NativeAdventureCatalog.story(in: catalog.stories, day: day, targetSounds: sounds)
+    }
+
+    private func bookmarks(_ owner: NativeFamilyChildID) -> DailyStoryBookmarks {
+        DailyStoryBookmarks(owner: arcadeOwner(owner))
+    }
+
+    private var dailyStory: DailyStory? {
+        guard records.activeID != nil else { return nil }
+        let access = family.libraryAccess
+        let eligible = NativeGame.featured.filter(access.allows)
+        let games = eligible.isEmpty ? NativeGame.featured.filter(access.shows) : eligible
+        return DailyStory.selected(day: ArcadeCalendar.day(today), sound: selectedSound, available: games)
+    }
+
+    private var dailyProgress: DailyStoryProgress {
+        guard let story = dailyStory, let owner = records.activeID else { return .init() }
+        return bookmarks(owner).progress(in: story)
+    }
+
+    private func storyAllowed(_ story: DailyStory) -> Bool {
+        let access = family.libraryAccess
+        return access.allowsPractice && access.allowsStory && access.allows(story.game)
+    }
+
+    private func openDailyStory() {
+        guard experience == nil, let owner = records.activeID, let story = dailyStory else { return }
+        guard storyAllowed(story) else { openStoreIfEligible(); return }
+        switch bookmarks(owner).progress(in: story).next {
+        case .read(let page):
+            experience = .daily(DailyRoute(story, owner: owner, page: page))
+        case .play:
+            openDailyMission(story, owner: owner, replacing: nil)
+        case .finished: return
+        }
+    }
+
+    private func openDailyMission(_ story: DailyStory, owner: NativeFamilyChildID, replacing previous: DailyRoute?) {
+        guard !reminderExiting, experience?.id == previous?.id.uuidString, owner == records.activeID,
+              practiceLoad == nil, bookmarks(owner).progress(in: story).next == .play else { return }
+        guard storyAllowed(story) else { experience = nil; return }
+        let token = UUID()
+        practiceLoad = token
+        Task { @MainActor in
+            defer { if practiceLoad == token { practiceLoad = nil } }
+            do {
+                let round = try await capturedArcadeRound(for: story.game, prepared: nil, retainingLevel: previous?.round?.level)
+                guard let round, round.gameID == story.game.shippingID else { throw NativeFamilyRuleError.playerChanged }
+                guard !reminderExiting, experience?.id == previous?.id.uuidString, owner == records.activeID,
+                      practiceLoad == token else { return }
+                guard storyAllowed(story) else { experience = nil; return }
+                let memory: NativeDinoCollectionMemory? = story.game == .dino
+                    ? (previous?.dinoMemory ?? NativeDinoCollectionMemory(owner: owner)) : nil
+                experience = .daily(DailyRoute(story, owner: owner, round: round, dinoMemory: memory))
+            } catch {
+                if practiceLoad == token && records.activeID == owner && experience?.id == previous?.id.uuidString {
+                    experience = nil
+                    practiceStatus = "Your place is saved. Open the adventure to try the mission again."
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private func dailyChapter(_ route: DailyRoute) -> some View {
+        let owner = route.owner
+        let story = route.story
+        let game = story.game
+        let current = { !reminderExiting && records.activeID == owner &&
+            self.experience?.id == route.id.uuidString && storyAllowed(story) }
+        let close = {
+            if self.experience?.id == route.id.uuidString { self.experience = nil }
+        }
+        if !storyAllowed(story) || records.activeID != owner {
+            Color.clear.onAppear(perform: close)
+        } else if let round = route.round {
+            // The eight spoken pages are this run's warmup. This mission has
+            // its own goal and never spends a ranked arcade attempt.
+            NativeGuidedArcadeView(game: game, ledger: ArcadeLedger(owner: arcadeOwner(owner)),
+                gentle: records.summary?.playStyle == "simple", isCurrent: current, load: {
+                    guard current() else { throw NativeFamilyRuleError.playerChanged }
+                    return try await records.read(.arcadeCheckpoint, input: .init(
+                        sound: story.sound, game: game.shippingID, card: 0))
+                }, credit: { saying in
+                    guard current() else { throw NativeFamilyRuleError.playerChanged }
+                    var accepted = false
+                    try await applyPlayRep(saying, owner: owner) { accepted = true }
+                    return accepted
+                }, onFinish: { _ in }, onReplay: {
+                    openDailyMission(story, owner: owner, replacing: route)
+                }, onExit: close) { finish, loseLife in
+                    play(game, onLifeLost: loseLife, onFinish: finish)
+                }
+                .environment(\.dailyStoryMission, DailyStoryMission(game: game) {
+                    guard current() else { return }
+                    let record = bookmarks(owner)
+                    record.win(story)
+                    guard record.progress(in: story).next == .read(DailyStory.gameBreak) else { close(); return }
+                    self.experience = .daily(DailyRoute(story, owner: owner, page: DailyStory.gameBreak))
+                })
+                .environment(\.dinoCollectionAccess, route.dinoMemory.map { memory in
+                    records.dinoCollectionAccess(owner: owner, memory: memory, isCurrent: current)
+                })
+                .environment(\.arcadeRoundContext, round)
+                .environment(\.arcadeBuddy, selectedArcadeBuddy)
+        } else if let access = readingAccess(owner: owner, book: false, isCurrent: current,
+                                            acceptsRep: { _ in current() }) {
+            DailyStoryView(story: story, startIndex: route.page, access: access, onPageComplete: { index in
+                guard current() else { return }
+                bookmarks(owner).accept(index, in: story)
+            }, onGame: {
+                guard current() else { return }
+                openDailyMission(story, owner: owner, replacing: route)
+            }, onFinish: {
+                guard current(), bookmarks(owner).progress(in: story).next == .finished else { return }
+                close()
+                Task { await syncPracticeProgress(owner: owner, flush: true) }
+            }, onExit: close)
+            .environment(\.arcadeBuddy, selectedArcadeBuddy)
+        }
     }
 
     private var recentGame: NativeGame? {
         guard let owner = records.activeID, let id = records.document?.lastPlayedGame(for: owner),
               let game = NativeGame.featured.first(where: { $0.rawValue == id || $0.shippingID == id }), family.libraryAccess.allows(game) else { return nil }
-        return game
-    }
-
-    private var dailyGame: NativeGame? {
-        guard let quest = records.summary?.quest, quest.kind == "game" else { return nil }
-        guard let game = NativeGame.featured.first(where: { $0.shippingID == quest.game }),
-              family.libraryAccess.shows(game) else { return nil }
         return game
     }
 
@@ -383,6 +494,7 @@ struct SonaNativePreviewApp: App {
                 #if DEBUG || SONA_STUDIO
                 if case .studio = experience { experience = nil }
                 #endif
+                if case .daily = experience { experience = nil }
                 arcadeLevelLoad = nil; arcadeLevelChoice = nil
                 sessionGameAfterSettings = nil
                 if sheet == .arcadeLevels || sheet == .contentStore { sheet = nil }
@@ -673,24 +785,14 @@ struct SonaNativePreviewApp: App {
                 hasGames: NativeGame.featured.contains(where: family.libraryAccess.shows),
                 goal: records.summary?.goal,
                 dailyStory: dailyStory,
-                dailyGame: dailyGame,
+                dailyProgress: dailyProgress,
                 recentGame: recentGame,
                 hasHomework: assignedHomework.map { $0.isCurrent(on: today) && (!$0.sounds.isEmpty || $0.repsPerDay > 0) } ?? false,
                 onReplay: openGame,
                 onHomework: { startPractice() },
-                adventureDone: records.summary?.quest.state == "done",
                 home: records.summary?.home,
-                storyAccess: family.libraryAccess.allowsStory,
-                onAdventure: {
-                    guard records.summary?.quest.state != "done" else { return }
-                    if family.libraryAccess.allowsStory, let dailyStory {
-                        experience = .story(dailyStory, owner: records.activeID)
-                    } else if dailyStory == nil, let dailyGame {
-                        openGame(dailyGame)
-                    } else {
-                        openStoreIfEligible()
-                    }
-                },
+                storyAccess: dailyStory.map(storyAllowed) ?? false,
+                onAdventure: openDailyStory,
                 onOpen: { section = $0 },
                 onGrownUps: { sheet = .grownUps },
                 onBuddy: { sheet = .buddies },
@@ -749,19 +851,8 @@ struct SonaNativePreviewApp: App {
                 isCurrent: { !reminderExiting && records.activeID == destination.owner && self.experience?.id == destination.id.uuidString },
                 onPlay: { finishSetupHandoff(destination) })
                 .id(destination.id)
-        case .story(let story, let owner):
-            AdventureView(targetSound: story.sound ?? "", day: story.day, storyID: story.id,
-                isSimple: records.summary?.playStyle == "simple",
-                initialPage: records.summary?.quest.page ?? 0,
-                resumeAtGame: records.summary?.quest.seen == true && !story.talk,
-                beginWithEnding: records.summary?.quest.state == "done",
-                onReadingPage: { page in saveStoryPlace(story, page: page, owner: owner) },
-                onIntroFinished: { saveStoryIntro(story, owner: owner) },
-                onTalkingIntroFinished: { completeTalkingIntro(story, owner: owner) },
-                spokenGame: adventureGameAccess(story: story, owner: owner),
-                spokenReading: readingAccess(owner: owner, book: false, isCurrent: { self.experience?.id == experience.id })) {
-                self.experience = nil
-            }
+        case .daily(let route):
+            dailyChapter(route)
         case .storyReplay(let story, let owner, let id):
             if story.talk {
                 AdventureView(targetSound: story.sound ?? "", day: story.day, storyID: story.id,
@@ -1274,6 +1365,7 @@ struct SonaNativePreviewApp: App {
                                              fingerprint: fingerprint, preview: false))
                 #endif
                 ArcadeLedger(owner: arcadeOwner(child)).erase()
+                bookmarks(child).erase()
                 try family.discardRemovedChild(child, isPreview: false)
                 NativeSetupDraftStore(defaults: .standard, owner: NativeFamilyState.scope(of: child)).remove()
                 try await records.removeObsoletePlayerCopies(child)
@@ -1285,20 +1377,6 @@ struct SonaNativePreviewApp: App {
         guard let owner else { return }
         updateRecords {
             let _: NativePracticeSummary = try await records.write(.bookRead, input: .init(title: title), owner: owner)
-        }
-    }
-
-    private func saveStoryPlace(_ story: NativeAdventure, page: Int, owner: NativeFamilyChildID?) {
-        guard story.talk, let owner, records.activeID == owner else { return }
-        updateRecords {
-            let _: Bool = try await records.write(.storyPlace, input: .init(id: story.id, page: page), owner: owner)
-        }
-    }
-
-    private func saveStoryIntro(_ story: NativeAdventure, owner: NativeFamilyChildID?) {
-        guard !story.talk, let owner, records.activeID == owner else { return }
-        updateRecords {
-            let _: Bool = try await records.write(.storySeen, input: .init(id: story.id), owner: owner)
         }
     }
 
@@ -1321,35 +1399,6 @@ struct SonaNativePreviewApp: App {
             try await applyPlayRep(credit, owner: owner) {
                 guard let afterNewRep, records.activeID == owner, isCurrent() else { return }
                 afterNewRep(credit)
-            }
-        })
-    }
-
-    private func completeTalkingIntro(_ story: NativeAdventure, owner: NativeFamilyChildID?) {
-        guard story.talk, let owner, records.activeID == owner else { return }
-        updateRecords {
-            let _: FamilyJSONValue = try await records.write(.questFinish, input: .init(game: story.game), owner: owner,
-                                                             receipt: "\(UUID().uuidString)/talk")
-        }
-    }
-
-    private func adventureGameAccess(story: NativeAdventure, owner: NativeFamilyChildID?) -> NativeAdventureGameAccess? {
-        guard let owner, !story.talk else { return nil }
-        return NativeAdventureGameAccess(load: { game in
-            guard records.activeID == owner, family.libraryAccess.allowsStory, game == story.game else {
-                throw NativeFamilyRuleError.playerChanged
-            }
-            return try await records.read(.speechGame, input: .init(game: game))
-        }, isCurrent: {
-            records.activeID == owner && experience?.id == "story-\(story.id)"
-        }, credit: { credit in
-            try await applyPlayRep(credit, owner: owner)
-        }, finish: { game, receipt in
-            do {
-                let _: FamilyJSONValue = try await records.write(.questFinish, input: .init(game: game), owner: owner,
-                                                                receipt: "\(receipt.uuidString)/story")
-            } catch NativeFamilyRuleError.replayed {
-                try await records.refresh()
             }
         })
     }

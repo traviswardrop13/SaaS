@@ -33,13 +33,12 @@ struct HomeView: View {
     let targetSound: String
     let hasGames: Bool
     var goal: NativePracticeSummary.Goal?
-    let dailyStory: NativeAdventure?
-    var dailyGame: NativeGame?
+    let dailyStory: DailyStory?
+    let dailyProgress: DailyStoryProgress
     var recentGame: NativeGame?
     var hasHomework = false
     let onReplay: (NativeGame) -> Void
     let onHomework: () -> Void
-    var adventureDone = false
     var home: NativeHomePresentation? = nil
     let storyAccess: Bool
     let onAdventure: () -> Void
@@ -62,23 +61,27 @@ struct HomeView: View {
 
     @ViewBuilder
     private func homeLayout(compact: Bool, height: CGFloat) -> some View {
+        // Reserve room for the controls before cropping the illustration.
+        let available = height - (compact ? 416 : 478) - (hasHomework ? 60 : 0)
+        let cover = min(310, max(106, available))
         if typeSize.isAccessibilitySize {
-            ScrollView { contents(compact: compact, expandedAdventure: false) }
+            ScrollView { contents(compact: compact, artHeight: 92) }
         } else if #available(iOS 16, *) {
             ViewThatFits(in: .vertical) {
-                contents(compact: compact, expandedAdventure: true)
-                contents(compact: compact, expandedAdventure: false)
-                ScrollView { contents(compact: compact, expandedAdventure: false) }
+                contents(compact: compact, artHeight: cover)
+                contents(compact: compact, artHeight: min(cover, 146))
+                contents(compact: compact, artHeight: 92)
+                ScrollView { contents(compact: compact, artHeight: 92) }
             }
         } else {
             ScrollView {
-                contents(compact: compact, expandedAdventure: !compact)
+                contents(compact: compact, artHeight: cover)
                     .frame(minHeight: height, alignment: .top)
             }
         }
     }
 
-    private func contents(compact: Bool, expandedAdventure: Bool) -> some View {
+    private func contents(compact: Bool, artHeight: CGFloat) -> some View {
         VStack(alignment: .leading, spacing: compact ? 10 : 14) {
             header
 
@@ -96,14 +99,18 @@ struct HomeView: View {
 
             DailyArcadeTile()
 
-            if hasGames { gameHero(compact: compact) }
+            if let dailyStory {
+                adventureCard(dailyStory, height: artHeight)
+            } else if hasGames {
+                gameHero(compact: compact)
+            }
 
             if typeSize.isAccessibilitySize {
                 VStack(spacing: 10) { paintedLinks(compact: true) }
             } else {
                 HStack(alignment: .top, spacing: 10) { paintedLinks(compact: compact) }
             }
-            if recentGame != nil, hasHomework {
+            if (recentGame != nil || dailyStory != nil), hasHomework {
                 Button(action: onHomework) {
                     HStack {
                         Label("Assigned practice", systemImage: "waveform")
@@ -119,15 +126,6 @@ struct HomeView: View {
                 .accessibilityIdentifier("home-practice")
             }
 
-            if let home {
-                if let card = home.card, dailyStory != nil || dailyGame != nil {
-                    adventureCard(card.title, artwork: "echo-welcome", open: !card.locked, expanded: expandedAdventure, card: card)
-                }
-            } else if let dailyStory {
-                adventureCard(dailyStory.title, artwork: "daily-\(dailyStory.id)", open: storyAccess, expanded: expandedAdventure)
-            } else if let dailyGame {
-                adventureCard(dailyGame.title, artwork: dailyGame.cover, open: true, expanded: expandedAdventure)
-            }
         }
         .padding(.horizontal, compact ? 16 : 20)
         .padding(.top, compact ? 6 : 10)
@@ -245,67 +243,75 @@ struct HomeView: View {
         .accessibilityIdentifier("home-grownups")
     }
 
-    private func adventureCard(_ title: String, artwork: String, open: Bool, expanded: Bool,
-                               card: NativeHomePresentation.Card? = nil) -> some View {
-        let done = card?.done ?? adventureDone
-        let picture = Group {
-            if let card { NativeHomeArtwork(paths: card.imagePaths) }
-            else { Image(artwork).resizable().scaledToFill() }
-        }
-        let details = VStack(alignment: .leading, spacing: 3) {
-            Text(card?.label ?? "Today’s adventure").font(.caption.weight(.semibold))
-            Text(title).font(.system(expanded ? .title3 : .headline, design: .rounded).weight(.heavy))
-            if let hook = card?.hook, !hook.isEmpty {
-                Text(hook).font(.footnote)
-                    .accessibilityIdentifier("home-adventure-hook")
-            }
-            Text(done ? "Come back tomorrow!" : card?.actionLabel ?? (open ? "Start today" : "Premium"))
-                .font(.footnote.weight(.bold)).foregroundStyle(SonaPalette.teal)
-                .accessibilityIdentifier("home-adventure-action")
-        }
-        .fixedSize(horizontal: false, vertical: true)
-        let icon = Image(systemName: done ? "checkmark.circle.fill" : open ? "chevron.right" : "lock.fill")
-            .foregroundStyle(SonaPalette.teal).accessibilityHidden(true)
-
-        return Button {
-            guard !done else { return }
-            onAdventure()
-        } label: {
+    private func adventureCard(_ story: DailyStory, height: CGFloat) -> some View {
+        let complete = dailyProgress.next == .finished
+        let title = storyAccess ? dailyProgress.shortcut : "Sona Premium"
+        return Button(action: onAdventure) {
             VStack(alignment: .leading, spacing: 0) {
-                if expanded {
-                    // The story illustration takes the space left above the tab bar.
-                    Color.clear.frame(minHeight: 72, idealHeight: 85, maxHeight: .infinity)
-                        .overlay(picture).clipped().accessibilityHidden(true)
-                }
-                HStack(spacing: 12) {
-                    if !expanded && !typeSize.isAccessibilitySize {
-                        Color.clear.frame(width: 64, height: 68)
-                            .overlay(picture)
-                            .clipShape(RoundedRectangle(cornerRadius: 12)).accessibilityHidden(true)
+                Color.clear.frame(height: height)
+                    .overlay(Image(story.game.cover).resizable().scaledToFill())
+                    .clipped()
+                    .overlay {
+                        if let art = story.pages.first?.art {
+                            NativeHomeArtwork(paths: [art])
+                                .offset(y: height < 150 ? -22 : 0)
+                        }
                     }
-                    details
-                    Spacer(minLength: 0)
-                    icon
+                    .clipped()
+                    .accessibilityHidden(true)
+                    .overlay(alignment: .topTrailing) {
+                        Label("Daily Adventure", systemImage: "book.fill")
+                            .font(.system(.caption, design: .rounded).bold())
+                            .padding(.horizontal, 11).padding(.vertical, 7)
+                            .foregroundStyle(SonaPalette.ink).background(SonaPalette.paper, in: Capsule())
+                            .padding(11)
+                    }
+                VStack(alignment: .leading, spacing: 7) {
+                    Text(story.title).font(.system(.title2, design: .rounded).weight(.heavy))
+                    Text(story.mission).font(.subheadline)
+                        .accessibilityIdentifier("home-adventure-hook")
+                    HStack(spacing: 5) {
+                        ForEach(0..<12, id: \.self) { i in
+                            if i == DailyStory.gameBreak {
+                                Image(systemName: "gamecontroller.fill")
+                                    .font(.subheadline)
+                                    .foregroundStyle(dailyProgress.won ? SonaPalette.teal : Color.secondary)
+                            }
+                            Capsule().fill(i < dailyProgress.pagesRead ? SonaPalette.teal : SonaPalette.mint)
+                                .frame(height: 6)
+                        }
+                    }
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel("\(dailyProgress.pagesRead) of 12 pages complete")
+                    HStack {
+                        Text(title).font(.system(.headline, design: .rounded).bold())
+                            .accessibilityIdentifier("home-adventure-action")
+                        Spacer(minLength: 3)
+                        Image(systemName: complete ? "checkmark.circle.fill" : storyAccess ? "arrow.right.circle.fill" : "lock.fill")
+                            .font(.title3)
+                    }.foregroundStyle(SonaPalette.teal).padding(.top, 2)
                 }
-                .padding(12)
+                .padding(.horizontal, 16).padding(.vertical, 13)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(.white)
-            .clipShape(RoundedRectangle(cornerRadius: 19))
-            .contentShape(RoundedRectangle(cornerRadius: 19))
+            .background(.white, in: RoundedRectangle(cornerRadius: 23))
+            .clipShape(RoundedRectangle(cornerRadius: 23))
+            .contentShape(RoundedRectangle(cornerRadius: 23))
         }
-        .buttonStyle(SonaPressStyle()).disabled(done).accessibilityIdentifier("home-adventure")
+        .buttonStyle(SonaPressStyle()).disabled(complete)
+        .accessibilityIdentifier("home-adventure")
     }
 
     @ViewBuilder
     private func paintedLinks(compact: Bool) -> some View {
-        if recentGame != nil {
+        if hasGames && (recentGame != nil || dailyStory != nil) {
             paintedLink("Games", image: "home-arcade", accent: SonaPalette.lavender, compact: compact,
                         identifier: "home-games") { onOpen(.games) }
         }
         paintedLink("Books", image: "home-books", accent: SonaPalette.yellow, tag: home?.booksTag,
                     compact: compact, identifier: "home-books") { onOpen(.books) }
-        if recentGame == nil, hasHomework {
+        if recentGame == nil, dailyStory == nil, hasHomework {
             paintedLink("Assigned practice", image: "echo-talk", accent: SonaPalette.mint, compact: compact,
                         fitsArtwork: true, identifier: "home-practice", action: onHomework)
         }

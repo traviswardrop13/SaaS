@@ -44,11 +44,7 @@ struct GrownUpsView: View {
             Group {
                 if unlocked {
                     ScrollView {
-                        settings
-                            .padding(.vertical, 20)
-                            .padding(.horizontal, 16)
-                            .frame(maxWidth: 540, alignment: .leading)
-                            .frame(maxWidth: .infinity, alignment: .top)
+                        settings.familySettingsContent()
                     }
                 } else {
                     GrownUpsCodeCheck { unlocked = true }
@@ -81,91 +77,67 @@ struct GrownUpsView: View {
                     }
                 }
             } message: {
-                Text("Their dashboard forgets your child right away: name, age, practice history and homework are deleted, not hidden. Sona stays free for you, and your child's practice history stays on this device.")
+                Text("This immediately deletes your child’s name, age, practice history and homework from the therapist’s dashboard. Sona stays free for you, and your child’s practice history stays on this device.")
             }
         }
         .preferredColorScheme(.light)
     }
 
-    private var settings: some View {
-        VStack(alignment: .leading, spacing: 22) {
-            NavigationLink {
-                PreviewPlayersView(players: players, activeID: player.id, onSelect: onSwitchPlayer, onAdd: onAddPlayer,
-                                   onRemove: onRemovePlayer)
-            } label: {
-                HStack(spacing: 14) {
-                    Image(player.buddy.asset).resizable().scaledToFit().padding(5)
-                        .frame(width: 60, height: 60)
-                        .background(GrownUpsPalette.butter, in: Circle())
+    private var playerCard: some View {
+        NavigationLink {
+            PreviewPlayersView(players: players, activeID: player.id, onSelect: onSwitchPlayer, onAdd: onAddPlayer,
+                               onRemove: onRemovePlayer)
+        } label: {
+            HStack(spacing: 13) {
+                if !typeSize.isAccessibilitySize {
+                    Image(player.buddy.asset).resizable().scaledToFit().clipShape(Circle()).padding(5)
+                        .frame(width: 62, height: 62)
+                        .background(.white, in: Circle())
                         .accessibilityHidden(true)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(player.label)
-                            .font(.system(.title2, design: .rounded).weight(.bold))
-                            .foregroundStyle(GrownUpsPalette.ink)
-                            .privacySensitive()
-                        Text(players.count > 1 ? "Switch or manage children" : "Manage children")
-                            .font(.subheadline)
-                            .foregroundStyle(GrownUpsPalette.muted)
-                    }
-                    .multilineTextAlignment(.leading)
-                    .fixedSize(horizontal: false, vertical: true)
-                    Spacer(minLength: 0)
-                    Image(systemName: "chevron.right").foregroundStyle(GrownUpsPalette.muted).accessibilityHidden(true)
                 }
-                .frame(minHeight: 60)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityIdentifier("grownups-players")
-
-            #if DEBUG || SONA_STUDIO
-            if let studio {
-                NavigationLink { studio.editor() } label: {
-                    HStack(spacing: 12) {
-                        if !typeSize.isAccessibilitySize {
-                            Image(systemName: "sparkles")
-                                .font(.title2.bold())
-                                .foregroundStyle(GrownUpsPalette.ink)
-                                .frame(width: 46, height: 46)
-                                .background(GrownUpsPalette.butter, in: Circle())
-                                .accessibilityHidden(true)
-                        }
-                        VStack(alignment: .leading, spacing: 5) {
-                            Text("Sona Studio")
-                                .font(.system(.title3, design: .rounded).bold())
-                            Text(studio.subtitle)
-                                .font(.subheadline)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-                        Spacer(minLength: 0)
-                        Image(systemName: "chevron.right").accessibilityHidden(true)
-                    }
-                    .multilineTextAlignment(.leading)
-                    .padding(16)
-                    .foregroundStyle(.white)
-                    .background(GrownUpsPalette.ink, in: RoundedRectangle(cornerRadius: 20))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Active player").font(.caption.weight(.semibold))
+                        .foregroundStyle(GrownUpsPalette.mint)
+                    Text(player.label)
+                        .font(.system(.title2, design: .rounded).bold())
+                        .privacySensitive()
+                    Text(players.count > 1 ? "Switch or manage players" : "Add or manage players")
+                        .font(.subheadline)
                 }
-                .buttonStyle(.plain)
-                .accessibilityHint("Describe a new game or book, or revise a saved one.")
-                .accessibilityIdentifier("grownups-studio")
+                .multilineTextAlignment(.leading)
+                .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.right").font(.footnote.bold()).accessibilityHidden(true)
             }
-            #endif
+            .foregroundStyle(.white)
+            .padding(16)
+            .background(LinearGradient(colors: [GrownUpsPalette.ink, GrownUpsPalette.teal],
+                                       startPoint: .topLeading, endPoint: .bottomTrailing),
+                        in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+            .contentShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+        }
+        .buttonStyle(SonaPressStyle())
+        .accessibilityIdentifier("grownups-players")
+    }
 
-            group("Practice") {
+    private var settings: some View {
+        VStack(alignment: .leading, spacing: 20) {
+            playerCard
+            FamilySettingsGroup(title: "Practice") {
                 NavigationLink {
                     ParentProgressView(selectedSound: displayedSound, snapshot: practice?.parentProgress,
                                        onSendProgress: onSendProgress)
                 } label: {
-                    row("Practice this week", subtitle: practice.map { summary in
+                    FamilySettingsRow(title: "Practice this week", symbol: "chart.bar.fill", subtitle: practice.map { summary in
                         let week = summary.parentProgress
-                        return "\(week.thisWeek.formatted()) \(week.thisWeek == 1 ? "try" : "tries") · \(week.daysPracticed) \(week.daysPracticed == 1 ? "day" : "days") practiced"
+                        return "\(week.thisWeek.formatted()) \(week.thisWeek == 1 ? "rep" : "reps") · \(week.daysPracticed) \(week.daysPracticed == 1 ? "day" : "days") practiced"
                     })
                 }
                 .accessibilityHint("See practice by day and sound.")
                 .accessibilityIdentifier("grownups-progress")
                 divider
                 NavigationLink { soundPage } label: {
-                    row("Practice sounds", value: soundValue, locked: !assignedSounds.isEmpty)
+                    FamilySettingsRow(title: "Practice sounds", symbol: "waveform", tint: GrownUpsPalette.blue, value: soundValue, locked: !assignedSounds.isEmpty)
                 }
                 .accessibilityHint(assignedSounds.isEmpty ? "" : "Set by the speech therapist’s homework.")
                 .accessibilityIdentifier("grownups-sounds")
@@ -175,63 +147,76 @@ struct GrownUpsView: View {
                          ? "The assigned games aren’t available in this version. Ask your speech therapist to choose a new game."
                          : "\(player.label)’s speech therapist picked \(count) \(count == 1 ? "game" : "games") available here.")
                         .font(.footnote)
-                        .foregroundStyle(SonaPalette.muted)
+                        .foregroundStyle(GrownUpsPalette.muted)
                         .padding(.horizontal, 14)
                         .padding(.vertical, 8)
                 }
                 if let playerSettings {
                     divider
-                    NavigationLink { playerSettings() } label: { row("Profile and practice") }
+                    NavigationLink { playerSettings() } label: { FamilySettingsRow(title: "Profile and practice", symbol: "slider.horizontal.3", tint: GrownUpsPalette.purple) }
                         .accessibilityIdentifier("grownups-player-settings")
                 }
                 if let sessionQuickStart {
                     divider
-                    NavigationLink { sessionQuickStart() } label: { row("Choose a game") }
+                    NavigationLink { sessionQuickStart() } label: { FamilySettingsRow(title: "Choose a game", symbol: "gamecontroller.fill", tint: GrownUpsPalette.copper) }
                         .accessibilityIdentifier("session-quick-start")
                 }
             }
 
+            #if DEBUG || SONA_STUDIO
+            if let studio {
+                FamilySettingsGroup(title: "Create") {
+                    NavigationLink { studio.editor() } label: {
+                        FamilySettingsRow(title: "Sona Studio", symbol: "sparkles", tint: GrownUpsPalette.purple,
+                                          subtitle: studio.subtitle)
+                    }
+                    .accessibilityHint("Describe a new game or book, or revise a saved one.")
+                    .accessibilityIdentifier("grownups-studio")
+                }
+            }
+            #endif
+
             if weeklyReport != nil || storefront != nil || parentPremiumRestore != nil {
-                group("Family account") {
+                FamilySettingsGroup(title: "Family account") {
                     if let storefront {
-                        NavigationLink { storefront() } label: { row("Sona Premium", subtitle: "Plans, subscriptions and App Store purchases") }
+                        NavigationLink { storefront() } label: { FamilySettingsRow(title: "Sona Premium", symbol: "crown.fill", tint: GrownUpsPalette.copper, subtitle: "Plans, subscriptions and App Store purchases") }
                             .accessibilityIdentifier("grownups-storefront")
                     }
                     if let parentPremiumRestore {
                         if storefront != nil { divider }
-                        NavigationLink { parentPremiumRestore() } label: { row("Restore website lifetime access") }
+                        NavigationLink { parentPremiumRestore() } label: { FamilySettingsRow(title: "Restore website lifetime access", symbol: "arrow.clockwise", tint: GrownUpsPalette.blue) }
                             .accessibilityIdentifier("grownups-parent-premium-restore")
                     }
                     if let weeklyReport {
                         if storefront != nil || parentPremiumRestore != nil { divider }
-                        NavigationLink { weeklyReport() } label: { row("Weekly progress report") }
+                        NavigationLink { weeklyReport() } label: { FamilySettingsRow(title: "Weekly progress report", symbol: "envelope.fill") }
                             .accessibilityIdentifier("grownups-weekly-report")
                     }
                 }
             }
 
-            group("Speech therapist") {
+            FamilySettingsGroup(title: "Speech therapist") {
                 if let familyUsername {
                     NavigationLink {
                         FamilyChangePasswordView(onChangePassword: onChangePassword)
-                    } label: { row("Change password", value: familyUsername) }
+                    } label: { FamilySettingsRow(title: "Change password", symbol: "key.fill", tint: GrownUpsPalette.purple, subtitle: familyUsername) }
                     .privacySensitive()
                     .accessibilityIdentifier("grownups-change-password")
                 } else {
-                    Button(action: onFamilyLogin) { row("Log in with a therapist invitation") }
+                    Button(action: onFamilyLogin) { FamilySettingsRow(title: "Log in with a therapist invitation", symbol: "person.crop.circle.badge.plus") }
                         .accessibilityIdentifier("grownups-family-login")
                 }
                 #if DEBUG || SONA_STUDIO
                 if let studio, studio.needsLogin, familyUsername != nil {
                     divider
                     Button(action: onFamilyLogin) {
-                        row("Log in again", subtitle: "Refresh your family login to see shared Studio activities.")
+                        FamilySettingsRow(title: "Log in again", symbol: "key.fill", subtitle: "Refresh your family login to see shared Studio activities.")
                     }
                     .accessibilityIdentifier("grownups-studio-login")
                 } else if let retry = studio?.retry {
                     divider
                     Button { retry() } label: {
-                        row("Retry shared activities", subtitle: "Sona couldn’t reach your therapist’s shared shelf.")
+                        FamilySettingsRow(title: "Retry shared activities", symbol: "arrow.clockwise", subtitle: "Sona couldn’t reach your therapist’s shared shelf.", accessory: nil)
                     }
                     .accessibilityIdentifier("grownups-studio-retry")
                 }
@@ -239,54 +224,75 @@ struct GrownUpsView: View {
                 if sharingProgress {
                     divider
                     Button(role: .destructive) { showSharingConfirmation = true } label: {
-                        row("Stop sharing with your speech therapist", accessory: nil, tint: GrownUpsPalette.danger)
+                        FamilySettingsRow(title: stoppingSharing ? "Stopping sharing…" : "Stop sharing progress",
+                                          symbol: "person.crop.circle.badge.minus", tint: GrownUpsPalette.danger,
+                                          accessory: nil, destructive: true)
                     }
                     .disabled(stoppingSharing)
                     .accessibilityIdentifier("grownups-stop-sharing")
                 }
             }
-            if stoppingSharing { ProgressView() }
+            if stoppingSharing { ProgressView("Stopping sharing…").font(.subheadline) }
             if !sharingStatus.isEmpty {
                 Text(sharingStatus)
                     .font(.subheadline)
                     .foregroundStyle(GrownUpsPalette.muted)
             }
 
-            group("Help and backup") {
-                NavigationLink { NativeFamilyFeedbackView() } label: { row("Talk to us") }
+            FamilySettingsGroup(title: "Help and backup") {
+                NavigationLink { NativeFamilyFeedbackView() } label: { FamilySettingsRow(title: "Talk to us", symbol: "bubble.left.and.bubble.right.fill") }
                     .accessibilityIdentifier("grownups-feedback")
                 if let movingPhones {
                     divider
-                    NavigationLink { movingPhones() } label: { row("Move to a new phone") }
+                    NavigationLink { movingPhones() } label: { FamilySettingsRow(title: "Move to a new phone", symbol: "iphone", tint: GrownUpsPalette.blue) }
                         .accessibilityIdentifier("grownups-backup")
                 }
                 divider
                 NavigationLink {
-                    List {
-                        demoLink("Fruit Slice", kind: .fruit)
-                        demoLink("Piano Tiles", kind: .piano)
+                    ScrollView {
+                        FamilySettingsGroup(title: "") {
+                            demoLink("Fruit Slice", kind: .fruit, symbol: "leaf.fill")
+                            divider
+                            demoLink("Piano Tiles", kind: .piano, symbol: "music.note")
+                        }.familySettingsContent()
                     }
+                    .background(GrownUpsPalette.paper.ignoresSafeArea())
                     .navigationTitle("Game previews")
-                } label: { row("Game previews") }
+                } label: { FamilySettingsRow(title: "Game previews", symbol: "play.rectangle.fill", tint: GrownUpsPalette.purple) }
                 .accessibilityIdentifier("grownups-game-previews")
             }
 
-            HStack(spacing: 24) {
-                Link(destination: URL(string: "https://app.speaksona.com/privacy")!) { Text("Privacy").frame(minWidth: 44, minHeight: 44) }
-                Link(destination: URL(string: "https://app.speaksona.com/terms")!) { Text("Terms").frame(minWidth: 44, minHeight: 44) }
+            Group {
+                if typeSize.isAccessibilitySize {
+                    VStack(spacing: 8) { legalLinks }
+                } else {
+                    HStack(spacing: 20) { legalLinks }
+                }
             }
             .font(.subheadline.weight(.semibold))
-            .buttonStyle(.borderless)
+            .foregroundStyle(GrownUpsPalette.teal)
+            .buttonStyle(SonaPressStyle())
             .frame(maxWidth: .infinity)
+        }
+        .buttonStyle(FamilySettingsPress())
+    }
+
+    @ViewBuilder private var legalLinks: some View {
+        Link(destination: URL(string: "https://app.speaksona.com/privacy")!) {
+            Label("Privacy", systemImage: "arrow.up.right").frame(minWidth: 44, minHeight: 44)
+        }
+        Link(destination: URL(string: "https://app.speaksona.com/terms")!) {
+            Label("Terms", systemImage: "arrow.up.right").frame(minWidth: 44, minHeight: 44)
         }
     }
 
-    private func demoLink(_ title: String, kind: NativeSetupDemoKind) -> some View {
+    private func demoLink(_ title: String, kind: NativeSetupDemoKind, symbol: String) -> some View {
         NavigationLink {
             ScrollView { NativeSetupDemoView(kind: kind).padding() }
                 .navigationTitle(title)
                 .navigationBarTitleDisplayMode(.inline)
-        } label: { Text(title) }
+        } label: { FamilySettingsRow(title: title, symbol: symbol) }
+        .buttonStyle(FamilySettingsPress())
     }
 
     private var assignedSounds: [String] {
@@ -322,17 +328,17 @@ struct GrownUpsView: View {
                 if let playerSettings {
                     Divider()
                     NavigationLink { playerSettings() } label: {
-                        row("Word position")
+                        FamilySettingsRow(title: "Word position", symbol: "text.alignleft")
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(FamilySettingsPress())
                     .accessibilityHint("Open Profile and practice to see the word position.")
                     .accessibilityIdentifier("grownups-sound-position")
                 }
             }
-            .padding(22)
+            .padding(16)
             .frame(maxWidth: 540, alignment: .leading)
             .background(.white, in: RoundedRectangle(cornerRadius: 22))
-            .padding(20)
+            .padding(16)
             .frame(maxWidth: .infinity)
         }
         .background(GrownUpsPalette.paper.ignoresSafeArea())
@@ -342,128 +348,88 @@ struct GrownUpsView: View {
     }
 
     private var divider: some View {
-        Rectangle().fill(GrownUpsPalette.line).frame(height: 1).padding(.leading, 16)
-    }
-
-    private func group<Content: View>(_ title: String, @ViewBuilder _ content: () -> Content) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(title)
-                .font(.system(.headline, design: .rounded).weight(.bold))
-                .foregroundStyle(GrownUpsPalette.ink)
-                .padding(.leading, 6)
-                .accessibilityAddTraits(.isHeader)
-            VStack(spacing: 0) { content() }
-                .background(.white, in: RoundedRectangle(cornerRadius: 18))
-                .overlay { RoundedRectangle(cornerRadius: 18).strokeBorder(GrownUpsPalette.line, lineWidth: 1) }
-        }
-    }
-
-    private func row(_ title: String, subtitle: String? = nil, value: String? = nil, locked: Bool = false,
-                     accessory: String? = "chevron.right", tint: Color = GrownUpsPalette.ink) -> some View {
-        HStack(spacing: 8) {
-            VStack(alignment: .leading, spacing: 3) {
-                Text(title).font(.body.weight(.medium)).foregroundStyle(tint)
-                if let subtitle {
-                    Text(subtitle).font(.subheadline).foregroundStyle(GrownUpsPalette.muted)
-                }
-                if let value {
-                    HStack(alignment: .firstTextBaseline, spacing: 4) {
-                        if locked { Image(systemName: "lock.fill").accessibilityHidden(true) }
-                        Text(value)
-                    }
-                    .font(.subheadline)
-                    .foregroundStyle(GrownUpsPalette.muted)
-                }
-            }
-            Spacer(minLength: 0)
-            if let accessory {
-                Image(systemName: accessory).font(.footnote.weight(.semibold))
-                    .foregroundStyle(GrownUpsPalette.muted).accessibilityHidden(true)
-            }
-        }
-        .multilineTextAlignment(.leading)
-        .fixedSize(horizontal: false, vertical: true)
-        .padding(.vertical, 8)
-        .padding(.horizontal, 16)
-        .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
-        .contentShape(Rectangle())
+        Rectangle().fill(GrownUpsPalette.line).frame(height: 1)
+            .padding(.leading, typeSize.isAccessibilitySize ? 15 : 61)
+            .accessibilityHidden(true)
     }
 
     private var soundPicker: some View {
         Group {
-            Text("Pick a sound for Home, or let Sona rotate through the practice sounds.")
+            Text("Choose the sound shown on Home. You can also let Sona rotate through your list.")
                 .font(.subheadline)
                 .foregroundStyle(GrownUpsPalette.muted)
                 .fixedSize(horizontal: false, vertical: true)
-
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: typeSize.isAccessibilitySize ? 160 : 82), spacing: 10)], spacing: 10) {
-                ForEach(focusOptions, id: \.self) { sound in soundButton(sound) }
+            Button { targetSound = "" } label: {
+                Label("Rotate practice sounds", systemImage: targetSound.isEmpty ? "checkmark.circle.fill" : "arrow.triangle.2.circlepath")
+                    .font(.system(.body, design: .rounded).weight(.semibold))
+                    .foregroundStyle(targetSound.isEmpty ? .white : GrownUpsPalette.teal)
+                    .padding(12)
+                    .frame(maxWidth: .infinity, minHeight: 50)
+                    .background(targetSound.isEmpty ? GrownUpsPalette.teal : GrownUpsPalette.mint, in: RoundedRectangle(cornerRadius: 14))
             }
-
-            Button {
-                targetSound = ""
-            } label: {
-                HStack(spacing: 10) {
-                    Image(systemName: targetSound.isEmpty ? "checkmark.circle.fill" : "circle")
-                        .foregroundStyle(GrownUpsPalette.teal)
-                    Text("Rotate practice sounds")
-                        .font(.body.weight(.medium))
-                        .foregroundStyle(GrownUpsPalette.ink)
-                    Spacer(minLength: 0)
-                }
-                .padding(.vertical, 12)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
+            .buttonStyle(SonaPressStyle())
             .accessibilityValue(targetSound.isEmpty ? "Selected" : "Not selected")
+            .accessibilityAddTraits(targetSound.isEmpty ? .isSelected : [])
             .accessibilityIdentifier("grownups-sound-clear")
-
-            DisclosureGroup("Change practice sounds") {
-                let columns = [GridItem(.adaptive(minimum: typeSize.isAccessibilitySize ? 160 : 88), spacing: 10)]
-                LazyVGrid(columns: columns, spacing: 10) {
-                    ForEach(Self.sounds, id: \.self) { sound in
-                        Button {
-                            onToggleFocus(sound)
-                        } label: {
-                            Label(sound == "THV" ? "TH (v)" : sound,
-                                  systemImage: focusOptions.contains(sound) ? "checkmark.circle.fill" : "circle")
-                                .frame(minHeight: 44)
-                        }
-                        .buttonStyle(.plain)
-                    }
+            if !focusOptions.isEmpty {
+                LazyVGrid(columns: soundColumns, spacing: 9) {
+                    ForEach(focusOptions, id: \.self) { sound in soundButton(sound, editing: false) }
                 }
-                .padding(.top, 10)
+            }
+            Divider()
+            DisclosureGroup {
+                Text("Select the sounds Sona can use when rotating practice.")
+                    .font(.subheadline)
+                    .foregroundStyle(GrownUpsPalette.muted)
+                    .padding(.vertical, 8)
+                LazyVGrid(columns: soundColumns, spacing: 9) {
+                    ForEach(Self.sounds, id: \.self) { sound in soundButton(sound, editing: true) }
+                }
+            } label: {
+                Text("Change practice sounds")
+                    .font(.system(.body, design: .rounded).weight(.semibold))
+                    .frame(minHeight: 44)
             }
         }
     }
 
-    private func soundButton(_ sound: String) -> some View {
-        let selected = targetSound == sound
+    private var soundColumns: [GridItem] {
+        [GridItem(.adaptive(minimum: typeSize.isAccessibilitySize ? 166 : 86), spacing: 9)]
+    }
+
+    private func soundButton(_ sound: String, editing: Bool) -> some View {
+        let selected = editing ? focusOptions.contains(sound) : targetSound == sound
         let label = sound == "THV" ? "TH (v)" : sound
         return Button {
-            targetSound = sound
+            if editing { onToggleFocus(sound) } else { targetSound = sound }
         } label: {
-            VStack(spacing: 7) {
+            HStack(spacing: 6) {
+                if editing || selected {
+                    Image(systemName: selected ? "checkmark.circle.fill" : "circle")
+                        .font(.subheadline)
+                        .accessibilityHidden(true)
+                }
                 Text(label)
-                    .font(.system(.title2, design: .rounded).weight(.bold))
-                Image(systemName: selected ? "checkmark.circle.fill" : "circle")
-                    .font(.caption)
+                    .font(.system(.headline, design: .rounded).bold())
+                    .fixedSize(horizontal: false, vertical: true)
             }
             .foregroundStyle(selected ? .white : GrownUpsPalette.ink)
-            .frame(maxWidth: .infinity, minHeight: 78)
-            .padding(.vertical, 6)
-            .background(selected ? GrownUpsPalette.teal : GrownUpsPalette.paper, in: RoundedRectangle(cornerRadius: 18))
+            .padding(.horizontal, 5).padding(.vertical, 10)
+            .frame(maxWidth: .infinity, minHeight: 50)
+            .background(selected ? GrownUpsPalette.teal : GrownUpsPalette.field, in: RoundedRectangle(cornerRadius: 14))
             .overlay {
-                RoundedRectangle(cornerRadius: 18)
-                    .strokeBorder(selected ? GrownUpsPalette.teal : GrownUpsPalette.line, lineWidth: 1.5)
+                RoundedRectangle(cornerRadius: 14)
+                    .strokeBorder(selected ? GrownUpsPalette.teal : GrownUpsPalette.line)
+                    .allowsHitTesting(false)
             }
         }
-        .buttonStyle(.plain)
-        .accessibilityLabel("\(label) sound")
+        .buttonStyle(SonaPressStyle())
+        .accessibilityLabel("\(soundLabel(sound)) sound")
         .accessibilityValue(selected ? "Selected" : "Not selected")
         .accessibilityAddTraits(selected ? .isSelected : [])
-        .accessibilityIdentifier("grownups-sound-\(sound)")
+        .accessibilityIdentifier(editing ? "grownups-focus-\(sound)" : "grownups-sound-\(sound)")
     }
+
 }
 
 /// The local parent check for settings.
@@ -514,10 +480,7 @@ struct GrownUpsCodeCheck: View {
 
     var body: some View {
         ScrollView {
-            adultCheck
-                .padding(24)
-                .frame(maxWidth: 540, alignment: .leading)
-                .frame(maxWidth: .infinity, alignment: .top)
+            adultCheck.familySettingsContent()
         }
         .safeAreaInset(edge: .bottom, spacing: 0) { unlockFooter }
     }
@@ -526,7 +489,7 @@ struct GrownUpsCodeCheck: View {
         VStack(alignment: .leading, spacing: 24) {
             introduction
 
-            VStack(alignment: .leading, spacing: 18) {
+            VStack(alignment: .leading, spacing: 16) {
                 Text(digits.map { numberWords[$0] }.joined(separator: " · "))
                     .font(.system(.title3, design: .rounded).weight(.bold))
                     .fixedSize(horizontal: false, vertical: true)
@@ -543,12 +506,8 @@ struct GrownUpsCodeCheck: View {
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                         .focused($answerFocused)
-                        .padding(16)
-                        .background(GrownUpsPalette.paper, in: RoundedRectangle(cornerRadius: 15))
-                        .overlay {
-                            RoundedRectangle(cornerRadius: 15)
-                                .strokeBorder(showError ? Color.red : GrownUpsPalette.line, lineWidth: 1.5)
-                        }
+                        .familySettingsField(focused: answerFocused, invalid: showError)
+                        .onSubmit { if answer.count == 4 { unlock() } }
                         .accessibilityLabel("Four numbers")
                         .accessibilityHint("Enter the digits for the four number words above")
                         .accessibilityIdentifier("grownups-answer")
@@ -567,7 +526,8 @@ struct GrownUpsCodeCheck: View {
                         .accessibilityIdentifier("grownups-error")
                 }
             }
-            .padding(22)
+            .padding(18)
+            .frame(maxWidth: .infinity, alignment: .leading)
             .background(.white, in: RoundedRectangle(cornerRadius: 25))
             .overlay {
                 RoundedRectangle(cornerRadius: 25)
@@ -578,43 +538,24 @@ struct GrownUpsCodeCheck: View {
 
     private var unlockFooter: some View {
         Button(action: unlock) {
-            HStack {
-                Text("Unlock")
-                Spacer()
-                Image(systemName: "arrow.right").accessibilityHidden(true)
-            }
-            .font(.body.weight(.bold))
-            .padding(17)
-            .foregroundStyle(.white)
-            .background(GrownUpsPalette.teal, in: RoundedRectangle(cornerRadius: 16))
+            Label("Unlock", systemImage: "lock.open.fill")
         }
-        .buttonStyle(.plain)
+        .buttonStyle(FamilySettingsButton())
         .disabled(answer.count != 4)
-        .opacity(answer.count == 4 ? 1 : 0.55)
         .accessibilityIdentifier("grownups-unlock")
-        .frame(maxWidth: 492)
-        .padding(.horizontal, 24)
-        .padding(.vertical, 12)
+        .frame(maxWidth: 538)
+        .padding(.horizontal, 16).padding(.vertical, 12)
         .frame(maxWidth: .infinity)
         .background(GrownUpsPalette.paper)
     }
 
     private var introduction: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Image(systemName: "lock.open")
-                .font(.title2.weight(.medium))
+        VStack(alignment: .leading, spacing: 10) {
+            Label("Grown-ups only", systemImage: "lock.fill")
+                .font(.system(.title2, design: .rounded).bold())
                 .foregroundStyle(GrownUpsPalette.teal)
-                .frame(width: 54, height: 54)
-                .background(GrownUpsPalette.mint, in: RoundedRectangle(cornerRadius: 18))
-                .accessibilityHidden(true)
-            Text("JUST FOR GROWN-UPS")
-                .font(.caption.weight(.bold))
-                .tracking(1.1)
-                .foregroundStyle(GrownUpsPalette.muted)
-            Text("A little check first.")
-                .font(.system(.largeTitle, design: .rounded).weight(.bold))
                 .accessibilityAddTraits(.isHeader)
-            Text("Read the words, then type those four numbers in order.")
+            Text("Read the words, then enter the four numbers in order.")
                 .font(.body)
                 .foregroundStyle(GrownUpsPalette.muted)
                 .fixedSize(horizontal: false, vertical: true)
@@ -631,15 +572,4 @@ struct GrownUpsCodeCheck: View {
         answer = ""
         onUnlock()
     }
-}
-
-private enum GrownUpsPalette {
-    static let paper = Color(red: 1.0, green: 0.961, blue: 0.914)
-    static let ink = Color(red: 0.153, green: 0.137, blue: 0.216)
-    static let muted = Color(red: 0.40, green: 0.36, blue: 0.46)
-    static let teal = Color(red: 0.067, green: 0.498, blue: 0.518)
-    static let mint = Color(red: 0.87, green: 0.94, blue: 0.89)
-    static let line = Color(red: 0.88, green: 0.85, blue: 0.81)
-    static let butter = Color(red: 1, green: 0.88, blue: 0.56)
-    static let danger = Color(red: 0.65, green: 0.20, blue: 0.18)
 }

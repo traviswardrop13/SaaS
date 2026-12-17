@@ -6,11 +6,18 @@ This project contains the Swift family app for iPhone and iPad, Sona Studio, and
 
 Open `SonaNativePreview.xcodeproj` and run the SonaNativePreview scheme on an iPhone simulator. Use a fictional age-seven profile with R selected.
 
-1. In setup, check that families can choose session length without a question about days per week. An older draft on the retired question resumes at the next step.
+1. In setup, pick a sound. Check the optional Fruit Slice preview against the selected sound. Try slow motion, return to normal speed and skip the demo on a second visit. The preview never asks to listen or credits a rep. Confirm the game, book and optional routine match the plan.
 2. Under **Games**, choose Flappy Glide, Sound Sprint, Piano Tiles, Fruit Slice, Rise Up or Dino Dig. Only eligible games appear. The other built-in IDs remain decodable for existing data. Found Adventures and family-made activities stay separate.
 3. Give four distinct accepted reps and pause. Resume and give a fifth. The first move starts the run and spends a ranked try. In the five moving games, a new rep slows play before it gradually recovers. Keep moving to avoid losing hearts. In Dino Dig it widens the brush. Finish all eight discoveries.
 4. Play again, charge and finish another run. A third run is practice. Open the streak card. The board sums the higher rep count of the two ranked attempts in each game, including five reps per charge. Tries reset at local midnight. Book reps and further practice still count toward the streak. To compare two fictional players, enable **Family leaderboard settings** on each profile behind the adult check. Each must have a ranked attempt today. Otherwise the board shows personal best days.
 5. Open **Grown-ups → Sona Studio → From scratch → More ways to create → Offline builder**. Try “Make a dinosaur race in space,” then “Make round two a swipe.” Review the result, save it, and return to Games to see the child's shelf. See the [creator guide](STUDIO-WORLDS.md) and [Imagine walkthrough](Review/IMAGINE.md).
+
+## Try Daily Adventure
+
+1. Tap the illustrated card on Home. Listen to the first page and its highlighted word. A saved spoken turn unlocks the next page. Close and reopen to resume. Check with a different profile or sound to verify that progress stays separate.
+2. After page eight, play the mission. The eight spoken turns take the place of charging. Losing allows another attempt while the ending stays locked. Win to open page nine and finish all four closing turns. Confirm that the two ranked game attempts remain available and the home card shows completion.
+3. The story rotates at local midnight among games the profile can use. Two plots per game alternate. Each sound supplies the friend, clue, dialogue and spoken targets. A 12-day cycle includes all 12 plots for a profile with the full game catalog.
+4. Under **Grown-ups**, check active player, sounds, practice preferences, Premium, therapist access and help. Check longer text with a larger font size, including the player switcher, permission screens and delete confirmation.
 
 ## Release settings
 
@@ -38,6 +45,9 @@ Use a Mac with Xcode and its command line tools, Python 3.9 or newer, Pillow and
 
 ```sh
 python3 tests/check-games.py
+python3 tests/render-daily-home.py
+python3 tests/render-daily-story.py --all-games --sound R
+python3 tests/render-daily-story.py --all-games --sound SH --day 2026-12-23
 python3 tests/guide-snapshot.py
 python3 tests/voice-fruit-frame.py
 python3 tests/render-games.py --powered
@@ -53,7 +63,7 @@ done
 
 The Studio browser checks use the web project at the repository root. To run them from a standalone copy, point `SONA_STUDIO_WEB` at the paired web checkout.
 
-The game checks compile Swift controllers or extract the actual gesture and motion methods for a deterministic host. They supply audio frames, recognition results, clocks, touches and storage. The two render passes use macOS SwiftUI, local artwork and stand-ins for some controls. They also check the visible height of the Robot Builder power button. A separate run of any individual game check can take a previous project path as its first argument. The render script takes --project for that comparison.
+The game checks compile Swift controllers or extract the actual gesture and motion methods for a deterministic host. They supply audio frames, recognition results, clocks, touches and storage. The render passes use macOS SwiftUI, local artwork and stand-ins for some controls. They also check the visible height of the Robot Builder power button. A separate run of any individual game check can take a previous project path as its first argument. The render script takes --project for that comparison.
 
 ## What still needs a device
 

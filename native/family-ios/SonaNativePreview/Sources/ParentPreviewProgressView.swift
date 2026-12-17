@@ -28,6 +28,7 @@ struct ParentProgressView: View {
     let snapshot: ParentProgressSummary?
     var onSendProgress: (() async -> Bool)?
 
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var sending = false
     @State private var sendMessage: String?
 
@@ -39,14 +40,14 @@ struct ParentProgressView: View {
                     .accessibilityAddTraits(.isHeader)
                     .accessibilityIdentifier("parent-preview-progress")
                 if !selectedSound.isEmpty {
-                    Label("Selected sound: \(selectedSound)", systemImage: "waveform")
-                        .foregroundStyle(SonaPalette.teal)
+                    Label("Selected sound · \(selectedSound == "THV" ? "TH (voiced)" : selectedSound)", systemImage: "waveform")
+                        .foregroundStyle(GrownUpsPalette.teal)
                 }
                 if let snapshot {
                     thisWeek(snapshot)
                     soundSteps(snapshot.sounds)
                 } else {
-                    Text("Practice progress will appear here.").foregroundStyle(.secondary)
+                    Text("Practice progress will appear here.").foregroundStyle(GrownUpsPalette.muted)
                 }
                 if let onSendProgress {
                     Button {
@@ -59,17 +60,15 @@ struct ParentProgressView: View {
                     } label: {
                         Label(sending ? "Sending…" : "Send progress to speech therapist", systemImage: "paperplane")
                     }
-                    .buttonStyle(.bordered)
+                    .buttonStyle(FamilySettingsButton())
                     .disabled(sending)
                     if let sendMessage { Text(sendMessage).font(.footnote) }
                 }
             }
-            .padding(24)
-            .frame(maxWidth: 660, alignment: .leading)
-            .frame(maxWidth: .infinity, alignment: .top)
+            .familySettingsContent()
         }
-        .background(SonaPalette.paper.ignoresSafeArea())
-        .foregroundStyle(SonaPalette.ink)
+        .background(GrownUpsPalette.paper.ignoresSafeArea())
+        .foregroundStyle(GrownUpsPalette.ink)
         .navigationTitle("Progress")
         .navigationBarTitleDisplayMode(.inline)
     }
@@ -78,23 +77,23 @@ struct ParentProgressView: View {
         let names = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
         return VStack(alignment: .leading, spacing: 13) {
             Text("This week").font(.title3.bold()).accessibilityAddTraits(.isHeader)
-            Text("\(snapshot.thisWeek.formatted()) practice reps")
+            Text("\(snapshot.thisWeek.formatted()) practice \(snapshot.thisWeek == 1 ? "rep" : "reps")")
                 .font(.system(.title, design: .rounded).bold())
                 .accessibilityIdentifier("parent-week-reps")
             Text("\(snapshot.lastWeek.formatted()) last week")
-                .font(.subheadline).foregroundStyle(.secondary)
+                .font(.subheadline).foregroundStyle(GrownUpsPalette.muted)
             if snapshot.gameWeek > 0 {
-                Text("\(snapshot.gameWeek.formatted()) reps in games and books this week")
+                Text("\(snapshot.gameWeek.formatted()) \(snapshot.gameWeek == 1 ? "rep" : "reps") in games and books this week")
                     .font(.subheadline)
             }
-            HStack(spacing: 5) {
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: typeSize.isAccessibilitySize ? 3 : 7), spacing: 8) {
                 ForEach(names.indices, id: \.self) { index in
                     let active = snapshot.days.indices.contains(index) && snapshot.days[index]
                     VStack(spacing: 6) {
                         Image(systemName: active ? "checkmark.circle.fill" : "circle")
                             .font(.body.weight(.semibold))
-                            .foregroundStyle(active ? SonaPalette.teal : SonaPalette.ink.opacity(0.35))
-                        Text(String(names[index].prefix(1)))
+                            .foregroundStyle(active ? GrownUpsPalette.teal : GrownUpsPalette.ink.opacity(0.35))
+                        Text(String(names[index].prefix(typeSize.isAccessibilitySize ? 3 : 1)))
                             .font(.caption.weight(index == snapshot.todayIndex ? .bold : .regular))
                     }
                     .frame(maxWidth: .infinity)
@@ -102,8 +101,8 @@ struct ParentProgressView: View {
                     .accessibilityLabel(names[index] + (active ? ", practiced" : ", no practice"))
                 }
             }
-            Text("\(snapshot.daysPracticed) days practiced")
-                .font(.footnote).foregroundStyle(.secondary)
+            Text("\(snapshot.daysPracticed) \(snapshot.daysPracticed == 1 ? "day" : "days") practiced")
+                .font(.footnote).foregroundStyle(GrownUpsPalette.muted)
         }
         .padding(20)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -114,11 +113,11 @@ struct ParentProgressView: View {
         VStack(alignment: .leading, spacing: 12) {
             Text("By sound").font(.title3.bold()).accessibilityAddTraits(.isHeader)
             if sounds.isEmpty {
-                Text("Practice steps will appear here as your child practices.").foregroundStyle(.secondary)
+                Text("Practice steps will appear here as your child practices.").foregroundStyle(GrownUpsPalette.muted)
             }
             ForEach(sounds) { sound in
                 VStack(alignment: .leading, spacing: 5) {
-                    Text("\(sound.title) · \(sound.count.formatted()) \(sound.count == 1 ? "try" : "tries")")
+                    Text("\(sound.title) · \(sound.count.formatted()) \(sound.count == 1 ? "rep" : "reps")")
                         .font(.headline)
                     ForEach(sound.steps) { step in
                         Text(step.position.isEmpty ? step.label : "\(step.position) · \(step.label)")

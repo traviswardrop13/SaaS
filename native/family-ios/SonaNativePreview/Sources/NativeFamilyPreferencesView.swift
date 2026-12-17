@@ -34,90 +34,46 @@ struct NativeFamilyPreferencesView: View {
                           "v": "Vocalic R (er, ar, or…)", "b": "Blends (tr, st, bl…)", "mix": "Mixed (all positions)"]
 
     var body: some View {
-        Form {
-            if let preferences, loadedOwner == records.activeID {
-                Section("About your child") {
-                    VStack(alignment: .leading, spacing: 5) {
-                        Text("First name or nickname").font(.subheadline.weight(.semibold)).accessibilityHidden(true)
-                        TextField("Name", text: $name)
-                            .textContentType(.givenName).privacySensitive()
-                            .focused($focusedField, equals: .name)
-                            .submitLabel(.next).onSubmit { focusedField = .age }
-                            .accessibilityLabel("First name or nickname")
-                            .accessibilityIdentifier("family-preferences-name")
-                    }
-                    VStack(alignment: .leading, spacing: 5) {
-                        Text("Age (optional)").font(.subheadline.weight(.semibold)).accessibilityHidden(true)
-                        TextField("2–14", text: $age)
-                            .keyboardType(.numberPad).privacySensitive()
-                            .focused($focusedField, equals: .age)
-                            .accessibilityLabel("Age (optional)")
-                            .accessibilityIdentifier("family-preferences-age")
-                        if !validAge {
-                            Text("Enter an age from 2 to 14, or leave it blank.")
-                                .font(.footnote).foregroundStyle(.red)
-                                .accessibilityIdentifier("family-preferences-age-error")
+        ScrollView {
+            VStack(alignment: .leading, spacing: 20) {
+                if let preferences, loadedOwner == records.activeID {
+                    profile
+                    practice(preferences)
+                    audio(preferences)
+                    FamilySettingsGroup(title: "") {
+                        Button(role: .destructive) { resetOwner = loadedOwner } label: {
+                            FamilySettingsRow(title: "Reset progress", symbol: "arrow.counterclockwise",
+                                              tint: GrownUpsPalette.danger, accessory: nil, destructive: true)
                         }
-                    }
-                    DisclosureGroup("Interests") {
-                        ForEach(NativeSetupDraft.interestIDs, id: \.self) { id in
-                            Toggle(id.capitalized, isOn: Binding(
-                                get: { interests.contains(id) },
-                                set: { selected in
-                                    if selected { interests.insert(id) } else { interests.remove(id) }
-                                }
-                            ))
-                            .accessibilityIdentifier("family-interest-" + id)
-                        }
-                    }
-                    status(for: .savePreferences)
-                }
-                Section("Practice") {
-                    if let assignment = preferences.assignmentPosition {
-                        LabeledPracticeSetting(title: "Word position", value: labels[assignment] ?? assignment)
-                        Text("Set by the speech therapist’s homework.").font(.footnote).foregroundStyle(.secondary)
-                    } else {
-                        Picker("Word position", selection: $position) {
-                            ForEach(preferences.positions.filter { $0.enabled || $0.value == position }, id: \.value) { option in
-                                Text(labels[option.value] ?? option.value).tag(option.value)
-                            }
-                        }
-                        Picker("Each day’s practice starts with", selection: $start) {
-                            Text("The sound").tag("")
-                            Text("Syllables").tag("syllable")
-                            Text("Words").tag("word")
-                            Text("Sentences").tag("sentence")
-                        }
-                    }
-                }
-                Section("Audio") {
-                    if !preferences.sound {
-                        Button("Turn sound on") { perform(.turnSoundOn) }
-                    }
-                    status(for: .turnSoundOn)
-                    DisclosureGroup("Speech Recognition") {
-                        Text(wordCheckHelp).font(.subheadline)
-                    }
-                }
-                Section {
-                    Button("Reset progress", role: .destructive) { resetOwner = loadedOwner }
+                        .buttonStyle(FamilySettingsPress())
                         .disabled(working)
-                    status(for: .resetProgress)
+                        .accessibilityIdentifier("family-preferences-reset")
+                        status(for: .resetProgress)
+                    }
+                } else if message.isEmpty {
+                    ProgressView("Opening settings")
+                } else {
+                    Text(message).font(.footnote)
+                    Button("Try again") { Task { await load() } }.buttonStyle(FamilySettingsButton())
                 }
-            } else if message.isEmpty { ProgressView("Opening settings") }
-            else {
-                Text(message).font(.footnote)
-                Button("Try again") { Task { await load() } }
             }
+            .familySettingsContent()
         }
+        .background(GrownUpsPalette.paper.ignoresSafeArea())
+        .foregroundStyle(GrownUpsPalette.ink)
+        .tint(GrownUpsPalette.teal)
         .disabled(working)
         .navigationTitle("Profile and practice")
+        .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
                 if preferences != nil, loadedOwner == records.activeID {
-                    Button("Save") {
+                    Button {
                         focusedField = nil
                         perform(.savePreferences)
+                    } label: {
+                        if working && messageAction == .savePreferences { ProgressView("Saving") }
+                        else { Text("Save").font(.body.bold()).frame(minWidth: 44, minHeight: 44) }
                     }
                     .disabled(working || !validAge || !hasChanges)
                     .accessibilityIdentifier("family-settings-save")
@@ -144,9 +100,127 @@ struct NativeFamilyPreferencesView: View {
         } message: { _ in Text("Your buddies and stickers stay. This cannot be undone.") }
     }
 
+    private var profile: some View {
+        FamilySettingsGroup(title: "About your child") {
+            VStack(alignment: .leading, spacing: 14) {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("First name or nickname").font(.subheadline.weight(.semibold)).accessibilityHidden(true)
+                    TextField("Name", text: $name)
+                        .textContentType(.givenName).privacySensitive()
+                        .focused($focusedField, equals: .name)
+                        .submitLabel(.next).onSubmit { focusedField = .age }
+                        .familySettingsField(focused: focusedField == .name)
+                        .accessibilityLabel("First name or nickname")
+                        .accessibilityIdentifier("family-preferences-name")
+                }
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Age (optional)").font(.subheadline.weight(.semibold)).accessibilityHidden(true)
+                    TextField("2–14", text: $age)
+                        .keyboardType(.numberPad).privacySensitive()
+                        .focused($focusedField, equals: .age)
+                        .familySettingsField(focused: focusedField == .age, invalid: !validAge)
+                        .accessibilityLabel("Age (optional)")
+                        .accessibilityIdentifier("family-preferences-age")
+                    if !validAge {
+                        Text("Enter an age from 2 to 14, or leave it blank.")
+                            .font(.footnote).foregroundStyle(GrownUpsPalette.danger)
+                            .accessibilityIdentifier("family-preferences-age-error")
+                    }
+                }
+                Divider()
+                DisclosureGroup {
+                    ForEach(NativeSetupDraft.interestIDs, id: \.self) { id in
+                        Toggle(id.capitalized, isOn: Binding(
+                            get: { interests.contains(id) },
+                            set: { selected in
+                                if selected { interests.insert(id) } else { interests.remove(id) }
+                            }
+                        ))
+                        .frame(minHeight: 44)
+                        .accessibilityIdentifier("family-interest-" + id)
+                    }
+                } label: {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("Interests").font(.body.weight(.semibold))
+                        Text(interests.isEmpty ? "Choose interests" :
+                            NativeSetupDraft.interestIDs.filter(interests.contains).map { $0.capitalized }.joined(separator: ", "))
+                            .font(.subheadline).foregroundStyle(GrownUpsPalette.muted)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }.frame(minHeight: 44)
+                }
+            }.padding(16)
+            status(for: .savePreferences)
+        }
+    }
+
+    private func practice(_ preferences: NativeFamilyPreferences) -> some View {
+        FamilySettingsGroup(title: "Practice") {
+            if let assignment = preferences.assignmentPosition {
+                FamilySettingsRow(title: "Word position", symbol: "text.alignleft",
+                                  subtitle: "Set by the speech therapist’s homework.",
+                                  value: labels[assignment] ?? assignment, locked: true, accessory: nil)
+            } else {
+                Menu {
+                    Picker("Word position", selection: $position) {
+                        ForEach(preferences.positions.filter { $0.enabled || $0.value == position }, id: \.value) { option in
+                            Text(labels[option.value] ?? option.value).tag(option.value)
+                        }
+                    }
+                } label: {
+                    FamilySettingsRow(title: "Word position", symbol: "text.alignleft", value: labels[position] ?? position,
+                                      accessory: "chevron.up.chevron.down")
+                }
+                .accessibilityIdentifier("family-preferences-position")
+                Divider().padding(.leading, 16)
+                Menu {
+                    Picker("Start each day with", selection: $start) {
+                        ForEach(Self.starts, id: \.key) { option in
+                            Text(option.label).tag(option.key)
+                        }
+                    }
+                } label: {
+                    FamilySettingsRow(title: "Start each day with", symbol: "sun.max.fill", tint: GrownUpsPalette.copper,
+                                      value: Self.starts.first { $0.key == start }?.label ?? start,
+                                      accessory: "chevron.up.chevron.down")
+                }
+                .accessibilityIdentifier("family-preferences-start")
+            }
+        }
+    }
+
+    private static let starts: [(key: String, label: String)] = [
+        ("", "The sound"), ("syllable", "Syllables"), ("word", "Words"), ("sentence", "Sentences")
+    ]
+
+    private func audio(_ preferences: NativeFamilyPreferences) -> some View {
+        FamilySettingsGroup(title: "Audio") {
+            if !preferences.sound {
+                Button { perform(.turnSoundOn) } label: {
+                    FamilySettingsRow(title: "Turn sound on", symbol: "speaker.wave.2.fill", accessory: nil)
+                }
+                .buttonStyle(FamilySettingsPress())
+            } else {
+                FamilySettingsRow(title: "Sound", symbol: "speaker.wave.2.fill", value: "On", accessory: nil)
+            }
+            status(for: .turnSoundOn)
+            Divider().padding(.leading, 16)
+            DisclosureGroup {
+                Text(wordCheckHelp)
+                    .font(.subheadline).foregroundStyle(GrownUpsPalette.muted)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.bottom, 15)
+            } label: {
+                Text("Speech Recognition")
+                    .font(.body.weight(.semibold))
+                    .frame(minHeight: 50)
+            }
+            .padding(.horizontal, 16)
+        }
+    }
+
     @ViewBuilder private func status(for action: NativeFamilyRules.Operation) -> some View {
         if !message.isEmpty && messageAction == action {
-            Text(message).font(.footnote).accessibilityAddTraits(.updatesFrequently)
+            Text(message).font(.subheadline.weight(.medium)).padding(.horizontal, 16).padding(.bottom, 12).accessibilityAddTraits(.updatesFrequently)
                 .accessibilityIdentifier("family-preferences-status")
         }
     }
@@ -218,7 +292,7 @@ struct NativeFamilyPreferencesView: View {
             else { display(result) }
             switch action {
             case .resetProgress: message = "Progress reset."
-            case .turnSoundOn: message = "Sound is on."
+            case .turnSoundOn: message = ""
             default: message = "Saved."
             }
         } catch {
@@ -233,17 +307,5 @@ struct NativeFamilyPreferencesView: View {
         position = value.position
         start = value.start
         interests = Set(value.interests)
-    }
-}
-
-private struct LabeledPracticeSetting: View {
-    let title: String
-    let value: String
-    var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(title)
-            Text(value).font(.subheadline).foregroundStyle(.secondary)
-        }
-        .accessibilityElement(children: .combine)
     }
 }
