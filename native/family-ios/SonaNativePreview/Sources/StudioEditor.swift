@@ -111,6 +111,30 @@ import SonaSpeechCore
     }
     private var canCreate: Bool { purchase.unlocked }
 
+    // Only hand off to an unused Guided session. Switching tabs never
+    // erases a parent's in-progress work or generates a second draft.
+    private var guidedHandoff: (@MainActor (StudioOriginalBrief) -> Void)? {
+        guard catalogSession == nil, history.isEmpty, remix == nil, message.isEmpty,
+              maker == StudioMaker() || (maker.mode == "book" && maker == StudioMaker(mode:"book")) else { return nil }
+        return { brief in
+            guard canCreate, editing, original.current == nil, choices.contains(brief.sound),
+                  focus.allowsCreation(kind:brief.kind, sound:brief.sound),
+                  (try? original.proposal(defaultSound:sound,choices:choices,privateLabel:childLabel)) == brief
+            else { issue = StudioFailure.changed.localizedDescription; return }
+            let parsed = understand(brief.idea)
+            var selection = StudioMaker()
+            selection.mode = brief.kind == "book" ? "book" : parsed.kind == "game" ? parsed.play : "world"
+            selection.length = brief.length
+            selection.sound = brief.sound
+            maker = selection
+            heard = parsed
+            message = brief.idea
+            issue = nil
+            expanded = parsed.interests.isEmpty
+            fromScratch = false
+        }
+    }
+
     @ViewBuilder private func creationControls(_ reader: ScrollViewProxy) -> some View {
         if catalogSession == nil {
             if !availableShares.isEmpty && original.current == nil && original.idea.isEmpty && fromScratch {
@@ -139,7 +163,8 @@ import SonaSpeechCore
             StudioOriginalEditor(project:original, purchase:purchase, dictation:dictation,
                 choices:choices, defaultSound:sound, privateLabel:childLabel, focus:focus, saved:saved,
                 checkSound:checkSound, create:createOriginal, save:saveOriginal,
-                moveTo:{ anchor in reader.scrollTo(anchor,anchor:.top) })
+                moveTo:{ anchor in reader.scrollTo(anchor,anchor:.top) },
+                useGuided: guidedHandoff)
                 .onAppear { startCatalogDraft() }
                 .onChange(of: original.tokenForReset) { _ in
                     prepareShelfDraft()
@@ -157,7 +182,7 @@ import SonaSpeechCore
                     if showSaved {
                         savedList
                     } else if choices.isEmpty {
-                        Text("Studio needs a sound at the beginning of a word. Try it when a supported sound is active.")
+                        Text("This practice plan doesn’t have a supported Studio sound yet. You can still open saved activities.")
                         StudioPassportControls(suggest:nil)
                     } else if !canCreate {
                         offer
@@ -176,6 +201,9 @@ import SonaSpeechCore
                 .padding(16)
                 .frame(maxWidth: 560, alignment: .leading)
                 .frame(maxWidth: .infinity)
+            }
+            .onChange(of: fromScratch) { direct in
+                if !direct && !message.isEmpty { reader.scrollTo("composer", anchor: .bottom) }
             }
             .onChange(of: history.last?.id) { _ in reader.scrollTo("reply", anchor: .top) }
             .onChange(of: showSaved) { value in

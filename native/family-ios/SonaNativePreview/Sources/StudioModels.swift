@@ -412,6 +412,16 @@ struct StudioOriginalUsage: Codable, Equatable {
     var estimatedMicros: Int
 }
 enum StudioOriginal {
+    // Match readingWord in SonaFamilyRules. A possessive or a hyphenated
+    // compound may pass the manuscript parser but cannot be highlighted.
+    // Apply this to newly generated work, keeping older saved books readable.
+    static func hasReadingWord(_ word: String, in caption: String) -> Bool {
+        caption.lowercased().split(whereSeparator: { $0.isWhitespace }).contains { part in
+            let token = part.filter { ("a"..."z").contains($0) || $0 == "'" }
+            return String(token).trimmingCharacters(in: CharacterSet(charactersIn: "'")) == word.lowercased()
+        }
+    }
+
     struct Request: Codable, Equatable { let system: String; let prompt: String }
     struct Event: Codable, Equatable, Hashable {
         let type: String

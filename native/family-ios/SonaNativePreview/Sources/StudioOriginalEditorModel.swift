@@ -97,6 +97,9 @@ import Combine
                 usage: StudioOriginalUsage? = nil, offlinePlan: String? = nil) throws {
         guard item.isOriginal, item.isValid, let manuscript = StudioOriginal.manuscript(item),
               !manuscript.containsProfile(privateLabel), manuscript != brief.previous,
+              item.kind != "book" || (item.steps + (item.fork?.alternate ?? [])).allSatisfy({
+                  StudioOriginal.hasReadingWord($0.word, in: $0.text)
+              }),
               StudioOriginal.compile(brief, manuscript, id: item.id) == item else {
             throw StudioOriginalFailure.response
         }

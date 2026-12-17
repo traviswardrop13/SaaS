@@ -17,6 +17,7 @@ private typealias Ink = StudioEditorInk
     let create: @MainActor (StudioOriginalBrief,String) async throws -> StudioOriginalBuild
     let save: @MainActor (StudioActivity) throws -> Void
     let moveTo: @MainActor (String) -> Void
+    let useGuided: (@MainActor (StudioOriginalBrief) -> Void)?
 
     #if (DEBUG && !SONA_STUDIO_SALES) || (SONA_STUDIO && SONA_STUDIO_SALES && SONA_STUDIO_JOURNEYS)
     @Environment(\.studioPassport) private var journeyOwner
@@ -41,6 +42,7 @@ private typealias Ink = StudioEditorInk
     }
 
     private enum Writer { case online, apple, builder }
+    private enum PrimaryAction { case review, apple, builder }
 
     private var draft: StudioActivity? { project.current }
     private var sound: String { project.selected(defaultSound,choices:choices) }
@@ -50,16 +52,12 @@ private typealias Ink = StudioEditorInk
     private var compatible: Bool {
         choices.contains(sound) && focus.allowsCreation(kind:kind,sound:sound)
     }
-    private var paid: Bool {
-        #if SONA_STUDIO_SALES
-        return purchase.unlocked
-        #else
-        return false
-        #endif
-    }
+    // StoreKit and family grants are resolved in StudioPurchase. The local
+    // simulator is allowed to build, but never has an online transaction.
+    private var paid: Bool { purchase.unlocked }
 
     private var appleReady: Bool {
-        #if SONA_STUDIO && SONA_STUDIO_SALES && SONA_STUDIO_JOURNEYS
+        #if (DEBUG && !SONA_STUDIO_SALES) || (SONA_STUDIO && SONA_STUDIO_SALES && SONA_STUDIO_JOURNEYS)
         return paid && StudioJourneyLocalWriter.available
         #else
         return false
@@ -71,9 +69,10 @@ private typealias Ink = StudioEditorInk
     }
 
     private var canReview: Bool {
-        if !paid || purchase.onlineReady { return true }
-        #if SONA_STUDIO && SONA_STUDIO_SALES && SONA_STUDIO_JOURNEYS
-        if draft == nil { return project.length == 4 }
+        guard paid else { return false }
+        if purchase.onlineReady { return true }
+        #if (DEBUG && !SONA_STUDIO_SALES) || (SONA_STUDIO && SONA_STUDIO_SALES && SONA_STUDIO_JOURNEYS)
+        if draft == nil { return project.length == 4 && project.revisionIndex == nil }
         return project.revisionIndex == nil ? project.versions.last?.offlinePlan != nil : appleReady
         #else
         return false
@@ -122,7 +121,7 @@ private typealias Ink = StudioEditorInk
                 revisionBar(activity).id(catalogSession == nil ? "original-revision" : "studio-mode")
                 StudioOriginalReview(project:project,activity:activity,moveTo:moveTo)
                     .id(activity.id).disabled(!editing)
-                saveButton(activity)
+                saveButton(activity).id("original-save-area")
             } else {
                 if let start = catalogSession?.start {
                     catalogIntroduction(start).id("studio-mode")
@@ -135,17 +134,34 @@ private typealias Ink = StudioEditorInk
                 settings.disabled(!editing)
             }
             if !compatible {
-                Label(sound.isEmpty ? "Choose a practice sound to start." : "This choice doesn’t fit the current practice plan. Try a game with an active sound.",systemImage:"info.circle")
+                Label(sound.isEmpty ? "Choose a supported sound to start. Studio uses words that begin with the sound." :
+                      book ? "This book needs beginning sounds and matching words. Try a game for this practice plan." :
+                      "Choose an active practice sound.",systemImage:"info.circle")
                     .font(.callout).fixedSize(horizontal:false,vertical:true)
             }
-            if project.busy { waiting }
+            if project.busy { waiting.id("original-wait") }
             if let error = project.error {
                 Label(error,systemImage:"exclamationmark.circle.fill")
                     .foregroundStyle(Ink.error)
                     .fixedSize(horizontal:false,vertical:true)
                     .accessibilityIdentifier("original-error").id("original-status")
             }
-            if !project.busy { composer }
+            if !project.busy {
+                composer
+                if draft == nil, let useGuided, compatible, !project.idea.isEmpty,
+                   project.idea.count <= 500, catalogSession == nil {
+                    Button {
+                        typing = false
+                        do { useGuided(try checkedRequest()) }
+                        catch { project.error = error.localizedDescription }
+                    } label: {
+                        Label("Use this idea in Guided", systemImage:"slider.horizontal.3")
+                            .font(.subheadline.bold()).frame(minHeight:44)
+                    }
+                    .disabled(!editing)
+                    .accessibilityIdentifier("original-open-guided")
+                }
+            }
             #if (DEBUG && !SONA_STUDIO_SALES) || (SONA_STUDIO && SONA_STUDIO_SALES && SONA_STUDIO_JOURNEYS)
             if catalogSession == nil, let context=journeyOwner,context.library.context?.owner==context.owner, !project.busy {
                 Divider()
@@ -216,11 +232,12 @@ private typealias Ink = StudioEditorInk
         }
         .onChange(of:project.current?.id) { _ in
             typing = false
-            moveTo("studio-mode")
+            moveTo(project.current == nil || catalogSession != nil ? "studio-mode" : "original-revision")
         }
         .onChange(of:typing) { if $0 { moveTo("original-compose") } }
         .onChange(of:project.busy) { busy in
-            if !busy { sending = false; onDevice = false }
+            if busy { moveTo("original-wait") }
+            else { sending = false; onDevice = false }
         }
         .onChange(of:project.error) { message in
             if message != nil { moveTo("original-status") }
@@ -315,7 +332,7 @@ private typealias Ink = StudioEditorInk
                     }.accessibilityIdentifier("original-sound")
                 }
             }
-            if !paid || purchase.onlineReady || project.length != 4 {
+            if purchase.onlineReady || project.length != 4 {
                 Picker("Length",selection:$project.length) {
                     ForEach([4,6],id:\.self) { count in
                         Text(book ? "\(count) pages per path" : "\(count) rounds").tag(count)
@@ -409,7 +426,10 @@ private typealias Ink = StudioEditorInk
                 .accessibilityAddTraits(.isHeader)
             scopePicker
             if canReview {
-                if builderOnly {
+                if appleReady && (draft == nil ? project.length == 4 : project.revisionIndex != nil) {
+                    Label("Apple Intelligence can write this on your device.", systemImage:"sparkles")
+                        .font(.footnote).foregroundStyle(Ink.muted)
+                } else if builderOnly {
                     Label(book ? "Offline builder · Choose characters, a place and a rescue, race, mystery or party." :
                               "Offline builder · Choose characters, a place and moves like tapping, dragging, swiping or painting.",
                           systemImage:"sparkles").font(.footnote).foregroundStyle(Ink.muted)
@@ -497,28 +517,62 @@ private typealias Ink = StudioEditorInk
             Label("Use imaginary characters. Leave out names, locations, health details and contact information.",systemImage:"lock.fill")
                 .font(.footnote).foregroundStyle(Ink.muted).fixedSize(horizontal:false,vertical:true)
             Button {
-                typing=false
+                typing = false
                 do {
-                    let brief=try project.proposal(defaultSound:defaultSound,choices:choices,privateLabel:privateLabel)
-                    guard compatible, catalogSession?.isCurrent() != false else { throw StudioOriginalFailure.ineligible }
-                    guard !paid || saved.count < 16 else { throw StudioFailure.full }
-                    project.error=nil
-                    approval=Approval(request:brief)
-                } catch { project.error=error.localizedDescription }
+                    let brief = try checkedRequest()
+                    switch primaryWriter {
+                    case .apple: send(brief, using: .apple)
+                    case .builder: send(brief, using: .builder)
+                    case .review: approval = Approval(request:brief)
+                    }
+                } catch { project.error = error.localizedDescription }
             } label: {
-                Label(paid ? (draft == nil ? "Review idea" : "Review changes") : "Preview AI request",
-                      systemImage:"sparkles").frame(maxWidth:.infinity)
+                Label(primaryTitle, systemImage: "sparkles").frame(maxWidth:.infinity)
             }.buttonStyle(StudioAction(fullWidth:true))
-                .disabled(!editing || !compatible || project.idea.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty || project.idea.utf16.count>600)
+                .disabled(submitDisabled)
                 .accessibilityIdentifier("original-review-request")
-            #if DEBUG && !SONA_STUDIO_SALES
-            if !paid {
-                Text("Live AI is off in this build. Preview what would be sent without sending anything.")
-                    .font(.footnote).foregroundStyle(Ink.muted)
-                    .fixedSize(horizontal:false,vertical:true)
+            if primaryWriter == .apple && (purchase.onlineReady || canBuildLocally) {
+                Button("Other ways to create") {
+                    typing = false
+                    do { approval = Approval(request:try checkedRequest()) }
+                    catch { project.error = error.localizedDescription }
+                }
+                .frame(minHeight:44)
+                .disabled(submitDisabled)
+                .accessibilityIdentifier("original-more-writers")
             }
-            #endif
         }
+    }
+
+    // A local draft never requires a connection or waits for cloud readiness.
+    // The online action only opens the disclosure. Sending requires consent.
+    private var primaryWriter: PrimaryAction {
+        if appleReady && (draft == nil ? project.length == 4 : project.revisionIndex != nil) { return .apple }
+        if !purchase.onlineReady, canBuildLocally, draft != nil || catalogSession == nil { return .builder }
+        return .review
+    }
+    private var canBuildLocally: Bool {
+        if let draft { return draft.steps.count == 4 && project.revisionIndex == nil && project.versions.last?.offlinePlan != nil }
+        return project.length == 4
+    }
+    private var primaryTitle: String {
+        switch primaryWriter {
+        case .apple: return draft == nil ? "Create with Apple Intelligence" : "Revise with Apple Intelligence"
+        case .builder: return draft == nil ? (book ? "Create book offline" : "Create game offline") : "Revise offline"
+        case .review: return draft == nil ? "Review idea" : "Review changes"
+        }
+    }
+    private var submitDisabled: Bool {
+        !editing || !paid || !compatible || project.idea.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty || project.idea.utf16.count > 600
+    }
+
+    private func checkedRequest() throws -> StudioOriginalBrief {
+        guard paid, editing else { throw StudioFailure.subscription }
+        let brief = try project.proposal(defaultSound: defaultSound, choices: choices, privateLabel: privateLabel)
+        guard compatible, catalogSession?.isCurrent() != false else { throw StudioOriginalFailure.ineligible }
+        guard saved.count < 16 else { throw StudioFailure.full }
+        project.error = nil
+        return brief
     }
 
     private func revisionBar(_ item:StudioActivity) -> some View {
@@ -559,7 +613,7 @@ private typealias Ink = StudioEditorInk
     private func saveButton(_ item:StudioActivity) -> some View {
         VStack(alignment:.leading,spacing:8) {
             if saved.contains(item) {
-                Label("Saved in \(book ? "Books" : "Games") on this device.",systemImage:"checkmark.circle.fill")
+                Label("Saved to \(book ? "Books" : "Games") · Made for you",systemImage:"checkmark.circle.fill")
                     .font(.headline).foregroundStyle(Ink.teal)
             } else {
                 Button {
@@ -584,7 +638,7 @@ private typealias Ink = StudioEditorInk
                     .accessibilityIdentifier("original-save")
             }
             if !focus.shows(item) && compatible {
-                Text("Select the \(item.sound) sound to see this activity on the shelf.").font(.footnote)
+                Text("Choose the \(item.sound) sound and matching practice words to see this activity on the shelf.").font(.footnote)
             }
         }
     }
@@ -602,7 +656,7 @@ private typealias Ink = StudioEditorInk
     }
 
     private func localAction(_ brief: StudioOriginalBrief) -> (() -> Void)? {
-        #if SONA_STUDIO && SONA_STUDIO_SALES && SONA_STUDIO_JOURNEYS
+        #if (DEBUG && !SONA_STUDIO_SALES) || (SONA_STUDIO && SONA_STUDIO_SALES && SONA_STUDIO_JOURNEYS)
         guard appleReady, StudioJourneyLocalWriter.supports(brief) else { return nil }
         return {
             approval = nil
@@ -614,7 +668,7 @@ private typealias Ink = StudioEditorInk
     }
 
     private func builderAction(_ brief: StudioOriginalBrief) -> ((String?) -> Void)? {
-        #if SONA_STUDIO && SONA_STUDIO_SALES && SONA_STUDIO_JOURNEYS
+        #if (DEBUG && !SONA_STUDIO_SALES) || (SONA_STUDIO && SONA_STUDIO_SALES && SONA_STUDIO_JOURNEYS)
         guard paid, StudioImagineAccess.supports(brief, prior: project.versions.last?.offlinePlan) else { return nil }
         return { theme in
             approval = nil
@@ -636,7 +690,7 @@ private typealias Ink = StudioEditorInk
             project.error = paid ? StudioFailure.changed.localizedDescription : StudioFailure.subscription.localizedDescription
             return
         }
-        #if SONA_STUDIO && SONA_STUDIO_SALES && SONA_STUDIO_JOURNEYS
+        #if (DEBUG && !SONA_STUDIO_SALES) || (SONA_STUDIO && SONA_STUDIO_SALES && SONA_STUDIO_JOURNEYS)
         guard let owner = journeyOwner, owner.library.context?.owner == owner.owner else {
             project.error = StudioFailure.changed.localizedDescription
             return
@@ -654,7 +708,7 @@ private typealias Ink = StudioEditorInk
                 if let proof { try await purchase.confirm(proof) }
                 try Task.checkCancellation()
                 guard paid else { throw StudioFailure.subscription }
-                #if SONA_STUDIO && SONA_STUDIO_SALES && SONA_STUDIO_JOURNEYS
+                #if (DEBUG && !SONA_STUDIO_SALES) || (SONA_STUDIO && SONA_STUDIO_SALES && SONA_STUDIO_JOURNEYS)
                 guard owner.library.context?.owner == owner.owner else { throw StudioFailure.changed }
                 #endif
                 guard session == project.tokenForReset, catalogSession?.isCurrent() != false else { throw StudioFailure.changed }
@@ -663,7 +717,7 @@ private typealias Ink = StudioEditorInk
                 var offlinePlan: String?
                 switch writer {
                 case .builder:
-                    #if SONA_STUDIO && SONA_STUDIO_SALES && SONA_STUDIO_JOURNEYS
+                    #if (DEBUG && !SONA_STUDIO_SALES) || (SONA_STUDIO && SONA_STUDIO_SALES && SONA_STUDIO_JOURNEYS)
                     let access = StudioImagineAccess(sounds: [brief.sound], books: book ? [brief.sound] : [],
                                                      profileLabel: privateLabel)
                     let built = try await access.build(brief, prior: project.versions.last?.offlinePlan,
@@ -674,7 +728,7 @@ private typealias Ink = StudioEditorInk
                     throw StudioOriginalFailure.disabled
                     #endif
                 case .apple:
-                    #if SONA_STUDIO && SONA_STUDIO_SALES && SONA_STUDIO_JOURNEYS
+                    #if (DEBUG && !SONA_STUDIO_SALES) || (SONA_STUDIO && SONA_STUDIO_SALES && SONA_STUDIO_JOURNEYS)
                     activity = try await StudioJourneyLocalWriter.make(brief, privateLabel: privateLabel)
                     #else
                     throw StudioOriginalFailure.disabled
@@ -688,7 +742,7 @@ private typealias Ink = StudioEditorInk
                 try Task.checkCancellation()
                 if let proof { try await purchase.confirm(proof) }
                 try Task.checkCancellation()
-                #if SONA_STUDIO && SONA_STUDIO_SALES && SONA_STUDIO_JOURNEYS
+                #if (DEBUG && !SONA_STUDIO_SALES) || (SONA_STUDIO && SONA_STUDIO_SALES && SONA_STUDIO_JOURNEYS)
                 guard owner.library.context?.owner == owner.owner else { throw StudioFailure.changed }
                 #endif
                 guard paid, writer != .online || purchase.transaction == proof else { throw StudioFailure.subscription }
@@ -875,6 +929,7 @@ private struct OriginalApproval: View {
                     StudioScriptBoard(source:source,book:book,onReady:{ _ in })
                         .id(project.page)
                         .accessibilityIdentifier("original-board")
+                    #if DEBUG && !SONA_STUDIO_SALES
                     DisclosureGroup(book ? "Scene directions" : "How this round works") {
                         Text(verbatim:source)
                             .font(.system(.caption,design:.monospaced))
@@ -882,6 +937,7 @@ private struct OriginalApproval: View {
                             .frame(maxWidth:.infinity,alignment:.leading)
                             .fixedSize(horizontal:false,vertical:true)
                     }
+                    #endif
                 }
             }
             if !project.reviewed {
@@ -891,7 +947,7 @@ private struct OriginalApproval: View {
                     if let next = project.nextUnchecked {
                         project.page=next
                         moveTo("original-review")
-                    }
+                    } else { moveTo("original-save-area") }
                 } label: {
                     Label(checked ? "Next unchecked" : (project.approved.count+1 == project.pages.count ? "Approve final review" : "Approve and continue"),
                           systemImage:checked ? "arrow.right" : "checkmark")

@@ -149,12 +149,12 @@ extension StudioJourneyAuthor {
                       $0.object.range(of:#"^[A-Za-z][A-Za-z '-]*$"#,options:.regularExpression) != nil
                   }) else {throw Problem.story}
             let missing=words.indices.filter { i in
-                !story.pages[i].text.lowercased().split(whereSeparator:{!$0.isLetter}).contains(Substring(words[i]))
+                !StudioOriginal.hasReadingWord(words[i], in: story.pages[i].text)
             }
             if !missing.isEmpty {
                 if attempt == 1 {throw Problem.story}
                 let positions=missing.map { String($0+1)+" needs "+words[$0] }
-                correction="Write all six scenes again. Check every exact word. "+positions.joined(separator:", ")+"."
+                correction="Write all six scenes again. Use each exact word on its own, without any suffix or hyphen. "+positions.joined(separator:", ")+"."
                 continue
             }
 

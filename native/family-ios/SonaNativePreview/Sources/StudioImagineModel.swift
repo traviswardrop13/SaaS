@@ -34,16 +34,22 @@ enum StudioImagineModel {
     // word vectors for unfamiliar vocabulary on devices without Foundation Models.
     // Each prototype maps only to an existing, illustrated part of a scene.
     private static let vocabulary: [(slot: String, value: String, examples: String)] = [
-        ("hero","trex","prehistoric fossil fossils jurassic paleontology tyrannosaurus"),
+        ("hero","trex","prehistoric fossil fossils jurassic paleontology tyrannosaurus dinosaur dinosaurs dino dinos trex"),
         ("hero","triceratops","triceratops"),
-        ("hero","astronaut","cosmonaut astronaut spacewalk spacewalker"),
+        ("hero","astronaut","cosmonaut astronaut astronauts spacewalk spacewalker"),
         ("hero","robot","robot android cyborg robotic"),
         ("hero","fairy","pixie fairy sprite"),
-        ("hero","horse","stallion pony mare foal galloping horse"),
-        ("hero","puppy","puppy dog beagle retriever corgi dalmatian poodle"),
-        ("hero","kitten","kitten cat feline tabby"),
-        ("hero","whale","whale orca humpback beluga"),
-        ("hero","bee","honeybee beehive bumblebee pollinator"),
+        ("hero","horse","stallion pony mare foal galloping horse ponies equestrian"),
+        ("hero","puppy","puppy dog beagle retriever corgi dalmatian poodle doggy doggie canine terrier hound labrador spaniel"),
+        ("hero","kitten","kitten cat feline tabby kitty kitties"),
+        ("hero","whale","whale orca humpback beluga narwhal"),
+        ("hero","bee","bee honeybee beehive bumblebee pollinator buzzing"),
+        ("hero","turtle","turtle turtles tortoise tortoises"),
+        ("hero","octopus","octopus octopi"),
+        ("hero","elephant","elephant elephants"),
+        ("hero","shark","shark sharks hammerhead"),
+        ("hero","unicorn","unicorn unicorns"),
+        ("hero","tractor","tractor tractors"),
         ("hero","airplane","airplane biplane airliner jet"),
         ("hero","train","locomotive railway railroad train"),
         ("hero","racecar","speedway racecar kart racer"),
@@ -52,58 +58,113 @@ enum StudioImagineModel {
         ("hero","soccer","goalkeeper keeper striker soccer penalty"),
         ("hero","basketball","hoops slam dunk basketball backboard"),
         ("hero","butterfly","butterfly caterpillar chrysalis"),
-        ("setting","forest","jungle woodland rainforest forest meadow grove leaves garden"),
+        ("setting","forest","jungle woodland rainforest forest meadow grove leaves garden woods gardens camping campsite"),
         ("setting","ocean","waves submarine underwater seaside reef ocean aquarium seabed harbor boat boats sailboat ferry island shore crabs"),
         ("setting","sky","sky clouds soaring airborne kite kites"),
-        ("setting","space","cosmic lunar galaxy spaceship interstellar orbit nebula space"),
+        ("setting","space","cosmic lunar galaxy spaceship interstellar orbit nebula space rockets rocket moon astronomy planets saturn"),
         ("setting","castle","palace fortress royal royalty castle kingdom"),
-        ("setting","farm","farm ranch pasture barn orchard harvest sheep rooster goat"),
+        ("setting","farm","farm farmyard ranch pasture barn orchard harvest farming farmland"),
         ("setting","city","city downtown skyscraper urban metropolis"),
         ("setting","sunset","dusk sunrise sunset twilight"),
         ("setting","snow","blizzard skiing snowflakes glacier snowy winter snow"),
         ("setting","volcano","eruption crater lava volcano magma"),
-        ("plot","party","party picnic celebration festival parade carnival dancing concert"),
-        ("plot","mystery","mystery detective clues puzzle searching hunt discover hidden investigate"),
+        ("plot","party","party picnic celebration festival parade carnival dancing concert birthday birthdays"),
+        ("plot","mystery","mystery detective clues puzzle searching hunt discover hidden investigate lost missing"),
         ("plot","race","race sprint finish racing competition zooming"),
         ("plot","rescue","rescue stranded saving trapped reunite"),
-        ("move","paint","painting drawing coloring doodle brush sketch"),
-        ("move","drag","dragging delivering matching hauling sorting"),
+        ("move","paint","painting drawing coloring doodle brush sketch draw colouring"),
+        ("move","drag","dragging delivering matching hauling sorting match sort"),
         ("move","swipe","swiping sliding sweeping gliding slicing"),
         ("move","tap","tapping popping clicking poking")
     ]
     private static let prototypes = vocabulary.map { ($0.slot, $0.value, $0.examples.split(separator: " ").map(String.init)) }
     private static let embedding = NLEmbedding.wordEmbedding(for: .english)
 
+    // Look up whole phrases before choosing a broad theme. "Zoo animals" can
+    // feature an elephant, but do not replace a requested giraffe with one.
+    private static let phrases: [(String, String, [String])] = [
+        ("hero", "fireengine", ["fire engine", "fire engines", "fire truck", "fire trucks"]),
+        ("hero", "racecar", ["race car", "race cars", "go kart", "go karts"]),
+        ("hero", "astronaut", ["space explorer", "space explorers"]),
+        ("hero", "trex", ["t rex"]),
+        ("setting", "space", ["milky way", "solar system", "outer space"]),
+        ("setting", "ocean", ["under the sea", "under water", "sea creature", "sea creatures"]),
+        ("setting", "forest", ["rain forest", "great outdoors"]),
+        ("plot", "mystery", ["hide and seek", "treasure hunt", "solve a case"]),
+        ("plot", "rescue", ["save the day", "needs help", "help a friend"]),
+        ("move", "tap", ["pop the bubbles", "touch the screen"]),
+        ("move", "drag", ["pick up", "put together"]),
+        ("move", "swipe", ["flick away", "slide across"])
+    ]
+    private static let animalThemes: [(String, [String])] = [
+        ("elephant", ["zoo", "safari", "jungle animals", "wild animals", "wildlife"]),
+        ("horse", ["farm animal", "farm animals", "farm friends", "animals on a farm", "animals on the farm"]),
+        ("whale", ["ocean animal", "ocean animals", "sea animals", "animals in the ocean"]),
+        ("turtle", ["sea creature", "sea creatures", "marine life"]),
+        ("puppy", ["pets", "pet", "animal shelter", "furry friends"])
+    ]
+    private static let otherAnimals: Set<String> = [
+        "bear", "panda", "penguin", "frog", "giraffe", "lion", "tiger", "zebra", "seal", "fox",
+        "bunny", "bunnies", "rabbit", "deer", "monkey", "gorilla", "hippo", "rhino", "otter",
+        "wolf", "wolves", "duck", "pig", "chicken", "sheep", "goat", "cow", "rooster", "bird",
+        "dolphin", "fish", "crab", "goldfish", "seahorse", "lobster", "walrus", "snail", "owl"
+    ]
+
     static func assist(_ text: String, kind: String) -> [String: String] {
         guard kinds.contains(kind), text.utf16.count <= 600 else { return [:] }
-        let words = Set(text.lowercased().split(whereSeparator: { !$0.isLetter }).map(String.init))
+        let parts = text.lowercased().split(whereSeparator: { !$0.isLetter }).map(String.init)
+        let words = Set(parts)
+        let sentence = " " + parts.joined(separator: " ") + " "
+        func includes(_ phrase: String) -> Bool { sentence.contains(" " + phrase + " ") }
         // Don't guess at exclusions, and never send suggestions through the edit path.
-        guard words.isDisjoint(with: ["not","no","without","avoid","except","don","never","remove","exclude"]) else { return [:] }
+        guard words.isDisjoint(with: ["not","no","without","avoid","except","don","never","remove","exclude",
+                                     "skip","instead","delete","excluding","replace","doesn","shouldn","isn"]),
+              !includes("leave out"), !includes("can t") else { return [:] }
+        let unknownAnimal = words.contains { otherAnimals.contains($0) || ($0.hasSuffix("s") && otherAnimals.contains(String($0.dropLast()))) }
+        var literal: [String:Set<String>] = [:]
+        for (slot,value,examples) in prototypes where !words.isDisjoint(with: examples) {
+            literal[slot,default:[]].insert(value)
+        }
+        for (slot,value,examples) in phrases where examples.contains(where:includes) {
+            literal[slot,default:[]].insert(value)
+        }
+        if literal["hero"] == nil && !unknownAnimal {
+            for (value,examples) in animalThemes where examples.contains(where:includes) {
+                literal["hero",default:[]].insert(value)
+            }
+            if literal["hero"] == nil && !words.isDisjoint(with:["animal","animals"]) {
+                literal["hero"] = ["puppy"]
+            }
+        }
+        if kind == "book" { literal["move"] = nil }
+        // Do not break a tie between explicit choices using a nearby vector.
+        var hints = literal.compactMapValues { $0.count == 1 ? $0.first : nil }
+        guard let model = embedding else { return hints }
         let tokens = words.filter { $0.count >= 4 }.subtracting([
             "game","games","book","books","story","picture","level","round","pages","play","make","want",
-            "with","about","where","from","some","that","them","then","your","sound","practice","create"
+            "with","about","where","from","some","that","them","then","your","sound","practice","create",
+            "please","toddler","child","children","little","kid","kids","preschooler","daughter","loves","likes",
+            "easy","simple","young","younger","favorite","favourite","animals","animal","adventure","storytime"
         ])
-        guard !tokens.isEmpty else { return [:] }
+        let vectors = tokens.filter(model.contains)
+        guard !vectors.isEmpty, vectors.count <= 24 else { return hints }
         var scores: [String: [(String, Double)]] = [:]
-        let model = embedding
-        let vectors = tokens.filter { model?.contains($0) == true }
-        for (slot, value, examples) in prototypes where slot != "move" || kind == "game" {
-            // Literal matches also work if the OS doesn't have English vectors installed.
-            var distance = tokens.isDisjoint(with: examples) ? 2.0 : 0
-            if distance > 0, let model {
-                for example in examples where model.contains(example) {
-                    for token in vectors {
-                        distance = min(distance, model.distance(between: token, and: example))
-                    }
+        for (slot, value, examples) in prototypes where literal[slot] == nil {
+            if slot == "move" && kind == "book" || slot == "hero" && unknownAnimal { continue }
+            var distance = 2.0
+            for example in examples where model.contains(example) {
+                for token in vectors {
+                    distance = min(distance, model.distance(between: token, and: example))
                 }
             }
-            if distance < 0.80 { scores[slot, default: []].append((value, distance)) }
+            if distance < 0.82 { scores[slot, default: []].append((value, distance)) }
         }
-        var hints = [String: String]()
         for (slot, candidates) in scores {
             let ranked = candidates.sorted { $0.1 < $1.1 }
-            // Close neighbors can mean different things. Prefer a neutral default.
-            guard ranked.count == 1 || ranked[1].1 - ranked[0].1 > 0.06 else { continue }
+            // Related species can be close in the vector space. Require
+            // stronger evidence for a character than for a backdrop.
+            guard ranked[0].1 < (slot == "hero" ? 0.65 : 0.75),
+                  ranked.count == 1 || ranked[1].1 - ranked[0].1 > 0.07 else { continue }
             hints[slot] = ranked[0].0
         }
         return hints

@@ -1,4 +1,5 @@
 import Foundation
+import JavaScriptCore
 import NaturalLanguage
 #if canImport(FoundationModels)
 import FoundationModels
@@ -78,8 +79,78 @@ import FoundationModels
             exit(1)
         }
     }
+    static func checkFamilyRequests(_ catalog:URL) throws {
+        let context = JSContext()!
+        context.evaluateScript("var window = {};")
+        for file in ["StudioScript", "StudioOriginal", "StudioImagine"] {
+            let source = catalog.deletingLastPathComponent().appendingPathComponent(file+".txt")
+            context.evaluateScript(try String(contentsOf:source, encoding:.utf8))
+            precondition(context.exception == nil)
+        }
+        let compiler = context.objectForKeyedSubscript("window")!.objectForKeyedSubscript("SonaImagine")!
+        let bank = try JSONSerialization.jsonObject(with:Data(contentsOf:catalog))
+        compiler.invokeMethod("configure",withArguments:[bank])
+        func compile(_ text:String, _ kind:String, _ hints:[String:String]) {
+            // Mirror the first-turn format override in StudioImagineAccess.
+            let parsed = compiler.invokeMethod("interpret",withArguments:[text,NSNull(),"R",hints])
+            guard var plan = parsed?.toDictionary()?["plan"] as? [String:Any] else { fatalError(text) }
+            plan["kind"] = kind
+            let result = compiler.invokeMethod("render",withArguments:[plan,NSNull()])
+            guard let project = result?.toDictionary()?["project"] as? [String:Any],
+                  let manuscript = project["manuscript"] as? [String:Any],
+                  let pages = manuscript["pages"] as? [[String:Any]] else { fatalError(text) }
+            precondition(project["kind"] as? String == kind && project["sound"] as? String == "R")
+            precondition(pages.count == (kind == "book" ? 6 : 4))
+        }
+        // Exercise the human wording as entered at Create, before the scene compiler
+        // fills in the rest of the cast. All outputs must be controlled identifiers.
+        let requests: [(String, [String:String])] = [
+            ("Make a game about animals", ["hero":"puppy"]),
+            ("Make a bedtime book about zoo animals", ["hero":"elephant"]),
+            ("My toddler loves farm animals", ["hero":"horse","setting":"farm"]),
+            ("A tiny sea creature lost its way", ["hero":"turtle","setting":"ocean","plot":"mystery"]),
+            ("Match ocean animals at the beach", ["hero":"whale","setting":"ocean","move":"drag"]),
+            ("Rescue a pet at an animal shelter", ["hero":"puppy","plot":"rescue"]),
+            ("Have a dance party with a fire-truck", ["hero":"fireengine","plot":"party"]),
+            ("Make an outer space race for a dinosaur", ["hero":"trex","setting":"space","plot":"race"]),
+            ("A treasure hunt in a royal castle", ["hero":"treasure","plot":"mystery","setting":"castle"]),
+            ("Let my little one draw a butterfly", ["move":"paint","hero":"butterfly"]),
+            ("A space explorer finds a lost toy", ["hero":"astronaut","setting":"space","plot":"mystery"])
+        ]
+        for (text, expected) in requests {
+            for kind in ["game", "book"] {
+                let got = M.assist(text,kind:kind)
+                for (key,value) in expected {
+                    let target: String? = kind == "book" && key == "move" ? nil : value
+                    guard got[key] == target else {
+                        print("FAIL \(kind): \(text) expected \(key)=\(target ?? "nil") got \(got)")
+                        exit(1)
+                    }
+                }
+                precondition(Set(got.keys).isSubset(of:["hero","setting","move","plot"]))
+                compile(text,kind,got)
+            }
+        }
+        for blocked in ["Please skip the zoo animals", "Don’t add farm animals", "No pets, please",
+                        "A puppy instead of a kitten", "Avoid forest animals", "Leave out the aquarium"] {
+            precondition(M.assist(blocked,kind:"game").isEmpty)
+        }
+        for unsupported in ["I love giraffes","A book with a polar bear","A tale about zebras",
+                            "Animal friends with a penguin","A story about dolphins","A bunny and a bear"] {
+            precondition(M.assist(unsupported,kind:"book")["hero"] == nil)
+        }
+        precondition(M.assist("A beagle and a tabby at the animal shelter",kind:"book")["hero"] == nil)
+        precondition(M.assist("An astronaut plays with animals",kind:"book")["hero"] == "astronaut")
+        precondition(M.assist("An astronaut and a fire engine",kind:"game")["hero"] == nil)
+        precondition(M.assist("A pet seal",kind:"game")["hero"] == nil)
+        precondition(M.assist("A zoo animal or a farm animal",kind:"book")["hero"] == nil)
+        precondition(M.assist("A book for my preschooler",kind:"book").isEmpty)
+        print("PASS \(requests.count * 2) family requests through the game and book compiler, exclusions and unsupported species")
+    }
     static func main() async throws {
         if CommandLine.arguments.contains("--live") { await live(); return }
+        let path = URL(fileURLWithPath:CommandLine.arguments[1])
+        try checkFamilyRequests(path)
         let hints = M.assist("A humpback gliding across the waves", kind:"game")
         precondition(hints["hero"] == "whale" && hints["setting"] == "ocean" && hints["move"] == "swipe")
         precondition(M.assist("A humpback gliding across the waves",kind:"book")["move"] == nil)
@@ -88,13 +159,21 @@ import FoundationModels
         precondition(M.assist(String(repeating:"beagle ",count:100),kind:"book").isEmpty)
         precondition(M.assist("Hunt for fossils",kind:"invalid").isEmpty)
         print("PASS on-device intent hints, ambiguous requests and exclusions")
-        // This word isn't in the prototypes. Only assert a match on devices
-        // whose installed vector model considers it a close neighbor.
-        if let english = NLEmbedding.wordEmbedding(for:.english),
-           english.contains("woodlands"), english.contains("woodland"),
-           english.distance(between:"woodlands",and:"woodland") < 0.75 {
-            precondition(M.assist("Woodlands",kind:"book")["setting"] == "forest")
-            print("PASS local English word-vector inference on unseen vocabulary")
+        // Keep the first words out of the direct vocabulary. Only require an
+        // inference where this OS version has a sufficiently close neighbor.
+        if let english = NLEmbedding.wordEmbedding(for:.english) {
+            let unseen = [("woodlands","woodland","A walk through the woodlands","setting","forest"),
+                          ("glaciers","glacier","An adventure among glaciers","setting","snow"),
+                          ("blizzards","blizzard","A story about blizzards","setting","snow"),
+                          ("retrievers","retriever","My kid loves retrievers","hero","puppy")]
+            var verified = 0
+            for (word,neighbor,example,slot,value) in unseen
+                where english.contains(word) && english.contains(neighbor)
+                    && english.distance(between:word,and:neighbor) < (slot == "hero" ? 0.65 : 0.75) {
+                precondition(M.assist(example,kind:"book")[slot] == value,example)
+                verified += 1
+            }
+            print("PASS \(verified) held-out phrases with real English word vectors")
         }
         #if canImport(FoundationModels)
         if #available(macOS 26,iOS 26,*) {
@@ -104,7 +183,6 @@ import FoundationModels
             print("PASS constructed Apple schemas for creation, follow-ups and independent review")
         }
         #endif
-        let path = URL(fileURLWithPath:CommandLine.arguments[1])
         let catalog=try JSONSerialization.jsonObject(with:Data(contentsOf:path)) as! [String:Any]
         let sounds=(catalog["words"] as! [String:Any]).keys.sorted()
         for sound in sounds {
