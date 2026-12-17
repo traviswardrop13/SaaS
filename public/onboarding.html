@@ -1653,6 +1653,7 @@
           if(settling())return;   // a moment ago this same button was "Turn on Echo's ears"
           nextBtn.disabled=true;
           try{if(window.SonaAnalytics)SonaAnalytics.track("onboarding completed");}catch(e){}
+          try{if(window.SonaAnalytics)SonaAnalytics.track("onboarding_finished");}catch(e){}
           var pay=false;try{pay=!(Sona.isFree&&Sona.isFree())&&!(Sona.isSubscribed&&Sona.isSubscribed())&&!(Sona.isPilot&&Sona.isPilot())&&!(Sona.getProfile&&Sona.getProfile().earlyAdopter);}catch(e){}
           if(pay){try{sessionStorage.setItem("sona.gate.v1",String(Date.now()));}catch(e){}}
           // Close any keyboard first: the app resizes its web view for the
@@ -1709,6 +1710,7 @@
     function playFree(){
       replayDone=true;try{sessionStorage.setItem("sona.replayoff.v1","1");}catch(e){}try{if(window.SonaAnalytics&&SonaAnalytics.replay)SonaAnalytics.replay(false);}catch(e){}
       try{if(window.SonaAnalytics)SonaAnalytics.track("onboarding completed");}catch(e){}
+      try{if(window.SonaAnalytics)SonaAnalytics.track("onboarding_finished");}catch(e){}
       try{if(Sona.setupAfterClear)Sona.setupAfterClear();}catch(e){}
       if(document.activeElement&&document.activeElement.blur)document.activeElement.blur();
       nextBtn.disabled=true;nextBtn.textContent="Let's play!";

@@ -389,7 +389,7 @@ const now = (page) => page.evaluate(() => Date.now());
   o = await buyer({ schedule: "hang" });
   b = await buy(o, { rc: { periodType: "TRIAL", expirationDateMillis: Date.now() + 3 * DAY } });
   ok("buyPlan never waits on the reminder: a bridge that never answers it, and buyPlan has answered { ok: true } at once",
-    b.res && b.res.ok === true && Object.keys(b.res).length === 1 && b.ms < 1500, b);
+    b.res && b.res.ok === true && Object.keys(b.res).sort().join() === "ok,period" && typeof b.res.period === "string" && b.ms < 1500, b);
   await o.context.close();
 
   // ── THE RACE (review, 22 Oct 2026). subscribe.html leaves 1.2 s after a

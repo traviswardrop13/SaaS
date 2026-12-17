@@ -2219,6 +2219,10 @@
     // transcripts, never the child's name.
     var T0=performance.now(), attemptsTotal=0;
     function tele(ev,props){ try{
+      // One beacon. Sona.track is the relay, and on the iPhone it uses fetch
+      // because sendBeacon was not arriving. The local copy is only for a
+      // page that somehow loaded without sona.js.
+      if(S&&S.track){ S.track(ev,props); return; }
       var body=JSON.stringify({e:ev,p:props||{},fid:(S&&S.fid)?S.fid():""});
       if(navigator.sendBeacon) navigator.sendBeacon("/api/track",body);
       else fetch("/api/track",{method:"POST",headers:{"Content-Type":"application/json"},body:body,keepalive:true}).catch(function(){});
@@ -2544,7 +2548,10 @@
     async function launchGame(){
       if(!(await practiceReady()))return;
       if(launched)return; launched=true;
-      if(anyReps) tele("practice completed",{sound:SOUND,game:GMETA.n,duration_seconds:Math.round((performance.now()-T0)/1000),attempts_count:attemptsTotal});
+      if(anyReps){
+        tele("practice completed",{sound:SOUND,game:GMETA.n,duration_seconds:Math.round((performance.now()-T0)/1000),attempts_count:attemptsTotal});
+        try{ if(S&&S.firstPracticeDone) S.firstPracticeDone(); }catch(e){}
+      }
       stopMic(); turnPhase="game"; updateTurn(); try{ showTurtle(false); }catch(e){}
       paintReps(NEED);
       // charged (5/5): ring the build, celebrate pose, GOOO line, launch bar

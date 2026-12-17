@@ -115,6 +115,9 @@ const ok = (n, p, extra) => { if (!p) fails++; console.log((p ? "PASS " : "FAIL 
     "an allow-list that warns instead of dropping is a deny-list with extra steps");
   ok("identity is the anonymous family id, never a name",
     /ph\.identify\(window\.Sona\.fid\(\)\)/.test(analytics) && /never a name or email/.test(analytics));
+  ok("platform, product, price and trial are allowed and still not a child",
+    /product_id: 1, price: 1, trial: 1/.test(analytics) && /"platform"/.test(props) &&
+    !/child|name|age|email/.test("platform product_id price trial"));
 }
 
 

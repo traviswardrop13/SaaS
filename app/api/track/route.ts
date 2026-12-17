@@ -86,13 +86,18 @@ const EVENTS = new Set([
   // its days had play, for /leads.html; no name, sound or count.
   "free trial started",
   "played today",
+  // Once per child on this phone, from the practice page. That page is not
+  // allowed to load the PostHog script, so this one event comes through here.
+  // app_opened, onboarding_finished, paywall_shown and purchase go out from
+  // analytics.js on the pages that already load it.
+  "first_practice_done",
 ]);
 // `plan` and `surface` join the list for the events above, and `level` (2 or
 // 3) for "level played". Still no name, no age, no email, no word a child
 // said — an unlisted key is dropped silently, which is the whole point of an
 // allow-list. `kind`, `item` and `cost` are the Buddy Shop's ("characters",
 // "dragon", 150): a catalog entry and its coin price, never a balance.
-const PROPS = new Set(["sound", "game", "duration_seconds", "attempts_count", "code", "plan", "surface", "source", "level", "kind", "item", "cost", "days"]);
+const PROPS = new Set(["sound", "game", "duration_seconds", "attempts_count", "code", "plan", "surface", "source", "level", "kind", "item", "cost", "days", "platform"]);
 
 export async function POST(req: NextRequest) {
   try {
@@ -112,6 +117,9 @@ export async function POST(req: NextRequest) {
       if (typeof v === "number" && isFinite(v)) props[k] = Math.max(0, Math.min(100000, Math.round(v)));
       else if (typeof v === "string") props[k] = v.slice(0, 40);
     }
+    // platform is only the two words the phone is allowed to claim. Anything
+    // else is dropped rather than stored: this list is not a place for a name.
+    if (props.platform !== "ios" && props.platform !== "web") delete props.platform;
     // TRIAL1: the free-week report's own record (never waits long: the store
     // answers or the beacon goes on without it). Only RevenueCat starts a
     // row; the phone fills in its length and its days of play.
