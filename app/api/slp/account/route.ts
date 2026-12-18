@@ -21,6 +21,29 @@ function accountSaveFailure(conflict: boolean): NextResponse {
   }, { status: conflict ? 409 : 503 });
 }
 
+// Hide the Today invitation for this clinician on all their devices. An old
+// tab must not edit a different account, claim a code or restore a deleted one.
+export async function PATCH(req: NextRequest) {
+  const s = await liveSession(readSession(req));
+  if (!s) return NextResponse.json({ ok: false }, { status: 401 });
+  if (foreignOrigin(req)) return NextResponse.json({ ok: false }, { status: 403 });
+  const body = await req.json().catch(() => null);
+  if (body?.hideCreatorCard !== true || typeof body.code !== "string" || !body.code) {
+    return NextResponse.json({ ok: false }, { status: 400 });
+  }
+  const key = "slpacct:" + s.email;
+  const raw = await kvCmd(["GET", key]);
+  if (typeof raw !== "string") return accountSaveFailure(raw === null);
+  let account: Record<string, unknown>;
+  try { account = JSON.parse(raw); } catch { return accountSaveFailure(false); }
+  if (account?.code !== body.code) return accountSaveFailure(true);
+  if (account.creatorCardHidden !== true) {
+    const saved = await replaceSlpAccount(key, raw, { ...account, creatorCardHidden: true });
+    if (saved !== "OK") return accountSaveFailure(saved === null);
+  }
+  return NextResponse.json({ ok: true, creatorCardHidden: true });
+}
+
 // POST { name, clinic, code } → save the signed-in SLP's profile + claim their code.
 export async function POST(req: NextRequest) {
   const s = await liveSession(readSession(req));

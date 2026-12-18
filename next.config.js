@@ -83,6 +83,8 @@ const nextConfig = {
       { source: "/icon-192.png", headers: noStore },
       { source: "/icon-512.png", headers: noStore },
       { source: "/", headers: noStore },
+      { source: "/creators", headers: noStore },
+      { source: "/clinician-landing.css", headers: noStore },
       { source: "/plans", headers: noStore },
       { source: "/checkout", headers: noStore },
       { source: "/blackfriday", headers: noStore },
@@ -102,6 +104,7 @@ const nextConfig = {
     return [
       // Existing ads, invites and saved campaign URLs now lead to free therapist sign-up.
       { source: "/", destination: "/start.html" },
+      { source: "/creators", destination: "/creators.html" },
       { source: "/plans", destination: "/for-slps.html" },
       { source: "/checkout", destination: "/for-slps.html" },
       { source: "/blackfriday", destination: "/bf.html" },

@@ -5,6 +5,7 @@ import {
 } from "@/lib/slpAuth";
 import { FREE_THERAPIST_TERMS, reviewEmail } from "@/lib/caseload";
 import { safeAttrib, tellCrm } from "@/lib/slpLead";
+import { scheduleSlpWelcome } from "@/lib/slpWelcome";
 import { referrerFor, recordReferral } from "@/lib/referral";
 
 /**
@@ -139,6 +140,7 @@ export async function finishSignIn(origin: string, stored: unknown): Promise<Sig
     if (created === "OK") {
       acct = newAccount;
       fresh = true;
+      if (signup) await scheduleSlpWelcome(email);
       if (referredBy) { try { await recordReferral(referredBy, email); } catch { /* the account still says who */ } }
       // Every new account is made here now (13 Nov 2026: the sign-in page no
       // longer makes one before the inbox is proved), so the CRM hears of it

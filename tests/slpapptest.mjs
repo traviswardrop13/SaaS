@@ -434,6 +434,31 @@ if (A && SI && R.request && R.code) {
   ok("no route logged an error", !ERRS.some((e) => /TypeError|ReferenceError|is not a function/.test(e)), ERRS.slice(0, 3));
 }
 
+// Today preference stays with the signed-in account, including on another device.
+if (R.account) {
+  const me=L("app/api/slp/auth/me/route.ts");
+  const email="creator@clinic.example", key="slpacct:"+email;
+  const profile={email,code:"oak-7",familyKey:"KEY2345",name:"Kai",pastField:"keep"};
+  KV.K.set(key,JSON.stringify(profile));
+  const body={hideCreatorCard:true,code:profile.code};
+  const hide=(o)=>call(R.account,"PATCH","/api/slp/account",{body,...o});
+  const preference=async()=> (await call(me,"GET","/api/slp/auth/me",{as:email})).json.creatorCardHidden;
+  ok("legacy accounts see the creator invitation",await preference()===false);
+  ok("the account has a dedicated preference update",typeof R.account.PATCH==="function");
+  if(R.account.PATCH){
+    ok("guest, unrelated website and stale account cannot hide the card",
+       (await hide({})).status===401&&(await hide({as:email,origin:"https://other.invalid"})).status===403&&
+       (await hide({as:email,body:{...body,code:"different"}})).status===409&&await preference()===false);
+    const saved=await hide({as:email,body:{...body,name:"changed",rotateKey:true}});
+    ok("Hide only sets one preference and the next authenticated read returns it",
+       saved.status===200&&saved.json.creatorCardHidden===true&&await preference()===true&&
+       JSON.stringify(acctOf(email))===JSON.stringify({...profile,creatorCardHidden:true}));
+    ok("repeating Hide does not erase the preference",(await hide({as:email})).status===200&&await preference()===true);
+    KV.K.delete(key);
+    ok("a stale card cannot recreate a deleted account",(await hide({as:email})).status===409&&!KV.K.has(key));
+  }
+}
+
 // ── the app's word, on the server ──
 if (AP) {
   const UA = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 SonaSLPApp/1";

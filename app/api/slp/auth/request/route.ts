@@ -10,6 +10,7 @@ import { mailConfigured } from "@/lib/mail";
 import { safeAttrib, tellCrm } from "@/lib/slpLead";
 import { rateLimit } from "@/lib/rateLimit";
 import { makeSignInCode, storeSignInCode, reviewEmail } from "@/lib/slpSignIn";
+import { sendDashboardInvite } from "@/lib/slpWelcome";
 import { linkOrigin } from "@/lib/site";
 
 export const runtime = "nodejs";
@@ -198,7 +199,7 @@ export async function POST(req: NextRequest) {
       await kvCmd(["DEL", key]);
       return NextResponse.json({ ok: false, error: "Couldn't make your sign-in code. Try again." }, { status: 503 });
     }
-    const res = await sendMagicEmail(email, link, "", { signup: true, code });
+    const res = await sendDashboardInvite(email, link, code);
     const devLink = isAdmin ? link : res.devLink;
     if (!res.sent && !devLink) await kvCmd(["DEL", key]);
     if (res.sent) await tellCrmEarly(origin, email, String(body.source || "for-slps").slice(0, 40), safeAttrib(body.attrib));

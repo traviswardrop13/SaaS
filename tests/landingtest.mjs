@@ -18,6 +18,7 @@ const ok = (name, cond, detail) => { if (!cond) fails++; console.log((cond ? "PA
 
 // What the fake routes answer, and what they were sent. charterReply null
 // means /api/charter does not answer at all.
+let signupReply = { ok: true, sent: true, code: true }, codeReply = { ok: true, fresh: true };
 let posts = [], leadReply = { ok: true, captured: true }, charterReply = null;
 const srv = createServer((req, res) => {
   const u = new URL(req.url, "http://x");
@@ -27,8 +28,8 @@ const srv = createServer((req, res) => {
     req.on("end", () => {
       posts.push({ path: u.pathname, body: JSON.parse(body || "{}") });
       const reply = u.pathname === "/api/lead" ? leadReply :
-        u.pathname === "/api/slp/auth/request" ? { ok: true, sent: true, code: true } :
-        u.pathname === "/api/slp/auth/code" ? { ok: true, fresh: true } : { ok: false, status: 410 };
+        u.pathname === "/api/slp/auth/request" ? signupReply :
+        u.pathname === "/api/slp/auth/code" ? codeReply : { ok: false, status: 410 };
       res.writeHead(reply.ok ? 200 : (reply.status || 400), { "content-type": "application/json" });
       res.end(JSON.stringify(reply));
     });
@@ -388,34 +389,21 @@ charterReply = null;
   ok("/ is the opt-in (start.html), and /plans and /checkout the plans page (for-slps.html)",
     rewrites.get("/") === "/start.html" && rewrites.get("/plans") === "/for-slps.html" && rewrites.get("/checkout") === "/for-slps.html");
   const { context, page, errors } = await fresh();
-  // A Lead fired just before the page leaves is kept in this tab, so the
-  // next page can be asked what the last one sent.
-  await page.evaluate(() => Object.defineProperty(window, "sonaTrack", { configurable: true, set() {}, get: () => (e) => {
-    window.__track.push(e);
-    const kept = JSON.parse(sessionStorage.getItem("__tracked") || "[]"); kept.push(e); sessionStorage.setItem("__tracked", JSON.stringify(kept));
-  } }));
-  // Travis: "literally just focus on grabbing the email ... just have the
-  // button be like Get Started ... your email you@example.com".
-  ok("/ has a headline, subheadline, one email box, Get Started and Lindi's review", await page.evaluate(() => {
-    const form = document.getElementById("optin");
-    return !!form && [...form.querySelectorAll("input,select")].map(el => el.id).join() === "oEmail" &&
-      document.getElementById("oGo").textContent.trim() === "Get Started" && !document.getElementById("pricing") &&
-      document.querySelector('label[for="oEmail"]').textContent.trim() === "Your email" &&
-      document.getElementById("oEmail").placeholder === "you@example.com" &&
-      document.querySelector("main h1")?.textContent.trim() === "Speech practice kids actually want to do." &&
-      document.querySelector("main .lede")?.textContent.trim() ===
-        "Send games that help kids practice their target sounds at home." &&
-      !document.getElementById("oMail") && !/Unsubscribe anytime/i.test(document.body.innerText) &&
-      document.querySelector("#heroQuote figcaption")?.textContent.includes("Lindi") &&
-      document.querySelectorAll("main section").length === 1 &&
-      !document.querySelector("header .signin, main .trust, main .point");
-  }));
-  // Travis, 25 Nov 2026: "I didn't want to change the opt-in page. Just have
-  // that be get started."
-  ok("/'s button says Get Started as written", await page.evaluate(() => {
-    const cs = getComputedStyle(document.getElementById("oGo"));
-    return cs.textTransform === "none" && parseFloat(cs.minHeight || "0") < 62;
-  }));
+  ok("/ offers just the email opt-in with the correct free access and attribution", await page.evaluate(() =>
+    document.querySelector("main h1")?.textContent.trim() === "Sona is free for SLPs." &&
+    document.querySelector("main .lede")?.textContent.trim() === "Your dashboard and unlimited family accounts. Kids say their sound to play 25 games and 36 books. See who practiced at home." &&
+    document.body.innerText.includes("Built with Rachel, MS, CF-SLP.") &&
+    document.querySelector('label[for="oEmail"]')?.textContent.trim() === "Your work email" &&
+    document.getElementById("oEmail").placeholder === "you@yourclinic.org" &&
+    document.getElementById("oGo").textContent.trim() === "Get my free dashboard" &&
+    !/trial|Sona Pro|checkout|\$\d|countdown/i.test(document.body.innerText)
+  ) && await page.locator("input:visible").count() === 1 && await page.locator("button:visible").count() === 1);
+  for (const width of [320, 390, 1280]) {
+    await page.setViewportSize({ width, height: 844 });
+    ok("/ fits at " + width, await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth &&
+      document.querySelector("#oGo").getBoundingClientRect().bottom <= innerHeight));
+  }
+  await page.setViewportSize({ width: 390, height: 844 });
   const pixel = await page.evaluate(() => (window.fbq?.queue || []).map(args => Array.from(args)));
   const init = pixel.findIndex(args => args[0] === "init");
   const quiet = pixel.findIndex(args => args[0] === "set" && args[1] === "autoConfig" && args[2] === false);
@@ -423,41 +411,51 @@ charterReply = null;
     pixel.some(args => args[0] === "track" && args[1] === "PageView"), pixel);
   posts = [];
   await page.click("#oGo");
-  ok("/: no email: asked for a valid one, nothing sent, no Lead", /valid email/.test(await page.textContent("#oErr")) && posts.length === 0 &&
+  ok("/: no email, no request or Lead", /valid email/.test(await page.textContent("#oErr")) && !posts.length &&
     (await page.evaluate(() => window.__track.length)) === 0);
-  leadReply = { ok: false, error: "A valid email is required." };
-  await page.fill("#oEmail", "sam@clinic.x");
-  await page.click("#oGo");
-  ok("/: an email the server refuses: its words on the page, no Lead, and the visitor stays", await settles(page, () => /valid email/.test(document.getElementById("oErr").textContent)) &&
-    posts.length === 1 && (await page.evaluate(() => window.__track.length)) === 0 && new URL(page.url()).pathname === "/" &&
-    (await page.textContent("#oGo")).trim() === "Get Started");
-  leadReply = { ok: true, captured: true };
-  posts = [];
   await page.fill("#oEmail", "sam@clinic.org");
-  const went = page.waitForURL((u) => u.pathname === "/plans", { timeout: 5000 }).then(() => true, () => false);
-  await page.click("#oGo");
-  const arrived = await went;
-  const url = new URL(page.url());
-  const tracked = arrived ? await page.evaluate(() => sessionStorage.getItem("__tracked")) : null;
-  ok("/: an accepted email is the lead (role slp, the ad's tags flat) and fires Lead once, with nothing attached",
-    posts.length === 1 && posts[0].path === "/api/lead" && posts[0].body.email === "sam@clinic.org" && posts[0].body.role === "slp" &&
-    posts[0].body.source === "fb" && posts[0].body.utm_campaign === "launch" && posts[0].body.fbclid === "abc123" && tracked === '["Lead"]', { posts, tracked });
-  ok("…then goes on to /plans with the ad's tags, never the email in the address", arrived && url.searchParams.get("utm_campaign") === "launch" &&
-    url.searchParams.get("fbclid") === "abc123" && !/sam|clinic\.org/.test(url.href), url.href);
-  ok("/plans: no email box (26 Nov 2026); the email waits in this tab", (await page.$("#fEmail")) === null &&
-    (await page.evaluate(() => sessionStorage.getItem("sona.optin.email"))) === "sam@clinic.org");
+  for (const reply of [{ ok: false, error: "A valid email is required." }, { ok: true, sent: false }, { ok: false, status: 429 }]) {
+    posts = [];
+    signupReply = reply;
+    await page.click("#oGo");
+    ok("/: no false confirmation or Lead on refusal, unsent mail or rate limit", await settles(page, () =>
+      document.getElementById("oErr").textContent && !document.getElementById("oGo").disabled) &&
+      posts.length === 1 && await page.evaluate(() => !window.__track.length && !document.body.innerText.includes("Check your email.")) &&
+      new URL(page.url()).pathname === "/");
+  }
+  signupReply = { ok: true, sent: true, code: true };
   posts = [];
-  await page.evaluate(watchLeaving, true);
-  await page.click("#fGo");
-  const leftOpt = await settles(page, () => window.__left.length === 1) ? (await page.evaluate(() => window.__left))[0] : null;
-  ok("/plans after opt-in opens the dashboard without checkout or conversion events",
-    leftOpt?.to === origin + "/slps" && !leftOpt.track.length && !posts.length, { leftOpt, posts });
-  // Open Sign in from /plans in this same tab after observing the intercepted CTA.
-  await page.click("header .signin");
-  await page.waitForURL(origin + "/slp-login.html");
-  ok("the work email is available to sign in, absent from the URL and cleared from session storage",
-    await page.inputValue("#email") === "sam@clinic.org" && !page.url().includes("sam") &&
-    await page.evaluate(() => !sessionStorage.getItem("sona.optin.email")));
+  await page.evaluate(() => {
+    window.__track = [];
+    Object.defineProperty(window, "sonaTrack", { get: () => (...args) => window.__track.push(args) });
+    const f = document.querySelector("#optin");
+    f.requestSubmit(); f.requestSubmit();
+  });
+  await page.waitForSelector("#oCode");
+  ok("/: one signup sends the campaign and fires one parameter-free Lead on success",
+    posts.length === 1 && posts[0].path === "/api/slp/auth/request" && posts[0].body.email === "sam@clinic.org" &&
+    posts[0].body.flow === "free-dashboard" && posts[0].body.wantCode === true && posts[0].body.source === "fb" &&
+    posts[0].body.attrib?.utm_campaign === "launch" && posts[0].body.attrib?.fbclid === "abc123" &&
+    await page.evaluate(() => JSON.stringify(window.__track) === '[["Lead"]]'), posts);
+  ok("/: exact confirmation stays on page, no email stored or redirected", await page.evaluate(() =>
+    location.pathname === "/" && !location.href.includes("sam") && !sessionStorage.getItem("sona.optin.email") &&
+    document.body.innerText.includes("Check your email. Your dashboard link is on its way.")));
+  await page.route(origin + "/slps", route => route.fulfill({ contentType: "text/html", body: "<title>Dashboard</title>" }));
+  codeReply = { ok: false, error: "Try again." };
+  await page.fill("#oCode", "008080");
+  await page.click("#verify");
+  ok("a wrong code can be retried without sending another email", await settles(page, () =>
+    document.getElementById("codeErr").textContent && !document.getElementById("verify").disabled) &&
+    posts.length === 2 && posts[1].path === "/api/slp/auth/code");
+  codeReply = { ok: true, fresh: true };
+  await page.fill("#oCode", "012 345");
+  await page.click("#verify");
+  await page.waitForURL(origin + "/slps");
+  ok("a formatted leading-zero code opens the dashboard directly", posts.length === 3 &&
+    posts[2].body.email === "sam@clinic.org" && posts[2].body.code === "012345" && posts[2].path === "/api/slp/auth/code");
+  posts = [];
+  await page.goto(origin + "/slp-login.html");
+  await page.fill("#email", "sam@clinic.org");
   await page.click("#send");
   await page.waitForSelector("#code");
   ok("requesting a sign-in code does not sign the therapist in or start a purchase",
@@ -473,23 +471,75 @@ charterReply = null;
   ok("/: no page errors", errors.length === 0, errors);
   await context.close();
 }
-// ── the opt-in when the server can't take the lead: no Lead, still the plans ──
 {
-  const { context, page, errors } = await fresh();
-  leadReply = { ok: false, status: 429, error: "Too many tries." };
-  posts = [];
-  await page.fill("#oEmail", "sam@clinic.org");
-  const went = page.waitForURL((u) => u.pathname === "/plans", { timeout: 5000 }).then(() => true, () => false);
+  const { context, page, errors } = await fresh({ path: "/creators", viewport: { width: 320, height: 740 } });
+  ok("the creator page is public, phone-friendly and indexable", rewrites.get("/creators") === "/creators.html" &&
+    await page.evaluate(() => document.querySelector('link[rel="canonical"]')?.href === "https://www.speaksona.com/creators" &&
+      !document.querySelector('meta[name="robots"][content*="noindex"]') && document.documentElement.scrollWidth <= innerWidth &&
+      document.body.innerText.includes("Creator Program") && !window.fbq));
+  const application = "https://docs.google.com/forms/d/e/1FAIpQLSdsarxdJ-h3kwr5xb7pLTH_HYlXoCL4hBs8SaTdByfAhoWPIA/viewform";
+  ok("the page quotes the form and links to the correct application", await page.evaluate(url => {
+    const link = document.querySelector("#apply");
+    return document.querySelector(".lede").textContent.trim() === "Get paid $2 for every 1,000 views on your Sona videos. Takes 2 minutes to apply. We'll reply within a week." &&
+      link.textContent.trim() === "Apply" && link.target === "_blank" && link.relList.contains("noopener") && link.relList.contains("noreferrer") && link.href === url;
+  }, application));
+  await context.route(application, route => route.fulfill({ contentType: "text/html", body: "<title>Application</title>" }));
+  const [form] = await Promise.all([context.waitForEvent("page", { timeout: 5000 }), page.click("#apply")]);
+  await form.waitForURL(application);
+  ok("Apply opens the form in a new tab without passing the dashboard session", new URL(page.url()).pathname === "/creators" &&
+    await form.evaluate(() => !window.opener && !document.referrer));
+  ok("/creators: no page errors", errors.length === 0, errors);
+  await context.close();
+}
+// Model the public domains as separate hosts. An auth cookie on www cannot
+// sign in to app. Fake all network traffic and inspect the browser cookie jar.
+{
+  const context = await browser.newContext();
+  const page = await context.newPage();
+  const www = "https://www.speaksona.com", app = "https://app.speaksona.com";
+  let host = "";
+  await context.route("**/*", route => {
+    const req = route.request(), url = new URL(req.url());
+    if (req.url() === www + "/") return route.fulfill({ path: ROOT + "/start.html" });
+    if (req.url() === www + "/api/slp/auth/request") return route.fulfill({ json: { ok: true, sent: true, code: true } });
+    if (url.pathname === "/api/slp/auth/code") {
+      const headers = { "Access-Control-Allow-Origin": www, "Access-Control-Allow-Credentials": "true",
+        "Access-Control-Allow-Methods": "POST", "Access-Control-Allow-Headers": "Content-Type" };
+      if (req.method() === "OPTIONS") return route.fulfill({ status: 204, headers });
+      host = url.origin;
+      return route.fulfill({ headers: { ...headers, "Set-Cookie": "slp_session=example; Secure; HttpOnly; SameSite=Lax; Path=/" }, json: { ok: true } });
+    }
+    if (url.pathname === "/slps") return route.fulfill({ contentType: "text/html", body: "<title>Dashboard</title>" });
+    return route.abort();
+  });
+  await page.goto(www + "/");
+  await page.fill("#oEmail","sam@clinic.org");
   await page.click("#oGo");
-  ok("/: a lead the server couldn't take (429) still reaches the free dashboard page",
-    await went && posts.length === 1);
-  leadReply = { ok: true, captured: true };
-  posts = [];
-  await page.evaluate(watchLeaving, true);
-  await page.click("#fGo");
-  ok("…and opening the dashboard still fires no Lead", await settles(page, () => window.__left.length === 1) &&
-    await page.evaluate(() => window.__left[0].track.length === 0) && !posts.length);
-  ok("…no page errors", errors.length === 0, errors);
+  await page.fill("#oCode", "012345");
+  await page.click("#verify");
+  await page.waitForURL("**/slps", { timeout: 5000 }).catch(() => {});
+  ok("www sign-in opens app with its own host-only session", host === app && page.url() === app + "/slps" &&
+    (await context.cookies(app)).some(c => c.name === "slp_session") &&
+    !(await context.cookies(www)).some(c => c.name === "slp_session"), { host, url: page.url() });
+  await context.close();
+}
+// Both iPhone shells may open the marketing root on launch.
+for (const slp of [false, true]) {
+  const context = await browser.newContext({ userAgent: slp ? "iPhone SonaSLPApp/1" : "iPhone" });
+  await context.addInitScript(() => { window.Capacitor = { isNativePlatform: () => true }; });
+  const page = await context.newPage();
+  const target = slp ? "/slp.html" : "/today.html";
+  const requests = [];
+  await page.route("**/*", route => {
+    const url = new URL(route.request().url());
+    if (url.origin !== origin) return route.abort();
+    if (url.pathname === "/") return route.continue();
+    if (url.pathname.startsWith("/api/")) requests.push(url.pathname);
+    return route.fulfill({ contentType: "text/html", body: "<title>App</title>" });
+  });
+  await page.goto(origin + "/", { waitUntil: "commit" });
+  await page.waitForURL(origin + target);
+  ok("iPhone shell opens " + target + " without contacting signup", !requests.length);
   await context.close();
 }
 // ── the old clinician address lands on the homepage, campaign kept ──
@@ -499,7 +549,7 @@ charterReply = null;
   const url = new URL(page.url());
   ok("/for-slps: lands on the homepage at / (the opt-in) with the campaign parameters", url.pathname === "/" &&
     url.searchParams.get("utm_campaign") === "launch" && url.searchParams.get("fbclid") === "abc123" &&
-    (await page.textContent("#oGo")).trim() === "Get Started", url.href);
+    (await page.textContent("#oGo")).trim() === "Get my free dashboard", url.href);
   ok("/for-slps: no page errors", errors.length === 0, errors);
   await context.close();
 }

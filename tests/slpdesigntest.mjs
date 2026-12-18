@@ -89,6 +89,12 @@ const server = createServer((req,res) => {
     if(u.pathname==="/api/slp/plan"&&req.method==="GET"){planReads.push(u.search);return failPlan?json({ok:false,error:"Temporary plan failure"},503):json(PLAN);}
     if(u.pathname==="/api/charter"&&req.method==="GET"){charterReads.push(1);return json({ok:false},404);}
     if(u.pathname==="/api/slp/team"&&req.method==="GET"){teamReads.push(u.search);return json(TEAM);}
+    if(u.pathname==="/api/slp/account"&&req.method==="PATCH"){
+      writes.push({method:req.method,path:u.pathname,body:b});
+      if(b.hideCreatorCard!==true||b.code!==ACCT.code)return json({ok:false},409);
+      ACCT={...ACCT,creatorCardHidden:true};
+      return json({ok:true,creatorCardHidden:true});
+    }
     if(u.pathname.startsWith("/api/")&&req.method==="POST"){
       if(u.pathname==="/api/slp/self"){writes.push({method:req.method,path:u.pathname,body:b});return json({ok:true,sent:true});}
       if(u.pathname==="/api/slp/team"){writes.push({method:req.method,path:u.pathname,body:b});if(teamReply)return json(teamReply.body,teamReply.status);return json(b.action==="add"?{ok:true,sent:true,resent:b.email==="new@brightsteps.example"}:b.action==="remove"?{ok:true,removed:true}:{ok:true,left:true});}
@@ -127,6 +133,55 @@ async function open(hash="#today",width=1440,rejectClipboard=false,previewFeatur
 const names=pg=>pg.locator("#clTable tbody .name").allTextContents();
 async function run(name,fn){try{await fn();}catch(e){ok(name+" did not throw",false,String(e.message).slice(0,200));}}
 try {
+  await run("Today Creator Program",async()=>{
+    const ctx=await browser.newContext({viewport:{width:390,height:844},deviceScaleFactor:2});
+    const pg=await ctx.newPage();
+    const url="http://127.0.0.1:"+PORT+"/slp.html#today";
+    const ready=async()=>{await pg.goto(url);await pg.waitForSelector("#todayBody .week-summary");};
+    try {
+      await ready();
+      const link=pg.locator("#page-today #creatorLink");
+      ok("one small invitation appears on Today",await link.count()===1&&await link.isVisible());
+      if(!await link.count())return;
+      ok("the Creator Program link has the requested copy and never sends a referral or account identifier",
+        (await link.textContent()).replace(/\s+/g," ").trim()==="Want to get paid to post about Sona? Join the Creator Program →"&&
+        await link.getAttribute("href")==="/creators"&&await link.getAttribute("target")==="_blank"&&
+        /noreferrer/.test(await link.getAttribute("rel")));
+      if(process.env.SLP_CREATOR_SHOT){
+        await pg.evaluate(()=>document.fonts.ready);
+        await pg.screenshot({path:process.env.SLP_CREATOR_SHOT,animations:"disabled"});
+      }
+      await pg.emulateMedia({media:"print"});
+      ok("no promotion in printed caseload material",!await link.isVisible());
+      await pg.emulateMedia({media:"screen"});
+      await pg.evaluate(()=>location.hash="#caseload");
+      await pg.waitForSelector("#page-caseload.active");
+      ok("the invitation remains on Today only",!await link.isVisible());
+      await pg.evaluate(()=>location.hash="#today");
+      await link.waitFor();
+      const hide=pg.locator("#creatorHide");
+      await pg.route("**/api/slp/account",route=>route.fulfill({status:503,json:{ok:false}}),{times:1});
+      await hide.click();
+      await pg.waitForSelector("#toast.visible");
+      ok("a failed save permits retry",await hide.isEnabled()&&await link.isVisible());
+      await hide.click();
+      await link.waitFor({state:"hidden"});
+      ok("Hide changes one preference for the active account",ACCT.creatorCardHidden&&
+        writes.filter(w=>w.method==="PATCH"&&w.body.hideCreatorCard===true).length===1);
+      await pg.reload();
+      await pg.waitForSelector("#todayBody .week-summary");
+      ok("Hide survives reloading",!await link.isVisible());
+      ACCT={...acct,email:"other@example.com",code:"different-clinic"};
+      DATA={kids:[],invites:[]};
+      await pg.addInitScript(()=>Object.defineProperty(navigator,"userAgent",{value:"Mobile SonaSLPApp/1"}));
+      await pg.reload();
+      await pg.waitForSelector("#todayBody .empty");
+      ok("another clinician with an empty roster sees it in the app and opens the public site",
+        await link.isVisible()&&await link.getAttribute("href")==="https://www.speaksona.com/creators");
+    } finally {
+      ACCT=acct;DATA=fixture();writes.length=0;await ctx.close();
+    }
+  });
   await run("Caseload filters",async()=>{
     DATA=fixture();failRoster=false;
     const {ctx,pg}=await open("#caseload");

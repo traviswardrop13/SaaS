@@ -657,10 +657,11 @@ if (A) {
     /function err\(msg\)[\s\S]{0,200}scrollIntoView/.test(start) &&
     /res.status === 400\) \{ busy\(false\); err\(/.test(handler));
   ok("one Lead is sent only for an email the server accepted",
-    /if \(j && j.ok === true\) \{[\s\S]{0,200}sonaTrack\("Lead"\)/.test(handler) &&
+    /if \(res.ok && j && j.ok === true && j.sent === true\) \{[\s\S]{0,200}sonaTrack\("Lead"\)/.test(handler) &&
     (handler.match(/sonaTrack\(/g) || []).length === 1 && !/sonaTrack\("Lead"\)/.test(plans));
   ok("the clinician homepage and plans page offer the same free access",
-    [start, plans].every(page => page.includes("Free for you and every family you work with.") &&
+    start.includes("Sona is free for SLPs.") && start.includes("unlimited family accounts") &&
+    plans.includes("Free for you and every family you work with.") && [start, plans].every(page =>
       !/Sona Pro|start a trial|\/api\/slp\/(?:checkout|buy|plan)\b/i.test(page)));
   ok("the plans page leads directly to a dashboard or sign-in",
     /href="\/slps"/.test(plans) && /href="\/slp-login.html"/.test(plans));

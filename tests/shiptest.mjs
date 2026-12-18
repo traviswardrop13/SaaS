@@ -141,7 +141,7 @@ ok("there are pages for the glob to cover", pages.length > 20, String(pages.leng
     /rel="canonical" href="https:\/\/www\.speaksona\.com\/"/.test(start) &&
     /og:url" content="https:\/\/www\.speaksona\.com\/"/.test(start));
   ok("every landing route revalidates (a rewritten path is not on the list read from disk)",
-    ["/", "/plans", "/checkout", "/blackfriday", "/blackfriday/plans", "/discount", "/for-parents"].every((r) => new RegExp('source: "' + r.replace(/\//g, "\\/") + '", headers: noStore').test(code)));
+    ["/", "/plans", "/checkout", "/blackfriday", "/blackfriday/plans", "/discount", "/for-parents", "/creators"].every((r) => new RegExp('source: "' + r.replace(/\//g, "\\/") + '", headers: noStore').test(code)));
 
   // A LINK WITH NO CARD IS A GREY BOX. The pages are static and inherit
   // nothing from app/layout.tsx, so each carries its own.
@@ -191,7 +191,7 @@ ok("there are pages for the glob to cover", pages.length > 20, String(pages.leng
   const pAbove = pShown.slice(0, pShown.indexOf("<footer"));
   const pFooter = (pShown.match(/<footer[\s\S]*?<\/footer>/) || [""])[0];
   ok("…and its one link to the clinician side is the footer's 'For speech therapists' — nothing above the footer, no sign-in",
-    !/href="\/(for-slps|slp-login|slp\b|slps\b)/.test(pAbove) && (pFooter.match(/href="\/"/g) || []).length === 1 &&
+    !/href="\/(creators|for-slps|slp-login|slp\b|slps\b)/.test(pAbove) && (pFooter.match(/href="\/"/g) || []).length === 1 &&
     /<a href="\/">For speech therapists<\/a>/.test(pFooter) && !/href="\/(slp-login|slp\b|slps\b)/.test(pShown));
   const pForm = (parents.match(/<form class="signup" id="signup"[\s\S]*?<\/form>/) || [""])[0];
   ok("the parent page's one form: an email, one button, no 'I'm a…' and no name",
@@ -314,7 +314,7 @@ ok("there are pages for the glob to cover", pages.length > 20, String(pages.leng
     (slps.match(/<a\b[^>]*href="\/for-parents"/g) || []).length === 1);
   for (const page of ["for-slps.html", "start.html", "slp-login.html"]) {
     const html = readFileSync(APP + "/public/" + page, "utf8").replace(/<!--[\s\S]*?-->/g, "");
-    ok(page + " explains free access to therapists and families", html.includes("Free for you and every family you work with."));
+    ok(page + " explains free access to therapists and families", page === "start.html" ? html.includes("Sona is free for SLPs.") && html.includes("unlimited family accounts") : html.includes("Free for you and every family you work with."));
     ok(page + " has no price, checkout or paid plan", !/Sona Pro\b|Sona Clinic|checkout|Stripe|start=trial|free trial|\$\s*\d|\/api\/slp\/plan\b/i.test(html));
   }
   ok("both dashboard links are available without scripts", (slps.match(/href="\/slps">Open my free dashboard<\/a>/g) || []).length === 2);
@@ -361,8 +361,8 @@ ok("there are pages for the glob to cover", pages.length > 20, String(pages.leng
   // as a clinician (role "slp", through /onboarding.html?slp=1, which nothing
   // links to) and never in the iPhone app.
   // parents.html is checked above: exactly one footer link, nothing else.
-  const CLIN = new Set(["for-slps.html", "start.html", "bf.html", "discount.html", "slp.html", "slp-login.html", "settings.html", "parents.html"]);
-  const TO_CLIN = /href=["'](https?:\/\/(www\.)?speaksona\.com)?\/(for-slps|slp-login|slps\b|slp\.html|slp["'?#])/;
+  const CLIN = new Set(["for-slps.html", "start.html", "creators.html", "bf.html", "discount.html", "slp.html", "slp-login.html", "settings.html", "parents.html"]);
+  const TO_CLIN = /href=["'](https?:\/\/(www\.)?speaksona\.com)?\/(creators|for-slps|slp-login|slps\b|slp\.html|slp["'?#])/;
   const fam = pages.filter((f) => !CLIN.has(f) && TO_CLIN.test(strip(readFileSync(APP + "/public/" + f, "utf8"))))
     .concat(["app/families/page.tsx", "app/terms/page.tsx", "app/support/page.tsx", "app/privacy/page.tsx", "app/layout.tsx", "lib/nurture.ts", "lib/report.ts", "lib/revenuecat.ts"]
       .filter((f) => existsSync(APP + "/" + f) && TO_CLIN.test(strip(readFileSync(APP + "/" + f, "utf8")))));
@@ -380,7 +380,7 @@ ok("there are pages for the glob to cover", pages.length > 20, String(pages.leng
   const urls = (readFileSync(APP + "/app/sitemap.ts", "utf8").match(/url: `\$\{BASE\}[^`]*`/g) || []).map((u) => u.slice(13, -1));
   ok("the sitemap starts at the root", urls[0] === "/", urls.join(" "));
   ok("…lists /for-parents second and excludes private, noindex and app pages",
-    urls.length > 1 && urls[1] === "/for-parents" && urls.every((u) => ["/", "/for-parents", "/privacy.html", "/terms"].includes(u)), urls.join(" "));
+    urls.includes("/creators") && urls[1] === "/for-parents" && urls.every((u) => ["/", "/for-parents", "/creators", "/privacy.html", "/terms"].includes(u)), urls.join(" "));
 
   // llms.txt: what an AI assistant reads about Sona. Everything the route can
   // send is its string literals, so the whole file is scanned, comments out.

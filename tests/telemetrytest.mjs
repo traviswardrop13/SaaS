@@ -156,21 +156,17 @@ const ok = (n, p, extra) => { if (!p) fails++; console.log((p ? "PASS " : "FAIL 
   ok("…with no parameters, and never CompleteRegistration", /sonaTrack\("Lead"\); \} catch/.test(pgo) && !/CompleteRegistration/.test(parents));
   ok("…and the ad's own click id rides along with the lead", /"fbclid"/.test(parents) && /utm_content/.test(parents) && /\}, attrib\)\)/.test(parents));
 
-  // THE OPT-IN AT / (GHLEXIT1, 24 Nov 2026): the clinician ads land on it,
-  // so it carries the pixel, with Meta's form reading off; its Lead fires only
-  // once /api/lead said yes, with no parameters; and the email moves to the
-  // plans page in this tab's sessionStorage, never in an address.
+  // The auth request forwards the signed SLP lead. Only accepted mail fires Lead.
   const start = readFileSync(ROOT + "/start.html", "utf8");
   const startPixel = (start.match(/<script\b[^>]*\bsrc="\/pixel\.js"[^>]*>/) || [""])[0];
   ok("the opt-in at /, where the clinician ads land, loads the pixel with Meta's form reading off",
     !!startPixel && /\bdata-autoconfig="off"/.test(startPixel));
   const sgo = start.slice(start.indexOf("function go()"));
-  ok("…and fires Lead only after /api/lead accepted the email, with no parameters, never CompleteRegistration",
-    sgo.indexOf("if (j && j.ok === true) {") > 0 && sgo.indexOf('sonaTrack("Lead")') > sgo.indexOf("if (j && j.ok === true) {") &&
-    /sonaTrack\("Lead"\); \} catch/.test(sgo) && !/CompleteRegistration/.test(start));
-  ok("…and the email goes on in sessionStorage, never in the address: the plans page is /plans plus the ad's own tags",
-    /sessionStorage\.setItem\("sona\.optin\.email", email\)/.test(sgo) && /function toPlans\(\) \{ location\.assign\("\/plans" \+ location\.search\); \}/.test(start) &&
-    !/assign\([^)]*email/.test(start) && /"fbclid"/.test(start) && /utm_content/.test(start));
+  const success = sgo.indexOf("if (res.ok && j && j.ok === true && j.sent === true) {");
+  ok("…and fires Lead only after the email was sent, with no parameters", success > 0 &&
+    sgo.indexOf('sonaTrack("Lead")') > success && /sonaTrack\("Lead"\); \} catch/.test(sgo) && !/CompleteRegistration/.test(start));
+  ok("…and keeps credentials out of storage, the URL and the pixel", !/sessionStorage|localStorage|assign\([^)]*email/.test(start) &&
+    /"fbclid"/.test(start) && /utm_content/.test(start) && /location\.replace\(dashboardOrigin \+ "\/slps"\)/.test(start));
 
   for (const page of ["bf.html", "discount.html"]) {
     ok(page + " only redirects without a tracking pixel", !/pixel\.js|sonaTrack/.test(readFileSync(ROOT + "/" + page, "utf8")));
@@ -212,7 +208,7 @@ const ok = (n, p, extra) => { if (!p) fails++; console.log((p ? "PASS " : "FAIL 
   ok("the landing page captures the ad's own click id, not just utm_source",
     /"fbclid"/.test(slps) && /utm_campaign/.test(slps) && /utm_content/.test(slps),
     "several creatives run at once; 'an SLP signed up' is only useful with which ad");
-  ok("…and they ride along with the opt-in", /lead\[k\] = attrib\[k\]/.test(slps));
+  ok("…and they ride along with the opt-in", /attrib: attrib/.test(slps) && /role: "slp", \.\.\.attrib/.test(req) && req.includes("/api/lead"));
 
   // ALLOW-LIST, the lesson /api/lead's safeLead already paid for: these
   // arrive from a query string a stranger controls, and a deny-list is how

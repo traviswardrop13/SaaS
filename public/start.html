@@ -23,21 +23,21 @@
 })();
   </script>
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <title>Speech practice kids actually want to do. | Sona for speech therapists</title>
-  <meta name="description" content="Speech practice games for SLPs and SLPAs: kids say their sound to play. Use Sona in your sessions, then send it home as homework. Built with Rachel, MS, CF-SLP, a pediatric speech-language pathologist in her clinical fellowship." />
+  <title>Sona is free for SLPs.</title>
+  <meta name="description" content="Your dashboard and unlimited family accounts. Kids say their sound to play 25 games and 36 books. See who practiced at home." />
   <link rel="canonical" href="https://www.speaksona.com/" />
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="Sona" />
   <meta property="og:url" content="https://www.speaksona.com/" />
-  <meta property="og:title" content="Speech practice kids actually want to do." />
-  <meta property="og:description" content="Send games that help kids practice their target sounds at home." />
+  <meta property="og:title" content="Sona is free for SLPs." />
+  <meta property="og:description" content="Your dashboard and unlimited family accounts. Kids say their sound to play 25 games and 36 books. See who practiced at home." />
   <meta property="og:image" content="https://speaksona.com/og-slp.png?v=7" />
   <meta property="og:image:width" content="1200" />
   <meta property="og:image:height" content="630" />
   <meta property="og:image:alt" content="Sona for speech therapists." />
   <meta name="twitter:card" content="summary_large_image" />
-  <meta name="twitter:title" content="Speech practice kids actually want to do." />
-  <meta name="twitter:description" content="Send games that help kids practice their target sounds at home." />
+  <meta name="twitter:title" content="Sona is free for SLPs." />
+  <meta name="twitter:description" content="Your dashboard and unlimited family accounts. Kids say their sound to play 25 games and 36 books. See who practiced at home." />
   <meta name="twitter:image" content="https://speaksona.com/og-slp.png?v=7" />
 
   <link rel="icon" type="image/png" href="/favicon.png?v=2" />
@@ -46,7 +46,7 @@
   <meta name="theme-color" content="#fff8e7" />
 
   <link href="/fonts.css" rel="stylesheet">
-  <link href="/for-slps.css" rel="stylesheet">
+  <link href="/clinician-landing.css" rel="stylesheet">
 
   <!-- THE AD LANDS HERE, SO THE PIXEL BELONGS HERE (tests/telemetrytest.mjs
        holds the list of pages that may load it). Meta's automatic form
@@ -56,64 +56,36 @@
   <script src="/analytics.js"></script>
 </head>
 <body>
-
-<header>
-  <div class="wrap hbar">
-    <a class="brand" href="/" aria-label="Sona">
-      <img src="/assets/site/echo.webp" alt="" width="42" height="42">
-      <b>Sona</b>
-    </a>
-  </div>
-</header>
-
 <main>
-<section class="hero-band optin-hero">
-  <div class="wrap hero hero-q">
-  <div class="hero-intro">
-    <p class="hero-tag">For pediatric SLPs and SLPAs</p>
-    <h1>Speech practice kids actually want to do.</h1>
-    <p class="lede">Send games that help kids practice their target sounds at home.</p>
-    <p class="free-access">Free for you and every family you work with.</p>
-  </div>
+  <img class="echo" src="/assets/crafted/echo-welcome.webp" width="130" height="130" alt="" fetchpriority="high">
+  <h1>Sona is free for SLPs.</h1>
+  <p class="lede">Your dashboard and unlimited family accounts. Kids say their sound to play 25 games and 36 books. See who practiced at home.</p>
+  <p class="byline"><img src="/assets/rachel-wardrop-profile.jpg" width="36" height="36" alt="">Built with Rachel, MS, CF-SLP.</p>
 
-  <div class="hero-r" aria-hidden="true">
-    <div class="hero-halo"></div>
-    <div class="hero-game">
-      <img src="/assets/site/slice.webp" width="712" height="1388" alt="">
-    </div>
-    <img class="mascot" src="/assets/site/echo.webp" width="458" height="458" alt="" fetchpriority="high">
-    <span class="spark spark-top">✦</span>
-    <span class="spark spark-low">✦</span>
-  </div>
+  <form id="optin" method="post" novalidate>
+    <label for="oEmail">Your work email</label>
+    <input id="oEmail" type="email" inputmode="email" autocomplete="email" autocapitalize="none" spellcheck="false" maxlength="120" placeholder="you@yourclinic.org" aria-describedby="oErr" required>
+    <div class="error" id="oErr" role="alert"></div>
+    <button class="btn" id="oGo" type="submit">Get my free dashboard</button>
+    <p class="note">We’ll email your sign-in link, a setup tip and a Creator Program invite. Unsubscribe anytime.</p>
+    <noscript>Turn on JavaScript to get your dashboard link.</noscript>
+  </form>
 
-  <div class="hero-l">
-    <form class="signup" id="optin" novalidate>
-      <div class="form-field" id="oField">
-        <label for="oEmail">Your email</label>
-        <input id="oEmail" type="email" inputmode="email" autocomplete="email" placeholder="you@example.com" required />
-      </div>
-      <button class="btn" id="oGo" type="submit">Get Started</button>
-      <div class="serr" id="oErr" role="alert"></div>
-    </form>
-  </div>
-
-  <figure class="hero-quote" id="heroQuote">
-    <div class="stars" aria-label="5 out of 5 stars">★★★★★</div>
-    <p class="qt">Makes practicing fun!</p>
-    <blockquote><p>This app has been so helpful for my 3 year old. She has improved so much&hellip;</p></blockquote>
-    <figcaption><b>Lindi</b>, parent &middot; App Store review</figcaption>
-  </figure>
-
-  </div>
-</section>
-
+  <form class="ph-no-capture" id="confirmation" method="post" hidden novalidate>
+    <h2 tabindex="-1" id="sent">Check your email. Your dashboard link is on its way.</h2>
+    <label for="oCode">Or enter your 6-digit code here</label>
+    <input id="oCode" autocomplete="one-time-code" inputmode="numeric" type="text" maxlength="12" aria-describedby="codeErr" required>
+    <div class="error" id="codeErr" role="alert"></div>
+    <button class="btn" id="verify" type="submit">Open dashboard</button>
+    <button id="change" type="button">Use a different email</button>
+  </form>
 </main>
-
-<footer class="wrap">
-  <div class="d">Sona is an at-home speech practice tool. It is not a diagnosis, evaluation, or substitute for professional care.</div>
-  <div class="links"><a href="mailto:hello@speaksona.com?subject=Sona">Email us</a><a href="/privacy.html">Privacy</a><a href="/terms">Terms</a><a href="/for-parents">For parents</a></div>
+<footer>
+  <a href="mailto:hello@speaksona.com">Email us</a>
+  <a href="/privacy.html">Privacy</a>
+  <a href="/terms">Terms</a>
+  <a href="/for-parents">For parents</a>
 </footer>
-
 <script>
   (function () {
     if (window.__sonaFamilyRedirect) return;
@@ -128,55 +100,89 @@
       ["utm_source", "utm_medium", "utm_campaign", "utm_content", "utm_term", "fbclid"].forEach(function (k) {
         var v = q.get(k); if (v) attrib[k] = clean(v);
       });
-      attrib.referrer = clean(document.referrer, 200);
+      attrib.referrer = document.referrer ? clean(new URL(document.referrer).hostname, 200) : "";
       attrib.landing = clean(location.pathname, 120);
       if (attrib.utm_source) src = attrib.utm_source.replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 30) || src;
     } catch (e) {}
 
-    // An email typed earlier in this tab (sessionStorage, never the address bar).
-    try {
-      var kept = sessionStorage.getItem("sona.optin.email");
-      if (kept && !$("oEmail").value && /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(kept)) $("oEmail").value = kept;
-    } catch (e) {}
+    var sentTo = "";
+    // Keep the dashboard session on app, including when starting on www.
+    var dashboardOrigin = location.origin === "https://www.speaksona.com" || location.origin === "https://speaksona.com"
+      ? "https://app.speaksona.com" : "";
+    function post(path, data) {
+      return fetch(path, {
+        method: "POST", credentials: "include", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data)
+      }).then(function (r) {
+        return r.json().then(function (j) { return { ok: r.ok, status: r.status, j: j }; });
+      });
+    }
 
-    var LABEL = "Get Started";
     function err(msg) {
       var e = $("oErr"); e.textContent = msg;
-      try { e.scrollIntoView({ block: "nearest", behavior: "smooth" }); } catch (x) { e.scrollIntoView(false); }
+      e.scrollIntoView({ block: "nearest" });
     }
-    function busy(on) { $("oGo").disabled = on; $("oGo").textContent = on ? "One moment…" : LABEL; }
-
-    // Keep campaign tags in the URL and the sign-in email in this tab only.
-    function toPlans() { location.assign("/plans" + location.search); }
+    function busy(on) {
+      $("oEmail").readOnly = $("oGo").disabled = on;
+      $("oGo").textContent = on ? "Sending…" : "Get my free dashboard";
+    }
 
     function go() {
-      if ($("oGo").disabled) return;
-      var email = (($("oEmail").value) || "").trim();
+      if ($("oGo").disabled || sentTo) return;
+      var email = $("oEmail").value.trim();
       $("oErr").textContent = "";
-      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) { err("Enter a valid email."); $("oEmail").focus(); return; }
-      try { sessionStorage.setItem("sona.optin.email", email); } catch (e) {}
+      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) {
+        err("Enter a valid email."); $("oEmail").focus(); return;
+      }
       busy(true);
-      var lead = { email: email, role: "slp", source: src };
-      for (var k in attrib) if (Object.prototype.hasOwnProperty.call(attrib, k)) lead[k] = attrib[k];
-      fetch("/api/lead", {
-        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(lead),
-      }).then(function (r) {
-        return r.json().catch(function () { return null; }).then(function (j) { return { status: r.status, j: j }; });
+      // The server forwards this signup to /api/lead, including the ad tags.
+      post("/api/slp/auth/request", {
+        email: email, flow: "free-dashboard", wantCode: true, source: src, attrib: attrib
       }).then(function (res) {
         var j = res.j;
-        if (j && j.ok === true) {
-          // THE LEAD, only once the server has the email, with no parameters.
+        if (res.ok && j && j.ok === true && j.sent === true) {
           try { if (window.sonaTrack) sonaTrack("Lead"); } catch (e) {}
-          setTimeout(toPlans, 350);
+          sentTo = email;
+          $("optin").hidden = true;
+          $("confirmation").hidden = false;
+          $("sent").focus();
           return;
         }
         if (res.status === 400) { busy(false); err((j && j.error) || "Enter a valid email."); return; }
-        // Too many tries, or the server had trouble: no Lead, but nobody is
-        // kept from the plans by our hiccup.
-        toPlans();
-      }).catch(function () { toPlans(); });
+        busy(false);
+        err(res.status === 429 ? "Too many requests. Please try again in an hour." : "We couldn’t send the email. Please try again.");
+      }).catch(function () {
+        busy(false); err("We couldn’t reach Sona. Check your connection and try again.");
+      });
     }
     $("optin").addEventListener("submit", function (e) { e.preventDefault(); go(); });
+
+    $("change").addEventListener("click", function () {
+      sentTo = "";
+      $("oCode").value = $("codeErr").textContent = "";
+      $("confirmation").hidden = true;
+      $("optin").hidden = false;
+      busy(false);
+      $("oEmail").select();
+    });
+    $("confirmation").addEventListener("submit", function (e) {
+      e.preventDefault();
+      if ($("verify").disabled || !sentTo) return;
+      var code = $("oCode").value.replace(/[\s-]/g, "");
+      if (!/^\d{6}$/.test(code)) {
+        $("codeErr").textContent = "Enter all 6 digits from your email."; $("oCode").focus(); return;
+      }
+      $("codeErr").textContent = "";
+      $("verify").disabled = $("change").disabled = $("oCode").readOnly = true;
+      function retry(message) {
+        $("verify").disabled = $("change").disabled = $("oCode").readOnly = false;
+        $("codeErr").textContent = message;
+        $("oCode").select();
+      }
+      post(dashboardOrigin + "/api/slp/auth/code", { email: sentTo, code: code }).then(function (res) {
+        if (res.ok && res.j && res.j.ok === true) { location.replace(dashboardOrigin + "/slps"); return; }
+        retry((res.j && res.j.error) || "Check your code or use the link in your email.");
+      }).catch(function () { retry("Check your connection and try again."); });
+    });
   })();
 </script>
 </body>

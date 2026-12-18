@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { configured, runDue } from "@/lib/nurture";
+import { runSlpWelcome } from "@/lib/slpWelcome";
 import { runReports } from "@/lib/report";
 import { runWeekly } from "@/lib/weekly";
 import { backfill, syncUnsubscribes } from "@/lib/contacts";
@@ -52,6 +53,7 @@ export async function GET(req: NextRequest) {
   // started, so a note queued a few seconds after 16:00 waits for
   // tomorrow's run, never for the one after.
   const rc = await runRc(undefined, undefined, started, { deadline: started + 100000 });
+  const slp = await runSlpWelcome(started, started + 125000);
   // stop sending well before maxDuration, so no address is left claimed and unsent
   const r = await runDue(undefined, undefined, undefined, { deadline: started + 150000 });
   const report = await runReports(undefined, undefined, undefined, { force: okManual && req.nextUrl.searchParams.get("report") === "1", deadline: started + 200000 });
@@ -59,5 +61,5 @@ export async function GET(req: NextRequest) {
   let weekly: unknown = null;
   try { weekly = await runWeekly(undefined, undefined, undefined, { force: okManual && req.nextUrl.searchParams.get("weekly") === "1", deadline: started + 255000 }); } catch (e) { weekly = said(e); }
   try { older = await backfill({ deadline: started + 265000 }); } catch (e) { older = said(e); }
-  return NextResponse.json({ ok: true, ...r, rc, report, weekly, list: { unsub, older } });
+  return NextResponse.json({ ok: true, ...r, rc, slp, report, weekly, list: { unsub, older } });
 }
