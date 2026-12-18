@@ -52,7 +52,7 @@ struct DailyAttemptsLabel: View {
 }
 
 struct DailyArcadeTile: View {
-    var streakOnly = false
+    var compact = false
     @Environment(\.dailyArcade) private var daily
     @State private var details = false
     var body: some View {
@@ -60,42 +60,29 @@ struct DailyArcadeTile: View {
             TimelineView(.everyMinute) { tick in
                 let day = ArcadeCalendar.day(tick.date)
                 let streak = ArcadeCalendar.streak(daily.dates, on: day)
+                let total = daily.ledger.board(day).total
                 Button { details = true } label: {
-                    if streakOnly {
-                        HStack(spacing: 5) {
-                            Image(systemName: "flame.fill").foregroundStyle(Color.orange)
-                            Text("\(streak)").monospacedDigit()
-                        }
-                        .font(.system(.headline, design: .rounded).weight(.bold))
-                        .padding(.horizontal, 10).padding(.vertical, 5)
-                        .background(Color.orange.opacity(0.11), in: Capsule())
-                        .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
-                        .accessibilityElement(children: .ignore)
-                        .accessibilityLabel("\(streak) day streak")
-                    } else {
-                        let total = daily.ledger.board(day).total
-                        HStack(spacing: 12) {
-                            ZStack {
-                                Circle().fill(.white.opacity(0.16))
-                                Image(systemName: "flame.fill")
-                                    .font(.system(size: 25, weight: .bold))
-                                    .foregroundStyle(Color(red: 1, green: 0.8, blue: 0.28))
-                            }.frame(width: 46, height: 46)
-                            VStack(alignment: .leading, spacing: 3) {
-                                Text(streak == 0 ? "Start a streak" : "\(streak)-day streak")
-                                    .font(.system(.title3, design: .rounded).weight(.heavy))
-                                Text(total == 0 ? "Two tries per game today" : "\(total) ranked reps today")
-                                    .font(.system(.subheadline, design: .rounded).weight(.semibold))
-                            }.fixedSize(horizontal: false, vertical: true)
-                            Spacer(minLength: 0)
-                            Image(systemName: "list.number").font(.headline)
-                            Image(systemName: "chevron.right").font(.caption.bold())
-                        }
-                        .padding(14).foregroundStyle(.white)
-                        .background(LinearGradient(colors: [Color(red: 0.11, green: 0.23, blue: 0.32), SonaPalette.teal],
-                                                   startPoint: .leading, endPoint: .trailing),
-                                    in: RoundedRectangle(cornerRadius: 21))
+                    HStack(spacing: 12) {
+                        ZStack {
+                            Circle().fill(.white.opacity(0.16))
+                            Image(systemName: "flame.fill")
+                                .font(.system(size: compact ? 18 : 25, weight: .bold))
+                                .foregroundStyle(Color(red: 1, green: 0.8, blue: 0.28))
+                        }.frame(width: compact ? 32 : 46, height: compact ? 32 : 46)
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(streak == 0 ? "Start a streak" : "\(streak)-day streak")
+                                .font(.system(compact ? .subheadline : .title3, design: .rounded).weight(.heavy))
+                            Text(total == 0 ? "Two tries per game today" : "\(total) ranked reps today")
+                                .font(.system(.subheadline, design: .rounded).weight(.semibold))
+                        }.fixedSize(horizontal: false, vertical: true)
+                        Spacer(minLength: 0)
+                        Image(systemName: "list.number").font(.headline)
+                        Image(systemName: "chevron.right").font(.caption.bold())
                     }
+                    .padding(.horizontal,14).padding(.vertical,compact ? 5 : 14).frame(minHeight:44).foregroundStyle(.white)
+                    .background(LinearGradient(colors: [Color(red: 0.11, green: 0.23, blue: 0.32), SonaPalette.teal],
+                                               startPoint: .leading, endPoint: .trailing),
+                                in: RoundedRectangle(cornerRadius: 21))
                 }
                 .buttonStyle(.plain)
                 .accessibilityHint("Open the daily leaderboard")

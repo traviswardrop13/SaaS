@@ -817,12 +817,14 @@ struct SonaNativePreviewApp: App {
                 hasHomework: assignedHomework.map { $0.isCurrent(on: today) && (!$0.sounds.isEmpty || $0.repsPerDay > 0) } ?? false,
                 onReplay: openGame,
                 onHomework: { startPractice() },
+                home: records.summary?.home,
                 storyAccess: dailyStory.map(storyAllowed) ?? false,
                 onAdventure: openDailyStory,
                 onOpen: { section = $0 },
                 onGrownUps: { sheet = .grownUps },
                 onBuddy: { sheet = .buddies },
-                onCollection: { sheet = .collection }
+                onCollection: { sheet = .collection },
+                rotateIdeas: section == .home && sheet == nil && experience == nil
             )
             .tag(Destination.home)
             .tabItem { Label("Home", systemImage: "house.fill") }

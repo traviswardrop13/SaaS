@@ -16,21 +16,47 @@ enum StudioCatalogIdeas {
         switch kind {
         case "game":
             return [
-                .init(title: "Dino race", prompt: "Build a dinosaur race for \(sound). Swipe to the finish!"),
-                .init(title: "Space robot", prompt: "Make a space game for \(sound). Tap and drag with a robot."),
-                .init(title: "Whale game", prompt: "Build a game for \(sound). Tap to help a whale in the ocean."),
-                .init(title: "Dragon game", prompt: "Build a castle game for \(sound). Drag a purple dragon.")
+                .init(title: "Build a dinosaur race for \(sound)", prompt: "Build a dinosaur race for \(sound). Swipe to the finish!"),
+                .init(title: "Make a space game for \(sound)", prompt: "Make a space game for \(sound). Tap and drag with a robot."),
+                .init(title: "Build a whale game for \(sound)", prompt: "Build a game for \(sound). Tap to help a whale in the ocean."),
+                .init(title: "Make a dragon game for \(sound)", prompt: "Build a castle game for \(sound). Drag a purple dragon.")
             ]
         case "book":
             return [
-                .init(title: "Puppy story", prompt: "Write a book for \(sound) about a puppy solving a forest mystery."),
-                .init(title: "Unicorn party", prompt: "Write a book for \(sound) about a unicorn party at a castle."),
-                .init(title: "Turtle rescue", prompt: "Write a book for \(sound) about a turtle rescue under the sea."),
-                .init(title: "Robot story", prompt: "Write a book for \(sound) about a robot racing through space.")
+                .init(title: "Write a puppy story for \(sound)", prompt: "Write a book for \(sound) about a puppy solving a forest mystery."),
+                .init(title: "Write a unicorn book for \(sound)", prompt: "Write a book for \(sound) about a unicorn party at a castle."),
+                .init(title: "Write a turtle story for \(sound)", prompt: "Write a book for \(sound) about a turtle rescue under the sea."),
+                .init(title: "Make a robot book for \(sound)", prompt: "Write a book for \(sound) about a robot racing through space.")
             ]
         default:
             return []
         }
+    }
+
+    struct HomeExample: Equatable {
+        let kind: String
+        let index: Int
+        let text: String
+    }
+
+    static func homeExamples(sound: String, includeBooks: Bool) -> [HomeExample] {
+        let games = suggestions(kind: "game", sound: sound)
+        let books = includeBooks ? suggestions(kind: "book", sound: sound) : []
+        var results = [HomeExample]()
+        for index in games.indices {
+            results.append(.init(kind: "game", index: index, text: games[index].title))
+            if books.indices.contains(index) {
+                results.append(.init(kind: "book", index: index, text: books[index].title))
+            }
+        }
+        return results
+    }
+
+    /// Return to the blank invitation between pairs of examples.
+    static func homeExample(in examples: [HomeExample], step: Int) -> HomeExample? {
+        guard step > 0, !step.isMultiple(of: 3), !examples.isEmpty else { return nil }
+        let index = (step - step / 3 - 1) % examples.count
+        return examples[index]
     }
 
     // Infer only an unambiguous format from a parent's text or dictation.
