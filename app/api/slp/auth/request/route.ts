@@ -98,15 +98,8 @@ export async function POST(req: NextRequest) {
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) {
     return NextResponse.json({ ok: false, error: "Enter a valid email." }, { status: 400 });
   }
-  // A SIGN-UP DOOR: the landing page's trial form (`flow: "trial"`, 17 Nov
-  // 2026), or the free-dashboard form it replaced (`flow: "free-dashboard"`,
-  // still sent by cached pages and older builds of the clinicians' app).
-  // Both carry the sign-up's role, setting and attribution in the emailed
-  // link; NEITHER grants anything any more. The dashboard comes with the
-  // trial (Travis, 17 Nov 2026), and lib/slpSignIn makes every new account
-  // with Sona Pro's terms whichever door it came through: this flag is the
-  // caller's to send, so nothing it unlocks may depend on it. "pro-trial"
-  // is the 18 Nov 2026 homepage's name for the same door (a cached page).
+  // Keep accepting old form names from cached pages. The flow carries
+  // attribution only. Every link opens the same free dashboard.
   const signupFlow = body.flow === "free-dashboard" || body.flow === "trial" || body.flow === "pro-trial";
   if (body.flow !== undefined && !signupFlow) {
     return NextResponse.json({ ok: false, error: "Bad request." }, { status: 400 });
@@ -220,7 +213,7 @@ export async function POST(req: NextRequest) {
    * could take back (audit B3). Now this route only emails the link: no
    * account, no cookie (the CRM hears of a new address once its email is
    * sent: tellCrmEarly, 16 Nov 2026). The verify route makes the account
-   * (Sona Pro terms, as before), and ends every session issued
+   * and ends every session issued
    * before that first inbox-proved sign-in.
    *
    * Nothing here writes an account, so a store that did not answer can no
@@ -248,12 +241,8 @@ export async function POST(req: NextRequest) {
     await kvCmd(["DEL", tokKey]);
     return NextResponse.json({ ok: false, error: "Couldn't make your sign-in code. Try again." }, { status: 503 });
   }
-  // AN ADDRESS WITH NO ACCOUNT YET gets the sign-up's words (18 Nov 2026,
-  // review). Every new account starts locked now, and the sign-in page and
-  // the clinicians' app send no sign-up flag, so a new clinician was emailed
-  // "Your Sona dashboard is ready … Add a child" for a dashboard that opened
-  // on the plan. Only when the store SAID there is none: an outage reads as
-  // an existing account, as everywhere in this route.
+  // Show first steps to new clinicians even if they used the sign-in form.
+  // If storage didn't answer we can't tell, so send only the sign-in link.
   const res = await sendMagicEmail(email, link, name, { code, signup: !acct && acctRaw === null });
 
   /**

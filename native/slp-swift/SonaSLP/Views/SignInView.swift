@@ -25,8 +25,9 @@ struct SignInView: View {
                 .padding(.top, 40)
 
                 if !sent {
-                    Text("Sign in").font(.system(.largeTitle, design: .rounded, weight: .bold))
-                    Text("Use the email your Sona account is under. We'll email you a 6-digit code.")
+                    Text("Open your dashboard").font(.system(.largeTitle, design: .rounded, weight: .bold))
+                    Text("Free for you and every family you work with.")
+                    Text("Enter your email and we'll send a 6-digit sign-in code.")
                         .foregroundStyle(Color.sonaMuted)
                     TextField("you@yourclinic.org", text: $email)
                         .textContentType(.emailAddress).keyboardType(.emailAddress)
@@ -111,6 +112,7 @@ struct ProfileSetupView: View {
     @State private var codeTouched = false
     @State private var busy = false
     @State private var error: String?
+    @State private var deleting = false
 
     var body: some View {
         NavigationStack {
@@ -129,8 +131,10 @@ struct ProfileSetupView: View {
                 if let error { Text(error).foregroundStyle(.red) }
                 Button(busy ? "Saving…" : "Continue") { save() }.disabled(busy).fontWeight(.semibold)
                 Button("Sign out", role: .destructive) { Task { await model.signOut() } }
+                Button("Delete my account", role: .destructive) { deleting = true }
             }
             .navigationTitle("Welcome")
+            .sheet(isPresented: $deleting) { DeleteAccountView() }
         }
     }
 
@@ -150,29 +154,5 @@ struct ProfileSetupView: View {
                 await model.start()
             } catch { self.error = error.localizedDescription }
         }
-    }
-}
-
-/// An account with no Sona Pro. The clinicians' app may not say how to buy
-/// (App Store rule 3.1.1), so: the fact, Sign out, and Delete my account.
-struct LockedView: View {
-    @Environment(AppModel.self) private var model
-    @State private var deleting = false
-
-    var body: some View {
-        VStack(spacing: 18) {
-            Spacer()
-            Image("Echo").resizable().scaledToFit().frame(width: 96, height: 96)
-            Text("Your account doesn't have Sona Pro yet.")
-                .font(.system(.title2, design: .rounded, weight: .bold)).multilineTextAlignment(.center)
-            Text("Sona Pro opens the dashboard, every game for you, and every game for families on your link.")
-                .foregroundStyle(Color.sonaMuted).multilineTextAlignment(.center)
-            Spacer()
-            Button("Check again") { Task { await model.load() } }.buttonStyle(.bordered)
-            Button("Sign out") { Task { await model.signOut() } }
-            Button("Delete my account", role: .destructive) { deleting = true }.font(.footnote)
-        }
-        .padding(28)
-        .sheet(isPresented: $deleting) { DeleteAccountView() }
     }
 }

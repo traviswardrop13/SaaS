@@ -12,12 +12,9 @@
 //   3. DELETE MY ACCOUNT (Apple's rule; the web has it too). Everything about
 //      the account goes, the code is kept closed so no family's sync is ever
 //      written again, sessions end, and a plan that still renews blocks it.
-//   4. THE APP NEVER LOOPS, AND A LOCKED ACCOUNT SEES ONE PLAIN CARD (17
-//      Nov 2026). /slp.html answers a permanent redirect to /slps, so the
-//      app's family-page check must let /slps stay; a locked account sees
-//      SLPPRO1's one plain card, with Settings (and Delete my account) one
-//      tap away even before a family code exists. The community is gone
-//      from the dashboard (deleting an account still scrubs old posts, 3).
+//   4. The app stays on /slps after the /slp.html redirect. A new account
+//      opens session games and Settings, including account deletion, even
+//      before choosing a family code. Old links never open a checkout.
 //   5. SONA CLINIC IN THE APP: an owner's Your clinic (no seats, no price)
 //      and a member's one line with Leave.
 //
@@ -235,8 +232,8 @@ if (A && SI && R.request && R.code) {
   r = await call(R.code, "POST", "/api/slp/auth/code", { body: { email: NEW, code: code1.slice(0, 3) + " " + code1.slice(3) } });
   const cookie1 = sessionCookieFrom(r.cookie);
   ok("the right code signs this screen in: a session cookie, and the account is made", r.status === 200 && r.json.ok && !!cookie1 && !!acctOf(NEW), r);
-  ok("…on the sign-in page's terms (Sona Pro, as the link from that page)", acctOf(NEW) && acctOf(NEW).terms === "pro-2026-11-12", acctOf(NEW));
-  ok("…and the answer says the code made the account (fresh), so a browser goes on to the free trial (TRIALGO1)", r.json.fresh === true, r.json);
+  ok("a new sign-in by code gets the free therapist terms", acctOf(NEW) && acctOf(NEW).terms === "free-2026-12-18", acctOf(NEW));
+  ok("…and identifies a newly created account", r.json.fresh === true, r.json);
   ok("…and the code and its link are spent with it, and the tries are cleared",
     !KV.K.has("slpsignin:" + NEW) && !KV.K.has(JSON.parse(stored).k) && !KV.K.has("slpsignintry:" + NEW));
   r = await call(R.code, "POST", "/api/slp/auth/code", { body: { email: NEW, code: code1 } });
@@ -249,31 +246,28 @@ if (A && SI && R.request && R.code) {
   r = await call(R.code, "POST", "/api/slp/auth/code", { body: { email: NEW, code: code2 } });
   ok("after five wrong tries even the right code is refused, and the code is gone", r.status === 400 && r.json.why === "tries" && !KV.K.has("slpsignin:" + NEW) && !r.cookie, r);
 
-  // SLPPRO1 (17 Nov 2026): no door opens a free dashboard any more. The
-  // homepage's ("trial", or "free-dashboard" from a cached page) makes a
-  // Sona Pro account that keeps where the clinician came from; a returning
-  // Pro-era account stays as it was.
+  // Old entry points also create free accounts. Stored terms stay intact.
   const APPDOC = "app.slp@school.example";
   r = await call(R.request, "POST", "/api/slp/auth/request", { body: { email: APPDOC, wantCode: true, flow: "trial", source: "for-slps" } });
   r = await call(R.code, "POST", "/api/slp/auth/code", { body: { email: APPDOC, code: r.json.devCode } });
-  ok("the homepage's trial door makes a Sona Pro account (no free dashboard), with where they came from", r.status === 200 && acctOf(APPDOC) && acctOf(APPDOC).terms === "pro-2026-11-12" && acctOf(APPDOC).source === "for-slps" && acctOf(APPDOC).freeDashboard === undefined, acctOf(APPDOC));
+  ok("the former trial entry point creates a free account and keeps the source", r.status === 200 && acctOf(APPDOC) && acctOf(APPDOC).terms === "free-2026-12-18" && acctOf(APPDOC).source === "for-slps", acctOf(APPDOC));
   const CACHED = "cached.page@school.example";
   r = await call(R.request, "POST", "/api/slp/auth/request", { body: { email: CACHED, wantCode: true, flow: "free-dashboard" } });
   r = await call(R.code, "POST", "/api/slp/auth/code", { body: { email: CACHED, code: r.json.devCode } });
-  ok("…and so does a homepage cached before 17 Nov (its old free-dashboard door)", r.status === 200 && acctOf(CACHED) && acctOf(CACHED).terms === "pro-2026-11-12", acctOf(CACHED));
+  ok("…and so does a homepage cached before 17 Nov (its old free-dashboard door)", r.status === 200 && acctOf(CACHED) && acctOf(CACHED).terms === "free-2026-12-18", acctOf(CACHED));
   const PROERA = "pro.era@clinic.example";
   KV.K.set("slpacct:" + PROERA, JSON.stringify({ email: PROERA, name: "Pat", code: "", terms: "pro-2026-11-12", createdAt: iso() }));
   const proBefore = KV.K.get("slpacct:" + PROERA);
   r = await call(R.request, "POST", "/api/slp/auth/request", { body: { email: PROERA, wantCode: true, flow: "trial" } });
   r = await call(R.code, "POST", "/api/slp/auth/code", { body: { email: PROERA, code: r.json.devCode } });
-  ok("…a returning Pro-era account signs in and is left exactly as it was: no door unlocks it", r.status === 200 && KV.K.get("slpacct:" + PROERA) === proBefore, acctOf(PROERA));
+  ok("a returning Pro-era account signs in without rewriting its terms", r.status === 200 && KV.K.get("slpacct:" + PROERA) === proBefore && await L("lib/caseload.ts").dashboardOpen(PROERA), acctOf(PROERA));
   ok("…and is not fresh: it opens the dashboard, never checkout by itself", r.json.fresh === false, r.json);
 
   // the link still works, and spends the code
   r = await call(R.request, "POST", "/api/slp/auth/request", { body: { email: "linker@clinic.example", wantCode: true } });
   const link = r.json.devLink, code3 = r.json.devCode;
   r = await call(R.verify, "POST", link.replace(/^https?:\/\/[^/]+/, ""));
-  ok("the emailed link still signs in (a new account to the dashboard's straight-to-trial address) and spends its code", r.status === 303 && /\/slp\.html\?start=trial$/.test(r.location) && !!sessionCookieFrom(r.cookie) && !KV.K.has("slpsignin:linker@clinic.example"), r);
+  ok("the emailed link leads straight to the free dashboard and spends its code", r.status === 303 && /\/slp\.html$/.test(r.location) && !!sessionCookieFrom(r.cookie) && !KV.K.has("slpsignin:linker@clinic.example"), r);
   r = await call(R.code, "POST", "/api/slp/auth/code", { body: { email: "linker@clinic.example", code: code3 } });
   ok("…so the code from that email no longer does", r.status === 400 && r.json.why === "gone", r);
 
@@ -300,19 +294,19 @@ if (A && SI && R.request && R.code) {
   r = await call(R.code, "POST", "/api/slp/auth/code", { body: { email: RV, code: "135791" } });
   ok("…a wrong code is still wrong", r.status === 400 && r.json.why === "wrong", r);
   r = await call(R.code, "POST", "/api/slp/auth/code", { body: { email: RV, code: "135790" } });
-  ok("…and its fixed code signs App Review in (a Sona Pro account whose dashboard lib/caseload keeps open)", r.status === 200 && !!sessionCookieFrom(r.cookie) && acctOf(RV) && acctOf(RV).terms === "pro-2026-11-12" && acctOf(RV).source === "app-review", acctOf(RV));
+  ok("the fixed code signs App Review into a free account", r.status === 200 && !!sessionCookieFrom(r.cookie) && acctOf(RV) && acctOf(RV).terms === "free-2026-12-18" && acctOf(RV).source === "app-review", acctOf(RV));
   r = await call(R.code, "POST", "/api/slp/auth/code", { body: { email: "someone.else@clinic.example", code: "135790" } });
   ok("…for that address only", r.status === 400 && !r.cookie, r);
   // 17 Nov 2026: the exception is the ADDRESS, never a flag a caller sends.
   const FORGE = "forger@clinic.example";
   r = await call(R.request, "POST", "/api/slp/auth/request", { body: { email: FORGE, wantCode: true, flow: "free-dashboard", source: "app-review" } });
   r = await call(R.code, "POST", "/api/slp/auth/code", { body: { email: FORGE, code: r.json.devCode } });
-  ok("…and \"app-review\" sent as a source by anyone else opens nothing: a Sona Pro-terms account",
-    r.status === 200 && acctOf(FORGE) && acctOf(FORGE).terms === "pro-2026-11-12" && !("freeDashboard" in acctOf(FORGE)), acctOf(FORGE));
+  ok("claiming App Review as a source still creates an ordinary free account",
+    r.status === 200 && acctOf(FORGE) && acctOf(FORGE).terms === "free-2026-12-18" && !("freeDashboard" in acctOf(FORGE)), acctOf(FORGE));
   // the review variable pointed at an address that already had a Pro-era account
   KV.K.set("slpacct:" + RV, JSON.stringify({ email: RV, name: "", code: "", terms: "pro-2026-11-12", createdAt: iso() }));
   r = await call(R.code, "POST", "/api/slp/auth/code", { body: { email: RV, code: "135790" } });
-  ok("…and if the review address already had a locked Pro-era account, its sign-in opens that dashboard (by the address), terms kept",
+  ok("App Review's existing account keeps its terms and has the same dashboard access",
     r.status === 200 && acctOf(RV).terms === "pro-2026-11-12" && (await L("lib/caseload.ts").dashboardOpen(RV)) === true, acctOf(RV));
   delete process.env.SLP_REVIEW_CODE;
   r = await call(R.code, "POST", "/api/slp/auth/code", { body: { email: RV, code: "135790" } });
@@ -387,7 +381,7 @@ if (A && SI && R.request && R.code) {
   KV.K.set("slpplan-clinic:" + RACH, JSON.stringify({ sub: "", status: "none", checkedAt: 0 }));
   RENEWS.add(RACH);
   r = await call(R.account, "DELETE", "/api/slp/account", { as: RACH, iat: oldIat, body: { confirm: RACH } });
-  ok("a paid plan that still renews blocks it, says how to cancel, and deletes nothing", r.status === 409 && r.json.renews === true && /Cancel it first/.test(r.json.error) && !!acctOf(RACH) && KV.H.get("slp:" + code)?.has("kid1") && KV.K.get("slpcode:" + code) === RACH, r);
+  ok("a paid plan that still renews blocks it, says how to cancel, and deletes nothing", r.status === 409 && r.json.renews === true && /Contact hello@speaksona\.com to cancel it/.test(r.json.error) && !!acctOf(RACH) && KV.H.get("slp:" + code)?.has("kid1") && KV.K.get("slpcode:" + code) === RACH, r);
   RENEWS.delete(RACH); CANCELLED.add(RACH);
   r = await call(R.account, "DELETE", "/api/slp/account", { as: RACH, iat: oldIat, body: { confirm: " " + RACH.toUpperCase() + " " } });
   CANCELLED.delete(RACH);
@@ -475,8 +469,7 @@ const SELF_OFF = { active: false, eligible: false, source: "none", periodEnd: nu
 // Sona Clinic (17 Nov 2026), in GET /api/slp/plan's `clinic` block.
 const CLINIC_OFF = { name: "Sona Clinic", price: "$99", per: "a month", trialDays: 14, seats: 25, role: null, active: false, status: "none", trialEnd: null, periodEnd: null, cancelAtPeriodEnd: false, trialAvailable: true, offer: true };
 const PLAN_NONE = { ok: true, active: false, source: "none", periodEnd: null, cancelAtPeriodEnd: false, self: SELF_OFF, pro: PRO_OFF, clinic: CLINIC_OFF, dashboard: { open: true }, grandfathered: false };
-// Every new account since 17 Nov 2026, by every door the app's included:
-// nothing covers it, so the server refuses the caseload (402) and says closed.
+// A stale response cannot prevent a signed-in clinician using their dashboard.
 const PLAN_LOCKED = { ...PLAN_NONE, dashboard: { open: false } };
 // The owner of a live Sona Clinic, and a clinician on someone else's.
 const PLAN_OWNER = { ...PLAN_NONE, active: true, source: "clinic", self: { ...SELF_OFF, active: true, eligible: true, source: "clinic" }, pro: { ...PRO_OFF, trialAvailable: false, offer: false }, clinic: { ...CLINIC_OFF, role: "owner", active: true, status: "active", periodEnd: 1822000000, trialAvailable: false, offer: false } };
@@ -487,12 +480,6 @@ const TEAM_OWNER = { ok: true, role: "owner", active: true, seats: 25, used: 3, 
   { email: "new@brightsteps.example", name: "", state: "invited", children: null, practicedWeek: null, linkReady: false },
 ] };
 let PLAN = PLAN_NONE, TEAM = { ok: true, role: null };
-let LOCK = false;   // SLPPRO1: an account with no plan (and no promised free dashboard)
-// 18 Nov 2026 (review): the dashboard's lock can close under an open page (a
-// trial that ran out, a clinic that removed them); then the server answers
-// 402 needPlan to the caseload and to every gated action.
-let GATE = false;
-const NEED_PLAN = { ok: false, needPlan: true, error: "Your dashboard comes with Sona Pro or Sona Clinic. Start your free trial on the plan page to see your caseload." };
 const server = createServer((req, res) => {
   const url = new URL(req.url, BASE); let body = "";
   req.on("data", (c) => (body += c));
@@ -502,13 +489,11 @@ const server = createServer((req, res) => {
     if (url.pathname.startsWith("/api/")) {
       if (req.method !== "GET") posts.push({ path: url.pathname, method: req.method, body: j });
       if (url.pathname === "/api/slp/auth/request") return json({ ok: true, sent: true, signedIn: false, devLink: null, code: j.wantCode === true });
-      if (url.pathname === "/api/slp/auth/code") return json(j.code === "246810" ? { ok: true } : { ok: false, error: "That code doesn't match. Check the email and try again." }, j.code === "246810" ? 200 : 400);
+      if (url.pathname === "/api/slp/auth/code") return json(j.code === "246810" ? { ok: true, fresh: true } : { ok: false, error: "That code doesn't match. Check the email and try again." }, j.code === "246810" ? 200 : 400);
       if (url.pathname === "/api/slp/auth/me" || (url.pathname === "/api/slp/account" && req.method !== "DELETE")) return json(ACCOUNT);
       if (url.pathname === "/api/slp/account" && req.method === "DELETE") return json(j.confirm === ACCOUNT.email ? { ok: true, deleted: true } : { ok: false, error: "Type your account's email to confirm." }, j.confirm === ACCOUNT.email ? 200 : 400);
-      if (url.pathname === "/api/slp/plan" && req.method === "GET") return json(LOCK ? { ...PLAN, dashboard: { open: false } } : PLAN);
-      if (url.pathname === "/api/slp" && req.method === "GET") return LOCK || (PLAN.dashboard && PLAN.dashboard.open === false) || GATE
-        ? json(NEED_PLAN, 402)
-        : json({ ok: true, configured: true, kids: DATA.kids, invites: DATA.invites });
+      if (url.pathname === "/api/slp/plan" && req.method === "GET") return json(PLAN);
+      if (url.pathname === "/api/slp" && req.method === "GET") return json({ ok: true, configured: true, kids: DATA.kids, invites: DATA.invites });
       if (url.pathname === "/api/slp/team" && req.method === "GET") return json(TEAM);
       return json({ ok: true });
     }
@@ -536,15 +521,14 @@ async function open(url, o = {}) {
   await page.goto(BASE + url, { waitUntil: "domcontentloaded" });
   return { context, page, errors };
 }
-async function section(name, fn) { posts = []; DATA = fixture(); PLAN = PLAN_NONE; TEAM = { ok: true, role: null }; GATE = false; LOCK = false; ACCOUNT.code = "rachel-k4"; try { await fn(); } catch (e) { ok(name + " completes", false, String(e && e.stack || e).slice(0, 400)); } }
+async function section(name, fn) { posts = []; DATA = fixture(); PLAN = PLAN_NONE; TEAM = { ok: true, role: null }; ACCOUNT.code = "rachel-k4"; try { await fn(); } catch (e) { ok(name + " completes", false, String(e && e.stack || e).slice(0, 400)); } }
 // Every visible word on the page, and every visible link and button
 const visibleText = (page) => page.evaluate(() => {
   const out = [];
   const walk = (el) => { const cs = getComputedStyle(el); if (cs.display === "none" || cs.visibility === "hidden" || el.hidden) return; for (const n of el.childNodes) { if (n.nodeType === 3) out.push(n.textContent); else if (n.nodeType === 1) walk(n); } };
   walk(document.body); return out.join(" ").replace(/\s+/g, " ");
 });
-// Sona Clinic, "trial" and "seat" joined it on 17 Nov 2026: a second plan to
-// name, a trial every new account now starts from, and a clinic's seats.
+const FREE = "Free for you and every family you work with.";
 // "Subscribe" is a word on its own, so the sign-in screen's consent line
 // ("Unsubscribe anytime") is not mistaken for an offer.
 const SELLING = /\$\s?\d|Sona Pro|free trial|\btrials?\b|Start my free trial|Get Sona Pro|Get Sona Clinic|Manage billing|checkout|Get Premium|\bSubscribe\b|per month|a month|\bseats?\b/i;
@@ -554,17 +538,14 @@ try {
     const { context, page, errors } = await open("/slp-login.html");
     await page.waitForSelector("#send");
     ok("the app's sign-in renders (the family app's bounce is for the family app)", new URL(page.url()).pathname === "/slp-login.html" && await page.evaluate(() => document.documentElement.classList.contains("slp-app")));
-    // 17 Nov 2026: the web's "New here?" points at the plans and their trial;
-    // the app's line only says how signing in works, and names no plan.
-    ok("…asks for a code, not a link, and sends no clinician to the plans or a sign-up",
-      (await page.locator("#send").textContent()) === "Email me a code" && !(await page.locator('a[href="/plans#pricing"]').isVisible()) && !(await page.locator('a[href="/#signup"]').count()) &&
-      await page.locator(".app-only").isVisible() && !SELLING.test(await visibleText(page)) && !/free dashboard/i.test(await visibleText(page)));
+    ok("the sign-in screen asks for a code and explains free access", (await page.locator("#send").textContent()) === "Email me a code" &&
+      (await visibleText(page)).includes(FREE) && !SELLING.test(await visibleText(page)) && !await page.locator('a[href^="/plans"]').count());
     await page.locator("#email").fill("rachel@example.com");
     await page.locator("#send").click();
     await page.waitForSelector("#sentCard", { state: "visible" });
     const req = posts.find((p) => p.path === "/api/slp/auth/request");
-    ok("…by the sign-in page's own door (SLPPRO1: no free dashboard in the app), asking for a code", !!req && req.body.wantCode === true && req.body.flow === undefined, req);
-    ok("…and says to use the account's email, with no word of a trial or a free dashboard", (await page.locator(".app-only").textContent()).trim() === "Use the email your Sona account is under." && !/trial|free dashboard/i.test(await visibleText(page)));
+    ok("the app asks for a code without a plan choice", !!req && req.body.wantCode === true && req.body.flow === undefined, req);
+    ok("the code screen has no purchase prompt", !SELLING.test(await visibleText(page)));
     ok("…then the code box, focused, with the one-time-code hint (iOS offers the code from Mail)",
       await page.locator("#code").isVisible() && await page.evaluate(() => document.activeElement && document.activeElement.id === "code") && (await page.locator("#code").getAttribute("autocomplete")) === "one-time-code" && /6-digit code/.test(await page.locator("#sentMsg").textContent()));
     await page.locator("#code").fill("111111");
@@ -580,9 +561,8 @@ try {
   await section("the sign-in screen on the web", async () => {
     const { context, page, errors } = await open("/slp-login.html", { app: false, native: false });
     await page.waitForSelector("#send");
-    ok("on the web the sign-in still sends a link, and points a new clinician at the free trial on the homepage",
-      (await page.locator("#send").textContent()) === "Send my sign-in link" && await page.locator('p.new a[href="/"]').isVisible() &&
-      /Start your free trial/.test(await page.locator('p.new a[href="/"]').textContent()) && !(await page.locator('a[href="/#signup"]').count()));
+    ok("web sign-in still sends a link and explains free access", (await page.locator("#send").textContent()) === "Send my sign-in link" &&
+      (await visibleText(page)).includes(FREE) && !SELLING.test(await visibleText(page)) && !await page.locator('a[href^="/plans"]').count());
     await page.locator("#email").fill("rachel@example.com");
     await page.locator("#send").click();
     await page.waitForSelector("#sentCard", { state: "visible" });
@@ -627,63 +607,22 @@ try {
     });
   }
 
-  // SLPPRO1 (17 Nov 2026, Travis: "now they have to have a trial to be
-  // inside there"): an account with no Sona Pro sees ONE plain card in the
-  // app, with no price, no trial, no button or link to buy or to the website
-  // (App Store rule 3.1.1), and Sign out.
   for (const width of [390, 1280]) {
-    await section("the locked dashboard in the app at " + width, async () => {
-      LOCK = true;
-      const { context, page, errors } = await open("/slp.html", { viewport: { width, height: width < 500 ? 844 : 1000 } });
-      await page.waitForFunction(() => document.getElementById("sidebarName").textContent === "Rachel K");
-      await page.waitForTimeout(400);
-      const tag = width + "px: ";
-      const card = await page.evaluate(() => ({ hash: location.hash, active: [...document.querySelectorAll(".page.active")].map((p) => p.id).join(), text: document.getElementById("page-applock").innerText.replace(/\s+/g, " ").trim() }));
-      ok(tag + "a locked account opens on the one plain card", card.hash === "#applock" && card.active === "page-applock" &&
-        /^Your account doesn't have Sona Pro yet\. Sona Pro opens the dashboard, every game for you, and every game for families on your link\. Sign out Settings$/.test(card.text), card);
-      const leak = [];
-      for (const hash of ["#play", "#today", "#caseload", "#child/c1", "#premium", "#applock"]) {
-        await page.evaluate((h) => { location.hash = h; }, hash); await page.waitForTimeout(200);
-        const st = await page.evaluate(() => ({ active: [...document.querySelectorAll(".page.active")].map((p) => p.id).join(),
-          sells: [...document.querySelectorAll("[data-sells]")].filter((el) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(el).visibility !== "hidden"; }).length,
-          links: [...document.querySelectorAll("a[href], button")].filter((el) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0; }).map((el) => el.getAttribute("href") || "").filter((h) => /^(https?:|\/\/|mailto:)/.test(h)) }));
-        const t = await visibleText(page);
-        const hit = t.match(/\$|\btrial\b|Start my|Get Sona Pro|Manage billing|checkout|a month|per month|Subscribe|Download the app/i);
-        const expect = "page-applock";
-        if (st.active !== expect || st.sells || st.links.length || hit) leak.push({ hash, ...st, hit: hit && t.slice(Math.max(0, hit.index - 40), hit.index + 40) });
+    await section("stale account and old links in the app at " + width, async () => {
+      PLAN = PLAN_LOCKED;
+      const { context, page, errors } = await open("/slp.html?start=trial#applock", { viewport: { width, height: width < 500 ? 844 : 1000 } });
+      await page.waitForSelector("#page-play.active");
+      ok(width + "px: old trial URL opens games, with no checkout", !new URL(page.url()).search && !(await page.locator("#page-applock,#page-locked").count()));
+      for (const [hash, target] of [["#today","today"], ["#caseload","caseload"], ["#child/c1","child"], ["#premium","settings"], ["#locked","play"]]) {
+        await page.evaluate(h => location.hash = h, hash);
+        await page.waitForSelector("#page-" + target + ".active");
+        ok(width + "px: " + hash + " opens " + target + " without an offer", !SELLING.test(await visibleText(page)));
       }
-      ok(tag + "…every page but Settings is that card (the old plan address too), and no price, trial, way to buy, data-sells door or link off the app shows anywhere", leak.length === 0, leak);
-      await page.evaluate(() => { location.hash = "#applock"; }); await page.waitForTimeout(150);
-      ok(tag + "…and nothing in the top bar beside it (no Add a family, no App Store link)", !(await page.locator("#addFamilyTop").isVisible()) && !(await page.locator("#downloadApp").isVisible()));
-      await page.locator('#page-applock a[href="#settings"]').click(); await page.waitForTimeout(200);
-      ok(tag + "Settings opens from the card, with Delete my account", await page.locator("#page-settings").isVisible() && await page.locator("#deleteCard").isVisible());
-      await page.evaluate(() => { location.hash = "#applock"; }); await page.waitForTimeout(150);
-      await Promise.all([page.waitForURL("**/slp-login.html", { timeout: 4000 }).catch(() => {}), page.locator("#appLockOut").click()]);
-      ok(tag + "Sign out signs out", posts.some((p) => p.path === "/api/slp/auth/logout") && new URL(page.url()).pathname === "/slp-login.html", page.url());
-      ok(tag + "…with no page errors", errors.length === 0, errors);
-      LOCK = false;
+      ok("navigating the app makes no writes or errors", posts.length === 0 && errors.length === 0, { posts, errors });
       await context.close();
     });
   }
 
-  // TRIALGO1 (17 Nov 2026, Travis: "i dont wanna sell on apple. just thru
-  // stipe"): a new account's ?start=trial never opens checkout in the app.
-  await section("a new account's straight-to-trial address in the app", async () => {
-    LOCK = true;
-    const { context, page, errors } = await open("/slp.html?start=trial");
-    await page.waitForFunction(() => document.getElementById("sidebarName").textContent === "Rachel K");
-    await page.waitForTimeout(500);
-    const st = await page.evaluate(() => ({ hash: location.hash, search: location.search, active: [...document.querySelectorAll(".page.active")].map((p) => p.id).join() }));
-    ok("in the app, ?start=trial asks for no checkout and shows the one plain card", !posts.some((p) => p.path === "/api/slp/plan") && st.active === "page-applock" && st.hash === "#applock", { st, posts });
-    ok("…with no page errors", errors.length === 0, errors);
-    LOCK = false;
-    await context.close();
-  });
-
-  // 18 Nov 2026 (Travis: "they dont purcahse in the dashboard. just on the
-  // site"): the web dashboard sells nothing either. No plan menu item, plan
-  // page or top-bar offer on the web; what the web adds over the app is a
-  // way to the website's plans and Manage billing for a plan already on.
   await section("the dashboard on the web sells nothing either", async () => {
     const { context, page } = await open("/slp.html#today", { app: false, native: false, viewport: { width: 1280, height: 1000 } });
     await page.waitForFunction(() => document.getElementById("sidebarName").textContent === "Rachel K");
@@ -693,8 +632,7 @@ try {
     await context.close();
   });
 
-  // A paying clinician in the app: their plan works there, and Settings
-  // names no plan and offers no billing (the web's Settings does both).
+  // Even an active legacy subscription must not show billing controls.
   await section("a paying clinician's Settings in the app", async () => {
     PLAN = { ...PLAN_NONE, active: true, source: "pro", self: { ...SELF_OFF, active: true, eligible: true, source: "pro" }, pro: { ...PRO_OFF, active: true, status: "trialing", trialEnd: 1822000000, periodEnd: 1822000000, trialAvailable: false, offer: false } };
     const { context, page, errors } = await open("/slp.html#settings");
@@ -702,7 +640,11 @@ try {
     await page.waitForTimeout(300);
     const t = await visibleText(page), hit = t.match(SELLING);
     ok("Settings in the app: no plan line, no Manage billing, no own-phone card and no way to the plans", !hit && !(await page.locator("#setPlan").isVisible()) && !(await page.locator("#setManage").isVisible()) && !(await page.locator("#premiumSelf").isVisible()) && !(await page.locator('a[href="/plans#pricing"]').isVisible()), hit ? t.slice(Math.max(0, hit.index - 60), hit.index + 60) : "");
-    ok("…while the web's Settings says the plan and offers Manage billing", (await (async () => { const w = await open("/slp.html#settings", { app: false, native: false, viewport: { width: 1280, height: 1000 } }); await w.page.waitForFunction(() => document.getElementById("sidebarName").textContent === "Rachel K"); await w.page.waitForTimeout(300); const r = await w.page.locator("#setPlan").isVisible() && /^Sona Pro · free trial until /.test(await w.page.locator("#setPlanLine").textContent()) && await w.page.locator("#setManage").isVisible(); await w.context.close(); return r; })()));
+    const web = await open("/slp.html#settings", { app: false, native: false, viewport: { width: 1280, height: 1000 } });
+    await web.page.waitForSelector("#page-settings.active");
+    const text = await visibleText(web.page);
+    ok("web Settings also shows free access with no billing", text.includes(FREE) && !SELLING.test(text) && !await web.page.locator("#setPlan,#setManage").count(), text);
+    await web.context.close();
     ok("…with no page errors", errors.length === 0, errors);
     await context.close();
   });
@@ -729,25 +671,21 @@ try {
   });
 
   // ── 4. /slps, and a brand-new account, in the app (17 Nov 2026) ──
-  // Every new account is locked AND has no family code yet. The app's card
-  // links to Settings for Delete my account; until 18 Nov 2026 the no-code
-  // rule sent Settings to the "Save & open my dashboard" form instead, and
-  // on the web Delete my account could not be reached without a code.
-  await section("a brand-new account (locked, no family code)", async () => {
-    LOCK = true; ACCOUNT.code = "";
+  await section("a brand-new account before making a family code", async () => {
+    ACCOUNT.code = "";
     const { context, page, errors } = await open("/slp.html");
     await page.waitForFunction(() => document.getElementById("sidebarName").textContent === "Rachel K");
     await page.waitForTimeout(400);
-    ok("in the app it lands on the one plain card", await page.locator("#page-applock").isVisible() && await page.evaluate(() => location.hash) === "#applock");
-    await page.locator('#page-applock a[href="#settings"]').click(); await page.waitForTimeout(250);
-    ok("…whose Settings opens with Delete my account, never the code form",
+    ok("the app opens games on a new account", await page.locator("#page-play").isVisible());
+    await page.evaluate(() => { location.hash = "#settings"; }); await page.waitForTimeout(250);
+    ok("Settings opens with Delete my account before making a code",
       await page.locator("#page-settings").isVisible() && !(await page.locator("#page-onboarding").isVisible()) && await page.locator("#deleteOpen").isVisible());
     ok("…with no page errors", errors.length === 0, errors);
     await context.close();
     const web = await open("/slp.html", { app: false, native: false, viewport: { width: 1280, height: 1000 } });
     await web.page.waitForFunction(() => document.getElementById("sidebarName").textContent === "Rachel K");
     await web.page.waitForTimeout(300);
-    ok("…on the web it lands on the locked screen, which points to the plans on speaksona.com", await web.page.locator("#page-locked").isVisible() && (await web.page.locator("#lockPlans").getAttribute("href")) === "/plans#pricing" && !(await web.page.locator("#page-applock").isVisible()));
+    ok("the web also opens games with no plans link", await web.page.locator("#page-play").isVisible() && !await web.page.locator('a[href^="/plans"]').count());
     await web.page.evaluate(() => { location.hash = "#settings"; });
     await web.page.waitForTimeout(200);
     ok("…and its Settings, Delete my account included, opens without making a code first",
@@ -755,16 +693,15 @@ try {
     await web.context.close();
   });
 
-  await section("the lock closing under an open dashboard, on the web", async () => {
+  await section("refreshing the caseload with stale metadata", async () => {
+    PLAN = PLAN_LOCKED;
     const web = await open("/slp.html#today", { app: false, native: false, viewport: { width: 1280, height: 1000 } });
     await web.page.waitForFunction(() => document.getElementById("sidebarName").textContent === "Rachel K");
     await web.page.waitForTimeout(300);
     ok("an open Today shows the caseload", await web.page.locator("#page-today").isVisible());
-    GATE = true;
     await web.page.locator("#todayRefresh").click();
     await web.page.waitForTimeout(400);
-    ok("…and a Refresh the server now refuses (a trial run out, a clinic that removed them) shows the locked screen, not an empty caseload",
-      await web.page.locator("#page-locked").isVisible() && !(await web.page.locator("#page-today").isVisible()) && await web.page.evaluate(() => location.hash) === "#locked");
+    ok("a refresh keeps Today available", await web.page.locator("#page-today").isVisible() && await web.page.evaluate(() => location.hash) === "#today");
     await web.context.close();
   });
 
@@ -786,8 +723,8 @@ try {
     const { context, page, errors } = await open("/slp.html#settings");
     await page.waitForFunction(() => document.getElementById("sidebarName").textContent === "Rachel K");
     await page.waitForTimeout(300);
-    ok("Settings shows whose plan it is and Leave (the invite promises a way out), in the app too",
-      await page.locator("#setTeam").isVisible() && (await page.locator("#setTeamWho").innerText()).trim() === "You're on Dana Lee's Sona Clinic plan." && await page.locator("#setTeamLeave").isVisible());
+    ok("Settings shows the clinic name and Leave (the invite promises a way out), in the app too",
+      await page.locator("#setTeam").isVisible() && (await page.locator("#setTeamWho").innerText()).trim() === "You're in Dana Lee's clinic." && await page.locator("#setTeamLeave").isVisible());
     const t = await visibleText(page), hit = t.match(SELLING);
     ok("…with no price, trial or way to buy", !hit, hit ? t.slice(Math.max(0, hit.index - 60), hit.index + 60) : "");
     await page.locator("#setTeamLeave").click();
@@ -843,9 +780,8 @@ try {
 
 // ── the source, said once ──
 const slpPage = noComments(read("public/slp.html"));
-ok("everything on the dashboard that names a plan, its billing or the website's plans is marked, and the app hides what is marked",
-  /html\.slp-app \[data-sells\] \{ display:none !important; \}/.test(read("public/slp.html")) &&
-  ['id="page-locked" data-sells', 'id="setPlan" hidden data-sells', 'id="premiumSelf" hidden data-sells', 'id="planReturn" role="status" hidden data-sells', '<span data-sells>With Sona Pro they get every game. <a href="/plans#pricing">See plans</a></span>'].every((s) => slpPage.includes(s)));
+ok("the dashboard contains no locked screen, billing or referral controls",
+  !/data-sells|id="page-(locked|applock|refer)"|id="(setPlan|planReturn)"|\/plans#pricing|Sona Pro|checkout|Manage billing/i.test(slpPage) && slpPage.includes(FREE));
 ok("…and the plan page, its menu item and the top bar's offer are gone (18 Nov 2026: the dashboard sells nothing)",
   !/data-page="premium"|id="premiumTop"|id="page-premium"|id="setPremium"|id="proBuy"|id="clinicBuy"|id="famProBuy"/.test(slpPage));
 ok("the dashboard's register holds in the new words (no score, therapy, treatment, diagnosis)",

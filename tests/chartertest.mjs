@@ -64,19 +64,21 @@ ok("the count says what is left, and that the door is open", s.left === CHARTER_
     c.taken === 1 && c.source === "stripe", JSON.stringify(c));
 }
 // ── nor is Sona Pro or Sona Clinic (12 and 17 Nov 2026) ──
-// Both are monthly, sold to a clinician, stamped plan + slp and never tier
-// (app/api/slp/plan). Sona Clinic is $99 a month; were one ever counted, a
-// practice would quietly take a family's $59.99 spot.
+// Existing clinician subscriptions have plan + slp metadata, never a family
+// tier. Include a historical promotional plan even though sales have closed.
 {
   const clin = (plan, status, interval) => ({ ...sub(interval || "month", null, status), metadata: { plan, slp: "owner@practice.org" } });
   _resetCharterMemo();
-  const c = await charterSpots(client([{ data: [clin("slp-clinic", "active"), clin("slp-clinic", "trialing"), clin("slp-clinic", "past_due"), clin("slp-clinic", "active", "year"), clin("slp-pro", "active"), sub("year", "charter")] }]));
+  const promo = clin("slp-pro", "active", "year");
+  promo.metadata.offer = "bf-2026";
+  const c = await charterSpots(client([{ data: [clin("slp-clinic", "active"), clin("slp-clinic", "trialing"), clin("slp-clinic", "past_due"), clin("slp-clinic", "active", "year"), clin("slp-pro", "active"), promo, sub("year", "charter")] }]));
   ok("a Sona Clinic or Sona Pro subscription (no tier) is never a charter spot, in any status or interval",
     c.taken === 1 && c.source === "stripe", JSON.stringify(c));
   const route = readFileSync(new URL("../app/api/slp/plan/route.ts", import.meta.url), "utf8").replace(/\/\*[\s\S]*?\*\//g, " ").replace(/(^|[^:"'])\/\/[^\n]*/g, "$1");
-  ok("…and the checkout that sells them never writes a tier", !/\btier\b/.test(route) && /plan: CLINIC_PLAN/.test(route) && /metadata: Record<string, string> = \{ plan: offer\.plan, slp: s\.email, \.\.\.\(campaign \? \{ offer: campaign \} : \{\}\) \}/.test(route));
-  // (BF1, 24 Nov 2026: a Sona Pro bought on the Black Friday deal also carries
-  // offer: bf-2026, never a tier.)
+  const retired = readFileSync(new URL("../lib/therapistAccess.ts", import.meta.url), "utf8");
+  ok("…and the retired clinician checkout can neither sell a plan nor allocate a tier",
+    /POST\(req: NextRequest\)\s*\{\s*return retiredCheckout\(req\);\s*\}/.test(route) &&
+    /status: 410/.test(retired) && !/\btier\b|checkout\.sessions\.create/.test(route + retired));
 }
 
 // ── the cap ──
@@ -174,6 +176,10 @@ ok("the user-facing word is NOT 'founding' — that already means the free SLP-r
   const web = strip(readFileSync(APP + "/app/subscribe/page.tsx", "utf8"));
   ok("the web /subscribe page disables its button until the count answers", /disabled=\{busy \|\| spots === null\}/.test(web));
   const succ = strip(readFileSync(APP + "/app/subscribe/success/page.tsx", "utf8"));
+  const clinician = succ.slice(succ.indexOf("if (fetched && caseload)"), succ.indexOf("Go to the dashboard"));
+  ok("an old therapist receipt links to the free dashboard without an upgrade",
+    clinician.includes("Free for you and every family you work with.") && clinician.includes('href="/slp.html"') && !/Start trial|See plans|#premium/.test(clinician));
+
   ok("the success page says which price was locked, and takes the amount from Stripe, not a constant",
     /q\.get\("tier"\) === "charter"/.test(succ) && /Charter price, locked in/.test(succ) && /j\.amountCents/.test(succ));
 }
@@ -338,15 +344,11 @@ ok("the user-facing word is NOT 'founding' — that already means the free SLP-r
     // free days or this buyer has used them, and the Terms may not presume some
     /New family subscriptions to Sona Premium are sold in the Sona app on iPhone and iPad, by Apple, at the price, and with any free trial, shown in the App Store\./.test(off) &&
     /We are not selling new family subscriptions on speaksona\.com\./.test(off) && !/\$\s?\d/.test(off), off.slice(0, 200));
-  // "family", every time: a clinician's plan IS sold on speaksona.com, two
-  // sections down the same page (Sona Pro since 12 Nov 2026; Sona Clinic
-  // beside it since 17 Nov 2026, so the pointer names the section's new title;
-  // hidden since 18 Nov 2026 behind clinicOn(), SLPSITE1, so both the pointer
-  // and the title have a Sona Pro arm and a both-plans arm, and agree)
-  ok("…and say FAMILY subscriptions, pointing a clinician at the plans still sold here, by the section's title in either Clinic state",
-    !/New Sona Premium subscriptions are sold/.test(terms) && !/We are not selling new subscriptions on/.test(terms) &&
-    /\{clinicOn\(\) \? \( <>A clinician(?:&apos;|')s plan is still sold here: see Sona Pro and Sona Clinic for clinicians below\.<\/> \) : \( <>A clinician(?:&apos;|')s plan is still sold here: see Sona Pro for clinicians below\.<\/> \)\}/.test(off) &&
-    /\{clinicOn\(\) \? \( <Section title="Sona Pro and Sona Clinic for clinicians">[\s\S]*?<\/Section> \) : \( <Section title="Sona Pro for clinicians">/.test(terms));
+  // Buying directly and joining through a therapist are separate paths.
+  ok("…and distinguish direct family subscriptions from free therapist access",
+    /A family that joins through a speech therapist(?:&apos;|')s link gets Premium free\./.test(off) &&
+    /<Section title="Free access for clinicians and families">/.test(terms) &&
+    !/clinician(?:&apos;|')s plan is still sold|clinicOn\(\)|CLINIC_PRICE|PRO_PRICE/.test(terms));
   // the charter paragraph is an offer only while the website sells
   const charterOff = between(terms, ") : ( <> <strong>Charter price.</strong>", "</>");
   ok("…and with the website not selling, the charter paragraph is what a charter plan costs, not an offer",

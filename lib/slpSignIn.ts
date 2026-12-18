@@ -3,7 +3,7 @@ import {
   kvCmd, hashToken, safeEqualStr, signSession, sessionCookie, SESSION_MAX_AGE,
   readFreeDashboardSignup, replaceSlpAccount, signFreeDashboardSignup,
 } from "@/lib/slpAuth";
-import { PRO_TERMS, reviewEmail } from "@/lib/caseload";
+import { FREE_THERAPIST_TERMS, reviewEmail } from "@/lib/caseload";
 import { safeAttrib, tellCrm } from "@/lib/slpLead";
 import { referrerFor, recordReferral } from "@/lib/referral";
 
@@ -48,9 +48,7 @@ export async function storeSignInCode(email: string, code: string, stored: strin
  * THE REVIEWER'S DOOR (App Review cannot read an email). Only while both
  * SLP_REVIEW_EMAIL and SLP_REVIEW_CODE are set in Vercel, and only for that
  * one address: no email is sent to it, and its fixed code signs it in like any
- * other. Its dashboard stays open without Sona Pro (dashboardOpen in
- * lib/caseload, where reviewEmail lives since SLPPRO1, 17 Nov 2026), so Apple
- * can review an app that sells nothing. Unset either and it is gone. The
+ * other. Unset either and the review sign-in is gone. The
  * five-tries rule holds for it too.
  */
 export { reviewEmail };
@@ -87,11 +85,7 @@ export async function checkSignInCode(email: string, code: string): Promise<Code
   return { ok: true, stored: rec.p };
 }
 
-/**
- * `fresh`: this sign-in made the account (TRIALGO1, 17 Nov 2026). A brand-new
- * clinician on the web goes straight from the email to Stripe's card page for
- * Sona Pro's free trial, with no stop on the locked dashboard first.
- */
+/** `fresh` tells existing clients that this sign-in created the account. */
 export type SignInResult = { ok: true; cookie: string; email: string; fresh: boolean } | { ok: false; err: "expired" | "store" };
 
 /**
@@ -102,16 +96,8 @@ export type SignInResult = { ok: true; cookie: string; email: string; fresh: boo
  * Clinic invite link signed in through it from 17 to 18 Nov 2026; it only
  * joins now: /api/slp/team/accept says why.)
  *
- * EVERY NEW ACCOUNT IS SONA PRO'S (SLPPRO1, 17 Nov 2026, Travis: "i want this
- * to be sona pro tho. this is what they access when they create a free
- * trial"). From 13 to 17 Nov the homepage's door made free-dashboard accounts
- * (FREE_DASHBOARD_TERMS) and opened a returning Pro-era account's dashboard
- * for good (`freeDashboard: true`); now every door makes PRO_TERMS, keeps
- * where the clinician came from (source, role, setting), and opens nothing:
- * the dashboard asks for Sona Pro or Sona Clinic, whose first 14 days are
- * free. App Review's address is no exception here: its dashboard is opened by
- * dashboardOpen (lib/caseload reviewEmail), keyed on that server-held
- * address, never on the payload's `source`, which is anyone's to send.
+ * Cohort labels describe when an account was created. All therapists have
+ * free access regardless of the label. Never rewrite an existing account.
  */
 export async function finishSignIn(origin: string, stored: unknown): Promise<SignInResult> {
   const signup = typeof stored === "string" ? readFreeDashboardSignup(stored) : null;
@@ -134,13 +120,13 @@ export async function finishSignIn(origin: string, stored: unknown): Promise<Sig
   // field being the whole of it — its grandfathered caseload. They are
   // asked to try again until the account can be confirmed.
   if (!acct && raw === null) {
-    // SHARE & EARN (REFER1): a code from another clinician's link, read once,
+    // Keep historical attribution from another clinician’s link only once,
     // here, at creation. Never your own, never added to an existing account.
     let referredBy = "";
     if (signup?.ref) { try { referredBy = await referrerFor(signup.ref, email); } catch { referredBy = ""; } }
     const newAccount = {
       email, name: "", clinic: "", code: "", createdAt: new Date().toISOString(),
-      terms: PRO_TERMS,
+      terms: FREE_THERAPIST_TERMS,
       ...(signup ? {
         ...(signup.clinicianRole ? { clinicianRole: signup.clinicianRole } : {}),
         ...(signup.workSetting ? { workSetting: signup.workSetting } : {}),

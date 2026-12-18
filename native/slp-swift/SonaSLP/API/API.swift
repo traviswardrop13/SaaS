@@ -7,7 +7,6 @@ import Foundation
 struct APIError: Error, LocalizedError {
     let message: String
     let status: Int
-    var needPlan: Bool = false
     var errorDescription: String? { message }
 }
 
@@ -27,7 +26,7 @@ final class API {
         c.httpShouldSetCookies = true
         c.timeoutIntervalForRequest = 20
         c.httpAdditionalHeaders = ["User-Agent": "SonaSLPApp/2 (iOS; native)"]
-        return c
+        return URLSession(configuration: c)
     }()
 
     /// Every response is JSON with `ok`. A non-ok answer becomes an APIError
@@ -47,7 +46,7 @@ final class API {
         let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [:]
         if status >= 400 || json["ok"] as? Bool == false {
             let msg = json["error"] as? String ?? (status == 401 ? "Please sign in again." : "Something went wrong. Try again.")
-            throw APIError(message: msg, status: status, needPlan: json["needPlan"] as? Bool == true)
+            throw APIError(message: msg, status: status)
         }
         return json
     }

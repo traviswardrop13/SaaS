@@ -6,7 +6,6 @@ import { PRO_PLAN, PRO_NAME, planKey } from "@/lib/caseload";
 import { linkOrigin } from "@/lib/site";
 import { plansSignInMail } from "@/lib/plansMail";
 import { claimPlansSub, plansUnclaimed } from "@/lib/plansClaim";
-import { touchReferralReward } from "@/lib/referral";
 import { sendParentLifetimeMail } from "@/lib/parentWelcome";
 import {
   cleanEmail, lifetimeIds, parentLifeKey, parentLifeRefKey, readLifetime, readProCheckout,
@@ -115,12 +114,7 @@ export async function POST(req: NextRequest) {
     if (r === undefined) return fail("stripe", 503);
   }
 
-  // Refer 3 SLPs: a referred therapist's Sona Pro changed, or the referrer's
-  // own did. Apply or remove the 100% coupon. A failure here does not fail
-  // the webhook — the daily cron asks again — and nothing about who is logged.
-  try { await touchReferralReward(evt); }
-  catch (e) { console.error("[stripe webhook] referral reward:", e instanceof Error ? e.message : String(e)); }
-
+  // Existing discounts are left as they are. No referral event changes a subscription.
   // BUYNOW1: a Sona Pro bought on /plans signed nobody in. Its return page
   // emails the sign-in link; this sends it for a buyer who closed Stripe
   // and never came back (lib/plansMail: one email, whichever comes first).

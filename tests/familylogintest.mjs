@@ -258,7 +258,7 @@ if (A && F && SU && R.login) {
   r = await call(R.login, "POST", "/api/family/login", { body: { username: made.user, password: made.password, childId: "x" } });
   ok("ten wrong passwords in an hour lock the username for the hour, even against the right one", r.status === 429 && r.json.valid === false && /Too many tries/.test(r.json.error) && KV.TTL.get("famloginfail:" + made.user) === 3600, r);
   KV.K.delete("famloginfail:" + made.user);
-  // the cap: a covered clinician has none; an uncovered one stops at 60, as the link does
+  // All verified clinicians can add families past the old fallback limit.
   KV.K.set("slpredeem:rachel-k4", "100000");
   r = await call(R.login, "POST", "/api/family/login", { body: { username: made.user, password: made.password, childId: "phoneA1" } });
   ok("a covered clinician's families are never capped", r.status === 200 && r.json.valid === true, r);
@@ -269,8 +269,8 @@ if (A && F && SU && R.login) {
   const samMade = r.json;
   KV.K.set("slpredeem:sam-p2", "60");
   r = await call(R.login, "POST", "/api/family/login", { body: { username: samMade.user, password: samMade.password, childId: "phoneS1" } });
-  ok("an uncovered clinician's 61st sign-up is refused with words that send the family to them",
-    r.status === 429 && r.json.error === SU.CAPPED_LOGIN_ERROR && /ask them to contact Sona/.test(r.json.error) && !/new (login|password|link)/i.test(r.json.error), r);
+  ok("an unpaid clinician's 61st signup succeeds and is counted",
+    r.status === 200 && r.json.valid && !!r.json.ticket && KV.K.get("slpredeem:sam-p2") === "61", r);
   KV.K.set("slpredeem:sam-p2", "0"); KV.K.delete("slpredeem-owner:" + SAM);
   KV.K.set("slpcode:sam-p2", "someone-else@riverside-schools.org");
   r = await call(R.login, "POST", "/api/family/login", { body: { username: samMade.user, password: samMade.password, childId: "phoneS1" } });
@@ -366,21 +366,20 @@ if (A && F && SU && R.login) {
   //    email to the parent, through GoHighLevel, tagged as the parent invite ──
   {
     const PAT = "pat@newclinic.org";
-    seedAcct(PAT, "pat-n1", { name: "Pat N", terms: C.PRO_TERMS });          // made from 12 Nov 2026, no Sona Pro: the dashboard is closed
+    seedAcct(PAT, "pat-n1", { name: "Pat N", terms: C.PRO_TERMS });
     process.env.GHL_API_TOKEN = "ghl-test-token"; process.env.GHL_LOCATION_ID = "loc-test";
     const famBody = { parentEmail: "  parent@example.com ", label: "JT", age: "6", sounds: ["r", "S"], child: "Mia", note: "private note", pos: "v", repsPerDay: 90 };
     r = await call(R.family, "POST", "/api/slp/family", { body: famBody });
     ok("Add a family needs the clinician signed in", r.status === 401, r);
     r = await call(R.family, "POST", "/api/slp/family", { as: RACHEL, body: famBody, origin: "https://elsewhere.example" });
     ok("…from the dashboard's own site", r.status === 403, r);
-    r = await call(R.family, "POST", "/api/slp/family", { as: PAT, body: famBody });
-    ok("…with the dashboard open: a closed dashboard (Sona Pro's, not on) adds no family", r.status === 402 && r.json.needPlan === true, r);
-    // SLPPRO1 (17 Nov 2026): the 13 to 17 Nov free-dashboard signups were moved to the trial.
+    r = await call(R.family, "POST", "/api/slp/family", { as: PAT, body: { label: "JT" } });
+    ok("a Pro-era clinician adds a covered family without buying a plan", r.status === 200 && r.json.covered && r.json.password, r);
     const FRAN = "fran@freedash.org";
     seedAcct(FRAN, "fran-f1", { name: "Fran", terms: C.FREE_DASHBOARD_TERMS });
     KV.K.set("slpacct:" + FRAN, JSON.stringify({ ...JSON.parse(KV.K.get("slpacct:" + FRAN)), freeDashboard: true }));
-    r = await call(R.family, "POST", "/api/slp/family", { as: FRAN, body: famBody });
-    ok("…and a free-dashboard signup of 13 to 17 Nov adds none either (moved to the trial)", r.status === 402 && r.json.needPlan === true, r);
+    r = await call(R.family, "POST", "/api/slp/family", { as: FRAN, body: { label: "JT" } });
+    ok("a previous free dashboard also adds covered families", r.status === 200 && r.json.covered && r.json.password, r);
     r = await call(R.family, "POST", "/api/slp/family", { as: RACHEL, body: { label: "JT" } });
     ok("without email the clinician gets a working login to share directly, with no send or daily email charge",
       r.status === 200 && !!r.json.password && !r.json.emailError && r.json.emailed === false && GHL.length === 0 &&
@@ -433,8 +432,8 @@ if (A && F && SU && R.login) {
     const created = KV.K.get("slpacct:" + firstClinician);
     const replay = await call(R.verify, "POST", verifyUrl);
     const spentCode = await call(R.code, "POST", "/api/slp/auth/code", { body: { email: firstClinician, code: signInCode } });
-    ok("confirming the captured link creates one Sona Pro account and offers the trial only on first verification",
-      joined.session && joined.location?.endsWith("/slp.html?start=trial") && JSON.parse(created).terms === C.PRO_TERMS &&
+    ok("confirming the captured link creates one free dashboard without a trial",
+      joined.session && joined.location?.endsWith("/slp.html") && JSON.parse(created).terms === C.FREE_THERAPIST_TERMS &&
       !replay.session && !spentCode.session && KV.K.get("slpacct:" + firstClinician) === created);
     GHL.length = 0;
     await call(R.signIn, "POST", "/api/slp/auth/request", { body: { email: RACHEL, wantCode: true } });
@@ -537,8 +536,9 @@ if (A && F && SU && R.login) {
     ok("…with the App Store link, Open Sona and tap Log in, the username, the password and the web link",
       both.includes("https://apps.apple.com/us/app/sona-speech/id6785755867") && /Open Sona and tap Log in/.test(mail.message) && mail.message.includes("Username: " + fam.user) &&
       mail.message.includes("Password: " + fam.password) && mail.message.includes(fam.link) && /Rachel K set up Sona for your family/.test(mail.subject), mail.message);
-    ok("…saying how to change the password, and the free version (Premium only because this caseload is covered)",
-      /change the password in Sona's Settings, under Your login/.test(mail.message) && /daily practice and free games/.test(mail.message) && /Premium is included, on Rachel K\./.test(mail.message), mail.message);
+    const freeFamily = "Sona Premium is free for your family through your speech therapist.";
+    ok("the email explains how to change the password and promises free Premium",
+      /change the password in Sona's Settings, under Your login/.test(mail.message) && mail.message.includes(freeFamily), mail.message);
     ok("…and nothing about the child: no initials, no name, no sound", !/\bJT\b|Mia|\bR\b sound|private note/.test(both), both.slice(0, 400));
     r = await call(R.login, "POST", "/api/family/login", { body: { username: fam.user, password: fam.password, childId: "phoneF1" } });
     ok("the emailed login connects the family, with the invite to claim on their yes", r.status === 200 && r.json.valid === true && r.json.inv === fam.invite.token, r);
@@ -557,11 +557,7 @@ if (A && F && SU && R.login) {
     ok("an account with a code but no family key gets one, and the family is added", r.status === 200 && !!r.json.user && typeof minted === "string" && minted.length >= 6 && String(r.json.link || "").includes("k=" + encodeURIComponent(minted)), r);
     r = await call(R.family, "POST", "/api/slp/family", { as: SAM, body: { parentEmail: "third@example.com" } });
     const samMail = GHL.find((g) => g.path === "/conversations/messages");
-    ok("an uncovered caseload's email promises the free version and no Premium", r.status === 200 && !!samMail && /daily practice and free games/.test(samMail.body.message) && !/Premium/.test(samMail.body.message), samMail && samMail.body.message);
-    // SONA CLINIC (17 Nov 2026): a clinician who JOINED a live Clinic plan has
-    // everything a Sona Pro clinician has, Add a family and its Premium line
-    // included. The owner's plan is the mirror (no Stripe here: the last
-    // answer stands), and the membership is both team keys agreeing.
+    ok("an unpaid clinician's email promises the same Premium", r.status === 200 && samMail?.body.message.includes(freeFamily));
     const OWNER = "olivia@brightsteps.example", MEMBER = "zoe@brightsteps.example";
     seedAcct(OWNER, "olivia-k4", { name: "Olivia", terms: C.PRO_TERMS });
     seedAcct(MEMBER, "zoe-k4", { name: "Zoe A", terms: C.PRO_TERMS });
@@ -571,21 +567,21 @@ if (A && F && SU && R.login) {
     hash("slpteam:" + OWNER).set(MEMBER, JSON.stringify({ state: "invited", addedAt: iso() }));
     KV.K.set("slpplan-clinic:" + OWNER, clinicMirror);
     r = await call(R.family, "POST", "/api/slp/family", { as: MEMBER, body: { parentEmail: "fourth@example.com" } });
-    ok("a clinician only INVITED to a Sona Clinic plan adds no family (402)", r.status === 402 && r.json.needPlan === true && GHL.length === 0, r);
+    ok("a pending team invitation never blocks a family", r.status === 200 && r.json.covered && r.json.emailed);
+    GHL.length = 0;
     hash("slpteam:" + OWNER).set(MEMBER, JSON.stringify({ state: "active", addedAt: iso(), acceptedAt: iso() }));
     r = await call(R.family, "POST", "/api/slp/family", { as: MEMBER, body: { parentEmail: "fourth@example.com" } });
     const zoeMail = GHL.find((g) => g.path === "/conversations/messages");
-    ok("a clinician who JOINED a live Sona Clinic plan adds a family, and the email carries Premium (her caseload is covered)",
-      r.status === 200 && !!r.json.user && r.json.emailed === true && !!zoeMail && /Premium is included, on Zoe A\./.test(zoeMail.body.message), r);
+    ok("a joined team member sends the same free message", r.status === 200 && r.json.emailed && zoeMail?.body.message.includes(freeFamily));
     KV.K.set("slpplan-clinic:" + OWNER, JSON.stringify({ ...JSON.parse(clinicMirror), status: "canceled" }));
     r = await call(R.family, "POST", "/api/slp/family", { as: MEMBER, body: { parentEmail: "fifth@example.com" } });
-    ok("…and once the owner's plan has ended, she adds none (402)", r.status === 402 && r.json.needPlan === true, r);
+    ok("families remain free after the owner's plan ends", r.status === 200 && r.json.covered && r.json.emailed);
     delete process.env.GHL_API_TOKEN; delete process.env.GHL_LOCATION_ID;
     const famSrc = noComments(read("app/api/slp/family/route.ts"));
     const at = (t) => famSrc.indexOf(t);
     ok("the route keeps every wall, in order, and never logs or takes the clinic code from the body",
       at("liveSession(readSession(req))") > 0 && at("foreignOrigin(req)") > at("liveSession(") && at('key: "slpinvite"') > at("foreignOrigin(") && at('key: "slplogin"') > at('key: "slpinvite"') &&
-      at("dashboardGate(") > at('key: "slplogin"') && at("createInvite(") > at("dashboardGate(") && at("makeLogin(") > at("createInvite(") && at('bumpDaily("slpinvmail"') > at("makeLogin(") &&
+      at("readAccount(") > at('key: "slplogin"') && at("createInvite(") > at("readAccount(") && at("makeLogin(") > at("createInvite(") && at('bumpDaily("slpinvmail"') > at("makeLogin(") &&
       at("sendFamilyLoginEmail(") > at('bumpDaily("slpinvmail"') && !/console\.(log|error|warn)/.test(famSrc) && !/body\.code|searchParams/.test(famSrc) && !REGISTER.test(famSrc));
   }
 
@@ -645,7 +641,7 @@ if (A && F && SU && R.login) {
     hash("slp:pia-c1").set("kid9", JSON.stringify({ child: "Bo" }));
     hash("hwgames:pia-c1").set("kid9", '["slice"]');
     r = await call(R.childgames, "POST", "/api/slp/childgames", { as: PIA, body: { childId: "kid9", games: ["hoops"] } });
-    ok("a closed dashboard (no Sona Pro) can't pick games", r.status === 402 && KV.H.get("hwgames:pia-c1").get("kid9") === '["slice"]', r);
+    ok("an unpaid dashboard can choose games", r.status === 200 && KV.H.get("hwgames:pia-c1").get("kid9") === '["hoops"]', r);
     r = await call(R.childgames, "POST", "/api/slp/childgames", { as: PIA, body: { childId: "kid9", games: null } });
     ok("…but can always give a child every game back", r.status === 200 && KV.H.get("hwgames:pia-c1").get("kid9") === "null", r);
     const roster = L("lib/roster.ts");
@@ -1051,8 +1047,8 @@ try {
       ok(tag + "the username and password are shown once, with a ready-to-send message",
         /otter4827/.test(panel) && /k7mpqx2a/.test(panel) && /shows only now/.test(panel) &&
         msg.includes("Username: otter4827") && msg.includes("Password: k7mpqx2a") && /tap Log in on the first screen/.test(msg) && msg.includes(APP_STORE_URL) && /say yes to sharing practice with me/.test(msg), msg);
-      ok(tag + "…promising what is true (free, Premium only through a covered caseload), never pilot, trial, forever or unlimited",
-        /free for your family/.test(msg) && !/pilot|trial|forever|unlimited/i.test(msg) && !REGISTER.test(msg), msg);
+      ok(tag + "…promising free Premium and every game to every family",
+        /free for your family/.test(msg) && /Premium is included through me/.test(msg) && /every game/.test(msg) && !/pilot|trial|forever|unlimited/i.test(msg) && !REGISTER.test(msg), msg);
       await page.locator("#invLoginOut [data-copylogin]").click();
       ok(tag + "Copy login message copies that message", (await page.evaluate(() => window.__copied.slice(-1)[0])) === msg);
       ok(tag + "the button becomes New password", (await page.locator("#invMakeLogin").textContent()) === "New password");

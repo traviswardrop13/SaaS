@@ -1,6 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
 import { readSession, liveSession, kvCmd, kvConfigured, rosterKey } from "@/lib/slpAuth";
-import { dashboardGate } from "@/lib/proGate";
 import { cleanGames, readGames, writeGames } from "@/lib/childGames";
 import { rateLimit } from "@/lib/rateLimit";
 
@@ -13,8 +12,7 @@ import { rateLimit } from "@/lib/rateLimit";
  *
  * The clinic code comes from the signed-in account, never the request, and
  * only a child already on that clinician's roster can be read or written, the
- * homework route's rules. Going back to every game is a removal of a limit and
- * always works; picking a limit is the dashboard, Sona Pro's (lib/proGate).
+ * homework route's rules.
  */
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -66,10 +64,6 @@ export async function POST(req: NextRequest) {
     const code = await rosterCode(s.email, childId);
     if (typeof code !== "string") return code;
     const games = cleanGames(body.games);
-    if (games) {
-      const locked = await dashboardGate(s.email);
-      if (locked) return locked;
-    }
     await writeGames(code, childId, games);
     return NextResponse.json({ ok: true, games });
   } catch {

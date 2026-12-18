@@ -4,9 +4,9 @@ import { cleanRef } from "@/lib/referral";
 import { PRO_NAME } from "@/lib/caseload";
 
 /**
- * THE SIGN-IN EMAIL AFTER A SONA PRO BOUGHT ON /plans (BUYNOW1, 25 Nov 2026).
+ * Sign-in after a legacy subscription. New sign-ups use the free dashboard.
  *
- * /plans sends a visitor straight to Stripe with no sign-in first, so once
+ * Older pages sent visitors to Stripe before they signed in. Once
  * Stripe says the plan is on, the clinician is emailed ONE sign-in link for
  * that subscription. Two doors ask for it and share this one function and
  * its mark, so whichever comes first sends and the other finds it sent:
@@ -23,7 +23,7 @@ import { PRO_NAME } from "@/lib/caseload";
  *     not be stored or the email did not go, so the next try sends.
  *
  * The link is the sign-up door's (a signed pending sign-up, carrying the
- * Share & earn code the checkout carried), so the account is made, and the
+ * original referral code), so the account is made, and the
  * inbox proved, when it is opened.
  */
 

@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import crypto from "node:crypto";
 import { kvCmd, readSession, liveSession, signSession, sessionCookie, SESSION_MAX_AGE, makeFamilyKey, replaceSlpAccount, clearCookie, kvConfigured } from "@/lib/slpAuth";
-import { PRO_TERMS } from "@/lib/caseload";
+import { FREE_THERAPIST_TERMS } from "@/lib/caseload";
 import { deleteClinicianAccount } from "@/lib/slpDelete";
 import { rateLimit } from "@/lib/rateLimit";
 import { foreignOrigin } from "@/lib/origin";
@@ -69,9 +69,8 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ ok: true, code: acct.code, familyKey: acct.familyKey }, { headers: { "Cache-Control": "no-store" } });
   }
 
-  // An account made HERE (signed in, but the record is gone) is made under
-  // Sona Pro, like every account from this build on (lib/caseload).
-  if (raw === null) acct.terms = PRO_TERMS;
+  // Stamp a new account only. Existing accounts keep their original terms.
+  if (raw === null) acct.terms = FREE_THERAPIST_TERMS;
   acct.email = s.email;
   if (typeof body.name === "string") acct.name = body.name.slice(0, 80);
   if (typeof body.clinic === "string") acct.clinic = body.clinic.slice(0, 80);
@@ -189,9 +188,7 @@ export async function DELETE(req: NextRequest) {
     if (r.why === "renews") {
       return NextResponse.json({
         ok: false, renews: true,
-        // 18 Nov 2026: the dashboard sells nothing and has no plan page;
-        // Manage billing is in Settings, on the web (hidden in the app).
-        error: "Your paid Sona plan still renews. Cancel it first (on speaksona.com, in your dashboard: Settings → Manage billing), then delete your account. Or email hello@speaksona.com and we'll do both.",
+        error: "An existing subscription still renews. Contact hello@speaksona.com to cancel it before deleting this account.",
       }, { status: 409 });
     }
     return NextResponse.json({ ok: false, error: "We couldn't finish deleting your account. Try again in a moment." }, { status: 503 });

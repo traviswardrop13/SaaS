@@ -25,8 +25,7 @@ import {
  * Signed-in clinicians only; the email acted FOR is the SESSION's, never the
  * body's. `?today` is the viewer's own date, so "practiced this week" matches
  * each clinician's own Today page; the server believes it within a day.
- * Reading the view writes nothing. Not behind the dashboard lock: a removal
- * must always work, and a member reads who added them even while locked.
+ * Reading the view writes nothing. A member can always see who added them.
  *
  * WHILE SONA CLINIC IS HIDDEN (18 Nov 2026, lib/caseload CLINIC_ON) "add" is
  * refused before the plan or the team is read, so no invitation goes out; GET,
@@ -100,7 +99,7 @@ export async function POST(req: NextRequest) {
     // this address. A member of someone else's clinic cannot add anyone.
     const st = await clinicStatus(s.email);
     if (st.role !== "owner" || !st.active) {
-      return NextResponse.json({ ok: false, needPlan: true, error: "Adding clinicians comes with " + CLINIC_NAME + "." }, { status: 403 });
+      return NextResponse.json({ ok: false, error: "Only the clinic owner can add clinicians." }, { status: 403 });
     }
     if (!isEmail(email)) return NextResponse.json({ ok: false, error: "Enter a valid email." }, { status: 400 });
     // TEAM_INVITES_PER_DAY a day per owner (lib/team), counted only for an

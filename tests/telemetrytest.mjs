@@ -144,20 +144,7 @@ const ok = (n, p, extra) => { if (!p) fails++; console.log((p ? "PASS " : "FAIL 
   // reach PostHog (they were ph-no-capture fields until then).
   ok("the clinician form holds no role or work setting to capture", !/id="fRole"|id="fWorkSetting"/.test(slps));
 
-  // A tap is not a sign-up. Firing on the click would teach the campaign to
-  // buy people who open forms and abandon them.
-  // BUYNOW1 (25 Nov 2026): the Lead (or InitiateCheckout) is sent only as
-  // the page leaves for a checkout Stripe has opened (toStripe), and every
-  // call to toStripe sits behind the server's yes with a checkout address.
-  const toStripe = (slps.match(/function toStripe\(url\) \{[\s\S]*?\n    \}/) || [""])[0];
-  const stripeCalls = slps.match(/[^\n]*toStripe\([^)]*\)[^\n]*/g) || [];
-  ok("Lead fires only once the server opened the checkout",
-    /sonaTrack\("Lead"\)/.test(toStripe) && (slps.match(/sonaTrack\("Lead"\)/g) || []).length === 1 &&
-    stripeCalls.filter((l) => !/function toStripe/.test(l)).length === 2 &&
-    stripeCalls.filter((l) => !/function toStripe/.test(l)).every((l) => /if \(x?\.?j && x?\.?j\.ok && x?\.?j\.url\) \{ toStripe\(x?\.?j\.url\); return; \}/.test(l)),
-    "otherwise the campaign optimises for opening the form, not completing it");
-  ok("…and nothing is ever counted as a completed registration", !/CompleteRegistration/.test(slps));
-
+  ok("the free dashboard page fires no sales events or extra Leads", !/sonaTrack\(|toStripe\(/.test(slps));
   // THE ROOT IS THE PARENT PAGE NOW (26 Sep 2026), and the parent ads land on
   // it: the same regression, the same rule. PageView on load, Lead only once
   // the server said yes, and no CompleteRegistration — a parent has no account.
@@ -185,23 +172,16 @@ const ok = (n, p, extra) => { if (!p) fails++; console.log((p ? "PASS " : "FAIL 
     /sessionStorage\.setItem\("sona\.optin\.email", email\)/.test(sgo) && /function toPlans\(\) \{ location\.assign\("\/plans" \+ location\.search\); \}/.test(start) &&
     !/assign\([^)]*email/.test(start) && /"fbclid"/.test(start) && /utm_content/.test(start));
 
-  // THE BLACK FRIDAY OPT-IN (BF1, /blackfriday): the same rules as /'s.
-  const bf = readFileSync(ROOT + "/bf.html", "utf8");
-  const bfPixel = (bf.match(/<script\b[^>]*\bsrc="\/pixel\.js"[^>]*>/) || [""])[0];
-  const bgo = bf.slice(bf.indexOf("function go()"));
-  ok("the Black Friday opt-in loads the pixel with Meta's form reading off, and fires Lead only after /api/lead's ok, with nothing attached",
-    !!bfPixel && /\bdata-autoconfig="off"/.test(bfPixel) && bgo.indexOf("if (j && j.ok === true) {") > 0 &&
-    bgo.indexOf('sonaTrack("Lead")') > bgo.indexOf("if (j && j.ok === true) {") && /sonaTrack\("Lead"\); \} catch/.test(bgo) && !/CompleteRegistration/.test(bf));
-  ok("…and its email goes on in sessionStorage, never in an address",
-    /sessionStorage\.setItem\("sona\.optin\.email", email\)/.test(bgo) && !/assign\([^)]*email/.test(bf));
-
+  for (const page of ["bf.html", "discount.html"]) {
+    ok(page + " only redirects without a tracking pixel", !/pixel\.js|sonaTrack/.test(readFileSync(ROOT + "/" + page, "utf8")));
+  }
   // WHERE THE PIXEL MAY LOAD, as an allow-list. A deny-list would mean every
   // new page is tracked until someone remembers to exclude it, and the pages
   // that come next are a child's. These four are the grown-up marketing
   // funnel; every other page — the practice screens, the clinician's caseload,
   // the family's redemption link — carries or is one keystroke from a child's
   // identity and gets no ad tracking at all.
-  const MARKETING = new Set(["check.html", "subscribe.html", "onboarding.html", "for-slps.html", "start.html", "bf.html", "discount.html", "parents.html", "try.html"]);
+  const MARKETING = new Set(["check.html", "subscribe.html", "onboarding.html", "for-slps.html", "start.html", "parents.html", "try.html"]);
   const pages = readdirSync(ROOT).filter((f) => f.endsWith(".html"));
   const strays = pages.filter((f) => !MARKETING.has(f) && /pixel\.js/.test(readFileSync(ROOT + "/" + f, "utf8")));
   ok("no page outside the grown-up marketing funnel loads the ad pixel", strays.length === 0, strays.join(", "));
@@ -227,12 +207,12 @@ const ok = (n, p, extra) => { if (!p) fails++; console.log((p ? "PASS " : "FAIL 
 // ── 5. which ad produced which clinician ──
 {
   const req = readFileSync(APP + "/lib/slpLead.ts", "utf8");
-  const slps = readFileSync(ROOT + "/for-slps.html", "utf8");
+  const slps = readFileSync(ROOT + "/start.html", "utf8");
 
   ok("the landing page captures the ad's own click id, not just utm_source",
     /"fbclid"/.test(slps) && /utm_campaign/.test(slps) && /utm_content/.test(slps),
     "several creatives run at once; 'an SLP signed up' is only useful with which ad");
-  ok("…and they ride along with the sign-up", /attrib: attrib/.test(slps));
+  ok("…and they ride along with the opt-in", /lead\[k\] = attrib\[k\]/.test(slps));
 
   // ALLOW-LIST, the lesson /api/lead's safeLead already paid for: these
   // arrive from a query string a stranger controls, and a deny-list is how

@@ -935,13 +935,8 @@ for (const [cred, isCovered] of [[CRED, true], [CRED2, false]]) {
   await c2.close();
 }
 
-// ── 4h-v. NO SURFACE STILL PROMISES THAT A LINK GRANTS ANYTHING ──
-// Until 24 Sep 2026 a redemption WAS the grant, and the clinician-facing copy
-// said so: "Sona is free for them — no trial, no paywall", "this link makes it
-// free for you", "the code … so Sona is free for them", "it makes Sona free for
-// the families you send it to". A clinician repeats those words to a family,
-// and the app then shows that family a price. What a link does now is CONNECT;
-// what is free is free for every family.
+// A typed code alone still cannot promise coverage. A verified therapist
+// link connects the family to the dashboard and includes Premium for free.
 {
   const strip = (src) => src.replace(/<!--[\s\S]*?-->/g, " ").replace(/\/\*[\s\S]*?\*\//g, " ").replace(/(^|[^:"'\\])\/\/[^\n]*/g, "$1");
   const settings = strip(readFileSync(ROOT + "/settings.html", "utf8"));
@@ -955,20 +950,11 @@ for (const [cred, isCovered] of [[CRED, true], [CRED2, false]]) {
   for (const [name, src] of [["settings.html", settings], ["onboarding.html", onb], ["join.html", join], ["pilot.html", pilot], ["slp.html", slp]]) {
     ok(name + " never says a clinician's link grants access", !GRANT.test(src), (src.match(GRANT) || [])[0]);
   }
-  // MOVED 22 Oct 2026 ("simplify settings"). Settings' clinician card held the
-  // code, the family key, a copy of the link and the message to send; the
-  // dashboard had all of it too, and keeps it up to date (a rotated key, a
-  // covered caseload). So the card is now only a door to the dashboard, and
-  // these two pins moved to the dashboard's own "Your caseload link" card and
-  // its two messages, with the same promise: what is free is free for every
-  // family, and every game comes with the caseload plan.
-  ok("the dashboard's caseload-link card says what the link does, and what is free for every family",
-    /Families who join through your link get Sona's free version — daily practice and free games — at no cost\./.test(slp) &&
-    // Since 18 Nov 2026 (SLPSITE1) the dashboard sells nothing: the plan is
-    // the website's, so the line points to /plans, never to a dashboard page.
-    /With Sona Pro they get every game\. <a href="\/plans#pricing">See plans<\/a>/.test(slp) && !/href="#premium"/.test(slp));
-  ok("the per-child invite uses the same free-practice promise as the caseload message",
-    /function familyOffer\(\)\{[^}]*"It's free for your family: daily practice and free games\."/.test(slp) &&
+  ok("the dashboard tells therapists that the entire caseload is free and sends nobody to checkout",
+    slp.includes("Free for you and every family you work with.") &&
+    !/href="(?:\/plans|#premium)|\/api\/slp\/(?:checkout|buy)/.test(slp));
+  ok("the per-child invite and the shared caseload link offer the same full coverage",
+    /function familyOffer\(\)\{[^}]*It's free for your family, and Premium is included through me/.test(slp) &&
     /function inviteMsg\([^)]*\)\{[^}]*\+familyOffer\(\)\+/.test(slp));
   // …and Settings' card is the door and nothing more: no code, no key, no
   // link or message to copy, and no call to the clinician API. A second copy

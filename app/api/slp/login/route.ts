@@ -3,7 +3,6 @@ import { liveSession, readSession, kvCmd, kvConfigured, rosterKey } from "@/lib/
 import { foreignOrigin } from "@/lib/origin";
 import { rateLimit } from "@/lib/rateLimit";
 import { readAccount, cleanChildId, cleanToken, metaKey, readInviteData } from "@/lib/roster";
-import { dashboardGate } from "@/lib/proGate";
 import { makeLogin, deleteLogin, readLoginIndex, LOGIN_TTL, type LoginRef } from "@/lib/familyLogin";
 
 /**
@@ -20,22 +19,17 @@ import { makeLogin, deleteLogin, readLoginIndex, LOGIN_TTL, type LoginRef } from
  * makes another.
  *
  * The clinic code comes from the SIGNED-IN account, never the request (the
- * rule every clinician route keeps). Making a login is Sona Pro's, as making
- * an invite is (lib/proGate); deleting one works whatever the clinician pays.
+ * rule every clinician route keeps).
  */
 export const runtime = "nodejs";
 
-async function gate(req: NextRequest, write = true): Promise<{ code: string; email: string } | NextResponse> {
+async function gate(req: NextRequest): Promise<{ code: string; email: string } | NextResponse> {
   const s = await liveSession(readSession(req));
   if (!s) return NextResponse.json({ ok: false, error: "sign in required" }, { status: 401 });
   if (foreignOrigin(req)) return NextResponse.json({ ok: false, error: "Open this from your dashboard." }, { status: 403 });
   const rl = await rateLimit(req, { key: "slplogin", limit: 60, windowSec: 3600 });
   if (rl) return rl;
   if (!kvConfigured()) return NextResponse.json({ ok: false, error: "no data store connected" }, { status: 503 });
-  if (write) {
-    const locked = await dashboardGate(s.email);
-    if (locked) return locked;
-  }
   const { code } = await readAccount(s.email);
   if (!code) return NextResponse.json({ ok: false, error: "finish your profile first" }, { status: 400 });
   return { code, email: s.email };
@@ -100,7 +94,7 @@ export async function POST(req: NextRequest) {
 
 // DELETE { inv } | { childId } → { ok, removed }
 export async function DELETE(req: NextRequest) {
-  const g = await gate(req, false);
+  const g = await gate(req);
   if (g instanceof NextResponse) return g;
   const body = await readBody(req);
   const ref = body && refOf(body);
