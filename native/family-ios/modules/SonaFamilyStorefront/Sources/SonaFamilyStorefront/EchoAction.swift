@@ -5,12 +5,12 @@ import SwiftUI
 public struct EchoAction: ViewModifier {
     @Environment(\.isEnabled) private var enabled
 
-    public static let fill = color(0x805ceb)
-    public static let edge = color(0x603dcc)
+    public static let fill = color(0xbd450c)
+    public static let edge = color(0x8c2e08)
     public static let ink = Color.white
-    public static let accent = color(0x7451d5)
-    public static let selection = color(0xf6f1ff)
-    public static let wash = color(0xf1e9ff)
+    public static let accent = color(0xb6400b)
+    public static let selection = color(0xffead4)
+    public static let wash = color(0xfff8ef)
 
     private static func color(_ hex: UInt32) -> Color {
         return Color(red: Double(hex >> 16) / 255, green: Double((hex >> 8) & 255) / 255,
