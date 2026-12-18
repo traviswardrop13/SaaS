@@ -692,8 +692,9 @@ for (const [cred, isCovered] of [[CRED, true], [CRED2, false]]) {
   ok("SLP share links use the preview's join page locally and bypass the analytics-loading home page",
     familyLink.origin === new URL(pg.url()).origin && familyLink.pathname === "/join.html");
   const familyMessage = await pg.locator("#snip").inputValue();
-  ok("the copied caseload message describes free practice and includes the complete link",
-    familyMessage.includes("It's free for your family: daily practice and free games.") && familyMessage.includes(familyLink.href));
+  ok("the copied caseload message promises every game free and includes the complete link",
+    familyMessage.includes("It's free for your family") && familyMessage.includes("Premium is included through me") &&
+    familyMessage.includes("every game") && familyMessage.includes(familyLink.href));
   await ctx.close();
   const succ = readFileSync(ROOT + "/../app/subscribe/success/page.tsx", "utf8");
   // ORDER, not distance. This measured character windows (900, then 200) and
