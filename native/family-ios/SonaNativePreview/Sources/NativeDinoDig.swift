@@ -81,6 +81,11 @@ struct NativeDinoDig {
     var boardScale: Double { min(size.width / 440, size.height * 0.44 / 210) }
     var boardOrigin: CGPoint { .init(x: (size.width - 440 * boardScale) / 2, y: size.height * 0.038) }
     var currentBone: NativeDinoDefinition.Bone? { dino.bones.indices.contains(found) ? dino.bones[found] : nil }
+    /// The counter follows the find. The mission score still waits for the
+    /// bone to land and the collection handoff waits for the full reveal.
+    var bonesDiscovered: Int {
+        found + (phase == .found || phase == .flying ? 1 : 0)
+    }
     var brushSize: Double { clock - brushAt >= 6 ? 1 : [1,0.85,0.72][level - 1] }
     var need: Double { clock - brushAt >= 6 ? 0.6 : [0.6,0.68,0.76][level - 1] }
     var glow: Bool { phase == .ready && clock >= glowAt }

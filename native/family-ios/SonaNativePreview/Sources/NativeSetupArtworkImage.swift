@@ -58,29 +58,25 @@ enum NativeSetupArtworkStyle {
 }
 
 struct NativeSetupRachelView: View {
-    private let credential = "Built with Rachel, MS, CF-SLP, a pediatric speech-language pathologist in her clinical fellowship."
+    let compact: Bool
     var body: some View {
-        VStack(spacing: 20) {
+        VStack(spacing: compact ? 16 : 24) {
             NativeSetupArtworkImage(path: "/assets/rachel-wardrop-profile.jpg", contentMode: .fill)
-                .frame(width: 245, height: 270)
+                .frame(width: compact ? 184 : 245, height: compact ? 202 : 270)
                 .clipShape(RoundedRectangle(cornerRadius: 17))
                 .padding(8)
                 .background(NativeSetupArtworkStyle.color(0xffd47c), in: RoundedRectangle(cornerRadius: 24))
                 .rotationEffect(.degrees(3))
-                .accessibilityLabel("Rachel Wardrop")
-            VStack(spacing: 12) {
-                Text("Built with Rachel,\nMS, CF-SLP")
-                    .font(.system(size: 28, weight: .heavy, design: .rounded))
-                    .foregroundStyle(NativeSetupArtworkStyle.ink)
-                Text("a pediatric speech-language pathologist in her clinical fellowship.")
-                    .font(.system(size: 15, design: .rounded)).foregroundStyle(NativeSetupArtworkStyle.muted)
-            }
-            .multilineTextAlignment(.center)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(credential)
-            .accessibilityAddTraits(.isHeader)
+                .accessibilityHidden(true)
+            Text("Built with Rachel, MS, CF-SLP.")
+                .font(.system(.title, design: .rounded).weight(.heavy))
+                .foregroundStyle(NativeSetupArtworkStyle.ink)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: 278)
+                .accessibilityAddTraits(.isHeader)
             Text("Sona co-founder")
-                .font(.system(size: 12, weight: .bold, design: .rounded))
+                .font(.system(.subheadline, design: .rounded).bold())
                 .foregroundStyle(NativeSetupArtworkStyle.coral)
                 .padding(.horizontal, 15).padding(.vertical, 8)
                 .background(Color.white, in: Capsule())

@@ -217,7 +217,7 @@
       if(p.kind==='game'&&manuscript.pages.some(function(page){return vm.playability(page.script).status!=='clear';}))return issue('I could not check every move. Try making this game easier.');
       var description=name(p.hero)+' and '+name(p.friend)+' · '+p.setting+' · /'+p.sound.toLowerCase()+'/';
       var project={kind:p.kind,sound:p.sound,length:4,manuscript:manuscript};
-      var note=p.kind==='book'?'A '+p.plot+' story with two endings.':'Four playable rounds. '+p.actions.join(' → ')+'.';
+      var note=p.kind==='book'?'A '+p.plot+' story with two endings.':'A 4-step puzzle adventure. '+p.actions.join(' → ')+'.';
       if(valid(old)&&old.kind===p.kind){
         var differences=p.actions.map(function(a,i){return a!==old.actions[i]?i+1:0;}).filter(Boolean);
         if(p.kind==='game'&&differences.length===1&&fields.every(function(k){return k==='actions'||p[k]===old[k];})){

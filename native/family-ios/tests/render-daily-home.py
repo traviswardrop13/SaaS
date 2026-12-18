@@ -12,22 +12,30 @@ creator = "--creator" in sys.argv
 # symbols for a preview-only strip and leave iOS TabView untouched.
 main = src('SonaNativePreviewApp').split('private var mainTabs:',1)[1].split('private func experienceContent',1)[0]
 tabs = re.findall(r'\.tabItem \{ Label\("([^"]+)", systemImage:\s*"([^"]+)"\) \}', main)
-assert [tab[0] for tab in tabs] == ["Home","Games","Books","My world"]
+assert [tab[0] for tab in tabs] == ["Home","Games","Books"]
 tab_data = 'let homeTabs: [[String]] = ' + json.dumps(tabs) + '\n'
-home = home.replace('@State private var step = 0', '@State private var step = ExampleState.step')
 if creator:
     home = home.replace("#if DEBUG || SONA_STUDIO","#if CREATOR")
-    home += src("StudioCatalogIdeas").split("    static let themes:")[0].replace("#if DEBUG || SONA_STUDIO","") + "}\n"
     home += r"""
-struct StudioCatalog { static let shared = StudioCatalog(); let words = ["R":["rocket"]] }
-struct StudioDictation { static var canDictate = true }
 struct StudioShelfItems {
     var create: (@MainActor (String) -> (@MainActor () -> Void)?)? = { _ in {} }
-    var starter: (@MainActor (String, Int) -> (@MainActor () -> Void)?)? = { _,_ in {} }
 }
 extension EnvironmentValues { var studioShelf: StudioShelfItems? { StudioShelfItems() } }
 """
-for image in ('buddy.asset', 'story.game.cover','recentGame?.cover','image).resizable()'):
+# For the accessibility stress test, lay out the whole scrolling content.
+# AppKit doesn't apply UIKit Dynamic Type. Approximate AX5 text sizes here.
+home = home.replace('        GeometryReader { screen in', """
+        if typeSize.isAccessibilitySize {
+            contents(HomeLayout(height: 600, large: true, story: dailyStory != nil,
+                     homework: hasHomework, streak: true, creation: create != nil), streak: 2)
+                .foregroundStyle(SonaPalette.ink)
+        } else {
+        GeometryReader { screen in""", 1).replace(
+            '    private func contents(', '    }\n    private func contents(', 1)
+for style, size in [('title',58),('title2',55),('title3',53),('headline',53),('subheadline',49)]:
+    home = home.replace('.system(.'+style+', design: .rounded)', '(typeSize.isAccessibilitySize ? Font.system(size: '+str(size)+',design: .rounded) : Font.system(.'+style+', design: .rounded))')
+    home = home.replace('.font(.'+style+')', '.font(typeSize.isAccessibilitySize ? Font.system(size: '+str(size)+') : .'+style+')')
+for image in ('buddy.asset', 'story.game.cover','image).resizable()'):
     home = home.replace('Image('+image, 'assetImage('+image)
 gallery = src('GamesView').split('struct GamesView:')[0]
 daily = src('DailyArcadeView').split('private struct DailyBoardView:')[0]
@@ -46,13 +54,10 @@ private func assetImage(_ name:String) -> Image {
     return Image(nsImage: NSImage(contentsOf:file)!)
 }
 struct PreviewBuddy { var asset = "echo-welcome"; let title = "Echo" }
-struct NativeHomePresentation { let booksTag: String }
-enum ExampleState { static var step = 0 }
 struct TabStrip: View {
-    let saved: Bool
     var body: some View {
         HStack(spacing: 3) {
-            ForEach(0..<(saved ? 4 : 3), id: \.self) { i in
+            ForEach(homeTabs.indices, id: \.self) { i in
                 VStack(spacing: 3) {
                     Image(systemName: homeTabs[i][1]).font(.system(size: 19, weight: .semibold))
                     Text(homeTabs[i][0]).font(.system(size: 11, weight: .semibold, design: .rounded))
@@ -69,41 +74,46 @@ struct TabStrip: View {
     }
 }
 enum Destination { case games, books }
-struct NativePracticeSummary { struct Goal { let n,goal:Int; let done:Bool } }
+
 struct DailyBoardView: View { let daily:DailyArcadeContext; var body:some View { EmptyView() } }
 
 @main struct Snap {
     @MainActor static func main() throws {
         let day = ArcadeCalendar.day()
-        let context = DailyArcadeContext(owner:UUID().uuidString, household:[], dates:[day,ArcadeCalendar.shift(day,days:-1)], games:NativeGame.featured)
         let story = DailyStory(day:"2026-12-17",sound:"R")
         let output = URL(fileURLWithPath:CommandLine.arguments[1])
-        for (w,h) in [(320,534),(390,730),(768,900)] {
-            for n in [0,8,12,-1,101,102] {
-                ExampleState.step = n > 100 ? n-100 : 0
-                let pages = n > 100 ? 0 : max(0,n)
-                let assigned = n == -1
-                #if CREATOR
-                StudioDictation.canDictate = !assigned
-                #endif
+        for (w,h) in [(320,474),(375,573),(390,730),(440,828),(768,900)] {
+            for n in [0,8,12,-1,-2,-3,-4,-5] {
+                let dates: Set<String> = n == -2 ? [] : [day,ArcadeCalendar.shift(day,days:-1)]
+                let context = DailyArcadeContext(owner:UUID().uuidString,household:[],dates:dates,games:NativeGame.featured)
+                let assigned = n == -1 || n == -3 || n == -4
+                let large = n == -4
                 var cursor = DailyStoryProgress()
-                for i in 0..<pages {
+                for i in 0..<max(0,n) {
                     if i == 8 { cursor.win() }
                     cursor.accept(page:i)
                 }
+                let layout = HomeLayout(height:CGFloat(h),large:large,story:n != -3,homework:assigned,
+                                        streak:!dates.isEmpty,creation: HAS_CREATOR)
+                precondition(layout.scrolls == large)
+                if !large && n != -3 {
+                    precondition(layout.adventureHeight > layout.pictureHeight + layout.labelHeight)
+                }
+                let home = HomeView(buddy:PreviewBuddy(asset:n == 12 ? "buddy-fox" : "echo-welcome"),
+                                    hasGames:n != -3, dailyStory:n == -3 ? nil : story,
+                                    dailyProgress:cursor,hasHomework:assigned,
+                                    onHomework:{},storyAccess:n != -5,onAdventure:{},onOpen:{_ in},
+                                    onGrownUps:{},onBuddy:{},onRewards:{})
                 let content = VStack(spacing: 0) {
-                    HomeView(buddy:PreviewBuddy(asset:n == 12 ? "buddy-fox" : "echo-welcome"),targetSound:"R",hasGames:true,
-                    goal:.init(n:pages,goal:20,done:false),dailyStory:assigned ? nil : story,
-                    dailyProgress:cursor,hasHomework:assigned,
-                    onReplay:{_ in}, onHomework:{}, home: .init(booksTag:"Included"), storyAccess:true, onAdventure:{},onOpen:{_ in},
-                    onGrownUps:{}, onBuddy:{}, onCollection:{})
-                    .environment(\.dailyArcade,context).environment(\.colorScheme,.light)
-                    .frame(width:CGFloat(w),height:CGFloat(h))
-                    TabStrip(saved: n == 12)
+                    home.environment(\.dailyArcade, context).environment(\.colorScheme, .light)
+                        .environment(\.dynamicTypeSize, large ? .accessibility5 : .large)
+                        .frame(width:CGFloat(w),height:large ? nil : CGFloat(h))
+                    TabStrip()
                 }.frame(width: CGFloat(w)).background(SonaPalette.paper)
                 let render = ImageRenderer(content:content)
                 render.scale = 2
                 guard let cg = render.cgImage else { fatalError() }
+                precondition(cg.width == w * 2 && (large || cg.height == (h + 74) * 2))
                 let check = NSBitmapImageRep(cgImage: cg)
                 let colors = Set((0..<cg.height).map { y in check.colorAt(x:cg.width / 2, y:y)?.description ?? "" })
                 precondition(colors.count > 6, "Blank render at width " + String(w))
@@ -116,10 +126,10 @@ struct DailyBoardView: View { let daily:DailyArcadeContext; var body:some View {
 """
 with tempfile.TemporaryDirectory() as folder:
     path = Path(folder)
-    (path/'home.swift').write_text(swift)
+    (path/'home.swift').write_text(swift.replace('HAS_CREATOR', 'true' if creator else 'false'))
     plugin = Path(subprocess.check_output(['xcrun','--sdk','macosx','--show-sdk-platform-path'], text=True).strip()) / 'Developer/usr/lib/swift/host/plugins/libSwiftUIMacros.dylib'
     options = ['-load-plugin-library', str(plugin)] if plugin.exists() else []
     if creator: options += ["-DCREATOR"]
     subprocess.run(['swiftc',*options,'-parse-as-library','-module-cache-path',str(out/'cache'),str(path/'home.swift'),'-o',str(path/'sample')],check=True,cwd=root)
     subprocess.run([path/'sample',out.resolve()],check=True,cwd=root)
-print('Rendered Home and preview tab strip at 320, 390 and 768 points in',out)
+print('Rendered Home and preview tab strip at 320, 375, 390, 440 and 768 points in',out)

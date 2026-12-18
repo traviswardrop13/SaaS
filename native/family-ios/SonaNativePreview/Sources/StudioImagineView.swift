@@ -49,14 +49,9 @@ private typealias Paint=JourneyInkPalette
     private var working:Bool {pending != nil}
     private var selected:String { access.sounds.contains(sound) ? sound : access.sounds.first ?? "" }
     private var current:StudioImagineDraft? {history.current}
-    private var examples:[String] {
-        if let item=current?.item {
-            if item.kind=="book" {return ["Make it a rescue story","Take them underwater","Add a robot","Turn it into a game","Make the hero a dragon"]}
-            return ["Make the hero purple","Make round two a swipe","Make it easier","Turn it into a mystery book","Make a coloring game","Set it on a snowy mountain"]
-        }
-        return ["My kid loves dinosaurs and race cars. Make a game in space.",
-                "A mystery book about a whale, a turtle and a rainbow.",
-                "A coloring game with a unicorn and a dragon in a castle."]
+    private var example: String {
+        guard let item = current?.item else { return "My kid loves dinosaurs and race cars. Make a game in space." }
+        return item.kind == "book" ? "Take them underwater." : "Turn it into a mystery book."
     }
     var body:some View {
         VStack(spacing:0) {
@@ -82,7 +77,6 @@ private typealias Paint=JourneyInkPalette
                                 .font(.callout).foregroundColor(Color(red:0.55,green:0.18,blue:0.1))
                                 .fixedSize(horizontal:false,vertical:true).id("notice")
                         }
-                        if current==nil { startingIdeas }
                     }.frame(maxWidth:594,alignment:.leading)
                         .padding(.horizontal,18).padding(.vertical,20)
                         .frame(maxWidth:.infinity)
@@ -132,37 +126,6 @@ private typealias Paint=JourneyInkPalette
             Text("What do they love?").font(.system(.largeTitle,design:.rounded).weight(.heavy))
             Text("Describe a few favorites. Play the result, then tell Sona what to change.")
                 .font(.body).fixedSize(horizontal:false,vertical:true)
-            HStack(spacing:6){
-                ForEach(["Game","Storybook","Coloring"],id:\.self){ type in
-                    Button {
-                        direction=type=="Storybook" ? "Make a storybook about " : type=="Coloring" ? "Make a coloring game with " : "Make a game with "
-                        focused=true
-                    }label:{
-                        Text(type).font(.subheadline.bold()).frame(maxWidth:.infinity,minHeight:44)
-                            .background(Paint.mint,in:RoundedRectangle(cornerRadius:16))
-                    }.buttonStyle(.plain).foregroundColor(Paint.teal)
-                }
-            }
-        }
-    }
-
-    private var startingIdeas:some View {
-        VStack(alignment:.leading,spacing:9) {
-            Text("Try an idea").font(.system(.headline,design:.rounded))
-            ForEach(examples.indices,id:\.self){ i in
-                Button {direction=examples[i]} label:{
-                    HStack(spacing:12) {
-                        Image(systemName:["sparkles","book.fill","paintbrush.fill"][i])
-                            .foregroundColor(i==1 ? .white : Paint.night)
-                            .frame(width:44,height:44).background([Paint.sun,Paint.teal,Paint.mint][i],in:Circle())
-                        Text(examples[i]).font(.callout.weight(.medium)).multilineTextAlignment(.leading)
-                            .fixedSize(horizontal:false,vertical:true)
-                        Spacer(minLength:0)
-                        Image(systemName:"arrow.up.left").foregroundColor(Paint.teal)
-                    }.padding(12).frame(maxWidth:.infinity,alignment:.leading)
-                        .background(Color.white,in:RoundedRectangle(cornerRadius:19))
-                }.buttonStyle(.plain).disabled(working || listening)
-            }
         }
     }
 
@@ -170,14 +133,6 @@ private typealias Paint=JourneyInkPalette
         VStack(alignment:.leading,spacing:11){
             if current != nil {
                 Text("What should change?").font(.system(.title3,design:.rounded).weight(.bold))
-                ScrollView(.horizontal,showsIndicators:false){
-                    HStack {
-                        ForEach(examples,id:\.self){ s in
-                            Button(s){direction=s}.buttonStyle(.plain).font(.callout.bold()).foregroundColor(Paint.teal)
-                                .padding(.horizontal,14).frame(minHeight:43).background(Paint.mint,in:Capsule())
-                        }
-                    }
-                }.disabled(working || listening)
             }
             HStack {
                 Text("Practice sound").font(.subheadline.bold())
@@ -196,7 +151,7 @@ private typealias Paint=JourneyInkPalette
                             if problem != nil {problem=nil}
                         }
                     if direction.isEmpty {
-                        Text(listening ? "Listening…" : examples[0]).foregroundColor(.secondary)
+                        Text(listening ? "Listening…" : "Type an idea…").foregroundColor(.secondary)
                             .font(.body).padding(.horizontal,6).padding(.vertical,8).allowsHitTesting(false)
                     }
                 }
@@ -208,12 +163,16 @@ private typealias Paint=JourneyInkPalette
                             if mic.busy {mic.finish()}
                             else {music=false;mic.start {text in
                                 if text.isEmpty {problem="I missed that. Try again or type your idea."}
-                                else {direction=String(text.prefix(600))}
+                                else {direction += (direction.isEmpty ? "" : " ") + text}
                             }}
                         } label:{
                             Image(systemName:mic.busy ? "stop.fill":"mic.fill").frame(width:44,height:44)
                                 .background(Paint.mint,in:Circle())
                         }.buttonStyle(.plain).disabled(working).accessibilityLabel(mic.busy ? "Finish dictating":"Dictate on this device")
+                    } else {
+                        Button { focused = true } label: {
+                            Image(systemName:"pencil").frame(width:44,height:44).background(Paint.mint,in:Circle())
+                        }.buttonStyle(.plain).disabled(working).accessibilityLabel("Type your idea")
                     }
                     #endif
                     if working {
@@ -229,6 +188,13 @@ private typealias Paint=JourneyInkPalette
                 }
             }.padding(12).background(.white,in:RoundedRectangle(cornerRadius:22))
                 .overlay(RoundedRectangle(cornerRadius:22).stroke(Paint.teal.opacity(0.4),lineWidth:1.3))
+            Button { direction = example } label: {
+                Text("Example: “\(example)”")
+                    .font(.callout).multilineTextAlignment(.leading)
+                    .fixedSize(horizontal:false, vertical:true).frame(minHeight:44)
+            }
+            .buttonStyle(.plain).disabled(working || listening || !direction.isEmpty)
+            .accessibilityHint("Fill the empty idea box with this example.")
             if StudioImagineModel.available {
                 Toggle("Use Apple Intelligence on this device",isOn:$useModel)
                     .font(.callout.bold()).tint(Paint.teal).disabled(working || listening)
