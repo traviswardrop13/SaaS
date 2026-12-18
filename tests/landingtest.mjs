@@ -1,8 +1,7 @@
 // LANDING1: speaksona.com's forms, driven in a real browser against fake
 // routes, so what is posted, and where the visitor ends up, is what is checked.
 //
-// The clinicians' homepage at / (the same page as /plans) emails the Sona Pro
-// trial's sign-in link.
+// Clinicians can open a free dashboard from /plans or an old promotion.
 // The parent page at /for-parents keeps its one email and its family app
 // destination.
 import { createServer } from "http";
@@ -19,41 +18,24 @@ const ok = (name, cond, detail) => { if (!cond) fails++; console.log((cond ? "PA
 
 // What the fake routes answer, and what they were sent. charterReply null
 // means /api/charter does not answer at all.
-let posts = [], leadReply = { ok: true, captured: true }, authReply = { ok: true, sent: true, signedIn: true }, charterReply = null;
-// BUYNOW1 (25 Nov 2026): /plans opens Stripe straight away. The new visitor's
-// checkout (/api/slp/checkout), the signed-in one (/api/slp/plan's POST) and
-// the paid return (/api/slp/checkout/done); /stripe-fake stands in for Stripe.
-const STRIPE = "http://127.0.0.1:8163/stripe-fake";
-let checkoutReply = { ok: true, url: STRIPE + "?who=new" }, planPostReply = { ok: true, url: STRIPE + "?who=signedin" }, doneReply = { ok: true, activated: true, sent: true };
-// The paid return's answers, one per ask, before doneReply takes over.
-let doneQueue = [];
-// /api/slp/auth/me: null answers nobody signed in (the fake 404), as a fresh
-// visitor's browser does; set, the clinician signed in on this browser.
-let meReply = null;
-// /api/slp/plan's GET for a signed-in visitor: null answers the fake 404.
-let planReply = null;
-// /plans served from this text instead of the file, when set: the page with
-// Sona Clinic switched on (SLPSITE1), which ships off.
-let forSlpsOverride = null;
+let posts = [], leadReply = { ok: true, captured: true }, charterReply = null;
 const srv = createServer((req, res) => {
   const u = new URL(req.url, "http://x");
-  if (req.method === "POST" && ["/api/lead", "/api/slp/auth/request", "/api/slp/checkout", "/api/slp/checkout/done", "/api/slp/plan"].includes(u.pathname)) {
+  if (req.method === "POST" && ["/api/lead", "/api/slp/auth/request", "/api/slp/auth/code", "/api/slp/checkout", "/api/slp/checkout/done", "/api/slp/plan"].includes(u.pathname)) {
     let body = "";
     req.on("data", (c) => (body += c));
     req.on("end", () => {
       posts.push({ path: u.pathname, body: JSON.parse(body || "{}") });
-      const reply = u.pathname === "/api/lead" ? leadReply : u.pathname === "/api/slp/checkout" ? checkoutReply :
-        u.pathname === "/api/slp/checkout/done" ? (doneQueue.length ? doneQueue.shift() : doneReply) : u.pathname === "/api/slp/plan" ? planPostReply : authReply;
+      const reply = u.pathname === "/api/lead" ? leadReply :
+        u.pathname === "/api/slp/auth/request" ? { ok: true, sent: true, code: true } :
+        u.pathname === "/api/slp/auth/code" ? { ok: true, fresh: true } : { ok: false, status: 410 };
       res.writeHead(reply.ok ? 200 : (reply.status || 400), { "content-type": "application/json" });
       res.end(JSON.stringify(reply));
     });
     return;
   }
-  if (u.pathname === "/api/slp/auth/me" && meReply) { res.writeHead(200, { "content-type": "application/json" }); res.end(JSON.stringify(meReply)); return; }
-  if (u.pathname === "/api/slp/plan" && planReply) { res.writeHead(200, { "content-type": "application/json" }); res.end(JSON.stringify(planReply)); return; }
   if (u.pathname === "/api/charter" && charterReply) { res.writeHead(200, { "content-type": "application/json" }); res.end(JSON.stringify(charterReply)); return; }
   if (u.pathname.startsWith("/api/")) { res.writeHead(404); res.end("{}"); return; }
-  if (u.pathname === "/stripe-fake") { res.writeHead(200, { "content-type": "text/html" }); res.end("<title>Stripe</title>"); return; }
   if (u.pathname === oldClinicianUrl?.source) {
     res.writeHead(oldClinicianUrl.permanent ? 308 : 307, { location: oldClinicianUrl.destination + u.search });
     res.end();
@@ -61,7 +43,6 @@ const srv = createServer((req, res) => {
   }
   const route = rewrites.get(u.pathname) || u.pathname;
   const p = route === "/for-slps.html" ? FOR_SLPS : ROOT + route;
-  if (p === FOR_SLPS && forSlpsOverride !== null) { res.writeHead(200, { "content-type": "text/html" }); res.end(forSlpsOverride); return; }
   if (!existsSync(p)) { res.writeHead(404); res.end(); return; }
   res.writeHead(200, { "content-type": MIME[p.split(".").pop()] || "application/octet-stream" });
   res.end(readFileSync(p));
@@ -103,7 +84,7 @@ async function fresh(opts = {}) {
 // button at that instant, and how long after the server's yes it came, then
 // cancels the navigation. The page is left showing, which is also what
 // happens when an iPhone opens the App Store over Safari.
-function watchLeaving() {
+function watchLeaving(once = false) {
   window.__left = [];
   const realFetch = window.fetch;
   window.fetch = function (u) {
@@ -119,7 +100,7 @@ function watchLeaving() {
       btn: g("fGo").textContent, off: g("fGo").disabled, track: (window.__track || []).slice(),
     });
     e.preventDefault();
-  });
+  }, { once });
 }
 async function fill(page, email) {
   await page.fill("#fEmail", email);
@@ -403,11 +384,6 @@ charterReply = null;
 }
 
 // ═════════════════ the root: the clinicians' opt-in (GHLEXIT1, 24 Nov 2026) ═════════════════
-// Travis: "an opt in page too separate from payments page", at "straight up
-// speaksona.com". / serves start.html, one work-email box: the ads land
-// here, the email is the Lead, and the visitor goes on to /plans with the
-// ad's tags, the email waiting in this tab's sessionStorage to fill /plans'
-// box, where the trial sign-up is then InitiateCheckout, never a second Lead.
 {
   ok("/ is the opt-in (start.html), and /plans and /checkout the plans page (for-slps.html)",
     rewrites.get("/") === "/start.html" && rewrites.get("/plans") === "/for-slps.html" && rewrites.get("/checkout") === "/for-slps.html");
@@ -435,8 +411,8 @@ charterReply = null;
       !document.querySelector("header .signin, main .trust, main .point");
   }));
   // Travis, 25 Nov 2026: "I didn't want to change the opt-in page. Just have
-  // that be get started." The big capital button is /plans' alone.
-  ok("/'s button says Get Started as written, not the plans page's big capital button", await page.evaluate(() => {
+  // that be get started."
+  ok("/'s button says Get Started as written", await page.evaluate(() => {
     const cs = getComputedStyle(document.getElementById("oGo"));
     return cs.textTransform === "none" && parseFloat(cs.minHeight || "0") < 62;
   }));
@@ -471,12 +447,29 @@ charterReply = null;
   ok("/plans: no email box (26 Nov 2026); the email waits in this tab", (await page.$("#fEmail")) === null &&
     (await page.evaluate(() => sessionStorage.getItem("sona.optin.email"))) === "sam@clinic.org");
   posts = [];
-  await page.evaluate(watchLeaving);
+  await page.evaluate(watchLeaving, true);
   await page.click("#fGo");
   const leftOpt = await settles(page, () => window.__left.length === 1) ? (await page.evaluate(() => window.__left))[0] : null;
-  ok("/plans after the opt-in: the button opens Stripe's checkout for that email at once, as InitiateCheckout, never a second Lead (BUYNOW1)",
-    !!leftOpt && leftOpt.to === STRIPE + "?who=new" && JSON.stringify(leftOpt.track) === '["InitiateCheckout"]' &&
-    posts.length === 1 && posts[0].path === "/api/slp/checkout" && posts[0].body.email === "sam@clinic.org" && posts[0].body.plan === "pro", { leftOpt, posts });
+  ok("/plans after opt-in opens the dashboard without checkout or conversion events",
+    leftOpt?.to === origin + "/slps" && !leftOpt.track.length && !posts.length, { leftOpt, posts });
+  // Open Sign in from /plans in this same tab after observing the intercepted CTA.
+  await page.click("header .signin");
+  await page.waitForURL(origin + "/slp-login.html");
+  ok("the work email is available to sign in, absent from the URL and cleared from session storage",
+    await page.inputValue("#email") === "sam@clinic.org" && !page.url().includes("sam") &&
+    await page.evaluate(() => !sessionStorage.getItem("sona.optin.email")));
+  await page.click("#send");
+  await page.waitForSelector("#code");
+  ok("requesting a sign-in code does not sign the therapist in or start a purchase",
+    page.url() === origin + "/slp-login.html" && posts.length === 1 &&
+    posts[0].path === "/api/slp/auth/request" && posts[0].body.email === "sam@clinic.org" &&
+    posts[0].body.wantCode === true && !posts[0].body.flow, posts);
+  // Stub the dashboard itself. The sign-in code response is for a new account.
+  await page.route(origin + "/slp.html*", route => route.fulfill({ contentType: "text/html", body: "<title>Dashboard</title>" }));
+  await page.fill("#code", "123456");
+  ok("a fresh code sign-in opens the dashboard directly without a trial or other query",
+    await page.waitForURL(origin + "/slp.html", { timeout: 5000 }).then(() => true, () => false) &&
+    posts.length === 2 && posts[1].path === "/api/slp/auth/code", { url: page.url(), posts });
   ok("/: no page errors", errors.length === 0, errors);
   await context.close();
 }
@@ -488,133 +481,17 @@ charterReply = null;
   await page.fill("#oEmail", "sam@clinic.org");
   const went = page.waitForURL((u) => u.pathname === "/plans", { timeout: 5000 }).then(() => true, () => false);
   await page.click("#oGo");
-  ok("/: a lead the server couldn't take (429) fires no Lead, and the visitor still reaches the plans", await went && posts.length === 1 &&
-    (await page.evaluate(() => sessionStorage.getItem("sona.optin.lead"))) === null);
+  ok("/: a lead the server couldn't take (429) still reaches the free dashboard page",
+    await went && posts.length === 1);
   leadReply = { ok: true, captured: true };
   posts = [];
-  await page.evaluate(watchLeaving);
+  await page.evaluate(watchLeaving, true);
   await page.click("#fGo");
-  ok("…where opening its checkout is then the Lead", await settles(page, () => window.__left.length === 1) &&
-    JSON.stringify((await page.evaluate(() => window.__left))[0].track) === '["Lead"]');
+  ok("…and opening the dashboard still fires no Lead", await settles(page, () => window.__left.length === 1) &&
+    await page.evaluate(() => window.__left[0].track.length === 0) && !posts.length);
   ok("…no page errors", errors.length === 0, errors);
   await context.close();
 }
-// ── /checkout (GoHighLevel's old links): the plans page, opened at the plans ──
-{
-  const { context, page, errors } = await fresh({ path: "/checkout" });
-  ok("/checkout: the plans page, scrolled to the plans", await settles(page, () => {
-    const r = document.getElementById("pricing").getBoundingClientRect();
-    return !!document.getElementById("planPro") && r.top < innerHeight && r.bottom > 0 && scrollY > 0;
-  }));
-  ok("/checkout: no page errors", errors.length === 0, errors);
-  await context.close();
-}
-
-// ═════════════════ Black Friday (BF1, Travis, 24 Nov 2026) ═════════════════
-// /blackfriday: the deal, a countdown to Sunday 29 Nov 2026 at 11:59 PM
-// Mountain, one email box; then /blackfriday/plans, the plans page in its
-// Black Friday mode. The clock is set, never read, so these hold on any day.
-const keepTracks = () => Object.defineProperty(window, "sonaTrack", { configurable: true, set() {}, get: () => (e) => {
-  window.__track.push(e);
-  const kept = JSON.parse(sessionStorage.getItem("__tracked") || "[]"); kept.push(e); sessionStorage.setItem("__tracked", JSON.stringify(kept));
-} });
-{
-  ok("/blackfriday is the Black Friday opt-in, /blackfriday/plans the plans page", rewrites.get("/blackfriday") === "/bf.html" && rewrites.get("/blackfriday/plans") === "/for-slps.html");
-  const { context, page, errors } = await fresh({ path: "/blackfriday", now: "2026-11-26T19:00:00Z" });
-  await page.evaluate(keepTracks);
-  const cd = await page.evaluate(() => ["cdD", "cdH", "cdM"].map((id) => document.getElementById(id).textContent).join(":"));
-  ok("Thursday at noon Mountain: 3 days 11 hours 59 minutes left to Sunday 11:59 PM", cd === "3:11:59" || cd === "3:11:58", cd);
-  ok("…the headline, no price, Get Started, and no plans on the page", await page.evaluate(() =>
-    /Give families speech homework they’ll actually use\./.test(document.body.innerText) && !/half off/i.test(document.body.innerText) && !/\$\d/.test(document.body.innerText) && /Ends Sunday, November 29 at 11:59 PM Mountain\./.test(document.body.innerText) &&
-    document.getElementById("oGo").textContent.trim() === "Get Started" && !document.getElementById("pricing")));
-  // Travis, 25 Nov 2026: "Let's add the testimonial to the opt-in page too".
-  ok("…and Lindi's review, under Get Started, with the button still on the first screen", await page.evaluate(() => {
-    const q = document.getElementById("heroQuote"), b = document.getElementById("oGo").getBoundingClientRect();
-    return !!q && q.offsetHeight > 0 && /^Makes practicing fun!/.test(q.querySelector(".qt").textContent) &&
-      q.getBoundingClientRect().top >= b.bottom && b.bottom <= window.innerHeight;
-  }));
-  posts = []; leadReply = { ok: true, captured: true };
-  await page.fill("#oEmail", "bf@clinic.org");
-  const went = page.waitForURL((u) => u.pathname === "/blackfriday/plans", { timeout: 5000 }).then(() => true, () => false);
-  await page.click("#oGo");
-  const arrived = await went;
-  const tracked = arrived ? await page.evaluate(() => sessionStorage.getItem("__tracked")) : null;
-  ok("an accepted email is the lead and fires Lead once, then /blackfriday/plans with the ad's tags",
-    arrived && posts.length === 1 && posts[0].path === "/api/lead" && posts[0].body.role === "slp" && posts[0].body.source === "fb" &&
-    tracked === '["Lead"]' && new URL(page.url()).searchParams.get("utm_campaign") === "launch", { posts, tracked, url: page.url() });
-  // Travis: "but no free trial on the promo": the deal's words, charged today.
-  ok("/blackfriday/plans: the price bar, the countdown, the deal on the Sona Pro card, and its words everywhere: $9.99 for 3 months, charged today, no free trial", await page.evaluate(() =>
-    !document.getElementById("bfBar").hidden && !document.getElementById("cd").hidden && /^3$/.test(document.getElementById("cdD").textContent) && /^\d\d$/.test(document.getElementById("cdS").textContent) && !document.getElementById("bfDeal").hidden &&
-    document.getElementById("fTerms").hidden && !document.getElementById("proWas").hidden &&
-    document.querySelector("#planPro .price").innerText.replace(/\s+/g, " ").trim() === "$19.99 a month $9.99 a month" &&
-    document.getElementById("proTerms").textContent === "Cancel anytime." &&
-    document.getElementById("fGo").textContent === "Get Sona Pro at 50% off" && document.getElementById("finalGo").textContent === "Get Sona Pro at 50% off" &&
-    document.getElementById("proGo").textContent === "Get Sona Pro" && !/free trial|days free/i.test(document.getElementById("pricing").querySelector("#planPro").innerText.replace(/no free trial/gi, ""))));
-  // THE OPT-IN'S TOP (Travis, 25 Nov 2026: "this same vibe and copy on the
-  // checkout page too"): the same navy band and the same words as /blackfriday.
-  ok("…and the opt-in's top, word for word: the navy band, its tag, headline, line and end", await page.evaluate(() => {
-    const band = document.querySelector(".hero-band"), t = (id) => document.getElementById(id).innerText.replace(/\s+/g, " ").trim();
-    return band.classList.contains("bf-band") && getComputedStyle(band).backgroundImage.includes("gradient") &&
-      document.getElementById("heroEye").className === "bf-tag" && t("heroEye") === "Black Friday · for SLPs and SLPAs" &&
-      t("heroH") === "Give families speech homework they’ll actually use." && document.getElementById("heroLede").hidden &&
-      t("bfSub") === "Kids say their sound to play. Free for every family on your caseload." && t("bfEnds") === "Ends Sunday, November 29 at 11:59 PM Mountain." &&
-      !/half off/i.test(document.body.innerText);
-  }));
-  ok("…with no email box, the email waiting in this tab", (await page.$("#fEmail")) === null &&
-    (await page.evaluate(() => sessionStorage.getItem("sona.optin.email"))) === "bf@clinic.org");
-  posts = [];
-  await page.evaluate(watchLeaving);
-  await page.click("#fGo");
-  const leftBf = await settles(page, () => window.__left.length === 1) ? (await page.evaluate(() => window.__left))[0] : null;
-  ok("…and \"Get Sona Pro at 50% off\" opens Stripe's checkout at once, as InitiateCheckout, never a second Lead",
-    !!leftBf && leftBf.to === STRIPE + "?who=new" && JSON.stringify(leftBf.track) === '["InitiateCheckout"]' && leftBf.btn === "Opening checkout…" && leftBf.off &&
-    posts.length === 1 && posts[0].path === "/api/slp/checkout", { leftBf, posts });
-  ok("…no page errors", errors.length === 0, errors);
-  await context.close();
-}
-// The countdown reaching 11:59 PM Sunday on an open page: the ordinary words again.
-{
-  const { context, page, errors } = await fresh({ path: "/blackfriday/plans", now: "2026-11-30T06:58:57Z" });
-  const before = await page.evaluate(() => !document.getElementById("bfBar").hidden && !document.getElementById("bfDeal").hidden &&
-    document.getElementById("heroEye").innerText.replace(/\s+/g, " ").trim() === "Black Friday · for SLPs and SLPAs" && !document.getElementById("cd").hidden);
-  const after = await settles(page, () => document.getElementById("bfBar").hidden && document.getElementById("bfDeal").hidden &&
-    document.getElementById("heroEye").textContent === "Sona for speech therapists" && document.getElementById("heroEye").className === "eyebrow" &&
-    !document.querySelector(".hero-band").classList.contains("bf-band") && document.getElementById("cd").hidden && document.getElementById("bfSub").hidden && document.getElementById("bfEnds").hidden &&
-    document.getElementById("heroH").innerText.replace(/\s+/g, " ").trim() === "Give families speech homework they’ll actually use." && !document.getElementById("heroLede").hidden &&
-    document.getElementById("fTerms").hidden && !document.getElementById("fTerms").textContent &&
-    document.getElementById("proWas").hidden && document.querySelector("#planPro .price b").textContent === "$19.99" &&
-    document.getElementById("proTerms").textContent === "Cancel anytime." &&
-    document.getElementById("fGo").textContent === "Start Your 14-Day Free Trial!" && document.getElementById("proGo").textContent === "Try Sona Pro free" &&
-    document.getElementById("finalGo").textContent === "Start your free trial");
-  ok("/blackfriday/plans three seconds before the end shows the deal, and at 11:59 PM goes back to the trial and its ordinary words", before && after);
-  ok("…no page errors", errors.length === 0, errors);
-  await context.close();
-}
-// After the end: the opt-in says so and leads to the ordinary plans.
-{
-  const { context, page, errors } = await fresh({ path: "/blackfriday", now: "2026-11-30T07:00:00Z" });
-  ok("/blackfriday after the end: 'Black Friday is over.', no price, no countdown", await page.evaluate(() =>
-    document.getElementById("bfH").textContent === "Black Friday is over." && !/\$\d/.test(document.body.innerText) &&
-    document.getElementById("cd").hidden && document.getElementById("bfEnds").hidden));
-  posts = []; leadReply = { ok: true, captured: true };
-  await page.fill("#oEmail", "late@clinic.org");
-  const went = page.waitForURL((u) => u.pathname === "/plans", { timeout: 5000 }).then(() => true, () => false);
-  await page.click("#oGo");
-  ok("…its box leads to the ordinary plans, where there is no Black Friday mode", await went && await page.evaluate(() =>
-    document.getElementById("bfBar").hidden && document.getElementById("fTerms").hidden));
-  ok("…no page errors", errors.length === 0, errors);
-  await context.close();
-}
-// /plans this week, from anywhere: every Sona Pro checkout until the end is
-// the deal (/api/slp/plan), so the page says so wherever it is served.
-{
-  const { context, page, errors } = await fresh({ path: "/plans", now: "2026-11-26T19:00:00Z" });
-  ok("/plans during Black Friday shows the deal too, since every Sona Pro checkout this week is the deal", await page.evaluate(() =>
-    !document.getElementById("bfBar").hidden && !document.getElementById("bfDeal").hidden && document.getElementById("fGo").textContent === "Get Sona Pro at 50% off"));
-  ok("…no page errors", errors.length === 0, errors);
-  await context.close();
-}
-
 // ── the old clinician address lands on the homepage, campaign kept ──
 // /for-slps has been a cached PERMANENT 308 to / since 12 Nov 2026.
 {
@@ -627,35 +504,31 @@ const keepTracks = () => Object.defineProperty(window, "sonaTrack", { configurab
   await context.close();
 }
 
-// ═════════════════ /plans: Sona Pro, and the trial's emailed link ═════════════════
-// Sona Clinic is hidden, not deleted (SLPSITE1, Travis, 18 Nov 2026: "i
-// actually wanna get rid of the 99 or hide it for now"): the page ships with
-// CLINIC_ON false, the Sona Pro card alone, and its switched-on state is
-// played at the end of this part from a copy with the one value flipped.
-const PLANS_SRC = readFileSync(FOR_SLPS, "utf8");
-const PLANS_CLINIC_ON = /var CLINIC_ON = true;/.test(PLANS_SRC);
-// ── the form and the plans ──
-{
-  charterReply = null;
-  const { context, page, errors } = await fresh({ path: "/plans", query: "&clinicianRole=slpa&workSetting=school" });
-  // NO EMAIL BOX (Travis, 26 Nov 2026: "Remove the email entry on the
-  // checkout page"): the button opens Stripe, whose page asks for it.
-  ok("the plans page's one form is just its button: no email box, nothing to type", await page.evaluate(() => {
-    const form = document.getElementById("signup");
-    return form.querySelectorAll("input,select,textarea").length === 0 && !document.getElementById("fEmail") &&
-      form.querySelectorAll("button").length === 1 && document.forms.length === 1 && !document.getElementById("startModal");
+// Retired campaign links, even during their old offer windows, lead to the same free dashboard.
+for (const path of ["/plans", "/checkout", "/blackfriday", "/blackfriday/plans", "/discount", "/bf.html", "/discount.html"]) {
+  posts = [];
+  const { context, page, errors } = await fresh({ path, viewport: { width: 320, height: 740 },
+    now: path.includes("discount") ? "2026-12-12T19:00:00Z" : "2026-11-27T19:00:00Z",
+    query: "&paid=cs_test_old&start=trial&plan=pro&bf=1" });
+  await page.waitForSelector("#fGo", { timeout: 2000 }).catch(() => {});
+  const state = await page.evaluate(() => ({
+    free: document.body.innerText.includes("Free for you and every family you work with."),
+    sales: /\$[0-9]|Sona Pro\b|Sona Clinic|trial|checkout|Stripe/i.test(document.body.innerText),
+    actions: ["#fGo", "#finalGo", ".signin"].map(id => document.querySelector(id)?.getAttribute("href")),
+    overflow: document.documentElement.scrollWidth > innerWidth,
   }));
+  ok(path + " gives an unpriced route to the dashboard and sign-in, even with an old sale query",
+    state.free && !state.sales && !state.overflow && state.actions.join() === "/slps,/slps,/slp-login.html" &&
+    !posts.length && !errors.length, { state, posts, errors });
+  await context.close();
+}
+{
+  const { context, page, errors } = await fresh({ path: "/plans" });
   const pixel = await page.evaluate(() => (window.fbq?.queue || []).map(args => Array.from(args)));
   const init = pixel.findIndex(args => args[0] === "init");
   const quiet = pixel.findIndex(args => args[0] === "set" && args[1] === "autoConfig" && args[2] === false);
   ok("Meta automatic form capture is off before init and PageView is retained", quiet >= 0 && quiet < init &&
     pixel.some(args => args[0] === "track" && args[1] === "PageView"), pixel);
-  const fit = await page.evaluate(() => {
-    const r = document.getElementById("signup").getBoundingClientRect(), cards = [...document.querySelectorAll(".plan")].map((c) => c.getBoundingClientRect());
-    return { l: r.left, r: r.right, w: innerWidth, overflow: document.documentElement.scrollWidth > innerWidth, cards: cards.map((c) => [Math.round(c.left), Math.round(c.right), Math.round(c.top)]) };
-  });
-  ok("on a phone the form and the plan cards fit the screen, stacked, with no sideways scroll", fit.l >= 0 && fit.r <= fit.w && !fit.overflow &&
-    fit.cards.length === (PLANS_CLINIC_ON ? 3 : 2) && fit.cards.every(([l, r]) => l >= 0 && r <= fit.w) && (fit.cards.length < 2 || fit.cards[1][2] > fit.cards[0][2]), fit);
   ok("the clinician hero shows Echo and Fruit Slice without sample caseload data", await page.evaluate(() => {
     const hero = document.querySelector(".hero-r");
     return !!hero && !!hero.querySelector('img.mascot[src="/assets/site/echo.webp"]') &&
@@ -663,57 +536,11 @@ const PLANS_CLINIC_ON = /var CLINIC_ON = true;/.test(PLANS_SRC);
   }));
   ok("the plans page points parents to /for-parents and keeps no consent line of its own", await page.evaluate(() =>
     !document.querySelector(".consent, #mNext, .hnote") && document.querySelector('a[href="/for-parents"]') !== null));
-  ok("the main button names the 14-day trial, and Sona Pro shows its price in the pricing section", await page.evaluate(() => {
-    const t = document.getElementById("pricing").innerText;
-    return document.getElementById("fGo").textContent.trim() === "Start Your 14-Day Free Trial!" &&
-      document.getElementById("finalGo").textContent.trim() === "Start your free trial" &&
-      document.getElementById("fTerms").hidden && !document.getElementById("fTerms").textContent &&
-      /Sona Pro/.test(t) && /\$19\.99\s*a month/.test(t) && document.getElementById("proTerms").textContent === "Cancel anytime." &&
-      !/free dashboard|community/i.test(document.body.innerText);
-  }));
-  if (!PLANS_CLINIC_ON) {
-    // HIDDEN, NOT DELETED: nothing a visitor or a screen reader meets names
-    // Sona Clinic or $99 (its card waits in a <template>, which is not on the
-    // page), and nothing on the page can ask for it.
-    ok("Sona Clinic is hidden: no Clinic card, plan button, name or $99 anywhere on the page, its title or its description", await page.evaluate(() => {
-      const seen = document.body.innerText + " " + document.title + " " + (document.querySelector('meta[name="description"]')?.content || "") +
-        " " + [...document.querySelectorAll("[aria-label],[alt],[title]")].map((el) => el.getAttribute("aria-label") + el.getAttribute("alt") + el.getAttribute("title")).join(" ");
-      return !/Sona Clinic|\$99(?![.\d])/.test(seen) && !document.getElementById("planClinic") && !document.querySelector('[data-plan="clinic"]') &&
-        document.querySelectorAll("#pricing .plan").length === 2 && !!document.querySelector("template#planClinicTpl");
-    }));
-    ok("…and the kid-side line names the one plan on sale", /every game while your Sona Pro plan is on\./.test(await page.evaluate(() => document.querySelector(".kidside").innerText)));
-  }
-  // The parents' price box is gone (Travis, 25 Nov 2026).
-  ok("no parents' price box on the page", await page.locator("#parentPrice").count() === 0);
-
-  // Every buy button opens Stripe at once, with no email (Stripe asks),
-  // keeping nothing for the dashboard.
-  for (const sel of ['[data-plan="pro"]', "#fGo", "#finalGo"]) {
-    await page.reload();
-    posts = [];
-    await page.evaluate(watchLeaving);
-    await page.evaluate((q) => document.querySelector(q).scrollIntoView(), sel);
-    await page.click(sel);
-    const left = await settles(page, () => window.__left.length === 1) ? (await page.evaluate(() => window.__left))[0] : null;
-    ok("with no email, " + sel + " opens Stripe's checkout at once, sending no email (Stripe asks for it), keeping nothing", !!left &&
-      left.to === STRIPE + "?who=new" && posts.length === 1 && posts[0].path === "/api/slp/checkout" && posts[0].body.email === undefined &&
-      posts[0].body.plan === "pro" && (await page.evaluate(() => localStorage.getItem("sona.slp.wantplan"))) === null, { left, posts });
-  }
-  ok("no page errors", errors.length === 0, errors);
+  ok("…no page errors", errors.length === 0, errors);
   await context.close();
 }
-
-// ── Sona Premium and Sona Pro side by side, centred, on a laptop (GHLEXIT1) ──
-if (!PLANS_CLINIC_ON) {
+{
   const { context, page, errors } = await fresh({ path: "/plans", viewport: { width: 1280, height: 900 } });
-  const g = await page.evaluate(() => {
-    const cs = [...document.querySelectorAll("#pricing .plan")].map((c) => c.getBoundingClientRect());
-    return { ids: [...document.querySelectorAll("#pricing .plan")].map((c) => c.id).join(), tops: cs.map((c) => Math.round(c.top)),
-      mid: Math.round((cs[0].left + cs[cs.length - 1].right) / 2), w: cs.map((c) => Math.round(c.width)), center: Math.round(document.documentElement.clientWidth / 2),
-      align: getComputedStyle(document.getElementById("pricingH")).textAlign, h: document.getElementById("pricingH").textContent };
-  });
-  ok("on a laptop Sona Premium and Sona Pro stand side by side, centred under a centred 'Pick your plan.'", g.ids === "planApp,planPro" &&
-    g.tops[0] === g.tops[1] && Math.abs(g.mid - g.center) <= 2 && g.w.every((w) => w >= 380 && w <= 560) && g.align === "center" && g.h === "Pick your plan.", g);
   // THE GAMES AND BOOKS STRIPS (25 Nov 2026), in place of "Home practice is
   // the hard part": right after the hero, both sliding, each loop a whole
   // run of tiles, and "What you can do" next with an icon on every card.
@@ -733,10 +560,10 @@ if (!PLANS_CLINIC_ON) {
     Math.abs(paceOf("Sona's games") - 18) < 1 && Math.abs(paceOf("Sona's picture books") - 36) < 1, lib.map((s) => [s.label, s.pace]));
   // Light and dark take turns (Travis, 25 Nov 2026: "put the what Sona can
   // do part ... above the section that has the carousel ... the every other
-  // vibe"): the hero, What you can do, the games and books, the plans.
+  // vibe"): the hero, What you can do, the games and books, home practice.
   const order = await page.evaluate(() => { const l = document.getElementById("library"), h = document.getElementById("how"); return [h.previousElementSibling && h.previousElementSibling.className, l.previousElementSibling && l.previousElementSibling.id, l.nextElementSibling && l.nextElementSibling.id]; });
-  ok("/plans: What you can do under the hero, then the games and books, each loop a whole run of tiles, the books the other way, then the plans", lib.length === 2 && lib.every((s) => s.slides && s.whole && s.boxed && s.dir) &&
-    /hero-band/.test(order[0] || "") && order[1] === "how" && order[2] === "pricing" && !(await page.evaluate(() => /Home practice is the hard part/.test(document.body.innerText))), [lib, order]);
+  ok("/plans: What you can do under the hero, then the games and books, each loop a whole run of tiles, the books the other way, then home practice", lib.length === 2 && lib.every((s) => s.slides && s.whole && s.boxed && s.dir) &&
+    /hero-band/.test(order[0] || "") && order[1] === "how" && order[2] === "home-practice" && !(await page.evaluate(() => /Home practice is the hard part/.test(document.body.innerText))), [lib, order]);
   await page.hover("#library .strip.rev");
   ok("…and a pointer on a strip pauses it", await page.evaluate(() => getComputedStyle(document.querySelector("#library .strip.rev .track")).animationPlayState === "paused"));
   ok("…and every \"What you can do\" card has its icon", await page.evaluate(() => [].every.call(document.querySelectorAll("#how .workflow-step"), (c) => !!c.querySelector(".w-ico svg")) && document.querySelectorAll("#how .workflow-step").length === 4));
@@ -750,228 +577,6 @@ if (!PLANS_CLINIC_ON) {
     copies: document.querySelectorAll('#library [aria-hidden="true"]').length }));
   ok("/plans under reduced motion: the strips hold still, one copy each", still.still && still.copies === 0, still);
   ok("…no page errors", errors.length === 0, errors);
-  await context.close();
-}
-
-// ── already signed in: a plan button opens Stripe straight away (BUYNOW1,
-// 25 Nov 2026; until then it went back to the dashboard), through the
-// dashboard's own checkout, with Cancel coming back here. ──
-{
-  meReply = { ok: true, email: "sam@clinic.org", code: "", onboarded: false };
-  const { context, page, errors } = await fresh({ path: "/plans", watch: true });
-  posts = [];
-  await page.waitForTimeout(300);   // the session check answers first
-  await page.evaluate(() => { document.activeElement.blur(); document.getElementById("pricing").scrollIntoView(); });
-  await page.click('[data-plan="pro"]');
-  const left = await settles(page, () => window.__left.length === 1) ? (await page.evaluate(() => window.__left))[0] : null;
-  ok("signed in already: a plan button opens Stripe's checkout at once (Sona Pro, Cancel back to /plans), never the dashboard, sending no email",
-    !!left && left.to === STRIPE + "?who=signedin" && posts.length === 1 && posts[0].path === "/api/slp/plan" &&
-    posts[0].body.plan === "pro" && posts[0].body.back === "plans" && await page.evaluate(() => localStorage.getItem("sona.slp.wantplan")) === null, { left, posts });
-  ok("…no page errors", errors.length === 0, errors);
-  await context.close();
-  // Nothing left to sell (Sona Pro already on, or free as promised): the
-  // server's words, on this page.
-  const second = await fresh({ path: "/plans", watch: true });
-  planPostReply = { ok: false, already: true, error: "Sona Pro is already on." };
-  posts = [];
-  await second.page.waitForTimeout(300);
-  await second.page.click("#fGo");
-  ok("signed in, nothing to sell: the server's words on the page, and it stays", await settles(second.page, () => /Sona Pro is already on\./.test(document.getElementById("fErr").textContent)) &&
-    (await second.page.evaluate(() => window.__left.length)) === 0 && posts.length === 1);
-  // A session that ended meanwhile: the next press goes signed out, to the
-  // checkout with no email (Stripe asks for it).
-  planPostReply = { ok: false, error: "sign in required", status: 401 };
-  await second.page.click("#fGo");
-  ok("signed in, but the session has ended: \"Try again.\", and the next press opens the signed-out checkout",
-    await settles(second.page, () => document.getElementById("fErr").textContent === "Try again." && !document.getElementById("fNext").hidden));
-  posts = [];
-  await second.page.click("#fGo");
-  ok("…which sends no email", await settles(second.page, () => window.__left.length === 1) && posts.length === 1 &&
-    posts[0].path === "/api/slp/checkout" && posts[0].body.email === undefined, posts);
-  ok("…no page errors", second.errors.length === 0, second.errors);
-  await second.context.close();
-  planPostReply = { ok: true, url: STRIPE + "?who=signedin" };
-  meReply = null;
-}
-// ── signed in, the page's other trial buttons too (review, 18 Nov 2026):
-// the form asks for no email and says so, and its button and the closing
-// one go straight back to the dashboard. With the trial already had, every
-// button and its small print say what checkout will do, never "free". ──
-for (const used of [false, true]) {
-  meReply = { ok: true, email: "sam@clinic.org", code: "", onboarded: false };
-  planReply = { ok: true, pro: { trialAvailable: !used, price: "$19.99", per: "a month", offer: true } };
-  const { context, page, errors } = await fresh({ path: "/plans", watch: true });
-  posts = [];
-  const st = used ? await settles(page, () => document.getElementById("fGo").textContent === "Get Sona Pro") : await settles(page, () => document.getElementById("fNext").hidden);
-  if (!used) await page.waitForTimeout(300);   // the plan's answer, which changes nothing here
-  const st2 = await page.evaluate(() => ({ field: !document.getElementById("fEmail"), nextHidden: document.getElementById("fNext").hidden, go: document.getElementById("fGo").textContent, terms: document.getElementById("fTerms").textContent,
-    termsHidden: document.getElementById("fTerms").hidden, pro: document.getElementById("proGo").textContent, proTerms: document.getElementById("proTerms").textContent, fin: document.getElementById("finalGo").textContent }));
-  // No "You're signed in" line (Travis, 25 Nov 2026); the Pro card says only "Cancel anytime."
-  if (!used) ok("signed in, the trial still there: the form asks for no email and adds no line about it",
-    !!st && st2.field && st2.nextHidden && st2.go === "Start Your 14-Day Free Trial!" && st2.termsHidden && st2.pro === "Try Sona Pro free" && st2.proTerms === "Cancel anytime.", st2);
-  else ok("signed in, the trial already had: \"Get Sona Pro\" on every button, \"$19.99 a month, charged today. Cancel anytime.\", never \"free\"",
-    st2.field && st2.nextHidden && st2.go === "Get Sona Pro" && st2.pro === "Get Sona Pro" && st2.fin === "Get Sona Pro" &&
-    !st2.termsHidden && st2.terms === "$19.99 a month, charged today. Cancel anytime." && st2.proTerms === "Cancel anytime.", st2);
-  await page.click(used ? "#finalGo" : "#fGo");
-  const left = await settles(page, () => window.__left.length === 1) ? (await page.evaluate(() => window.__left))[0] : null;
-  ok(`…and ${used ? "the closing button" : "the form's button"} opens Stripe's checkout for Sona Pro, sending no email`,
-    !!left && left.to === STRIPE + "?who=signedin" && posts.length === 1 && posts[0].path === "/api/slp/plan" && posts[0].body.plan === "pro", { left, posts });
-  ok("…no page errors", errors.length === 0, errors);
-  await context.close();
-  meReply = null; planReply = null;
-}
-
-// ── the switch on: Sona Clinic's card comes back as it was (SLPSITE1) ──
-// One value in this page (and its twin in lib/caseload.ts, which shiptest
-// holds equal) brings the second card, the choice in the heading and both
-// plans' names on the kid-side line.
-{
-  forSlpsOverride = PLANS_SRC.replace("var CLINIC_ON = false;", "var CLINIC_ON = true;");
-  const { context, page, errors } = await fresh({ path: "/plans" });
-  const got = await page.evaluate(() => ({ cards: [...document.querySelectorAll("#pricing .plan")].map((c) => c.id), h: document.getElementById("pricingH").textContent,
-    t: document.getElementById("pricing").innerText, kid: document.querySelector(".kidside").innerText, one: document.getElementById("plans").classList.contains("one") }));
-  ok("CLINIC_ON true: the Sona Clinic card follows Sona Pro with its price and the trial's terms, and the heading offers the choice",
-    forSlpsOverride.includes("var CLINIC_ON = true;") && got.cards.join() === "planApp,planPro,planClinic" && !got.one && got.h === "Pick your plan." &&
-    /Sona Clinic/.test(got.t) && /\$99\s*a month/.test(got.t) && /14 days free, then \$99 a month\. Card required\./.test(got.t), got);
-  ok("…the kid-side line names both plans", /every game while your Sona Pro or Sona Clinic plan is on\./.test(got.kid), got.kid);
-  await page.evaluate(() => { document.activeElement.blur(); document.getElementById("pricing").scrollIntoView(); });
-  posts = []; checkoutReply = { ok: false, unavailable: true, error: "Sign in to your Sona dashboard to buy this plan.", status: 409 };
-  await page.click('[data-plan="clinic"]');
-  ok("…its button asks the checkout for the plan the button chose (clinic), never Sona Pro over it, showing the server's answer", await settles(page, () =>
-    /Sign in to your Sona dashboard/.test(document.getElementById("fErr").textContent)) && posts.length === 1 && posts[0].body.plan === "clinic", posts);
-  checkoutReply = { ok: true, url: STRIPE + "?who=new" };
-  ok("…no page errors", errors.length === 0, errors);
-  await context.close();
-  forSlpsOverride = null;
-}
-
-// ── a new visitor (BUYNOW1, 25 Nov 2026): Stripe at once (no email box
-// since 26 Nov 2026: an opt-in's email rides along, else Stripe asks);
-// once paid, Stripe brings them back and the sign-in link is emailed ──
-{
-  const { context, page, errors } = await fresh({ path: "/plans", watch: true });
-  const url = new URL(page.url());
-  ok("/plans keeps the campaign parameters", url.pathname === "/plans" &&
-    url.searchParams.get("utm_campaign") === "launch" && url.searchParams.get("fbclid") === "abc123", url.href);
-  ok("/plans: under the button, one line says the next step is Stripe's checkout", (await page.textContent("#fNext")).trim() === "Secure checkout with Stripe.");
-  posts = [];
-  await page.evaluate(() => sessionStorage.setItem("sona.optin.email", "sam@clinic.org"));
-  await page.click("#fGo");
-  const left = await settles(page, () => window.__left.length === 1) ? (await page.evaluate(() => window.__left))[0] : null;
-  const p = posts[0] || { body: {} };
-  ok("/plans: one post opens the checkout for Sona Pro, and the page leaves for Stripe with the button saying so", posts.length === 1 && p.path === "/api/slp/checkout" &&
-    p.body.plan === "pro" && !!left && left.to === STRIPE + "?who=new" && left.btn === "Opening checkout…" && left.off, { posts, left });
-  ok("/plans: the request carries the opt-in's email and ad click, with no name, role or work setting",
-    p.body.email === "sam@clinic.org" && !("name" in p.body) && p.body.attrib?.fbclid === "abc123" && p.body.source === "fb" &&
-    !("clinicianRole" in p.body) && !("workSetting" in p.body) && !("clinicianRole" in p.body.attrib), p.body);
-  ok("/plans: opening the checkout fires only Lead, and sends no sign-in email and keeps no pick for the dashboard", !!left && JSON.stringify(left.track) === '["Lead"]' &&
-    !posts.some((x) => x.path === "/api/slp/auth/request") && await page.evaluate(() => localStorage.getItem("sona.slp.wantplan")) === null);
-  ok("/plans: no page errors", errors.length === 0, errors);
-  await context.close();
-}
-// The conversion fires only once Stripe's checkout is open.
-{
-  const { context, page } = await fresh({ path: "/plans", watch: true });
-  posts = []; checkoutReply = { ok: false, error: "Enter a valid email.", status: 400 };
-  await page.click("#fGo");
-  ok("a refused email shows the server's reason", await settles(page, () =>
-    /Enter a valid email/.test(document.getElementById("fErr").textContent)));
-  ok("…and fires no conversion and stays", (await page.evaluate(() => window.__track.length + window.__left.length)) === 0);
-  checkoutReply = { ok: false, error: "Checkout failed.", status: 502 };
-  await page.click("#fGo");
-  const canRetry = await settles(page, () => /Checkout failed/.test(document.getElementById("fErr").textContent)) &&
-    await page.locator("#fGo").isEnabled() && (await page.textContent("#fGo")) === "Start Your 14-Day Free Trial!";
-  ok("a checkout Stripe would not open leaves the form ready to try again, with no conversion", canRetry && (await page.evaluate(() => window.__track.length)) === 0);
-  checkoutReply = { ok: true, url: STRIPE + "?who=new" };
-  await page.click("#fGo");
-  ok("…and the next try opens it", await settles(page, () => window.__left.length === 1) && posts.length === 3, posts);
-  await context.close();
-}
-// Back from Stripe, paid: the page says only what the server answered.
-// (The page waits 3 s between asks; here those waits are 30 ms.)
-const quickRetry = () => { const real = window.setTimeout; window.setTimeout = (f, ms, ...a) => real(f, ms === 3000 ? 30 : ms, ...a); };
-const doneAsks = () => posts.filter((x) => x.path === "/api/slp/checkout/done");
-const sentSays = (page) => page.evaluate(() => ({
-  shown: !document.getElementById("sent").hidden, form: !document.getElementById("signup").hidden,
-  t: document.getElementById("sentT").textContent, m: document.getElementById("sentMsg").textContent,
-  again: document.getElementById("sentRetry").hidden ? "" : document.getElementById("sentRetry").textContent,
-  signIn: !document.getElementById("sentIn").hidden && document.getElementById("sentIn").getAttribute("href"),
-}));
-{
-  posts = []; doneQueue = []; doneReply = { ok: true, activated: true, sent: true };
-  const { context, page, errors } = await fresh({ path: "/plans", query: "&paid=cs_test_a1b2c3d4e5f6g7", init: quickRetry });
-  ok("back from Stripe, paid: \"You're in!\" once the server says the link went, the form steps aside", await settles(page, () => {
-    const sent = document.getElementById("sent");
-    return !sent.hidden && document.getElementById("signup").hidden && /You're in!/.test(sent.textContent) && /emailed you a link to open your dashboard/.test(sent.textContent);
-  }));
-  await page.waitForTimeout(300);
-  ok("…the server is asked, once, for that checkout", doneAsks().length === 1 && doneAsks()[0].body.session === "cs_test_a1b2c3d4e5f6g7", posts);
-  ok("…the checkout's id leaves the address, and no button is offered", !/paid=|cs_test/.test(page.url()) && !(await sentSays(page)).again, page.url());
-  ok("…and Meta hears one Purchase (a charge today)", JSON.stringify(await page.evaluate(() => window.__track)) === '["Purchase"]', await page.evaluate(() => window.__track));
-  ok("…no page errors", errors.length === 0, errors);
-  await context.close();
-}
-{
-  // The same return during Black Friday, when the box sits on the navy band
-  // (Greptile on #324): its heading must stay dark on the box's cream.
-  posts = []; doneQueue = []; doneReply = { ok: true, activated: true, sent: true };
-  const { context, page, errors } = await fresh({ path: "/blackfriday/plans", query: "&paid=cs_test_a1b2c3d4e5f6g7", init: quickRetry, now: "2026-11-26T19:00:00Z" });
-  await settles(page, () => /You're in!/.test(document.getElementById("sentT").textContent));
-  const ink = await page.evaluate(() => {
-    const lum = (c) => { const [r, g, b] = c.match(/\d+/g).map(Number); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
-    return { band: document.querySelector(".hero-band").classList.contains("bf-band"), t: lum(getComputedStyle(document.getElementById("sentT")).color), box: lum(getComputedStyle(document.getElementById("sent")).backgroundColor) };
-  });
-  ok("…and during Black Friday, on the navy band, \"You're in!\" is dark on its cream box", ink.band && ink.box > 200 && ink.t < 90, ink);
-  ok("…no page errors", errors.length === 0, errors);
-  await context.close();
-}
-{
-  // the email went only on the second ask (Stripe's webhook was sending it)
-  posts = []; doneQueue = [{ ok: true, activated: true, sent: false, retry: true, trial: true }]; doneReply = { ok: true, activated: true, sent: true, trial: true };
-  const { context, page } = await fresh({ path: "/plans", query: "&paid=cs_test_a1b2c3d4e5f6g7", init: quickRetry });
-  ok("an email still on its way is asked about again, and only then \"You're in!\"",
-    await settles(page, () => /You're in!/.test(document.getElementById("sentT").textContent)) && doneAsks().length === 2, doneAsks().length);
-  ok("…Meta hears the free trial once (StartTrial), not once per ask", JSON.stringify(await page.evaluate(() => window.__track)) === '["StartTrial"]', await page.evaluate(() => window.__track));
-  await context.close();
-  doneReply = { ok: true, activated: true, sent: true };
-}
-{
-  // a checkout opened by #317's first cut comes back at ?bought=
-  posts = []; doneQueue = []; doneReply = { ok: true, activated: true, sent: true };
-  const { context, page, errors } = await fresh({ path: "/plans", query: "&bought=cs_test_oldbuy1234567", init: quickRetry });
-  ok("a return at ?bought= (a checkout opened before this build) is answered the same way: \"You're in!\"",
-    await settles(page, () => /You're in!/.test(document.getElementById("sentT").textContent)) &&
-    doneAsks().length === 1 && doneAsks()[0].body.session === "cs_test_oldbuy1234567" && !/bought=/.test(page.url()), [doneAsks(), page.url()]);
-  ok("…no page errors", errors.length === 0, errors);
-  await context.close();
-}
-{
-  // the email keeps not going: said so, with a way to send it and a way in
-  posts = []; doneQueue = []; doneReply = { ok: true, activated: true, sent: false, retry: true };
-  const { context, page, errors } = await fresh({ path: "/plans", query: "&paid=cs_test_a1b2c3d4e5f6g7", init: quickRetry });
-  await settles(page, () => !document.getElementById("sentRetry").hidden);
-  let say = await sentSays(page);
-  ok("an email that did not go is never called sent: \"Sona Pro is on.\", couldn't send, \"Send my link again\" and the sign-in page",
-    say.shown && !say.form && say.t === "Sona Pro is on." && /couldn't send your sign-in email/.test(say.m) && !/emailed you/.test(say.m) &&
-    say.again === "Send my link again" && say.signIn === "/slp-login.html", say);
-  ok("…after four asks, and the checkout's id stays in the address, so a reload asks again", doneAsks().length === 4 && /paid=cs_test_a1b2c3d4e5f6g7/.test(page.url()), [doneAsks().length, page.url()]);
-  doneReply = { ok: true, activated: true, sent: true };
-  await page.click("#sentRetry");
-  ok("…\"Send my link again\" asks once more, and once it went, \"You're in!\" and the id leaves the address",
-    await settles(page, () => /You're in!/.test(document.getElementById("sentT").textContent) && document.getElementById("sentRetry").hidden) &&
-    doneAsks().length === 5 && !/paid=/.test(page.url()), [doneAsks().length, page.url()]);
-  ok("…no page errors", errors.length === 0, errors);
-  await context.close();
-}
-{
-  // Stripe has not confirmed the payment yet
-  posts = []; doneQueue = []; doneReply = { ok: false, activated: false, status: 409 };
-  const { context, page } = await fresh({ path: "/plans", query: "&paid=cs_test_a1b2c3d4e5f6g7", init: quickRetry });
-  await settles(page, () => !document.getElementById("sentRetry").hidden);
-  const say = await sentSays(page);
-  ok("a payment not confirmed yet says so, with \"Check again\" and the sign-in page, never \"Sona Pro is on\"",
-    say.t === "Almost there." && /couldn't confirm your payment/.test(say.m) && say.again === "Check again" && say.signIn === "/slp-login.html", say);
-  doneReply = { ok: true, activated: true, sent: true };
   await context.close();
 }
 
@@ -1026,74 +631,6 @@ for (const [when, count, first] of [["2026-10-01T09:00:00", 36, null]]   /* ever
     ok(who + ": no page errors", errors.length === 0, errors);
     await context.close();
   }
-}
-
-// /discount: the redemption weekend. A live countdown, the $9.99 checkout,
-// and after Sunday 13 Dec 2026 at 11:59 PM Mountain the offer is over.
-{
-  ok("/discount rewrites to the redemption page", rewrites.get("/discount") === "/discount.html");
-  const live = await fresh({ path: "/discount", now: "2026-12-12T18:00:00Z" });
-  const shown = await live.page.evaluate(() => ({
-    h: document.querySelector("h1").textContent,
-    banner: document.getElementById("redeemText").textContent,
-    price: document.getElementById("planDeal").innerText,
-    days: document.getElementById("hD").textContent,
-    hours: document.getElementById("hH").textContent,
-    cd: !document.getElementById("heroCd").hidden,
-    btn: document.getElementById("fGo").textContent,
-    proBtn: document.getElementById("proGo").textContent,
-    navy: document.querySelector(".hero-band").classList.contains("bf-band"),
-    plansHero: document.querySelector(".hero-band").classList.contains("plans-hero"),
-    earn: /Refer 3 SLPs, get Sona Pro free/.test(document.body.innerText) && /Once 3 SLPs you referred are paying, your Sona Pro is free for as long as they keep paying/.test(document.body.innerText) && !/\$8\b/.test(document.body.innerText),
-    noName: !/Redemption weekend/i.test(document.body.innerText),
-  }));
-  ok("before the end: the plans page, a countdown banner, $19.99 crossed out, $9.99, and the countdown above the button",
-    /Give families/.test(shown.h) && /^50% off Sona Pro ends in 1d 12h /.test(shown.banner) && /\$19\.99/.test(shown.price) && /\$9\.99/.test(shown.price) &&
-    shown.cd && shown.days === "1" && shown.hours === "12" && shown.btn === "Get 50% off Sona Pro" && shown.proBtn === "Get 50% off" && !shown.navy && shown.plansHero && shown.earn && shown.noName, shown);
-  const before = posts.length;
-  const went = live.page.waitForURL((u) => u.pathname === "/stripe-fake", { timeout: 5000 }).then(() => true, () => false);
-  await live.page.click("#proGo");
-  // The page posts, then waits 150ms before leaving. Read the post after
-  // that leave, or a slow server looks like the button did nothing.
-  const left = await went;
-  const posted = posts.slice(before);
-  ok("the button opens Sona Pro checkout with the redemption offer and does not ask for a trial",
-    left && posted.length === 1 && posted[0].path === "/api/slp/checkout" && posted[0].body.plan === "pro" && posted[0].body.offer === "discount-2026" && !posted[0].body.trial,
-    JSON.stringify(posted));
-  ok("…no page errors", live.errors.length === 0, live.errors);
-  await live.context.close();
-
-  const late = await fresh({ path: "/discount", now: "2026-12-14T06:59:00.000Z" });
-  const done = await late.page.evaluate(() => ({
-    banner: document.getElementById("redeemText").innerText,
-    href: document.querySelector("#redeemText a").href,
-    cd: document.getElementById("cd").hidden,
-    pro: document.getElementById("proPrice").textContent,
-    btn: document.getElementById("fGo").textContent,
-  }));
-  ok("at 11:59 PM Mountain the banner says the offer has ended and the Pro price is $19.99 again",
-    /This offer has ended/.test(done.banner) && done.href.endsWith("/plans") && done.cd && done.pro === "$19.99" && done.btn === "See plans", done);
-  const postsBefore = posts.length;
-  await late.page.click("#fGo");
-  await late.page.waitForURL((u) => u.pathname === "/plans", { timeout: 5000 });
-  ok("…that link does not open a checkout", posts.length === postsBefore && late.page.url().includes("/plans"), posts.slice(postsBefore));
-  ok("…no page errors", late.errors.length === 0, late.errors);
-  await late.context.close();
-
-  const saved = checkoutReply;
-  checkoutReply = { ok: false, unavailable: true, status: 409, error: "This offer is unavailable." };
-  const refused = await fresh({ path: "/discount", now: "2026-12-12T18:00:00Z" });
-  await refused.page.click("#proGo");
-  await refused.page.waitForFunction(() => /This offer has ended/.test(document.getElementById("redeemText").textContent));
-  const afterRefuse = await refused.page.evaluate(() => ({
-    banner: document.getElementById("redeemText").textContent,
-    here: location.pathname,
-  }));
-  ok("if the server says the offer is unavailable, the page stops and does not leave for Stripe",
-    /This offer has ended/.test(afterRefuse.banner) && afterRefuse.here === "/discount", afterRefuse);
-  checkoutReply = saved;
-  ok("…no page errors", refused.errors.length === 0, refused.errors);
-  await refused.context.close();
 }
 
 await browser.close(); srv.close();

@@ -5,7 +5,7 @@ import Observation
 /// every screen, so Today and Caseload always read the same list.
 @Observable
 final class AppModel {
-    enum Phase { case starting, signedOut, needsProfile, locked, ready }
+    enum Phase { case starting, signedOut, needsProfile, ready }
     var phase: Phase = .starting
     var me: Me?
     var kids: [Kid] = []
@@ -42,7 +42,6 @@ final class AppModel {
             phase = .ready
         } catch let e as APIError {
             if e.status == 401 { phase = .signedOut }
-            else if e.needPlan || e.status == 402 { phase = .locked }
             else { loadError = e.message; if phase == .starting { phase = .ready } }
         } catch {
             loadError = "Couldn't load your caseload. Pull down to try again."

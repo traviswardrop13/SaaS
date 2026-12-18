@@ -109,23 +109,20 @@ ok("there are pages for the glob to cover", pages.length > 20, String(pages.leng
 
 
 // ── the root, and what a shared link looks like ──
-// The clinicians' front door at the root is the plans page, also served at
-// /plans (20 Nov 2026). The family page has its own address.
+// / collects a therapist email. /plans describes free access. The family page has its own address.
 {
   const parents = readFileSync(APP + "/public/parents.html", "utf8");
   const slps = readFileSync(APP + "/public/for-slps.html", "utf8");
 
   const rewrites = code.slice(code.indexOf("async rewrites()"), code.indexOf("async redirects()"));
   const redirects = code.slice(code.indexOf("async redirects()"));
-  // GHLEXIT1 (24 Nov 2026, Travis: "an opt in page too separate from
-  // payments page", at "straight up speaksona.com"): / is the opt-in, and
-  // GoHighLevel's old /checkout links open the plans.
+  // Legacy ads and saved checkout links still lead to the therapist page.
   const start = readFileSync(APP + "/public/start.html", "utf8");
   ok("the root serves the clinicians' opt-in, /plans and /checkout the plans page, and /for-parents the family page",
     /source:\s*"\/"\s*,\s*destination:\s*"\/start\.html"/.test(rewrites) &&
     /source:\s*"\/plans"\s*,\s*destination:\s*"\/for-slps\.html"/.test(rewrites) &&
     /source:\s*"\/checkout"\s*,\s*destination:\s*"\/for-slps\.html"/.test(rewrites) &&
-    // BF1: the Black Friday opt-in, and the plans page in its mode.
+    // Retired campaign URLs also reach the free page.
     /source:\s*"\/blackfriday"\s*,\s*destination:\s*"\/bf\.html"/.test(rewrites) &&
     /source:\s*"\/blackfriday\/plans"\s*,\s*destination:\s*"\/for-slps\.html"/.test(rewrites) &&
     /source:\s*"\/for-parents"\s*,\s*destination:\s*"\/parents\.html"/.test(rewrites));
@@ -289,13 +286,14 @@ ok("there are pages for the glob to cover", pages.length > 20, String(pages.leng
     /<p class="qt">Makes practicing fun!<\/p>/.test(slps) &&
     /<blockquote><p>This app has been so helpful for my 3 year old\. She has improved so much&hellip;<\/p><\/blockquote>/.test(slps) &&
     /<figcaption><b>Lindi<\/b>, parent &middot; App Store review<\/figcaption>/.test(slps));
-  // Travis, 25 Nov 2026: "Let's add the testimonial to the opt-in page too":
-  // the Black Friday opt-in carries the same figure, letter for letter.
-  {
-    const fig = (html) => (html.match(/<figure class="hero-quote" id="heroQuote">[\s\S]*?<\/figure>/) || [""])[0];
-    const bfHtml = readFileSync(APP + "/public/bf.html", "utf8");
-    ok("the Black Friday opt-in carries Lindi's review, the plans page's figure letter for letter",
-      fig(slps) !== "" && fig(bfHtml) === fig(slps) && /<div class="wrap hero hero-q">/.test(bfHtml));
+  for (const page of ["bf.html", "discount.html"]) {
+    const html = readFileSync(APP + "/public/" + page, "utf8");
+    ok(page + " retires its promotion and opens the free dashboard page",
+      html.includes('location.replace("/plans")') && !/checkout|Stripe|trial|\$\d/i.test(html));
+  }
+  for (const page of ["cybermonday", "cybermonday/plans"]) {
+    const code = readFileSync(APP + "/app/" + page + "/page.tsx", "utf8");
+    ok(page + " retires its promotion", code.includes('redirect("/plans")') && !/checkout|Stripe|\$\d/i.test(code));
   }
   const slpLede = (slps.match(/<p class="lede"[^>]*>([\s\S]*?)<\/p>/) || ["", ""])[1];
   // Travis, 14 Nov 2026: a benefit "that is not like the community"; the
@@ -314,36 +312,12 @@ ok("there are pages for the glob to cover", pages.length > 20, String(pages.leng
     !/How it works/.test(header));
   ok("a parent who lands here is pointed to /for-parents",
     (slps.match(/<a\b[^>]*href="\/for-parents"/g) || []).length === 1);
-  // BUYNOW1 (Travis, 25 Nov 2026): every buy button opens Stripe's checkout,
-  // never a sign-in email first and never the dashboard on the way.
-  ok("clinician signup opens Stripe's checkout: /api/slp/checkout for a new visitor, /api/slp/plan (Cancel back to /plans) for a signed-in one, no sign-in email first",
-    /fetch\("\/api\/slp\/checkout"/.test(slps) && /fetch\("\/api\/slp\/plan", \{/.test(slps) && /back: "plans"/.test(slps) &&
-    !/\/api\/slp\/auth\/request|location\.assign\("\/slp\.html"\)/.test(slps) && !/free-dashboard/.test(slps) &&
-    !/#premium|APP_STORE|APP_READY/.test(slps) &&
-    // GHLEXIT1 (24 Nov 2026): the one App Store link is Sona Premium's own
-    // button, the $9.99 plan Apple sells in the app; nothing else sends a
-    // clinician there (Sona Lite's: Sona Premium in the app).
-    (slps.match(/apps\.apple\.com/g) || []).length === 1 && /<a class="btn ghost" id="appGo" href="https:\/\/apps\.apple\.com\/[^"]+">Get it on the App Store<\/a>/.test(slps));
-  const form = (slps.match(/<form class="signup" id="signup"[\s\S]*?<\/form>/) || [""])[0];
-  // No email box since 26 Nov 2026 (Travis: "Remove the email entry on the
-  // checkout page"): the one button opens Stripe, whose page asks for it.
-  ok("the clinician form is one button and nothing to type: Stripe asks for the email",
-    (form.match(/<button\b/g) || []).length === 1 &&
-    !/<input\b/.test(form) && !/<select\b/.test(form) && !/<textarea\b/.test(form) && !/id="fEmail"/.test(slps) &&
-    (slps.match(/<form\b/g) || []).length === 1 && !/id="startModal"/.test(slps));
-  ok("the closing clinician button starts the trial through the existing checkout",
-    slps.includes('$("finalGo").onclick = function () { buyOrAsk(PICK || "pro"); };') &&
-    /id="finalGo" type="button">Start your free trial<\/button>/.test(slps) && !/Get the free dashboard/.test(slps));
-  // The main button names the trial duration and the plan card shows the price.
-  {
-    const cl = readFileSync(APP + "/lib/caseload.ts", "utf8");
-    const price = /export const PRO_PRICE = "([^"]+)"/.exec(cl)[1], per = /export const PRO_PER = "([^"]+)"/.exec(cl)[1], days = /export const PRO_TRIAL_DAYS = (\d+)/.exec(cl)[1];
-    ok("the main clinician button names the trial duration, with the price on the plan card",
-      form.includes('aria-describedby="fTerms fNext">Start Your ' + days + '-Day Free Trial!</button>') &&
-      form.includes('id="fTerms" hidden></p>') && slps.includes('<b>' + price + '</b> ' + per + '</p>'));
+  for (const page of ["for-slps.html", "start.html", "slp-login.html"]) {
+    const html = readFileSync(APP + "/public/" + page, "utf8").replace(/<!--[\s\S]*?-->/g, "");
+    ok(page + " explains free access to therapists and families", html.includes("Free for you and every family you work with."));
+    ok(page + " has no price, checkout or paid plan", !/Sona Pro\b|Sona Clinic|checkout|Stripe|start=trial|free trial|\$\s*\d|\/api\/slp\/plan\b/i.test(html));
   }
-  ok("…and says the next step is Stripe's checkout (BUYNOW1)",
-    /id="fNext">Secure checkout with Stripe\.</.test(form));
+  ok("both dashboard links are available without scripts", (slps.match(/href="\/slps">Open my free dashboard<\/a>/g) || []).length === 2);
   const heroR = (slps.match(/<div class="hero-r"[\s\S]*?<\/section>/) || [""])[0];
   ok("the clinician hero shows Echo and a Fruit Slice game screen without sample caseload data",
     /<img class="mascot" src="\/assets\/site\/echo\.webp"/.test(heroR) && /<img src="\/assets\/site\/slice\.webp"/.test(heroR) &&
@@ -351,8 +325,8 @@ ok("there are pages for the glob to cover", pages.length > 20, String(pages.leng
   // The cards are rendered from tools/og (render-og.mjs) and carry no price:
   // a figure in a picture outlives the price.
   const ogSrc = readFileSync(APP + "/tools/og/og-slp.html", "utf8").replace(/<!--[\s\S]*?-->/g, "");
-  ok("the plans page's share picture offers the trial, without the free dashboard, the community, or misstating Rachel's credentials",
-    /Start your free trial/.test(ogSrc) && !/free dashboard|community/i.test(ogSrc) &&
+  ok("the therapist share picture offers free access with accurate credentials",
+    /free dashboard/i.test(ogSrc) && !/trial|community|Sona Pro/i.test(ogSrc) &&
     !/\bCCC\b|certified|licensed pediatric SLP/i.test(ogSrc) && (!/Rachel/.test(ogSrc) || /Rachel, MS, CF-SLP/.test(ogSrc)));
   ok("the share picture carries no dollar price", !/\$\s*\d/.test(ogSrc));
 
@@ -441,180 +415,11 @@ ok("there are pages for the glob to cover", pages.length > 20, String(pages.leng
   ok("…and no price, offer or rating", !/"(offers|price|aggregateRating)"/.test(ld || ""));
 }
 
-// ── The clinicians' plans page (/plans): its prices and its privacy promises ──
-// Sona Pro and Sona Clinic (Travis, 17 Nov 2026). The page is static and
-// cannot import lib/caseload.ts, so every figure it prints is held here to
-// the constants checkout charges: a price on the page that is not the price
-// at Stripe is the one thing it may never show.
-// SONA CLINIC IS HIDDEN, NOT DELETED (SLPSITE1, Travis, 18 Nov 2026: "i
-// actually wanna get rid of the 99 or hide it for now"): one switch, two
-// copies, as APP_READY's are: CLINIC_ON in lib/caseload.ts and var CLINIC_ON
-// in for-slps.html. While it is off the Clinic card waits in a <template>,
-// still held to its figures here so the switch brings back the true card,
-// and nothing on the page names Sona Clinic or $99.
+// Therapist dashboard features and privacy promises.
 {
   const slps = readFileSync(APP + "/public/for-slps.html", "utf8").replace(/<!--[\s\S]*?-->/g, "");
   const shown = slps.replace(/<script[\s\S]*?<\/script>/g, "").replace(/<style[\s\S]*?<\/style>/g, "");
-  const cl = readFileSync(APP + "/lib/caseload.ts", "utf8");
-  const libOn = (cl.match(/^export const CLINIC_ON = (true|false);/m) || [])[1];
-  const pageOn = (slps.match(/\bvar CLINIC_ON = (true|false);/) || [])[1];
-  ok("one Sona Clinic switch, two copies that agree: lib/caseload.ts CLINIC_ON and /plans' var CLINIC_ON (" + libOn + ", " + pageOn + ")",
-    !!libOn && libOn === pageOn && (slps.match(/\bvar CLINIC_ON = /g) || []).length === 1, "lib " + libOn + ", page " + pageOn);
-  const CLINIC_ON = libOn === "true";
-  const tpl = (shown.match(/<template id="planClinicTpl">[\s\S]*?<\/template>/) || [""])[0];
-  // What a visitor can meet with the switch off: the page without the
-  // template's inert contents (a <template> is not on the page).
-  const live = CLINIC_ON ? shown : shown.replace(tpl, "");
   const flat = shown.replace(/<[^>]+>/g, " ").replace(/&rsquo;/g, "'").replace(/\s+/g, " ");
-  const liveFlat = live.replace(/<[^>]+>/g, " ").replace(/&rsquo;/g, "'").replace(/\s+/g, " ");
-  ok("the Sona Clinic card waits in a <template>, and the switch on is what puts it on the page",
-    !!tpl && tpl.includes('<article class="plan" id="planClinic">') && (shown.match(/id="planClinic"/g) || []).length === 1 &&
-    /if \(CLINIC_ON\) \{\s*var tpl = \$\("planClinicTpl"\);\s*if \(tpl && tpl\.content\) \$\("plans"\)\.appendChild\(tpl\.content\.cloneNode\(true\)\);\s*\$\("plans"\)\.className = "plans";/.test(slps) &&
-    /<div class="plans" id="plans">/.test(shown));
-  if (!CLINIC_ON) {
-    const head = (slps.match(/<head>[\s\S]*?<\/head>/) || [""])[0].replace(/<script[\s\S]*?<\/script>/g, "");
-    ok("while the switch is off, nothing on /plans names Sona Clinic or $99: not the page, its title, its description or its shared card",
-      !/Sona Clinic|\$99(?![.\d])|Clinic plan/.test(liveFlat + " " + head), (liveFlat.match(/.{0,60}(Sona Clinic|\$99(?![.\d])|Clinic plan).{0,40}/) || [""])[0]);
-    // GHLEXIT1 (24 Nov 2026): two plans, Sona Lite (the App Store's Sona
-    // Premium, for the clinician's own sessions) and Sona Pro, under one heading.
-    ok("…and its pricing is Sona Lite and Sona Pro, under 'Pick your plan.'",
-      (live.match(/<article class="plan\b/g) || []).length === 2 && /<article class="plan" id="planApp">/.test(live) && /<article class="plan best" id="planPro">/.test(live) &&
-      !/data-plan="clinic"/.test(live) && /<h2 id="pricingH">Pick your plan\.<\/h2>/.test(shown) &&
-      /\$\("pricingH"\)\.textContent = "Pick your plan\.";/.test(slps));
-  }
-  const K = {};
-  for (const m of cl.matchAll(/^export const ((?:PRO|CLINIC)_[A-Z_]+) = ([^;]+?)(?: as const)?;/gm)) K[m[1]] = m[2].trim();
-  const val = (k) => { const v = K[k]; return v === undefined ? undefined : /^"/.test(v) ? JSON.parse(v) : /^\d+$/.test(v) ? Number(v) : val(v); };
-  const PRO = { name: val("PRO_NAME"), price: val("PRO_PRICE"), days: val("PRO_TRIAL_DAYS") };
-  const CLINIC = { name: val("CLINIC_NAME"), price: val("CLINIC_PRICE"), days: val("CLINIC_TRIAL_DAYS"), seats: val("CLINIC_SEATS") };
-  ok("lib/caseload.ts holds both plans' figures (" + [PRO.price, CLINIC.price, PRO.days, CLINIC.seats].join(", ") + ")",
-    PRO.name === "Sona Pro" && CLINIC.name === "Sona Clinic" && /^\$\d/.test(PRO.price) && /^\$\d/.test(CLINIC.price) && PRO.days > 0 && CLINIC.days === PRO.days && CLINIC.seats > 1,
-    JSON.stringify([PRO, CLINIC]));
-  ok("the plans page offers a trial, never a free dashboard or a community",
-    !/free dashboard|community/i.test(shown) && /<section class="wrap pricing" id="pricing"/.test(shown));
-  const card = (id) => (shown.match(new RegExp('<article class="plan(?: best)?" id="' + id + '">[\\s\\S]*?<\\/article>')) || [""])[0];
-  const pro = card("planPro"), clinic = card("planClinic");
-  const terms = (p) => p.days + " days free, then " + p.price + " a month. Card required. Cancel during the trial and you pay nothing. One free trial per clinician.";
-  // Under the buttons, only "Cancel anytime." (Travis, 25 Nov 2026: "Literally just have it say like cancel anytime").
-  ok("the Sona Pro card: its name, its price a month (lib/caseload's), and \"Cancel anytime.\" under its button",
-    pro.includes("<h3>" + PRO.name + "</h3>") && pro.includes("<b>" + PRO.price + "</b> a month") && pro.includes('<p class="terms" id="proTerms">Cancel anytime.</p>') &&
-    /<button class="btn" type="button" data-plan="pro" id="proGo">Try Sona Pro free<\/button>/.test(pro), pro.slice(0, 300));
-  ok("the Sona Clinic card: the same, and its " + CLINIC.seats + " seats",
-    clinic.includes("<h3>" + CLINIC.name + "</h3>") && clinic.includes("<b>" + CLINIC.price + "</b> a month") && clinic.includes('<p class="terms">' + terms(CLINIC) + "</p>") &&
-    clinic.includes("for up to " + CLINIC.seats + " clinicians, you included") && /<button class="btn" type="button" data-plan="clinic">Try Sona Clinic free<\/button>/.test(clinic), clinic.slice(0, 300));
-  // The owner's view is two counts per clinician (Travis, 17 Nov 2026), and
-  // the card says what it never shows.
-  ok("…whose clinic view is counts per clinician, never a child's name",
-    /See how many children each clinician has on Sona and how many practiced this week\. Never a child&rsquo;s name\./.test(clinic));
-  // Printed exactly as charged: never rounded, never "$99.00", never split
-  // per clinician. The one other figure is what parents pay, below.
-  const figures = [...flat.matchAll(/\$\d[\d,.]*\d|\$\d/g)].map((m) => m[0]);
-  // Refer 3 SLPs (10 Dec 2026) puts no dollar figure of its own on the page.
-  const rf = readFileSync(APP + "/lib/referral.ts", "utf8");
-  const REF_NEED = Number((/export const REFERRAL_FREE_AT = (\d+)/.exec(rf) || [])[1]);
-  ok("every price on the page is one checkout charges (or Sona Lite's $9.99)", figures.length >= 3 &&
-    figures.every((f) => [PRO.price, CLINIC.price, "$9.99"].includes(f)) && !/\$20\b|\$100\b|\$99\.00|\$[\d.]+ (a|per|each) clinician|a clinician a month/.test(flat), figures.join(" "));
-  // WHAT PARENTS PAY (Travis, 17 Nov 2026), only where it is true: hidden
-  // until /api/charter answers that families are paying. "$9.99", never
-  // "$10"; App Store Connect owns the figure (NATIVE.md).
-  // The yellow box of what parents pay is gone (Travis, 25 Nov 2026: "remove the yellow box and the copy in it").
-  ok("no parents' price box under Sona Pro, and no /api/charter call for it",
-    !/parent-price|parentPrice/.test(slps) && !/\/api\/charter/.test(slps));
-  // THE SONA PRO LINES (Travis, 25 Nov 2026), in this order.
-  ok("the Sona Pro card's four lines: Sona Lite, unlimited client accounts, the SLP dashboard, and Refer 3 SLPs with a gift",
-    /<li>Everything in Sona Lite<\/li>\s*<li>Unlimited accounts for clients<\/li>\s*<li>SLP dashboard to track at-home practice<\/li>\s*<li class="gift"><a href="#earn">Refer 3 SLPs, get Sona Pro free<\/a><\/li>/.test(pro) && !/Bonus/.test(pro));
-  // SONA LITE, FOR THE CLINICIAN'S OWN SESSIONS (GHLEXIT1, Travis, 24 Nov
-  // 2026: "$9.99/mo for just the kids app ... for the slp/slpa to use in
-  // sessions", named so it is plainly not Pro). It is the Sona Premium Apple
-  // sells in the app, as to a family, and the card says so: the page links
-  // the App Store (the same listing the emails use) and promises no trial;
-  // the free days, if any, are App Store Connect's to show.
-  const app = card("planApp");
-  const APP_URL = (/export const APP_URL = "([^"]+)"/.exec(readFileSync(APP + "/lib/nurture.ts", "utf8")) || [])[1];
-  ok("the Sona Lite card: the kids' app at $9.99 a month, its button the App Store listing, billed by Apple and named there, no trial promised and no plan button",
-    app.includes("<h3>Sona Lite</h3>") && app.includes("<b>$9.99</b> a month") && !!APP_URL && app.includes('href="' + APP_URL + '"') &&
-    app.includes('<p class="terms" id="appTerms">Cancel anytime.</p>') && !/free|trial|data-plan/i.test(app) &&
-    /<li>Everything in Sona Lite<\/li>/.test(card("planPro")), app.slice(0, 300));
-  // REFER 3 SLPs (10 Dec 2026): three paying therapists, and your own Sona
-  // Pro is free. No cash figure, and not "not a discount".
-  const earn = (shown.match(/<section class="earn" id="earn"[\s\S]*?<\/section>/) || [""])[0];
-  ok("Refer 3 SLPs: lib/referral's " + REF_NEED + ", and your own Sona Pro is free while they keep paying",
-    REF_NEED === 3 && /Refer 3 SLPs, get Sona Pro free/.test(earn) && /for as long as those 3 keep paying/.test(earn) &&
-    /It starts once their free trial ends and they pay\. Speech therapists only: the families on your caseload never count\./.test(earn) &&
-    !/\$\d|not a discount|a month for each/.test(earn), earn.slice(0, 240));
-  // BLACK FRIDAY (BF1, Travis, 24 Nov 2026: 50% off Sona Pro for 3 months,
-  // no free trial, until Sunday 11:59 PM Mountain). One end, three copies
-  // that must agree (lib/caseload.ts, bf.html, this page), and the figures
-  // each page prints are lib/caseload's: $19.99 less $10 is the $9.99.
-  {
-    const bfPage = readFileSync(APP + "/public/bf.html", "utf8");
-    const END = /export const BF_ENDS_AT = (Date\.UTC\([^)]*\));/.exec(cl);
-    const pageEnd = (t) => (/var BF_ENDS_AT = (Date\.UTC\([^)]*\));/.exec(t) || [])[1];
-    const bfPrice = (/export const BF_PRICE = "([^"]+)"/.exec(cl) || [])[1], bfMonths = Number((/export const BF_MONTHS = (\d+)/.exec(cl) || [])[1]);
-    const bfOff = Number((/export const BF_OFF_CENTS = (\d+)/.exec(cl) || [])[1]), proCents = Number((/export const PRO_CENTS = (\d+)/.exec(cl) || [])[1]);
-    ok("Black Friday ends at one instant: Sunday 29 Nov 2026, 11:59 PM Mountain, in lib/caseload, the opt-in and /plans' mode",
-      !!END && END[1] === "Date.UTC(2026, 10, 30, 6, 59, 0)" && pageEnd(bfPage) === END[1] && pageEnd(slps) === END[1] &&
-      eval(END[1]) === Date.parse("2026-11-30T06:59:00Z"), [END && END[1], pageEnd(bfPage), pageEnd(slps)].join(" | "));
-    ok("…its price is exact: " + PRO.price + " less " + bfOff + "¢ is " + bfPrice + ", for " + bfMonths + " months",
-      proCents - bfOff === 999 && bfPrice === "$9.99" && bfMonths === 3);
-    const bfShown = bfPage.replace(/<!--[\s\S]*?-->/g, "").replace(/<script[\s\S]*?<\/script>/g, "").replace(/<[^>]+>/g, " ").replace(/&rsquo;/g, "'").replace(/\s+/g, " ");
-    // Travis, 25 Nov 2026: "not have anything about pricing in the email
-    // collection": the opt-in only takes the email; the figures are /plans'.
-    ok("the Black Friday opt-in leads with the practice, says when the deal ends, and shows no price, trial, or unsubscribe line",
-      bfShown.includes("Give families speech homework they’ll actually use. Kids say their sound to play. Free for every family on your caseload.") && !/half off/i.test(bfPage) &&
-      bfShown.includes("Ends Sunday, November 29 at 11:59 PM Mountain.") && !/\$\d/.test(bfShown) &&
-      !/free trial|days free|email you about|Unsubscribe anytime/i.test(bfShown), bfShown.slice(0, 300));
-    const cmForm = readFileSync(APP + "/app/cybermonday/opt-in-form.tsx", "utf8");
-    const home = readFileSync(APP + "/public/start.html", "utf8");
-    ok("the homepage and Cyber Monday signup have no line under Get Started",
-      !/Unsubscribe anytime|email you about Sona|cm-optin-consent|id="oMail"/.test(cmForm + home));
-    // One word for the deal across the funnel (Travis, 25 Nov 2026: the
-    // emails, the buttons and the checkout say "50% off"), and a share card
-    // that never promises free days the deal does not give.
-    const descs = (slps.match(/<meta (?:name|property)="(?:description|og:description|twitter:description)" content="[^"]*"/g) || []);
-    ok("/plans never says \"half off\" (every step says \"50% off\"), and its share text promises no free days",
-      !/half off/i.test(slps) && descs.length === 3 && descs.every((d) => !/days free|free trial/i.test(d)), descs.join(" | "));
-    // THE OPT-IN'S TOP ON /plans (Travis, 25 Nov 2026: "this same vibe and
-    // copy on the checkout page too"): the words are bf.html's, letter for letter.
-    const bfWord = (re, t) => (re.exec(t) || [])[1];
-    ok("/plans' Black Friday top uses the opt-in's exact tag, headline, line and end",
-      /"Black Friday \\u00b7 for SLPs and SLPAs"/.test(slps) && bfWord(/id="bfTag">([^<]+)</, bfPage) === "Black Friday · for SLPs and SLPAs" &&
-      slps.includes('$("heroH").textContent = "' + bfWord(/id="bfH">([^<]+)</, bfPage) + '"') &&
-      bfWord(/id="bfSub"[^>]*>([^<]+)</, slps) === bfWord(/id="bfSub">([^<]+)</, bfPage) &&
-      bfWord(/id="bfEnds"[^>]*>([^<]+)</, slps) === bfWord(/id="bfEnds">([^<]+)</, bfPage));
-    ok("…after the end it says so, with no price, and its box leads to the ordinary plans",
-      /\$\("bfH"\)\.textContent = "Black Friday is over\.";/.test(bfPage) && !/\$\("bfSub"\)\.textContent/.test(bfPage) &&
-      /location\.assign\(\(bf \? "\/blackfriday\/plans" : "\/plans"\) \+ location\.search\)/.test(bfPage));
-    ok("…a week's page: noindex, and the native apps never see it (the same guard first)",
-      /<meta name="robots" content="noindex"/.test(bfPage) && bfPage.indexOf("SonaSLPApp") > 0 && bfPage.indexOf("SonaSLPApp") < bfPage.indexOf("<title>"));
-    const bar = (shown.match(/<div class="bf-bar" id="bfBar" hidden>[\s\S]*?<\/div>\s*<\/div>/) || [""])[0];
-    const deal = (shown.match(/<p class="bf-deal" id="bfDeal" hidden>[\s\S]*?<\/p>/) || [""])[0];
-    ok("/plans' Black Friday mode: a bar and a line on the Sona Pro card, hidden in the markup, shown on this page wherever it is served until the end",
-      bar.includes("Sona Pro is " + bfPrice + " a month for your first " + bfMonths + " months.") && pro.includes('id="bfDeal"') &&
-      // Two lines, no "No free trial on this deal." (Travis, 25 Nov 2026)
-      deal.includes(bfPrice + " a month for " + bfMonths + " months, then " + PRO.price + ".</span><span>Ends Sunday 11:59 PM Mountain.</span>") && !/free trial/i.test(deal) &&
-      /try \{ BF = Date\.now\(\) < BF_ENDS_AT; \}/.test(slps));
-    // Travis, 25 Nov 2026: $19.99 struck out with $9.99 beside it; the hero's terms line goes.
-    ok("…the Sona Pro price shows " + PRO.price + " struck out, then " + bfPrice + ", and the hero's terms line is hidden",
-      pro.includes('<s class="was" id="proWas" hidden>' + PRO.price + ' a month</s> <b>' + PRO.price + '</b> a month') &&
-      /\$\("fTerms"\)\.hidden = true; \$\("proWas"\)\.hidden = false; proPrice\.textContent = "\$9\.99";/.test(slps) &&
-      !/BF_TERMS|BF_PRO_TERMS/.test(slps) && /var BF_LABEL = "Get Sona Pro at 50% off";/.test(slps));
-  }
-  // 18 Nov 2026 (review): the pick is {plan, at}, written only once it is
-  // acted on (a sent email, or a signed-in visitor), and counts for an hour.
-  ok("a plan button buys its plan: Stripe at once when signed in or an email is in the box, else the one form; no pick is left for the dashboard",
-    /planBtns\[b\]\.onclick = function \(\) \{ buyOrAsk\(this\.getAttribute\("data-plan"\)\); \};/.test(slps) &&
-    /var planBtns = document\.querySelectorAll\("\[data-plan\]"\);/.test(slps) && !/sona\.slp\.wantplan/.test(slps) &&
-    !/\/api\/slp\/plan/i.test(shown));
-  // SLPSITE1 (18 Nov 2026): the dashboard sells nothing, so the email link
-  // is the way to checkout, for a LOCKED account too, but only when a plan is
-  // remembered: the trial form remembers Sona Pro, never over a button's pick.
-  ok("…and the Pixel hears it only as the page leaves for Stripe: the Lead, or InitiateCheckout after the opt-in's Lead",
-    // GHLEXIT1: after the opt-in at / counted the Lead, the checkout here is InitiateCheckout.
-    /function toStripe\(url\) \{\s*LEAVING = true;\s*try \{ if \(window\.sonaTrack\) \{ if \(OPTED_IN\) sonaTrack\("InitiateCheckout"\); else sonaTrack\("Lead"\); \} \}/.test(slps) &&
-    /OPTED_IN = sessionStorage\.getItem\("sona\.optin\.lead"\) === "1";/.test(slps) && (slps.match(/sonaTrack\("/g) || []).length === 4 &&
-    // …and back from Stripe, once the server says the plan is on, the sale: StartTrial or Purchase, once per checkout
-    /if \(j\.ok && j\.activated\) told\(j\);/.test(slps) && /if \(j\.trial\) sonaTrack\("StartTrial"\); else sonaTrack\("Purchase"\);/.test(slps));
   // SLPCLEAN1 (17 Nov 2026): the dashboard lost the community, the AI
   // homework draft and the day planner; SLPPRO1 replaced the planner with
   // Session games. The page promises what it has.
@@ -626,20 +431,6 @@ ok("there are pages for the glob to cover", pages.length > 20, String(pages.leng
   ok("…and its storage answer says what reaches the AI and what the login email holds",
     /Session games sends Anthropic, our AI provider, the sound, word position, age band and session length you choose and the few words you type about what the child loves, to pick the games, and Sona doesn't keep them; leave out children's names\. A game you play from Session games runs on your device and saves nothing to a family's Sona\./.test(flat) &&
     /Add a family emails the parent their Sona login too, so that email holds the password/.test(flat));
-  // "Unlimited families" and "every game" are true only while a plan is on
-  // (CLAUDE.md): each is said of a plan, and the free version keeps its one
-  // phrase.
-  ok("the page keeps the free version's phrase, and says 'unlimited' once, on the Sona Pro card",
-    /daily practice and free games/i.test(flat) && !/free forever/i.test(flat) &&
-    (flat.match(/unlimited/gi) || []).length === 1 && /Unlimited accounts for clients/.test(pro));
-  const pricing = (shown.match(/<section class="wrap pricing"[\s\S]*?<\/section>/) || [""])[0];
-  const outside = shown.replace(pricing, "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
-  // The kid-side line names the plans on sale: "Sona Pro" in the markup, and
-  // "Sona Pro or Sona Clinic" from the switch (SLPSITE1).
-  ok("…and outside the plans, 'every game' only with the plan that brings it",
-    (outside.match(/every game[^.]*/gi) || []).every((m) => /while your Sona Pro plan is on/.test(m)) &&
-    /while your <span id="planNames">Sona Pro<\/span> plan is on\./.test(shown) && /\$\("planNames"\)\.textContent = "Sona Pro or Sona Clinic";/.test(slps),
-    (outside.match(/every game[^.]*/gi) || []).join(" | "));
   // GoHighLevel sent it from 17 to 24 Nov 2026; since GHLEXIT1 (Travis: "I
   // want to get rid of go high level") Resend does, and the page says so.
   ok("the storage answer says Resend delivers a parent's email and Sona keeps no copy, and names no GoHighLevel",
@@ -647,129 +438,62 @@ ok("there are pages for the glob to cover", pages.length > 20, String(pages.leng
     !/keep it nowhere/.test(flat) && !/GoHighLevel|HighLevel/.test(flat));
   ok("the storage answer names Resend for the emails and the list",
     /emails and the email list via Resend/.test(flat) && !/sign-in emails via Resend/.test(flat));
-  ok("…and Stripe for a trial's card, which Sona never sees",
-    /Your card, when you start a free trial: held by Stripe, which runs the checkout and the billing\. Sona never sees the card number\./.test(flat));
   ok("the page still explains how a clinician or family can remove a child's data",
     /stop sharing[^.]*or you remove the child from your caseload/.test(flat));
   ok("the clinician page links the Terms", /href="\/terms"/.test(shown));
 }
 
-// ── the Terms the clinician plan is sold under (24 Sep 2026) ──
-// Each pin is a sentence a reviewer found untrue against the code: the cap
-// counts sign-ups (per code and per clinician), not families; a pilot place
-// no longer brings Premium, only a Founding Families one; and nothing holds
-// a clinician's own Premium to one device.
+// ── Clinician coverage is independent of both Stripe and progress sharing. ──
 {
-  const decomment = (t) => t.replace(/\{\/\*[\s\S]*?\*\/\}/g, " ").replace(/\/\*[\s\S]*?\*\//g, " ").replace(/(^|[^:"'\\])\/\/[^\n]*/g, "$1");
-  const terms = decomment(readFileSync(APP + "/app/terms/page.tsx", "utf8")).replace(/\{" "\}/g, " ").replace(/\s+/g, " ");
-  // 12 Nov 2026: no cap on a covered link, so the Terms say "no limit" and
-  // the old "up to 300 sign-ups a year" is gone with the number.
-  ok("Terms: Sona Pro at the library's price, with no limit on families while it is on",
-    /<strong>\{PRO_NAME\}<\/strong> on speaksona\.com for <strong>\{PRO_PRICE\} per month<\/strong>/.test(terms) && /There is no limit on how many families join through your link while it is active\./.test(terms) &&
-    !/COVERED_REDEEM_CAP|sign-ups a year|we raise it on request/.test(terms), terms.match(/A speech-language pathologist[^.]*\.[^.]*\./)?.[0]);
-  ok("Terms: the free trial's terms — the first time, a card, no charge that day, charged when it ends unless cancelled, never if cancelled during it, once per clinician",
-    /The first time you start monthly \{PRO_NAME\}, the first \{PRO_TRIAL_DAYS\} days are free\. You enter a card at checkout and are not charged that day\. Unless you cancel before the trial ends, your card is charged \{PRO_PRICE\} when it ends and then each month until you cancel\. If you cancel during the trial, you are never charged\. One free trial per clinician\./.test(terms));
-  ok("Terms: Pro renews monthly and cancellation retains paid access through the paid month or trial",
-    /\{PRO_NAME\} renews automatically each month until you cancel it/.test(terms) &&
-    /dashboard and your families' Premium stay on until the end of the month you paid for \(or of the free trial\)/.test(terms.replace(/&apos;/g, "'")));
-  // SLPPRO1 (17 Nov 2026, #302): the dashboard is part of Sona Pro, and the
-  // homepage's free-dashboard signups of 13 to 17 Nov moved to the trial
-  // (Travis: "Move them to the trial"), so no free-dashboard signup is
-  // promised. "Join the clinician community" went with the community.
-  ok("Terms: the dashboard (Session games among it) is part of Sona Pro, and no free-dashboard signup or community is promised (SLPPRO1)",
-    /It includes the clinician dashboard \(Session games/.test(terms) && !/free dashboard signup|Free clinician dashboard|Free dashboard access/i.test(terms) &&
-    !/community/i.test(terms), (terms.match(/.{0,60}(community|free dashboard signup).{0,40}/i) || [])[0]);
-  ok("Terms: removing a child and deleting the account survive cancellation",
-    /Removing a child from your dashboard, and deleting your account, keep working\./.test(terms));
-  // SONA CLINIC (17 Nov 2026): one price for a practice, from lib/caseload,
-  // never divided per clinician; one trial across both plans; the owner sees
-  // two counts per clinician and never a child; a clinician's cover ends when
-  // they leave, are removed or the plan ends; only the owner cancels.
-  ok("Terms: Sona Clinic at the library's price and seats, the owner included, members joining from their own email",
-    /<strong>\{CLINIC_NAME\}<\/strong> is for a practice\. The clinician who buys it on speaksona\.com \(the owner\) pays <strong>\{CLINIC_PRICE\} per month<\/strong>, and it covers up to \{CLINIC_SEATS\} clinicians at the practice, the owner included\./.test(terms) &&
-    /once they accept the invitation emailed to them, gets everything \{PRO_NAME\} includes/.test(terms) &&
-    // ("One free trial per clinician" is the trial's rule, not a price)
-    !/\$100\b|\$99\.00|\$3\.96|per seat|(a|per) clinician (a|per) month/i.test(terms));
-  ok("Terms: Sona Clinic's trial states its terms, and ONE free trial covers both plans",
-    /\{CLINIC_NAME\} starts the same way: the first \{CLINIC_TRIAL_DAYS\} days are free, a card is entered at checkout and not charged that day, and unless the owner cancels before the trial ends the card is charged \{CLINIC_PRICE\} when it ends and then each month until it is canceled\./.test(terms) &&
-    /The one free trial covers both plans: if you have had a \{PRO_NAME\} or \{CLINIC_NAME\} subscription before, either plan you start is charged at checkout, with no free days\./.test(terms));
-  ok("Terms: what a Clinic owner sees is two counts per clinician, never a child",
-    /the owner sees two numbers: how many children that clinician has on Sona, and how many of them practiced in the last 7 days\. The owner never sees a child's name, initials, age, sounds, pass rate or homework\./.test(terms.replace(/&apos;/g, "'")));
-  // Since 18 Nov 2026 (SLPSITE1) the dashboard has no plan page: Manage
-  // billing is in Settings, on the web.
-  ok("Terms: a clinician's Clinic cover ends when they leave, are removed or the plan ends; only the owner cancels, from Settings → Manage billing",
-    /when they leave, when the owner removes them, or when the plan ends\./.test(terms) && /Only the owner manages billing for \{CLINIC_NAME\} and can cancel it\./.test(terms) &&
-    /\{CLINIC_NAME\} renews automatically each month in the same way until the owner cancels it there/.test(terms) &&
-    /<strong>Settings &rarr; Manage billing<\/strong>/.test(terms) && !/(Your plan|Sona Pro) &rarr; Manage billing/.test(terms) &&
-    /Only the practice owner who bought \{CLINIC_NAME\} can cancel it\./.test(terms));
-  ok("Terms: a Clinic plan covering one practice's clinicians is not reselling, and the section names both plans",
-    /nor is a \{CLINIC_NAME\} plan covering the clinicians at one practice and the families on their caseloads\./.test(terms) &&
-    /<Section title="Sona Pro and Sona Clinic for clinicians">/.test(terms));
-  ok("Terms: every older promise is kept — the free dashboard before 12 Nov, free forever before 24 Sep, own Premium 24–29 Sep, the yearly plans still renewing",
-    /Clinicians who signed up before 12 November 2026/.test(terms) && /Clinicians who signed up before 24 September 2026/.test(terms) &&
-    /Clinicians who signed up from 24 to 29 September 2026/.test(terms) && /Yearly plans sold until 12 November 2026\./.test(terms) && /were replaced by \{PRO_NAME\} and can't be bought now\. If you hold one, it keeps renewing at the price you subscribed at/.test(terms.replace(/&apos;/g, "'")));
+  const terms = readFileSync(APP + "/app/terms/page.tsx", "utf8")
+    .replace(/\{\/\*[\s\S]*?\*\/\}|\/\*[\s\S]*?\*\/|^\s*\/\/.*$/gm, " ")
+    .replace(/\{" "\}/g, " ").replace(/&apos;/g, "'").replace(/\s+/g, " ");
+  const clinician = (terms.match(/<Section title="Free access for clinicians and families">([\s\S]*?)<\/Section>/) || [])[1] || "";
+  const privacy = readFileSync(APP + "/public/privacy.html", "utf8")
+    .replace(/<!--[\s\S]*?-->|<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>/g, "")
+    .replace(/<[^>]+>/g, " ").replace(/&rsquo;/g, "'").replace(/\s+/g, " ");
+  ok("Terms: free dashboard, session games and unlimited families without a paid plan",
+    clinician.includes("Free for you and every family you work with.") &&
+    /dashboard.*Session games/.test(clinician) && /no limit on how many families/.test(clinician) &&
+    !/\$\d|_PRICE|_CENTS|_TRIAL_DAYS|checkout|\/plans\b|subscribe now/i.test(clinician));
+  ok("Terms: every clinician can use an emailed link on their own device, once per link",
+    /Premium on your own phone or tablet/.test(clinician) && /each link works once/i.test(clinician) && !/one phone/i.test(terms));
+  ok("Terms: neither clinicians nor practice owners earn from their caseloads",
+    /never earn anything from families on your own caseload/.test(clinician) &&
+    /Practice owners earn nothing from families served by their team/.test(clinician));
+  ok("Terms: team membership still requires an invitation and leaving preserves free access",
+    /accepting an invitation sent to your own email/.test(clinician) &&
+    /one practice at a time and leave from your dashboard/.test(clinician) &&
+    /stay free if you leave, the owner removes you or the subscription ends/.test(clinician));
+  ok("Terms: past guarantees and existing monthly, yearly and trial billing are preserved",
+    /before 12 November 2026/.test(clinician) && /before 24 September 2026/.test(clinician) &&
+    /24 to 29 September 2026/.test(clinician) && /monthly and yearly subscriptions/.test(clinician) &&
+    /renew under their original terms until canceled/.test(clinician) && /before the trial ends/.test(clinician));
   ok("Terms: only Founding Families places are free regardless — never 'pilot places'",
     /Founding Families places are free and unaffected by these prices\./.test(terms) && !/[Pp]ilot and founding places|pilot place/.test(terms));
-  ok("Terms: the clinician's own Premium is 'your own phone or tablet', each link once — never 'one phone'",
-    /Premium on your own phone or tablet/.test(terms) && /each link works once/i.test(terms) && !/one phone/i.test(terms));
-  // The redeem route's words at the cap are the ones the Terms point at.
-  const redeem = readFileSync(APP + "/app/api/slp/redeem/route.ts", "latin1");
-  ok("…and the redeem error at the cap sends the family to their clinician, and her to Sona",
-    /ask your speech therapist to contact Sona/.test(redeem) && !/ask your SLP for a fresh link/.test(redeem));
-}
-
-// ── SONA CLINIC HIDDEN: what the Terms and the privacy page say while it is off (SLPSITE1, 18 Nov 2026) ──
-// The Terms keep every Clinic paragraph, each behind clinicOn() (a TSX
-// branch), so the switch brings them back word for word; the privacy page is
-// static, so its Clinic lines come out while the switch is off and go back
-// with it (CLAUDE.md says which). Read from source: what is left once every
-// clinicOn() branch is set aside is what a reader meets today.
-{
-  const cl = readFileSync(APP + "/lib/caseload.ts", "utf8");
-  const CLINIC_ON = (cl.match(/^export const CLINIC_ON = (true|false);/m) || [])[1] === "true";
-  const decomment = (t) => t.replace(/\{\/\*[\s\S]*?\*\/\}/g, " ").replace(/\/\*[\s\S]*?\*\//g, " ").replace(/(^|[^:"'\\])\/\/[^\n]*/g, "$1");
-  // Set aside "clinicOn() && (…)" and the first arm of "clinicOn() ? (…)":
-  // the text inside the parentheses that open right after each.
-  const withoutClinic = (src) => {
-    let out = "", i = 0;
-    const re = /clinicOn\(\)\s*(?:&&|\?)\s*\(/g;
-    let m;
-    while ((m = re.exec(src))) {
-      out += src.slice(i, m.index);
-      let depth = 1, j = m.index + m[0].length;
-      for (; j < src.length && depth > 0; j++) { if (src[j] === "(") depth++; else if (src[j] === ")") depth--; }
-      i = j; re.lastIndex = j;
-    }
-    return out + src.slice(i);
-  };
-  const termsSrc = decomment(readFileSync(APP + "/app/terms/page.tsx", "utf8")).replace(/^import[\s\S]*?;$/gm, "").replace(/\s+/g, " ");
-  const branches = (termsSrc.match(/clinicOn\(\)\s*(?:&&|\?)\s*\(/g) || []).length;
-  ok("Terms: every Sona Clinic paragraph sits behind clinicOn(), so the switch brings it back (" + branches + " branches)",
-    branches >= 3 && /<strong>\{CLINIC_NAME\}<\/strong> is for a practice\./.test(termsSrc) && !/CLINIC_ON\b/.test(termsSrc.replace(/clinicOn/g, "")));
-  if (!CLINIC_ON) {
-    const left = withoutClinic(termsSrc);
-    // (and the setting-aside stopped where each branch did: the Sona Pro
-    // terms around and after them are all still there)
-    ok("Terms: with the switch off, nothing left names Sona Clinic or its price, seats or trial",
-      /<Section title="Sona Pro for clinicians">/.test(left) && /<strong>Monthly free trial\.<\/strong> The first time you start monthly \{PRO_NAME\}/.test(left) &&
-      /Removing a child from your dashboard, and deleting your account, keep working\./.test(left) && /Yearly plans sold until 12 November 2026\./.test(left) &&
-      /<Section title="Canceling &amp; refunds">/.test(left) && /<strong>Settings &rarr; Manage billing<\/strong>/.test(left) &&
-      !/CLINIC_NAME|CLINIC_PRICE|CLINIC_SEATS|CLINIC_TRIAL_DAYS|Sona Clinic|\$99(?![.\d])/.test(left), (left.match(/.{0,60}(CLINIC_[A-Z_]+|Sona Clinic|\$99(?![.\d])).{0,40}/) || [""])[0]);
-    const priv = readFileSync(APP + "/public/privacy.html", "utf8").replace(/<!--[\s\S]*?-->/g, "").replace(/<script[\s\S]*?<\/script>/g, "").replace(/<style[\s\S]*?<\/style>/g, "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
-    ok("the privacy page names no Sona Clinic while it is hidden (its lines go back with the switch)",
-      !/Sona Clinic|\$99(?![.\d])|practice owner|clinic owner/i.test(priv), (priv.match(/.{0,60}(Sona Clinic|\$99(?![.\d])|practice owner|clinic owner).{0,40}/i) || [""])[0]);
+  for (const [name, text] of [["Terms", terms], ["Privacy", privacy]]) {
+    ok(name + ": linked families have Premium without sharing progress",
+      /Premium free/.test(text) && /[Ss]haring (?:your child's )?practice progress is optional/.test(text) &&
+      !/if that clinician's caseload has Premium|while that clinician's caseload is covered/.test(text));
+    ok(name + ": practice owners see two counts per clinician and no child details",
+      /how many children.*how many .*practiced in the last 7 days/.test(text) &&
+      /owner (?:never sees|cannot see) a child's name, initials, age, sounds, pass rate or homework/.test(text));
+    ok(name + ": old clinician subscriptions can be canceled by email, no retired portal",
+      /hello@speaksona\.com/.test(text) && /[Oo]nly the practice owner can cancel/.test(text) &&
+      !/Manage billing|clinician starts Sona Pro|clinician's plan is still sold/.test(text));
   }
 }
 
-// ── ONE PHRASE FOR THE FREE VERSION (24 Sep 2026) ──
-// "Daily practice and free games", on every clinician and legal surface.
-// Coming-soon titles are not playable yet. Keep the promise count-free so
-// parked content cannot inflate it. freemiumtest holds the family surfaces.
+// The direct family free version is smaller than therapist-linked Premium.
 {
   const decomment = (t) => t.replace(/<!--[\s\S]*?-->/g, " ").replace(/\{?\/\*[\s\S]*?\*\/\}?/g, " ").replace(/(^|[^:"'\\])\/\/[^\n]*/g, "$1");
   for (const rel of ["public/for-slps.html", "public/slp.html", "public/privacy.html", "app/terms/page.tsx", "app/families/page.tsx"]) {
     const src = decomment(readFileSync(APP + "/" + rel, "utf8")).replace(/\s+/g, " ");
-    ok(rel + " names the free version as 'daily practice and free games'", /daily practice (and|\+) free games/i.test(src));
+    if (rel === "public/for-slps.html" || rel === "public/slp.html") {
+      ok(rel + " promises full free access for therapists and families", src.includes("Free for you and every family you work with."));
+    } else if (rel !== "public/privacy.html") {
+      ok(rel + " names the free version as 'daily practice and free games'", /daily practice (and|\+) free games/i.test(src));
+    }
     ok(rel + " never undersells it as 'two games'", !/\btwo (free )?games\b/i.test(src), (src.match(/.{0,60}\btwo (free )?games\b.{0,40}/i) || [])[0]);
   }
   // TRIAL FIRST (3 Oct 2026): speaksona.com sends parents to the iPhone app,

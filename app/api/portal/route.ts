@@ -17,8 +17,7 @@ import { isClinicianPlan } from "@/lib/caseload";
  * browser history — and this route turns any session id into the keys to
  * its customer's billing, with no sign-in. A session stamped
  * metadata.plan "slp-caseload" (or, from 29 Sep 2026, "slp-self") is
- * refused: a clinician manages their plans from the dashboard
- * (/api/slp/plan/portal), behind their own session.
+ * refused: legacy clinician purchases stay separate.
  */
 export const runtime = "nodejs";
 
@@ -43,7 +42,7 @@ export async function POST(req: NextRequest) {
   try {
     const s = await stripe.checkout.sessions.retrieve(sid);
     if (isClinicianPlan(s.metadata)) {
-      return NextResponse.json({ ok: false, error: "That's a clinician's plan — manage it from your Sona dashboard." }, { status: 403 });
+      return NextResponse.json({ ok: false, error: "For an existing clinician subscription, contact hello@speaksona.com." }, { status: 403 });
     }
     const customer = typeof s.customer === "string" ? s.customer : s.customer?.id;
     if (!customer) return NextResponse.json({ ok: false, error: "No customer on session." }, { status: 404 });

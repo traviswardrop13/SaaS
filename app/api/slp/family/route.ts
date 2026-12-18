@@ -4,8 +4,7 @@ import { readSession, liveSession, kvConfigured, kvCmd, makeFamilyKey, replaceSl
 import { rateLimit } from "@/lib/rateLimit";
 import { foreignOrigin } from "@/lib/origin";
 import { readAccount, normalizeInvite, createInvite, deleteInvite } from "@/lib/roster";
-import { covered, bumpDaily, PARENT_EMAILS_PER_DAY } from "@/lib/caseload";
-import { dashboardGate } from "@/lib/proGate";
+import { bumpDaily, PARENT_EMAILS_PER_DAY } from "@/lib/caseload";
 import { makeLogin } from "@/lib/familyLogin";
 import { familyInvite, parentEmailOf } from "@/lib/addFamily";
 
@@ -23,7 +22,7 @@ import { familyInvite, parentEmailOf } from "@/lib/addFamily";
  * and the web link (lib/slpAuth sendFamilyLoginEmail).
  *
  * Every wall the two routes had: a live session, this site's own page, both
- * routes' rate limits, a store or nothing, the dashboard's plan (lib/proGate),
+ * routes' rate limits, a store or nothing,
  * a finished profile, the pending-invite cap, and the 30-a-day parent email
  * cap shared with the invite's email. The sign-up cap is counted where it
  * always was, when the family logs in (lib/signups).
@@ -51,8 +50,6 @@ export async function POST(req: NextRequest) {
   const rl2 = await rateLimit(req, { key: "slplogin", limit: 60, windowSec: 3600 });
   if (rl2) return rl2;
   if (!kvConfigured()) return error("no data store connected", 503);
-  const locked = await dashboardGate(s.email);
-  if (locked) return locked;
   const { code, familyKey: storedKey, name, clinic } = await readAccount(s.email);
   if (!code) return error("Finish your profile first: pick your code, then add families.", 400);
   // AN OLDER ACCOUNT WITH A CODE BUT NO FAMILY KEY (20 Nov 2026: Travis's own
@@ -107,12 +104,7 @@ export async function POST(req: NextRequest) {
 
   // The login exists and works whatever happens below: an email that fails
   // is reported, and the panel offers the message to copy or text instead.
-  // The Premium line only when the caseload is covered right now; if that
-  // cannot be confirmed, the email (and the Swift app's message, which reads
-  // `covered` from this answer) promises less, not more.
-  let isCovered = false;
-  try { isCovered = await covered(s.email); } catch { isCovered = false; }
-  const result = { ok: true, invite, link, user: made.user, password: made.password, covered: isCovered };
+  const result = { ok: true, invite, link, user: made.user, password: made.password, covered: true };
   if (!parentEmail) return NextResponse.json({ ...result, emailed: false }, { headers: { "Cache-Control": "no-store" } });
   let emailed = false;
   let emailError = "";
@@ -122,7 +114,7 @@ export async function POST(req: NextRequest) {
   } else if (n > PARENT_EMAILS_PER_DAY) {
     emailError = "That's " + PARENT_EMAILS_PER_DAY + " emails today, the daily limit.";
   } else {
-    const sent = await sendFamilyLoginEmail(parentEmail, { user: made.user, password: made.password, link }, name || clinic, isCovered);
+    const sent = await sendFamilyLoginEmail(parentEmail, { user: made.user, password: made.password, link }, name || clinic, true);
     emailed = sent.sent;
     if (!sent.sent) emailError = sent.error || "The email didn't go through.";
   }

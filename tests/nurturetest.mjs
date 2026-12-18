@@ -37,6 +37,7 @@ function store(unsub = []) {
       if (c === "SISMEMBER") return u.has(a[1]) ? 1 : 0;
       if (c === "ZADD") { z.set(a[2], a[1]); return 1; }
       if (c === "GET") return kv.has(a[0]) ? kv.get(a[0]) : null;
+      if (c === "EXISTS") return kv.has(a[0]) ? 1 : 0;
       if (c === "DEL") return kv.delete(a[0]) ? 1 : 0;
       if (c === "ZREM") return z.delete(a[1]) ? 1 : 0;
       if (c === "ZRANGEBYSCORE") return [...z].filter(([, s]) => s <= a[2]).map(([e]) => e);
@@ -184,6 +185,24 @@ ok("in-app sources: setup's email step, Settings' report switch and a purchase's
   ok("an unsubscribed address still gets nothing from the app", !(await N.enroll("gone2@example.com", gone.cmd, fakeFetch, T, { inApp: true })) && sent.length === n2 && gone.z.size === 0);
 }
 
+// An address can switch to a therapist account after joining the parent list.
+// A delayed parent trial pitch must not land after the dashboard is free.
+{
+  const db = store(), clinician = "later-slp@example.com";
+  await N.enroll(clinician, db.cmd, fakeFetch, T);
+  await N.runDue(db.cmd, fakeFetch, T + N.DAY_MS);
+  ok("the last parent email was actually queued", db.kv.get(N.nextKey(clinician)) === "answers");
+  const lookupDown = (cmd) => cmd[0] === "EXISTS" ? Promise.resolve(undefined) : db.cmd(cmd);
+  const mark = sent.length;
+  await N.runDue(lookupDown, fakeFetch, T + 2 * N.DAY_MS);
+  ok("if account storage does not answer, keep the email queued without sending",
+    sent.length === mark && db.z.has(clinician) && db.kv.get(N.nextKey(clinician)) === "answers");
+  db.kv.set("slpacct:" + clinician, "{}");
+  await N.runDue(db.cmd, fakeFetch, T + 3 * N.DAY_MS);
+  ok("a newly verified therapist receives no delayed parent trial email",
+    sent.length === mark && !db.z.has(clinician) && !db.kv.has(N.nextKey(clinician)));
+}
+
 const n9 = sent.length; delete process.env.EMAIL_POSTAL;
 ok("no mailing address configured → nothing sends at all", !(await N.enroll("new@example.com", store().cmd, fakeFetch, T)) && sent.length === n9 && !(await N.enroll("new2@example.com", store().cmd, fakeFetch, T, { inApp: true })) && sent.length === n9);
 
@@ -212,7 +231,6 @@ ok("/api/lead enrolls every new email but a speech therapist's once the app is o
     "@/lib/rateLimit": { rateLimit: async () => null },
     "@/lib/contacts": { contactsConfigured: () => false, planWord: (p) => (p === "trial" || p === "paid" ? p : ""), upsertContact: async () => null },
     "@/lib/launch": { APP_READY: true, sendWelcomeEmail: async () => false },
-    "@/lib/bfmail": { sendBfEmail: async () => false },
     "@/lib/mail": { mailConfigured: () => true },
     "@/lib/nurture": N,
   };
@@ -253,6 +271,11 @@ ok("/api/lead enrolls every new email but a speech therapist's once the app is o
   const fromSite = await post({ email: "site@example.com", source: "parents", role: "parent" });
   ok("…and the website's sign-up still gets \"Here's Sona\", alone",
     JSON.stringify(fromSite.subjects) === JSON.stringify([subj("hello")]), fromSite);
+  db.kv.set("slpacct:therapist-parent@example.org", "{}");
+  const alsoParent = await post({ email: "therapist-parent@example.org", source: "parents", role: "parent" });
+  ok("a therapist signing up as a parent gets only a practice tip, with no price or future pitch",
+    JSON.stringify(alsoParent.subjects) === JSON.stringify([subj("trick")]) &&
+    alsoParent.json.welcomed === true && !db.z.has("therapist-parent@example.org"), alsoParent);
   // A speech therapist never gets the parents' series (audit B2, 13 Nov
   // 2026): "Here's Sona", the "wabbit" tip and "Quick answers" are for parents.
   const fromSlp = await post({ email: "therapist@example.org", source: "for-slps", role: "slp" });

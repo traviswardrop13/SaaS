@@ -15,26 +15,15 @@
 //   - an invite carries initials, never a child's name, and its message
 //     names nobody
 //   - assign from the child page posts the assignment for that child
-//   - (24 Sep 2026) what a family is promised follows the caseload's plan:
-//     the free version always, Premium only while the caseload is covered,
-//     and never "free forever"; "unlimited" only where it is true (Sona Pro,
-//     12 Nov 2026: a covered caseload has no cap)
-//   - (12 Nov 2026) a new clinician whose dashboard is Sona Pro's, and who
-//     has not started it, is shown a locked screen in place of the caseload
+//   - every verified account has a free dashboard, incl. every linked family
 //   - a parent's email typed into Add a child goes to the invite route once,
 //     only when typed, and the page says whether the email really went
 //   - (17 Nov 2026, SLPCLEAN1) Session games first; Community, Affiliate
 //     partnerships and the homework draft are gone and their old addresses
 //     land somewhere real; the top bar's "Add a family" makes a login and
 //     emails it, sending no child's name
-//   - (18 Nov 2026, Travis: "they dont purcahse in the dashboard. just on the
-//     site") the dashboard sells nothing: no Your plan page, no price, no
-//     trial button anywhere. Locked, it shows one screen with See plans to
-//     /plans#pricing; a paying clinician's Settings says the plan and its
-//     date, with Manage billing. The only checkout it opens is one the
-//     clinician asked for on the website (TRIALGO1: a new account, or
-//     /plans's pick in sona.slp.wantplan); a Clinic owner's Your clinic and
-//     a member's line and Leave stay
+//   - legacy plan links cannot start a checkout, and the clinic owner and
+//     member controls stay available
 import { createServer } from "http";
 import { readFileSync, existsSync } from "fs";
 import { chromium, ROOT, launchOpts } from "./_env.mjs";
@@ -70,24 +59,16 @@ function fixture() {
 // ── mock API: the shapes the routes answer with, and a log of every write ──
 let DATA = fixture();
 const log = [];
-// GET /api/slp/plan, in the route's own shape (app/api/slp/plan). Not covered
-// by default; section 9 flips it to see the family messages follow.
-// A clinician from 29 Sep – 12 Nov 2026: their dashboard is free (open), and
-// nothing else is on, so Sona Pro is the offer, trial first. SELF_ON is a
-// 24–29 Sep work email.
+// Accept stale replies from older servers without inheriting a paywall.
 const SELF_OFF = { active: false, eligible: false, source: "none", periodEnd: null, cancelAtPeriodEnd: false, canRequest: false, workEmail: true, approved: false, requested: false };
 const SELF_ON = { ...SELF_OFF, active: true, eligible: true, source: "work-email" };
 const PRO_OFF = { active: false, status: "none", trialEnd: null, periodEnd: null, cancelAtPeriodEnd: false, trialAvailable: true, offer: true, name: "Sona Pro", price: "$19.99", per: "a month", trialDays: 14 };
-// SONA CLINIC (17 Nov 2026), in the route's `clinic` block: offered to anyone
-// it does not cover, a Sona Pro holder included (upgrading).
 const CLINIC_OFF = { name: "Sona Clinic", price: "$99", per: "a month", trialDays: 14, seats: 25, role: null, active: false, status: "none", trialEnd: null, periodEnd: null, cancelAtPeriodEnd: false, trialAvailable: true, offer: true };
 const PLAN_NONE = { ok: true, active: false, source: "none", periodEnd: null, cancelAtPeriodEnd: false, self: SELF_OFF, pro: PRO_OFF, clinic: CLINIC_OFF, dashboard: { open: true }, grandfathered: false };
 const PRO_ON = { ...PRO_OFF, active: true, status: "active", periodEnd: 1822000000, trialAvailable: false, offer: false };
 const PLAN_PRO = { ...PLAN_NONE, active: true, source: "pro", periodEnd: 1822000000, self: { ...SELF_ON, source: "pro" }, pro: PRO_ON, clinic: { ...CLINIC_OFF, trialAvailable: false } };
 // A clinician on someone else's Sona Clinic: covered, nothing to sell.
 const PLAN_MEMBER = { ...PLAN_NONE, active: true, source: "clinic", self: { ...SELF_ON, source: "clinic" }, pro: { ...PRO_OFF, offer: false }, clinic: { ...CLINIC_OFF, role: "member", active: true, status: "active", periodEnd: 1822000000, offer: false, ownerName: "Dana Lee", practiceName: "Bright Steps" } };
-// 402 from the roster: a new account (from 12 Nov 2026) with no Sona Pro.
-let LOCKED = false;
 let PLAN = PLAN_NONE;
 // The owner of a live Sona Clinic, and GET /api/slp/team's answer for them:
 // one row per seat, the owner first, then by name, two numbers each.
@@ -98,7 +79,7 @@ const TEAM_OWNER = { ok: true, role: "owner", active: true, seats: 25, used: 3, 
   { email: "new@brightsteps.example", name: "", state: "invited", children: null, practicedWeek: null, linkReady: false },
 ] };
 let TEAM = { ok: true, role: null };
-let CHECKOUT = null, NEW_ACCT = false;
+let NEW_ACCT = false;
 let missingFamilyKey = false, familyKeyResponse = 200;
 const acct = { ok: true, email: "rachel@example.com", code: "rachel-k4", familyKey: "ABCD2345", name: "Rachel K", clinic: "Bright Steps", onboarded: true };
 const srv = createServer((req, res) => {
@@ -116,16 +97,11 @@ const srv = createServer((req, res) => {
       }
       return json(req.method === "POST" && b.rotateKey ? { ...acct, familyKey: "ROTATED99" } : acct);
     }
-    if (u.pathname === "/api/slp" && req.method === "GET") return LOCKED ? json({ ok: false, needPlan: true, error: "Your dashboard comes with Sona Pro." }, 402) : json({ ok: true, configured: true, kids: DATA.kids, invites: DATA.invites });
+    if (u.pathname === "/api/slp" && req.method === "GET") return json({ ok: true, configured: true, kids: DATA.kids, invites: DATA.invites });
     if (u.pathname === "/api/slp/homework") return json({ ok: true, hw: b.hw || null });
     if (u.pathname === "/api/slp/child" && req.method === "DELETE") { DATA.kids = DATA.kids.filter((k) => k.childId !== b.childId); return json({ ok: true, removed: b.childId }); }
     // PLAN "down": the plan read fails (the store or Stripe), as a 503
     if (u.pathname === "/api/slp/plan" && req.method === "GET") return PLAN === "down" ? json({ ok: false, error: "Couldn't check your plan just now." }, 503) : json(PLAN);
-    // TRIALGO1: Sona Pro's checkout. CHECKOUT is the Stripe page's address, or
-    // null for a server that refuses it.
-    if (u.pathname === "/api/slp/plan" && req.method === "POST") return CHECKOUT ? json({ ok: true, url: CHECKOUT }) : json({ ok: false, error: "Couldn't open checkout just now." }, 502);
-    if (u.pathname === "/api/slp/plan/portal" && req.method === "POST") return json({ ok: true, url: "http://localhost:" + PORT + "/fake-stripe?portal=1" });
-    if (u.pathname === "/fake-stripe") { res.writeHead(200, { "content-type": "text/html" }); res.end("<!doctype html><title>Stripe</title><p>Card page</p>"); return; }
     if (u.pathname === "/api/slp/invite" && req.method === "POST") {
       const inv = { token: "NEWTOKEN1234", label: b.label, age: b.age, sounds: b.sounds, pos: b.pos, repsPerDay: b.repsPerDay, note: b.note, createdAt: new Date().toISOString(), expiresAt: day(-30) }; DATA.invites.push(inv);
       // the route's reply: emailed, plus its own reason when the send failed
@@ -174,10 +150,7 @@ async function open(hash) {
   ok("Today labels its rolling practice window as the last 7 days", /3 of 6 children practiced (?:in the )?last 7 days/i.test(txt), txt.slice(0, 240));
   const cards = pg.locator("#todayBody .card");
   const groups = await pg.locator("#todayBody .card h2").allTextContents();
-  // The Premium offer has its own page (24 Sep 2026); Today answers who
-  // practiced, and a price there would crowd out the one question it is for.
-  // Since 29 Sep 2026 the top bar carries the offer on every page (9b), but
-  // Today's own cards still never sell.
+  // Today focuses on the caseload's practice over the last seven days.
   ok("Today never sells: no price and no Premium card", !/\$\d|Premium/.test(txt), txt.slice(0, 240));
   ok("Today keeps three useful groups and pending invites", groups.length === 4 && /Gone quiet/.test(groups[0]) && /Homework ending .*or missed/.test(groups[1]) && /practiced.*last 7 days/i.test(groups[2]) && /Invited, not joined yet/.test(groups[3]), groups.join("|"));
   const quiet = cards.filter({has:pg.locator("h2",{hasText:"Gone quiet"})});
@@ -354,52 +327,31 @@ async function open(hash) {
   await ctx.close();
 }
 
-// ── 9. what a family is promised follows the plan (24 Sep 2026) ──
-// Until this build every family message said "free forever". Every game is
-// Premium now: the messages promise the free version, which stays free, and
-// name Premium only while this caseload is covered (paid or grandfathered).
+// The family invitation always includes full access, even with a stale
+// plan response or when the optional team and own-phone details fail.
 {
-  const src = readFileSync(HTML, "utf8")
-    .replace(/<!--[\s\S]*?-->/g, "").replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:])\/\/[^\n]*/g, "$1");
-  ok("the dashboard no longer promises anything 'free forever'", !/free forever/i.test(src));
-  // 12 Nov 2026: a covered caseload has no cap, so "unlimited" is true — but
-  // only on the website's plans (18 Nov 2026: the dashboard sells nothing),
-  // never in a promise to a family.
-  ok("…and never says 'unlimited' (the offer that could is the website's now)", (src.match(/unlimited/gi) || []).length === 0, (src.match(/[^.>"]*unlimited[^.<"]*/gi) || []).join(" | "));
-  // Use the shared free-version promise without a fixed game count: parked
-  // content must not be advertised as an available free game.
-  ok("…and names the free version one way: free games, never 'two games'", !/two (free )?games/i.test(src) && (src.match(/daily practice and free games/g) || []).length >= 2, (src.match(/[^.>"]*two (free )?games[^.<"]*/i) || [""])[0]);
+  const src = readFileSync(HTML, "utf8");
+  ok("no purchase, referral or locked cards remain in the dashboard", !/id="(?:page-locked|page-applock|page-refer|setPlan|setManage|planReturn)"|href="\/plans|Sona Pro|free trial|checkout|\/api\/slp\/referral/i.test(src));
+  ok("family messages make no permanent promise", !/free forever/i.test(src.replace(/<!--([\s\S]*?)-->/g, "")));
 
-  for (const [label, plan] of [["not covered", PLAN_NONE], ["Sona Pro", PLAN_PRO], ["a clinician on a Sona Clinic plan", PLAN_MEMBER], ["a yearly plan still renewing", { ...PLAN_NONE, active: true, source: "paid", periodEnd: 1822000000 }], ["grandfathered", { ...PLAN_NONE, active: true, source: "grandfathered", grandfathered: true }]]) {
+  for (const [label, plan] of [["old response", PLAN_NONE], ["metadata unavailable", "down"], ["Sona Pro", PLAN_PRO], ["a clinician on a Sona Clinic plan", PLAN_MEMBER], ["a yearly plan still renewing", { ...PLAN_NONE, active: true, source: "paid", periodEnd: 1822000000 }], ["grandfathered", { ...PLAN_NONE, active: true, source: "grandfathered", grandfathered: true }]]) {
     PLAN = plan; DATA = fixture(); log.length = 0;
     const { ctx, pg } = await open("#invite");
     await pg.waitForTimeout(200);
     const snip = await pg.evaluate(() => document.getElementById("snip").value);
     const settings = await pg.evaluate(() => { location.hash = "#settings"; return new Promise((r) => setTimeout(() => r(document.getElementById("page-settings").innerText), 150)); });
-    if (plan.active) {
-      ok(`${label}: the caseload message says Premium is included`, /free for your family/.test(snip) && /Premium is included/.test(snip) && /every game/.test(snip), snip);
-      ok(`${label}: Settings says the families get every game`, /Your caseload has Premium, so they get every game too/.test(settings), settings);
-    } else {
-      ok(`${label}: the caseload message promises the free version and no Premium`, /free for your family: daily practice and free games\./.test(snip) && !/Premium/.test(snip), snip);
-      ok(`${label}: Settings says what the free version is and where every game lives`, /daily practice and free games/.test(settings) && /With Sona Pro they get every game/.test(settings), settings);
-    }
-    // "trial" is Sona Pro's own free days, and Settings may name it; a
-    // FAMILY's message never says trial, pilot or forever.
-    ok(`${label}: never pilot, trial or forever to a family, nor pilot or forever in Settings`, !/pilot|trial|forever/i.test(snip) && !/pilot|forever/i.test(settings), snip);
-    ok(`${label}: learning the plan is a read, never a write`, !log.some((l) => l.m !== "GET"), JSON.stringify(log.filter((l) => l.m !== "GET")));
+    ok(label + ": the caseload message includes every game for free", /free for your family/.test(snip) && /Premium is included/.test(snip) && /every game/.test(snip), snip);
+    ok(label + ": Settings promises free access", settings.includes("Free for you and every family you work with."), settings);
+    ok(label + ": no pilot, trial or promise of permanent access", !/pilot|trial|forever/i.test(snip + settings), snip);
+    ok(label + ": no write on page load", !log.some((l) => l.m !== "GET"), JSON.stringify(log));
     await ctx.close();
   }
   PLAN = PLAN_NONE;
 }
 
-// ── 9b. THE DASHBOARD SELLS NOTHING (Travis, 18 Nov 2026: "they dont
-//        purcahse in the dashboard. just on the site") ──
-// No Your plan page or menu item, no offer in the top bar, no price, no
-// trial button, no checkout, on any page, whatever the plan says: Sona Pro
-// is picked on speaksona.com/plans. (From 29 Sep to 18 Nov 2026 the top bar
-// carried Sona Pro's price on every page.)
+// No checkout on any page, including bookmarks and a stale paid offer.
 {
-  const SELLS = /\$\s?\d|\bfree trial\b|Start my free trial|Try Sona Pro|Get Sona Pro|Get Sona Clinic|Sona Clinic|\ba month\b|\bper month\b|checkout|Subscribe/i;
+  const SELLS = /\$\s?\d|\bfree trial\b|Start my free trial|Sona Pro|Manage billing|Get Sona Clinic|Sona Clinic|\ba month\b|\bper month\b|checkout|Subscribe/i;
   const seen = (pg) => pg.evaluate(() => {
     const out = []; const walk = (el) => { const cs = getComputedStyle(el); if (cs.display === "none" || cs.visibility === "hidden" || el.hidden) return; for (const n of el.childNodes) { if (n.nodeType === 3) out.push(n.textContent); else if (n.nodeType === 1) walk(n); } };
     walk(document.body); return out.join(" ").replace(/\s+/g, " ");
@@ -425,8 +377,7 @@ async function open(hash) {
     const { ctx, pg } = await open("#premium");
     const st = await pg.evaluate(() => ({ hash: location.hash, active: [...document.querySelectorAll(".page.active")].map((p) => p.id).join() }));
     ok("the plan page's old address (#premium, where Stripe and its billing page return) opens Settings on an open dashboard", st.hash === "#settings" && st.active === "page-settings", JSON.stringify(st));
-    const link = await pg.evaluate(() => { const a = document.querySelector("#linkCoverage a"); return a ? { href: a.getAttribute("href"), text: a.textContent, shown: !!a.offsetParent } : null; });
-    ok("…where a caseload Sona Pro doesn't cover is pointed to the website's plans, never a checkout", !!link && link.href === "/plans#pricing" && link.text === "See plans" && link.shown, JSON.stringify(link));
+    ok("Settings has no link to plans", !(await pg.locator('a[href^="/plans"]').count()));
     await ctx.close();
   }
   PLAN = PLAN_NONE; DATA = fixture();
@@ -440,263 +391,40 @@ async function open(hash) {
   }
 }
 
-// ── 9c. a closed dashboard (Travis, 12 Nov 2026: the price is "for the
-//        dashboard"): an account made from 12 Nov 2026 with no Sona Pro on ──
-// The server refuses the caseload (402 needPlan) and the plan says
-// dashboard.open:false; the page shows ONE locked screen in place of Today,
-// Caseload and a child's page (18 Nov 2026: Echo, what opens it, the free
-// trial on speaksona.com and See plans), and leaves Settings and Talk to
-// Rachel open. No price and nothing to buy on it.
+// Legacy URLs and stale browser state must never claim an old transaction,
+// ask for payment or block a signed-in clinician.
 {
-  LOCKED = true; PLAN = { ...PLAN_NONE, dashboard: { open: false } }; DATA = fixture();
-  for (const hash of ["", "#play", "#today", "#caseload", "#child/c1", "#invite", "#premium", "#community", "#applock"]) {
-    log.length = 0;
-    const { ctx, pg, errs } = await open(hash);
-    const st = await pg.evaluate(() => { const p = document.getElementById("page-locked"); const a = document.getElementById("lockPlans");
-      return { active: [...document.querySelectorAll(".page.active")].map((p) => p.id), hash: location.hash, text: p.innerText.replace(/\s+/g, " ").trim(),
-        echo: p.querySelectorAll('img[src^="/assets/crafted/echo-"]').length === 1, href: a.getAttribute("href"), btn: a.classList.contains("btn") && !a.classList.contains("ghost"),
-        kids: document.body.innerText.includes("Mia"), err: !document.getElementById("loadError").hidden }; });
-    ok(`closed dashboard: ${hash || "(no address)"} shows the locked screen instead — Echo, what opens it, the free trial on speaksona.com, and See plans`,
-      st.active.join() === "page-locked" && st.hash === "#locked" && st.echo &&
-      st.text === "Your dashboard comes with Sona Pro. Start your 14-day free trial on speaksona.com. See plans" &&
-      st.href === "/plans#pricing" && st.btn && !st.kids && !st.err && errs.length === 0, JSON.stringify(st) + errs.join("|"));
-    ok(`closed dashboard: ${hash || "(no address)"} sells nothing and asks for no checkout`, !/\$\d|a month|Start my|Get Sona/.test(st.text) && !log.some((l) => l.m === "POST"), JSON.stringify(log.filter((l) => l.m !== "GET")));
-    await ctx.close();
-  }
-  for (const hash of ["#settings", "#feedback"]) {
-    const { ctx, pg } = await open(hash);
-    const active = await pg.evaluate(() => [...document.querySelectorAll(".page.active")].map((p) => p.id).join());
-    ok(`closed dashboard: ${hash} stays open`, active === "page-" + hash.slice(1), active);
-    if (hash === "#settings") {
-      const st = await pg.evaluate(() => ({ plan: !document.getElementById("setPlan").hidden, menu: [...document.querySelectorAll(".sidebar nav .nav-item:not([hidden])")].map((a) => a.dataset.page), out: !!document.getElementById("logout").offsetParent, del: !!document.getElementById("deleteOpen").offsetParent }));
-      ok("…its Settings holds Delete my account and the sidebar Sign out, and shows no plan line (nothing is on)", !st.plan && st.out && st.del && JSON.stringify(st.menu) === JSON.stringify(["play", "today", "caseload", "refer", "settings"]), JSON.stringify(st));
+  for (const [name, plan, address, expected, fresh] of [
+    ["new account", "down", "?start=trial", "play", true],
+    ["stale offer", { ...PLAN_NONE, dashboard: { open: false } }, "?start=trial#caseload", "caseload"],
+    ["old payment link", PLAN_PRO, "?plan_session=cs_test_oldsession0001#premium", "settings"],
+    ["old locked bookmark", PLAN_NONE, "#locked", "play"],
+    ["old app bookmark", PLAN_NONE, "#applock", "play"],
+    ["old referral bookmark", PLAN_NONE, "#refer", "play"],
+    ["metadata unavailable", "down", "#today", "today"],
+  ]) {
+    PLAN = plan; NEW_ACCT = !!fresh; DATA = fixture(); log.length = 0;
+    const ctx = await browser.newContext();
+    await ctx.addInitScript(() => localStorage.setItem("sona.slp.wantplan", JSON.stringify({ plan: "pro", at: Date.now() })));
+    const pg = await ctx.newPage();
+    const errors = [];
+    pg.on("pageerror", e => errors.push(String(e)));
+    await pg.goto(U(address));
+    await pg.locator(".page.active").first().waitFor({ timeout: 4000 }).catch(() => {});
+    const state = await pg.evaluate(() => ({
+      shown: document.querySelector(".page.active")?.id, query: location.search,
+      choice: localStorage.getItem("sona.slp.wantplan")
+    }));
+    ok(name + ": dashboard works with no checkout redirect or stale offer", state.shown === "page-" + expected && !state.query && !state.choice, JSON.stringify(state));
+    ok(name + ": no checkout or referral request", !log.some(l => l.m !== "GET" || /session=|referral|checkout|portal/.test(l.p)) && !errors.length, JSON.stringify({ log, errors }));
+    if (fresh) {
+      await pg.evaluate(() => location.hash = "#settings");
+      await pg.waitForTimeout(100);
+      ok("an account with no family code can still delete itself", await pg.locator("#deleteOpen").isVisible());
     }
     await ctx.close();
   }
-  {
-    // Add a family on a closed dashboard: the locked screen, never the panel or a plan card
-    const { ctx, pg } = await open("#settings");
-    await pg.click("#addFamilyTop"); await pg.waitForTimeout(250);
-    const st = await pg.evaluate(() => ({ dialog: document.getElementById("famDialog").open, active: [...document.querySelectorAll(".page.active")].map((p) => p.id).join(), hash: location.hash }));
-    ok("closed dashboard: Add a family opens the locked screen, not the panel", !st.dialog && st.active === "page-locked" && st.hash === "#locked", st);
-    ok("…and the web never shows the app's plain card", !(await pg.evaluate(() => document.getElementById("page-applock").classList.contains("active"))));
-    await ctx.close();
-  }
-  {
-    // the trial's length is the server's; a trial already used says so, and offers none
-    PLAN = { ...PLAN_NONE, dashboard: { open: false }, pro: { ...PRO_OFF, trialDays: 10 } };
-    let { ctx, pg } = await open("#today");
-    ok("the trial's length on the locked screen is the server's figure", (await pg.locator("#page-locked").innerText()).includes("Start your 10-day free trial on speaksona.com."));
-    await ctx.close();
-    PLAN = { ...PLAN_NONE, dashboard: { open: false }, pro: { ...PRO_OFF, trialAvailable: false } };
-    ({ ctx, pg } = await open("#today"));
-    const t = (await pg.locator("#page-locked").innerText()).replace(/\s+/g, " ").trim();
-    ok("a trial already used: the locked screen says so, never offers one, and still points to the plans", t === "Your dashboard comes with Sona Pro. You've had your free trial. Get Sona Pro on speaksona.com. See plans", t);
-    await ctx.close();
-  }
-  {
-    // a page whose dashboard closes under it (the roster refuses on Refresh)
-    LOCKED = false; PLAN = PLAN_NONE; DATA = fixture();
-    const { ctx, pg } = await open("#today");
-    LOCKED = true; PLAN = { ...PLAN_NONE, dashboard: { open: false } };
-    await pg.click("#todayRefresh"); await pg.waitForTimeout(400);
-    const st = await pg.evaluate(() => ({ active: [...document.querySelectorAll(".page.active")].map((p) => p.id).join(), hash: location.hash }));
-    ok("an open Today whose Refresh the server now refuses (a trial run out) shows the locked screen, not an empty caseload", st.active === "page-locked" && st.hash === "#locked", JSON.stringify(st));
-    await ctx.close();
-  }
-  LOCKED = false; PLAN = PLAN_NONE;
-}
-
-// ── 9d. STRAIGHT TO STRIPE'S PAGE (TRIALGO1, 17 Nov 2026; widened 18 Nov
-//        2026). The dashboard opens a checkout only for a choice made on the
-//        website: the sign-in that made the account (/slp.html?start=trial),
-//        or /plans's pick left in localStorage "sona.slp.wantplan". ──
-{
-  const PLAN_LOCKED = { ...PLAN_NONE, dashboard: { open: false } };
-  const STRIPE = "http://localhost:" + PORT + "/fake-stripe";
-  const go = async (o) => {
-    LOCKED = o.locked; PLAN = o.plan; CHECKOUT = o.checkout; NEW_ACCT = o.fresh; DATA = fixture(); log.length = 0;
-    const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
-    const pg = await ctx.newPage(); const errs = []; pg.on("pageerror", (e) => errs.push(String(e)));
-    // the plans page's pick (sona.slp.wantplan), left before the sign-in:
-    // {plan, at} as /plans writes it (wantAge ms ago), or wantRaw as is
-    if (o.want || o.wantRaw) await pg.addInitScript(([w, age, raw]) => { if (!sessionStorage.getItem("__w")) { localStorage.setItem("sona.slp.wantplan", raw != null ? raw : JSON.stringify({ plan: w, at: Date.now() - age })); sessionStorage.setItem("__w", "1"); } }, [o.want || "", o.wantAge || 60000, o.wantRaw == null ? null : o.wantRaw]);
-    await pg.goto(U(o.path == null ? "?start=trial" : o.path)); await pg.waitForTimeout(1100);
-    const posts = log.filter((l) => l.m === "POST" && l.p === "/api/slp/plan");
-    return { ctx, pg, errs, posts };
-  };
-  const onStripe = (pg) => new URL(pg.url()).pathname === "/fake-stripe";
-  {
-    const { ctx, pg, errs, posts } = await go({ locked: true, plan: PLAN_LOCKED, checkout: STRIPE, fresh: true });
-    ok("a new account on a locked dashboard goes straight to Stripe's card page for Sona Pro, with no stop on the locked screen",
-      posts.length === 1 && JSON.stringify(posts[0].b) === JSON.stringify({ plan: "pro" }) && onStripe(pg) && errs.length === 0, JSON.stringify({ url: pg.url(), posts, errs }));
-    await pg.goBack(); await pg.waitForTimeout(1100);
-    const back = await pg.evaluate(() => ({ search: location.search, active: [...document.querySelectorAll(".page.active")].map((p) => p.id).join(), loading: !document.getElementById("loadingState").hidden }));
-    ok("…Back from Stripe lands on the locked screen with See plans, never checkout again", back.search === "" && back.active === "page-locked" && !back.loading &&
-      log.filter((l) => l.m === "POST" && l.p === "/api/slp/plan").length === 1, JSON.stringify(back));
-    await ctx.close();
-  }
-  {
-    const { ctx, pg, errs, posts } = await go({ locked: true, plan: PLAN_LOCKED, checkout: null, fresh: true });
-    const st = await pg.evaluate(() => ({ search: location.search, hash: location.hash, active: [...document.querySelectorAll(".page.active")].map((p) => p.id).join(),
-      loading: !document.getElementById("loadingState").hidden, err: document.getElementById("lockErr").textContent }));
-    ok("…a checkout that won't open lands on the locked screen, the reason under See plans, and a clean address",
-      posts.length === 1 && st.search === "" && st.hash === "#locked" && st.active === "page-locked" && !st.loading && /Couldn't open checkout/.test(st.err) && errs.length === 0, JSON.stringify(st));
-    await ctx.close();
-  }
-  {
-    const { ctx, posts } = await go({ locked: true, plan: { ...PLAN_LOCKED, pro: { ...PRO_OFF, trialAvailable: false } }, checkout: STRIPE, fresh: true });
-    ok("…a trial already spent opens no checkout by itself from ?start=trial (the locked screen says so)", posts.length === 0, JSON.stringify(posts));
-    await ctx.close();
-  }
-  {
-    const { ctx, pg, posts } = await go({ locked: false, plan: PLAN_NONE, checkout: STRIPE, fresh: false });
-    ok("…an open dashboard opens no checkout from ?start=trial either, and drops it from the address", posts.length === 0 && (await pg.evaluate(() => location.search)) === "", JSON.stringify(posts));
-    await ctx.close();
-  }
-  // /plans's pick: Sona Clinic only while the server offers it (hidden since
-  // 18 Nov 2026, lib/caseload CLINIC_ON), else Sona Pro.
-  {
-    const { ctx, pg, errs, posts } = await go({ locked: true, plan: { ...PLAN_LOCKED, clinic: { on: false, offer: false, role: null, active: false, status: "none" } }, checkout: STRIPE, fresh: true, want: "clinic" });
-    ok("a pick of Sona Clinic while the server doesn't offer it opens Sona Pro's trial instead, and the pick is forgotten",
-      posts.length === 1 && JSON.stringify(posts[0].b) === JSON.stringify({ plan: "pro" }) && onStripe(pg) && errs.length === 0, JSON.stringify({ url: pg.url(), posts, errs }));
-    await pg.goBack(); await pg.waitForTimeout(900);
-    ok("…and Back from Stripe opens no second checkout", log.filter((l) => l.m === "POST" && l.p === "/api/slp/plan").length === 1 && (await pg.evaluate(() => localStorage.getItem("sona.slp.wantplan"))) === null);
-    await ctx.close();
-  }
-  {
-    const { ctx, pg, posts } = await go({ locked: true, plan: PLAN_LOCKED, checkout: STRIPE, fresh: true, want: "clinic" });
-    ok("…while the server does offer Sona Clinic, that pick opens Sona Clinic's checkout", posts.length === 1 && JSON.stringify(posts[0].b) === JSON.stringify({ plan: "clinic" }) && onStripe(pg), JSON.stringify(posts));
-    await ctx.close();
-  }
-  {
-    // an account that already exists, locked, back through /plans's form
-    const { ctx, pg, errs, posts } = await go({ locked: true, plan: PLAN_LOCKED, checkout: STRIPE, fresh: false, want: "pro", path: "" });
-    ok("a returning locked account that picked Sona Pro on /plans goes straight to its checkout (no ?start=trial needed)",
-      posts.length === 1 && JSON.stringify(posts[0].b) === JSON.stringify({ plan: "pro" }) && onStripe(pg) && errs.length === 0, JSON.stringify({ url: pg.url(), posts, errs }));
-    await ctx.close();
-  }
-  {
-    const { ctx, pg, posts } = await go({ locked: true, plan: { ...PLAN_LOCKED, pro: { ...PRO_OFF, trialAvailable: false } }, checkout: STRIPE, fresh: false, want: "pro", path: "" });
-    ok("…with the trial already used too (Stripe's page charges from day one, and says so)", posts.length === 1 && JSON.stringify(posts[0].b) === JSON.stringify({ plan: "pro" }) && onStripe(pg), JSON.stringify(posts));
-    await ctx.close();
-  }
-  {
-    const { ctx, pg, errs, posts } = await go({ locked: false, plan: PLAN_NONE, checkout: STRIPE, fresh: false, want: "pro", path: "" });
-    ok("…and an open dashboard whose families aren't covered, which can buy Sona Pro nowhere else now", posts.length === 1 && onStripe(pg) && errs.length === 0, JSON.stringify(posts));
-    await ctx.close();
-  }
-  {
-    const { ctx, pg, posts } = await go({ locked: false, plan: PLAN_PRO, checkout: STRIPE, fresh: false, want: "pro", path: "#today" });
-    ok("…but a clinician Sona Pro already covers opens nothing, lands on their page, and the pick is forgotten",
-      posts.length === 0 && (await pg.evaluate(() => location.hash)) === "#today" && (await pg.evaluate(() => localStorage.getItem("sona.slp.wantplan"))) === null, JSON.stringify(posts));
-    ok("…and says so, rather than nothing: \"Sona Pro is already on.\"", (await pg.evaluate(() => document.getElementById("toast").textContent)) === "Sona Pro is already on.");
-    await ctx.close();
-  }
-  {
-    const covered = { ...PLAN_NONE, active: true, source: "grandfathered", self: { ...SELF_ON, source: "grandfathered" }, pro: { ...PRO_OFF, offer: false }, grandfathered: true };
-    const { ctx, pg, posts } = await go({ locked: false, plan: covered, checkout: STRIPE, fresh: false, want: "pro", path: "#today" });
-    ok("…a clinician covered free since before 24 Sep is told \"Your dashboard and families are already covered.\"",
-      posts.length === 0 && (await pg.evaluate(() => document.getElementById("toast").textContent)) === "Your dashboard and families are already covered.", JSON.stringify(posts));
-    await ctx.close();
-  }
-  // THE PICK EXPIRES (18 Nov 2026, review): only a pick made in the last
-  // hour counts, so a clinician who only looked at /plans last week, or
-  // someone else on the same browser, never lands on Stripe by surprise.
-  for (const [label, o] of [
-    ["two hours old", { want: "pro", wantAge: 2 * 3600 * 1000 }],
-    ["a bare word from an older /plans", { wantRaw: "pro" }],
-    ["unreadable", { wantRaw: "{oops" }],
-  ]) {
-    const { ctx, pg, posts } = await go({ locked: true, plan: PLAN_LOCKED, checkout: STRIPE, fresh: false, path: "", ...o });
-    ok(`a /plans pick ${label} opens no checkout, and is dropped`, posts.length === 0 && !onStripe(pg) && (await pg.evaluate(() => localStorage.getItem("sona.slp.wantplan"))) === null, JSON.stringify({ posts, url: pg.url() }));
-    await ctx.close();
-  }
-  // THE PLAN DIDN'T ANSWER (18 Nov 2026, review): a new account keeps its
-  // ?start=trial and its pick, says so with Try again, and never shows
-  // Session games as if open; Try again goes on to the trial.
-  {
-    const { ctx, pg, errs, posts } = await go({ locked: true, plan: "down", checkout: STRIPE, fresh: true, want: "pro" });
-    const st = await pg.evaluate(() => ({ search: location.search, err: !document.getElementById("loadError").hidden, text: document.getElementById("loadErrorText").textContent,
-      active: [...document.querySelectorAll(".page.active")].map((p) => p.id).join(), want: localStorage.getItem("sona.slp.wantplan") }));
-    ok("a new account whose plan read fails sees \"Couldn't check your plan. Try again.\", keeps ?start=trial and the pick, and no page opens",
-      posts.length === 0 && st.err && st.text === "Couldn't check your plan. Try again." && st.search === "?start=trial" && !!st.want && !/page-play/.test(st.active) && errs.length === 0, JSON.stringify(st));
-    PLAN = PLAN_LOCKED;
-    await pg.click("#loadRetry"); await pg.waitForTimeout(900);
-    const after = log.filter((l) => l.m === "POST" && l.p === "/api/slp/plan");
-    ok("…and Try again, once the plan answers, opens the free trial", after.length === 1 && JSON.stringify(after[0].b) === JSON.stringify({ plan: "pro" }) && onStripe(pg), JSON.stringify({ after, url: pg.url() }));
-    await ctx.close();
-  }
-  LOCKED = false; PLAN = PLAN_NONE; CHECKOUT = null; NEW_ACCT = false;
-}
-
-// ── 9e. what Settings says once a plan is on (18 Nov 2026): one line, the
-//        plan and its date, and Manage billing. No price. ──
-{
-  const sec = (d) => Math.floor(d.getTime() / 1000);
-  const soon = new Date(); soon.setDate(soon.getDate() + 12); soon.setHours(12, 0, 0, 0);
-  const short = (d) => d.toLocaleDateString("en-US", { month: "short", day: "numeric", ...(d.getFullYear() !== new Date().getFullYear() ? { year: "numeric" } : {}) });
-  const card = (pg) => pg.evaluate(() => { const c = document.getElementById("setPlan"); return { shown: !c.hidden && !!c.offsetParent, line: document.getElementById("setPlanLine").textContent, manage: !document.getElementById("setManage").hidden && !!document.getElementById("setManage").offsetParent, text: c.innerText }; });
-  const TRIALING = { ...PLAN_PRO, pro: { ...PRO_ON, status: "trialing", trialEnd: sec(soon), periodEnd: sec(soon) } };
-  for (const [label, plan, want] of [
-    ["in the free trial", TRIALING, "Sona Pro · free trial until " + short(soon)],
-    ["in the trial, cancelled", { ...TRIALING, pro: { ...TRIALING.pro, cancelAtPeriodEnd: true } }, "Sona Pro · ends " + short(soon)],
-    ["paying", { ...PLAN_PRO, pro: { ...PRO_ON, periodEnd: sec(soon) } }, "Sona Pro · renews " + short(soon)],
-    ["a yearly plan still renewing", { ...PLAN_NONE, active: true, source: "paid", periodEnd: 1822000000 }, "Your yearly plan · renews " + short(new Date(1822000000 * 1000))],
-  ]) {
-    PLAN = plan; DATA = fixture(); log.length = 0;
-    const { ctx, pg, errs } = await open("#settings");
-    const c = await card(pg);
-    ok(`Settings, ${label}: "${want}", with Manage billing, and no price`, c.shown && c.line === want && c.manage && !/\$\d|a month/.test(c.text), JSON.stringify(c));
-    if (label === "in the free trial") {
-      ok("…showing it is a read, never a write", !log.some((l) => l.m !== "GET"), JSON.stringify(log.filter((l) => l.m !== "GET")));
-      await pg.click("#setManage"); await pg.waitForTimeout(500);
-      ok("…and Manage billing opens Stripe's billing page, which the server hands back", log.some((l) => l.m === "POST" && l.p === "/api/slp/plan/portal") && /\/fake-stripe\?portal=1$/.test(pg.url()), pg.url());
-    }
-    ok(`Settings, ${label}: no page errors`, errs.length === 0, errs.join(" | "));
-    await ctx.close();
-  }
-  for (const [label, plan] of [["nothing on", PLAN_NONE], ["grandfathered", { ...PLAN_NONE, active: true, source: "grandfathered", grandfathered: true, pro: { ...PRO_OFF, offer: false } }], ["the plan didn't answer", { ok: false, error: "Couldn't check your plan just now." }]]) {
-    PLAN = plan; DATA = fixture();
-    const { ctx, pg } = await open("#settings");
-    ok(`Settings, ${label}: no plan line and no billing`, !(await card(pg)).shown);
-    await ctx.close();
-  }
-  // DON'T PAY TWICE (18 Nov 2026, review): the server's alsoRenews says an
-  // older plan still renews beside the one now on; Settings says to cancel
-  // it, and so does the thank-you back from Stripe. Nothing when it doesn't.
-  const twice = (pg) => pg.evaluate(() => { const t = document.getElementById("setPlanTwice"); return t.hidden || !t.offsetParent ? "" : t.textContent; });
-  for (const [label, plan, want] of [
-    ["Sona Pro on, a yearly plan still renewing", { ...PLAN_PRO, alsoRenews: "yearly" }, "Your yearly plan still renews too. Cancel it in Manage billing so you don't pay for both."],
-    ["Sona Clinic on, Sona Pro still renewing", { ...PLAN_OWNER, pro: { ...PRO_ON, offer: false }, alsoRenews: "pro" }, "Sona Pro still renews too. Cancel it in Manage billing so you don't pay for both."],
-    ["Sona Pro on and nothing else", { ...PLAN_PRO, alsoRenews: null }, ""],
-  ]) {
-    PLAN = plan; DATA = fixture();
-    const { ctx, pg, errs } = await open("#settings");
-    ok(`Settings, ${label}: ${want ? JSON.stringify(want) : "no don't-pay-twice line"}`, (await twice(pg)) === want && errs.length === 0, JSON.stringify([await twice(pg), errs]));
-    await ctx.close();
-  }
-  {
-    PLAN = { ...PLAN_PRO, alsoRenews: "yearly" }; DATA = fixture();
-    const { ctx, pg } = await open("?plan_session=cs_test_" + "a".repeat(20) + "#premium");
-    const t = await pg.evaluate(() => document.getElementById("planReturnText").textContent);
-    ok("…and the thank-you back from Stripe says it too", /Sona Pro/.test(t) && t.endsWith("Your yearly plan still renews too. Cancel it in Manage billing so you don't pay for both."), t);
-    await ctx.close();
-  }
-  // A PAYMENT STRIPE HASN'T CONFIRMED YET (review): the locked screen says
-  // "Checking your payment…", never "start your free trial", and has no See
-  // plans (which could open a second subscription and a second trial).
-  {
-    LOCKED = true; PLAN = { ...PLAN_NONE, dashboard: { open: false }, activated: false, retry: true }; DATA = fixture();
-    const { ctx, pg, errs } = await open("?plan_session=cs_test_" + "b".repeat(20) + "#premium");
-    const st = await pg.evaluate(() => { const vis = (id) => { const e = document.getElementById(id); return !e.hidden && !!e.offsetParent; };
-      return { hash: location.hash, checking: vis("lockChecking"), trial: vis("lockTrial"), used: vis("lockUsed"), plans: vis("lockPlans"), check: vis("planCheck"), ret: document.getElementById("planReturnText").textContent }; });
-    ok("an unconfirmed payment on a locked dashboard: \"Checking your payment…\" with Check again, no trial line and no See plans",
-      st.hash === "#locked" && st.checking && !st.trial && !st.used && !st.plans && st.check && /couldn't confirm that payment yet/.test(st.ret) && errs.length === 0, JSON.stringify(st));
-    await ctx.close();
-    LOCKED = false;
-  }
-  PLAN = PLAN_NONE;
+  PLAN = PLAN_NONE; NEW_ACCT = false;
 }
 
 // ── 10. a parent's email: typed only if the clinician wants, used once ──
@@ -747,7 +475,7 @@ async function open(hash) {
     active: [...document.querySelectorAll(".page.active")].map((p) => p.id).join(),
     crumb: document.getElementById("pageCrumb").textContent,
   }));
-  ok("the menu: Session games first, then Today, Caseload, Share & earn (20 Nov 2026), Settings (Your plan left on 18 Nov 2026)", JSON.stringify(st.nav) === JSON.stringify(["play", "today", "caseload", "refer", "settings"]) && !st.plan, st.nav.join(",") + " " + st.plan);
+  ok("the menu: Session games first, then Today, Caseload and Settings", JSON.stringify(st.nav) === JSON.stringify(["play", "today", "caseload", "settings"]) && !st.plan, st.nav.join(",") + " " + st.plan);
   ok("…and Your clinic waits, hidden, for a Sona Clinic owner", st.team, JSON.stringify(st));
   ok("…and a visit with no address lands on Session games", st.active === "page-play" && st.crumb === "Session games", JSON.stringify(st));
   for (const [from, to] of [["#plan", "#play"], ["#plan-day", "#play"], ["#homework-draft", "#play"], ["#community", "#today"], ["#affiliate", "#today"]]) {
@@ -832,7 +560,7 @@ async function open(hash) {
   ok("it opens a panel: the parent's email, initials or a nickname (not a name), age, sounds, and one button",
     await pg.evaluate(() => document.getElementById("famDialog").open) && /Parent's email/.test(form) && /initials or a nickname/i.test(form) && /not their name/.test(form) &&
     /Age/.test(form) && /Target sound/.test(form) && (await pg.locator("#famGo").innerText()).trim() === "Create login" && await pg.evaluate(() => document.activeElement && document.activeElement.id === "famEmail"), form.slice(0, 300));
-  ok("…and, with nothing covering the caseload, still no trial line, price or button to buy (18 Nov 2026: the dashboard sells nothing)",
+  ok("…and, with stale plan data, still no trial line, price or button to buy (18 Nov 2026: the dashboard sells nothing)",
     !(await pg.locator("#famPro").count()) && !/trial|\$\d|Sona Pro/i.test(form) && !(await pg.locator("#famGo").isDisabled()), form);
 
   await pg.fill("#famEmail", "not-an-email"); await pg.click("#famGo"); await pg.waitForTimeout(150);
@@ -974,7 +702,7 @@ async function open(hash) {
   const st = await pg.evaluate(() => ({ nav: [...document.querySelectorAll(".sidebar nav .nav-item:not([hidden])")].map((a) => a.dataset.page),
     active: [...document.querySelectorAll(".page.active")].map((p) => p.id).join(), crumb: document.getElementById("pageCrumb").textContent,
     rows: [...document.querySelectorAll("#teamList .team-row")].map((r) => r.innerText.replace(/\s+/g, " ").trim()), text: document.getElementById("page-team").innerText }));
-  ok("a Sona Clinic owner has Your clinic in the menu, before Settings, and it opens", JSON.stringify(st.nav) === JSON.stringify(["play", "today", "caseload", "team", "refer", "settings"]) && st.active === "page-team" && st.crumb === "Your clinic", JSON.stringify(st));
+  ok("a Sona Clinic owner has Your clinic in the menu, before Settings, and it opens", JSON.stringify(st.nav) === JSON.stringify(["play", "today", "caseload", "team", "settings"]) && st.active === "page-team" && st.crumb === "Your clinic", JSON.stringify(st));
   ok("…one plain row per clinician, in the server's order: the owner (You), then by name, an invite last",
     st.rows.length === 3 && /^Rachel K You 6 children · 3 practiced in the last 7 days$/.test(st.rows[0]) && /^Ann Baker 2 children · 1 practiced in the last 7 days Remove$/.test(st.rows[1]) &&
     /^new@brightsteps\.example Invited Resend Remove$/.test(st.rows[2]), JSON.stringify(st.rows));
@@ -989,8 +717,8 @@ async function open(hash) {
   const PLAN_MEMBER2 = PLAN_MEMBER;
   PLAN = PLAN_MEMBER2; TEAM = { ok: true, role: "member" }; DATA = fixture(); log.length = 0;
   const { ctx, pg, errs } = await open("#settings");
-  const card = await pg.evaluate(() => { const c = document.getElementById("setTeam"); return { shown: !c.hidden, text: c.innerText.replace(/\s+/g, " ").trim(), plan: !document.getElementById("setPlan").hidden }; });
-  ok("a member's Settings: one line, whose plan, and Leave (and no plan card repeating it)", card.shown && card.text === "You're on Dana Lee's Sona Clinic plan. Leave" && !card.plan, JSON.stringify(card));
+  const card = await pg.evaluate(() => { const c = document.getElementById("setTeam"); return { shown: !c.hidden, text: c.innerText.replace(/\s+/g, " ").trim(), plan: !!document.getElementById("setPlan") }; });
+  ok("a member's Settings names the clinic and offers Leave, with no plan card", card.shown && card.text === "You're in Dana Lee's clinic. Leave" && !card.plan, JSON.stringify(card));
   ok("…and Your clinic is not in their menu", !(await pg.locator('.nav-item[data-page="team"]').isVisible()));
   await pg.click("#setTeamLeave"); await pg.waitForTimeout(250);
   const leave = log.filter((l) => l.m === "POST" && l.p === "/api/slp/team");

@@ -289,6 +289,13 @@ export async function stopSeries(rawEmail: string, kv: Kv = kvCmd): Promise<bool
   return set === "OK" && off !== undefined && off !== null && del !== undefined && del !== null;
 }
 
+// Public forms may carry a parent role even when the same address belongs
+// to a therapist. Only use the verified account to suppress parent offers.
+async function therapistAccount(email: string, kv: Kv): Promise<boolean | null> {
+  const found = await kv(["EXISTS", "slpacct:" + email]);
+  return found === 1 ? true : found === 0 ? false : null;
+}
+
 /**
  * /api/lead: a new grown-up's email. Welcome now, schedule the next. Never
  * throws. `inApp`: the address came from inside the app, so the series starts
@@ -300,8 +307,9 @@ export async function enroll(rawEmail: string, kv: Kv = kvCmd, f: Fetch = fetch,
   try {
     const first = await kv(["SET", "nurture:0:" + email, new Date(now).toISOString(), "NX", "EX", 31536000]);
     if (first !== "OK") return false;
-    // started Premium before (stopSeries' mark, kept for good): the tip only
-    const stopped = Boolean(await kv(["GET", stopKey(email)]));
+    // Existing subscribers and therapists who also requested parent tips
+    // get just the practice tip. No price in the welcome or follow-up.
+    const stopped = Boolean(await kv(["GET", stopKey(email)])) || await therapistAccount(email, kv) !== false;
     // the one day-0 email goes now (it was two until 23 Oct 2026)
     const step: Id = opts.inApp || stopped ? IN_APP_START : WEB_START;
     const r = await sendStep(email, step, kv, f);
@@ -339,6 +347,14 @@ export async function runDue(kv: Kv = kvCmd, f: Fetch = fetch, now: number = Dat
     const claimed = await kv(["ZREM", DUE_KEY, e]);
     if (Number(claimed) !== 1) continue; // another run took it
     if (await kv(["GET", stopKey(e)])) { await kv(["DEL", nextKey(e)]); continue; } // started Premium
+    // A parent may have signed up as a therapist after this was queued.
+    const therapist = await therapistAccount(e, kv);
+    if (therapist) { await kv(["DEL", nextKey(e)]); continue; }
+    if (therapist === null) {
+      // Keep the step for the next run if storage did not answer.
+      await kv(["ZADD", DUE_KEY, now + 1, e]);
+      continue;
+    }
     // a kept day-0 email is one Resend turned away at sign-up: it goes now
     const step = keptStep(await kv(["GET", nextKey(e)]));
     const r = await sendStep(e, step, kv, f);

@@ -1,2 +1,5 @@
-export { default, metadata } from "../annual-offer";
-export const dynamic = "force-dynamic";
+import { redirect } from "next/navigation";
+
+export default function CyberMonday() {
+  redirect("/plans");
+}

@@ -6,8 +6,8 @@
   // accessible on the SLPs ... loaded into their app. Or just suggesting what
   // game or activity to go and play inside of Sona speech".) The dashboard's
   // Session games has a "Play now" on each pick: it asks the server
-  // (/api/slp/play: a signed-in clinician with Sona Pro, or a free dashboard
-  // promised before 12 Nov 2026), and only once the server says yes writes
+  // (/api/slp/play verifies the signed-in clinician's account), and only
+  // once the server says yes writes
   // this TAB's record, sessionStorage "sona.sessplay.v1" = { sound, pos, age,
   // exp, game }, then opens the game. While that record is valid, in this tab
   // only:

@@ -7,10 +7,8 @@ import {
 } from "@/lib/caseload";
 
 /**
- * SONA CLINIC'S TEAM: THE OWNER ADDS CLINICIANS, AND SEES TWO NUMBERS EACH
- * (Travis, 17 Nov 2026). The practice owner buys Sona Clinic; every clinician
- * they add gets what Sona Pro gives, and the owner gets a view of them as
- * sub-accounts.
+ * Existing clinic teams retain their ownership and consent rules. Joining
+ * a team never changes access to a clinician’s own dashboard or families.
  *
  * WHAT THE OWNER SEES IS TOTALS PER CLINICIAN, NEVER A CHILD (Travis, 17 Nov
  * 2026). Per clinician: how many children they have on Sona, and how many of
@@ -410,7 +408,7 @@ export async function sendTeamInviteEmail(
     html:
       `<div style="font-family:system-ui,Segoe UI,Roboto,sans-serif;font-size:15px;color:#16384f;line-height:1.6;max-width:520px;">` +
       `<p>Hi,</p>` +
-      `<p>${esc(asker)} added you to their ${esc(CLINIC_NAME)} plan. It gives you your own Sona dashboard, every game on your own phone or tablet, and every game for every family who joins through your link, paid for by your clinic.</p>` +
+      `<p>${esc(asker)} added you to their Sona team. Free for you and every family you work with.</p>` +
       `<p><a href="${esc(link)}" style="display:inline-block;background:#58cc02;color:#fff;font-weight:700;text-decoration:none;padding:14px 26px;border-radius:12px;font-size:16px;">Join your clinic</a></p>` +
       `<p style="margin-top:22px;"><b>What ${esc(askerMid)} will see</b></p>` +
       `<p style="color:#46627a;">${esc(seen)}</p>` +
@@ -418,7 +416,7 @@ export async function sendTeamInviteEmail(
       `</div>`,
     text:
       "Hi,\n\n" +
-      asker + " added you to their " + CLINIC_NAME + " plan. It gives you your own Sona dashboard, every game on your own phone or tablet, and every game for every family who joins through your link, paid for by your clinic.\n\n" +
+      asker + " added you to their Sona team. Free for you and every family you work with.\n\n" +
       "Join your clinic:\n" + link + "\n\n" +
       "What " + askerMid + " will see\n" + seen + "\n\n" +
       "You can leave the clinic anytime from your dashboard. This link works once and expires in 14 days; after you join, sign in with this email address. If you didn't expect it, you can ignore it.\n",

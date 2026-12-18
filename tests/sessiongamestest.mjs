@@ -15,9 +15,9 @@
 //   3. The pick route, run for real against a fake store and a fake AI: the
 //      planner's guards in the same order, exactly what reaches the model,
 //      and a refusal, a cut-off or a malformed reply never reaching the page.
-//   4. The play route (SESSPLAY1): signed in, this site, Sona Pro (or a
-//      promised free dashboard), a catalog key for that sound: the page to
-//      open and a 12-hour end. The feedback route takes a game idea.
+//   4. The play route (SESSPLAY1): signed in, this site, a catalog key for
+//      that sound, the page to open and a 12-hour end. The feedback route
+//      takes a game idea.
 //   5. The page, against a mock API: the form, the examples, three cards
 //      with pictures, Play now writing the tab's record only after the
 //      server's yes, the idea box, and never a caseload child's name.
@@ -171,10 +171,8 @@ const REQ = { sound: "R", pos: "i", age: "5-6", minutes: 30, loves: "dinosaurs" 
   ok("pick, signed out: 401, and the AI is never asked", r.status === 401 && AI.calls.length === 0, r);
   r = await pick(REQ, { origin: "https://elsewhere.example" });
   ok("…another site's page: 403", r.status === 403 && AI.calls.length === 0, r);
-  r = await pick(REQ, { as: "pat@newclinic.org" });
-  ok("…a dashboard without Sona Pro: 402", r.status === 402 && r.json.needPlan === true && AI.calls.length === 0, r);
-  r = await pick(REQ, { as: "fran@freedash.org" });
-  ok("…a free-dashboard signup of 13 to 17 Nov too (SLPPRO1: they need Sona Pro now)", r.status === 402 && r.json.needPlan === true && AI.calls.length === 0, r);
+  r = await pick(REQ, { as: "missing@newclinic.org" });
+  ok("…a session with no account: 401", r.status === 401 && AI.calls.length === 0, r);
   r = await pick({ ...REQ, sound: "S", pos: "v" });
   ok("…a position that doesn't fit the sound: 400 in plain words", r.status === 400 && /doesn't fit S/.test(r.json.error) && AI.calls.length === 0, r);
   r = await pick("{not json");
@@ -190,6 +188,10 @@ const REQ = { sound: "R", pos: "i", age: "5-6", minutes: 30, loves: "dinosaurs" 
   ok("…and what crosses is the choices, the few words on what they love and the catalog: nothing else the page sent, no account or roster",
     c.messages.length === 1 && c.messages[0].content === pickMessage(readPickInput(REQ), items) && JSON.stringify(Object.keys(c).sort()) === JSON.stringify(["max_tokens", "messages", "model", "output_config", "system"]) && !/Mia|rachel|c1/i.test(JSON.stringify(c.messages)), c.messages);
   ok("…by a client that never retries and gives up in 25 seconds", AI.client.maxRetries === 0 && AI.client.timeout === 25000);
+  for (const as of ["pat@newclinic.org", "fran@freedash.org"]) {
+    r = await pick(REQ, { as });
+    ok("an unpaid clinician can pick games regardless of their original terms: " + as, r.status === 200 && r.json.ok && r.json.picks.length === 3, r);
+  }
   for (const [label, rep, status] of [
     ["a refusal", reply(three, "refusal"), 502], ["a cut-off reply", reply(three, "max_tokens"), 502], ["a malformed reply", reply("Here you go!"), 502],
     ["picks of unknown games only", reply(JSON.stringify({ picks: [pk("nope"), pk("puppy")] })), 502], ["an empty list", reply('{"picks":[]}'), 422],
@@ -206,8 +208,8 @@ const REQ = { sound: "R", pos: "i", age: "5-6", minutes: 30, loves: "dinosaurs" 
   ok("30 an hour from one address, then 429, with its own name", r.status === 429 && AI.calls.length === before + 30 && LOG.some((x) => x[0] === "EVAL" && /^rl:slp-games:/.test(x[3])), { status: r.status, calls: AI.calls.length - before });
   const src = read("app/api/slp/games/pick/route.ts").replace(/\/\/[^\n]*/g, "");
   const at = (t) => src.indexOf(t);
-  ok("the pick route checks session, origin, rate limit, account and plan, then the request, all before the AI",
-    ["liveSession(readSession(req))", "origin !== req.nextUrl.origin", "rateLimit(req", 'kvCmd(["GET", "slpacct:"', "dashboardGate(session.email)", "readPickInput("].every((t, i, a) => at(t) > 0 && (i === 0 || at(t) > at(a[i - 1])) && at(t) < at("messages.create")));
+  ok("the pick route checks session, origin, rate limit, account and the request before the AI",
+    ["liveSession(readSession(req))", "origin !== req.nextUrl.origin", "rateLimit(req", 'kvCmd(["GET", "slpacct:"', "readPickInput("].every((t, i, a) => at(t) > 0 && (i === 0 || at(t) > at(a[i - 1])) && at(t) < at("messages.create")));
   ok("…checks the stop reason before reading the reply, and exports only its handler, runtime and time limit",
     at('stop_reason === "refusal"') > at("messages.create") && at('stop_reason === "refusal"') < at("readPicks(") && (src.match(/^export /gm) || []).length === 3 && /^export const maxDuration = 30;/m.test(src));
   ok("Plan activities is gone: its route and its library", !existsSync(path.join(APP, "app/api/slp/activities")) && !existsSync(path.join(APP, "lib/activityPlan.ts")) && !existsSync(path.join(APP, "lib/dayPlan.ts")));
@@ -218,7 +220,9 @@ const REQ = { sound: "R", pos: "i", age: "5-6", minutes: 30, loves: "dinosaurs" 
   r = await play({ key: "hoops", sound: "R", pos: "i", age: "5-6" }, { origin: "https://elsewhere.example" });
   ok("…another site's page: 403", r.status === 403, r);
   r = await play({ key: "hoops", sound: "R", pos: "i", age: "5-6" }, { as: "pat@newclinic.org" });
-  ok("…a dashboard without Sona Pro: 402, nothing to open", r.status === 402 && r.json.needPlan === true && !r.json.go, r);
+  ok("…a clinician without a subscription opens the game", r.status === 200 && r.json.go === "/arcade-hoops.html", r);
+  r = await play({ key: "hoops", sound: "R", pos: "i", age: "5-6" }, { as: "missing@newclinic.org" });
+  ok("…a session with no account opens nothing", r.status === 401 && !r.json.go, r);
   const t0 = Date.now();
   r = await play({ key: "hoops", sound: "R", pos: "i", age: "5-6", go: "https://evil.example" });
   ok("a catalog game: the page to open (the catalog's, never the caller's) and an end 12 hours on", r.status === 200 && r.json.ok === true && r.json.go === "/arcade-hoops.html" && r.json.key === "hoops" && Math.abs(r.json.exp - (t0 + 12 * 3600000)) < 5000, r);
@@ -232,26 +236,23 @@ const REQ = { sound: "R", pos: "i", age: "5-6", minutes: 30, loves: "dinosaurs" 
   }
   ok("the play route has its own rate limit", LOG.some((x) => x[0] === "EVAL" && /^rl:slp-play:/.test(x[3])));
 
-  // App Review's one account stays open (SLPPRO1: the app sells nothing)
+  // App Review needs no special plan or exception.
   process.env.SLP_REVIEW_EMAIL = "pat@newclinic.org"; process.env.SLP_REVIEW_CODE = "123456";
   r = await play({ key: "hoops", sound: "R", pos: "i", age: "5-6" }, { as: "pat@newclinic.org" });
   ok("App Review's account (SLP_REVIEW_EMAIL with its code set) is open without Sona Pro", r.status === 200 && r.json.ok === true, r);
   delete process.env.SLP_REVIEW_CODE;
   r = await play({ key: "hoops", sound: "R", pos: "i", age: "5-6" }, { as: "pat@newclinic.org" });
-  ok("…and only while its code is set too", r.status === 402, r);
+  ok("…access remains free when the review code is removed", r.status === 200 && r.json.go === "/arcade-hoops.html", r);
   delete process.env.SLP_REVIEW_EMAIL;
 
-  // SONA CLINIC (17 Nov 2026): a clinician who JOINED a live Clinic plan has
-  // Session games and Play now exactly as a Sona Pro clinician does. The
-  // owner's plan is the mirror (no Stripe here: the last answer stands); the
-  // membership is both team keys agreeing.
+  // A team invitation and membership have no bearing on game access.
   const OWNER = "olivia@brightsteps.example", MEMBER = "zoe@brightsteps.example";
   for (const [e, code] of [[OWNER, "olivia-k4"], [MEMBER, "zoe-k4"]]) KV.set("slpacct:" + e, JSON.stringify({ email: e, name: "Clin", code, familyKey: "ABCD2345", terms: "pro-2026-11-12" }));
   KV.set("slpplan-clinic:" + OWNER, JSON.stringify({ sub: "sub_clinic1", customer: "cus_olivia", status: "trialing", periodEnd: Math.floor(Date.now() / 1000) + 14 * 86400, cancelAtPeriodEnd: false, trialEnd: Math.floor(Date.now() / 1000) + 14 * 86400, checkedAt: Date.now() }));
   KV.set("slpteam-of:" + MEMBER, OWNER);
   HASHES.set("slpteam:" + OWNER, new Map([[MEMBER, JSON.stringify({ state: "invited", addedAt: new Date().toISOString() })]]));
   r = await play({ key: "hoops", sound: "R", pos: "i", age: "5-6" }, { as: MEMBER });
-  ok("a clinician only INVITED to a Sona Clinic plan: Play now answers 402", r.status === 402 && r.json.needPlan === true && !r.json.go, r);
+  ok("a clinician can play even before accepting an invite", r.status === 200 && r.json.go === "/arcade-hoops.html", r);
   HASHES.get("slpteam:" + OWNER).set(MEMBER, JSON.stringify({ state: "active", addedAt: new Date().toISOString(), acceptedAt: new Date().toISOString() }));
   r = await play({ key: "hoops", sound: "R", pos: "i", age: "5-6" }, { as: MEMBER });
   ok("a clinician who JOINED a live Sona Clinic plan may Play now", r.status === 200 && r.json.ok === true && r.json.go === "/arcade-hoops.html", r);
@@ -355,9 +356,9 @@ try {
     ok("…numbered, in teal, butter and teal (no coral since SLPLIFE1)", JSON.stringify(cards.map((c) => c.top)) === JSON.stringify(["rgb(14, 124, 134)", "rgb(255, 201, 60)", "rgb(14, 124, 134)"]), cards.map((c) => c.top));
     ok("…under a heading that says what they were picked for", (await page.locator("#playHeading").textContent()) === "R · beginning of words · ages 5–6");
     // Play now: the server's yes first, then the tab's record, then the game
-    playAnswer = { status: 402, body: { ok: false, needPlan: true, error: "Your dashboard comes with Sona Pro." } };
+    playAnswer = { status: 403, body: { ok: false, error: "Open the game from your dashboard." } };
     await page.locator("#playPicks .pick-play").nth(1).click(); await page.waitForTimeout(300);
-    ok("a server's no (402) writes no record and opens nothing", (await page.evaluate(() => sessionStorage.getItem("sona.sessplay.v1"))) === null && page.url().includes("/slp.html") && /Sona Pro/.test(await page.locator("#playErr").innerText()));
+    ok("a server's no (403) writes no record and opens nothing", (await page.evaluate(() => sessionStorage.getItem("sona.sessplay.v1"))) === null && page.url().includes("/slp.html") && /Open the game from your dashboard/.test(await page.locator("#playErr").innerText()));
     playAnswer = null;
     await page.evaluate(() => { sessionStorage.setItem("sona.sp:sona.profile.v1", "{\"old\":1}"); sessionStorage.setItem("sona.play.token", "arcade-stack.html"); });
     await Promise.all([page.waitForURL(/fonts\.css\?game=hoops/), page.locator("#playPicks .pick-play").nth(1).click()]);

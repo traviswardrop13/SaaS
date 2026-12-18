@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { kvConfigured, readSession, liveSession } from "@/lib/slpAuth";
 import { readAccount } from "@/lib/roster";
-import { StoreUnavailable, CLINIC_NAME } from "@/lib/caseload";
+import { StoreUnavailable } from "@/lib/caseload";
 import { peekInvite, acceptInvite, inviteAsker, OWNER_SEES, esc } from "@/lib/team";
 
 export const runtime = "nodejs";
@@ -23,7 +23,7 @@ export const dynamic = "force-dynamic";
  * signed the clinician in, whoever opened it had their whole dashboard,
  * children included, for a month. So the button only joins. A browser
  * already signed in as that clinician goes straight to their dashboard's
- * #premium (Settings, where their plan's line is, since 18 Nov 2026); any
+ * #premium (a legacy alias for Settings). Any
  * other goes to the sign-in page, which says they joined and asks for the
  * ordinary fifteen-minute link or code (and carries the email list's consent
  * line, which this door never showed).
@@ -54,8 +54,8 @@ function page(title: string, body: string, action?: string, button = "Join your 
 const para = (t: string, muted = false) =>
   `<p style="margin:12px 0 0;font-size:15px;line-height:1.6;color:${muted ? "#6b86a3" : "#46627a"};">${esc(t)}</p>`;
 
-const PLAN_OFF = ["Your clinic's plan isn't on right now", "So there is nothing to join yet. Ask whoever added you to turn it back on; this link keeps working until it expires."] as const;
-const OWN_CLINIC = ["You have your own " + CLINIC_NAME + " plan", "While it's on, you can't join another clinic's. This link keeps working until it expires."] as const;
+const PLAN_OFF = ["This clinic team isn't available right now", "Ask whoever invited you for help. Your own dashboard is still free."] as const;
+const OWN_CLINIC = ["You have your own clinic team", "You can't join another team while you own one."] as const;
 
 const refused = (why: "gone" | "planOff" | "ownClinic") =>
   why === "planOff" ? page(PLAN_OFF[0], para(PLAN_OFF[1])) : page(OWN_CLINIC[0], para(OWN_CLINIC[1]));
@@ -74,9 +74,9 @@ export async function GET(req: NextRequest) {
     const { asker, askerMid } = inviteAsker(o.name, o.clinic);
     return page(
       "Join your clinic on Sona?",
-      para(asker + " added you to their " + CLINIC_NAME + " plan: your own dashboard, every game on your own phone or tablet, and every game for every family who joins through your link.") +
+      para(asker + " added you to their Sona team. Free for you and every family you work with.") +
       `<p style="margin:16px 0 0;font-size:15px;font-weight:800;color:#16384f;">${esc("What " + askerMid + " will see")}</p>` + para(OWNER_SEES) +
-      (st.moving ? para("You're on another clinic's Sona plan now. Joining this one takes you off it.") : "") +
+      (st.moving ? para("You're on another clinic's Sona team now. Joining this one takes you off it.") : "") +
       para("After you join, sign in with this email address. You can leave the clinic anytime from your dashboard.", true),
       "/api/slp/team/accept?token=" + encodeURIComponent(token),
     );
@@ -99,8 +99,7 @@ export async function POST(req: NextRequest) {
     if (!st.ok && st.why === "gone") return back(url, "err=expired", 303);
     if (!st.ok) return refused(st.why);
     // Already signed in here as the clinician who joined: their dashboard's
-    // #premium, which opens Settings (their plan's line) since the plan page
-    // went on 18 Nov 2026 (SLPSITE1).
+    // #premium opens Settings, where the team details are.
     // Never a session made here (see above).
     let s = null;
     try { s = await liveSession(readSession(req)); } catch { s = null; }

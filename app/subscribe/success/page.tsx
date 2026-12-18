@@ -168,16 +168,15 @@ export default function SubscribeSuccess() {
     return (
       <main className="flex min-h-screen flex-col items-center justify-center bg-gradient-to-b from-sky-50 to-white px-6 py-10 text-center">
         <h1 className="mt-4 font-display text-4xl font-extrabold text-gray-900">
-          This is a clinician&apos;s plan
+          Your therapist dashboard is free
         </h1>
         <p className="mt-3 max-w-md text-lg text-gray-600">
-          A clinician&apos;s Premium reaches their own phone by a link from their dashboard,
-          and their caseload&apos;s families through the clinician&apos;s link. It doesn&apos;t
-          switch Premium on in this browser.
+          Free for you and every family you work with. Open your dashboard to share your link.
+          If you had a subscription, it stays in place until canceled. Contact hello@speaksona.com for help.
         </p>
         <div className="mt-6 flex flex-col gap-3">
           <a
-            href="/slp.html#premium"
+            href="/slp.html"
             className="inline-block rounded-2xl bg-grass-500 px-8 py-4 font-display text-lg font-extrabold uppercase tracking-wide text-white shadow-chunky transition hover:bg-grass-600 active:translate-y-1 active:shadow-chunky-sm"
           >
             Go to the dashboard
