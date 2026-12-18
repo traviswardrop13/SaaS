@@ -55,7 +55,8 @@ export async function POST(req: NextRequest) {
     body = JSON.parse(Buffer.concat(chunks).toString("utf8"));
     if (!body || typeof body !== "object" || Array.isArray(body)) return fail(400, "Invalid activity.");
     if (!("original" in body) && bytes > 28 * 1024) return tooLarge();
-    if (Object.keys(body).some(k => k !== "transaction" && k !== ("original" in body ? "original" : "brief"))) {
+    const fields = "original" in body ? ["transaction", "original", "wordPack"] : ["transaction", "brief"];
+    if (Object.keys(body).some(k => !fields.includes(k))) {
       return fail(400, "Invalid activity.");
     }
   } catch { return fail(400, "Invalid activity."); }
@@ -66,7 +67,7 @@ export async function POST(req: NextRequest) {
     const actor = await parentStudioActor(body.transaction);
     if (!actor) return fail(401, "Please restore Sona Premium and try again.");
     if (!brief) {
-      const result = await originals().generateOriginal(body.original, actor);
+      const result = await originals().generateOriginal(body.original, actor, undefined, body.wordPack);
       if (!result.ok) return fail(result.status, result.error);
       return NextResponse.json(result, { headers });
     }

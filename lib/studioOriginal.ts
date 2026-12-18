@@ -5,6 +5,7 @@ import { randomUUID } from "node:crypto";
 import { kvCmd, kvConfigured } from "@/lib/slpAuth";
 import { reserveStudioGeneration, type StudioActivity } from "@/lib/studio";
 import catalog from "@/lib/studioRuntime/studio-catalog.json";
+import { originalCatalog } from "@/lib/studioWordPacks";
 
 type Page = { text: string; script: string };
 type Manuscript = { title: string; pages: Page[]; left: string; right: string };
@@ -34,8 +35,15 @@ const ACTIVITY_BYTES = 32 * 1024;
 
 export function readOriginal(input: unknown): StudioActivity | null {
   try {
-    if (!input || bytes(JSON.stringify(input)) > ACTIVITY_BYTES || !authoring.read(input, catalog)) return null;
+    if (!input || bytes(JSON.stringify(input)) > ACTIVITY_BYTES) return null;
     const activity = input as StudioActivity;
+    // The shelf stores the activity alone. Rebuild its allowed four words,
+    // then let the compiler verify every field, picture and alternate path.
+    if (!Array.isArray(activity.steps)) return null;
+    const bank = activity.steps.length === 4
+      ? originalCatalog({sound:activity.sound, length:4}, activity.steps.map(step => step.word).join("-"))
+      : catalog;
+    if (!bank || !authoring.read(input, bank)) return null;
     const pages = activity.steps.concat(activity.fork?.alternate || []);
     if (pages.reduce((sum, page) => sum + bytes(page.script!), 0) > 24 * 1024) return null;
     return activity;
@@ -129,7 +137,7 @@ const limited = () => failed(429, "The creation allowance has been reached. Plea
 const invalid = () => failed(400, "Describe an imaginary activity without names or private details.");
 const rejected = () => failed(422, "This draft did not pass review. Try a simpler idea with original characters.");
 
-export function inputOK(v: unknown): v is Brief {
+export function inputOK(v: unknown, bank = catalog): v is Brief {
   if (!v || typeof v !== "object" || Array.isArray(v) ||
       Object.keys(v).some(k => !["kind","sound","idea","length","previous","pageIndex"].includes(k))) return false;
   const {idea} = v as Brief;
@@ -148,12 +156,12 @@ export function inputOK(v: unknown): v is Brief {
     if (/^\p{Lu}\p{L}/u.test(match[1]) ||
         /^[,\s]+(?:who|loves|likes|enjoys|wants|plays|practices|is|has|needs)\b/i.test(following)) return false;
   }
-  return authoring.validate(v,catalog);
+  return authoring.validate(v,bank);
 }
 
 // Preflight and generation must count exactly the same writer instructions.
-function writerRequest(brief: Brief): Instruction | null {
-  const task = authoring.request(brief,catalog);
+function writerRequest(brief: Brief, bank: typeof catalog): Instruction | null {
+  const task = authoring.request(brief,bank);
   if (!task) return null;
   const copy = "Check the title, page text, choices and every say hint, including feedback after moves. Exclude the reserved words camera, photo, photos, video, videos, school, birthday, name, names, named, secret, phone, address, doctor, hospital, private, chat and online even in fiction. Introduce characters through their actions. A celebration can be a party. For game directions, describe gestures on visible pieces, such as Tap the blue button. Never request device access or personal details.";
   const format = "Before returning JSON, check quotes and commas. Encode each script line break as \\n inside its JSON string. Use only listed emoji, including in icon actions.";
@@ -162,11 +170,11 @@ function writerRequest(brief: Brief): Instruction | null {
 
 // Return only fixed diagnostics and integer indices. Neither model text nor
 // failed source code is promoted to a system instruction on the paid retry.
-function repairReminder(brief: Brief, candidate: unknown, unchanged: boolean) {
+function repairReminder(brief: Brief, candidate: unknown, unchanged: boolean, bank: typeof catalog) {
   if (unchanged) return "The prior work was returned unchanged. Implement the requested revision in the actual rules, scenes or story.";
   // JSON.parse never returns undefined. A syntax error leaves the variable unset.
   if (candidate === undefined) return "Invalid JSON. Return one complete JSON object. Check commas, double quotes and string escapes. Encode line breaks as \\n and never put a backslash before a command.";
-  const words=authoring.words(brief,catalog);
+  const words=authoring.words(brief,bank);
   const pages=(candidate as {pages?:unknown} | null)?.pages;
   if (!Array.isArray(pages) || pages.length !== words.length) {
     return "Return exactly " + words.length + " page objects, one for each entry in wordsInOrder, including repeated words.";
@@ -254,13 +262,14 @@ function limitsFor(raw: Brief, config: {input:number; output:number; large:boole
   return {cost, reviewTokens, focused, format, maxOutput, upper};
 }
 
-export function originalFirstAttemptMicros(raw: unknown) {
+export function originalFirstAttemptMicros(raw: unknown, wordPack?: unknown) {
   const env = process.env;
   const input = micros(env.SONA_STUDIO_INPUT_USD_PER_MTOK,1000);
   const output = micros(env.SONA_STUDIO_OUTPUT_USD_PER_MTOK,1000);
   const long = env.SONA_STUDIO_ORIGINAL_LONG_OUTPUT ?? "0";
-  if (!input || !output || !["0","1"].includes(long) || !inputOK(raw)) return null;
-  const request = writerRequest(raw);
+  const bank = originalCatalog(raw,wordPack);
+  if (!input || !output || !["0","1"].includes(long) || !bank || !inputOK(raw,bank)) return null;
+  const request = writerRequest(raw,bank);
   return request ? limitsFor(raw,{input,output,large:long==="1"}).upper(request) : null;
 }
 
@@ -304,13 +313,14 @@ export type StudioTrialReceipt = Usage & {
 // Numeric, request-local receipt for the private staging runner. No prompt,
 // manuscript, user ID or unfinished draft is returned to the observer.
 export async function generateOriginal(raw: unknown, actor: string,
-    observe?: (r:StudioTrialReceipt)=>void): Promise<Result> {
+    observe?: (r:StudioTrialReceipt)=>void, wordPack?: unknown): Promise<Result> {
   const config = settings();
   if (!config || !actor) return unavailable();
+  const bank = originalCatalog(raw,wordPack);
   let request: Instruction | null;
   try {
-    if (!inputOK(raw)) return invalid();
-    request = writerRequest(raw);
+    if (!bank || !inputOK(raw,bank)) return invalid();
+    request = writerRequest(raw,bank);
     if (!request) return invalid();
   } catch { return invalid(); }
 
@@ -373,15 +383,15 @@ export async function generateOriginal(raw: unknown, actor: string,
         manuscript = JSON.parse(text);
         if (focused) {
           if (!manuscript || typeof manuscript!=="object" || !("text" in manuscript) || !manuscript.text) return rejected();
-          manuscript=authoring.replacePage(raw,manuscript,catalog);
+          manuscript=authoring.replacePage(raw,manuscript,bank);
           if (!manuscript) return rejected();
         } else if (!manuscript || typeof manuscript !== "object" || !("title" in manuscript) || !manuscript.title) {
           return rejected();
         }
-        activity = readOriginal(authoring.compile(raw,manuscript,catalog,id));
+        activity = readOriginal(authoring.compile(raw,manuscript,bank,id));
         // Compare canonical programs, including expanded repeat shorthands.
         if (activity && raw.previous && !focused &&
-            JSON.stringify(activity) === JSON.stringify(authoring.compile(raw,raw.previous,catalog,id))) {
+            JSON.stringify(activity) === JSON.stringify(authoring.compile(raw,raw.previous,bank,id))) {
           unchanged = true;
           activity = null;
         }
@@ -428,7 +438,7 @@ export async function generateOriginal(raw: unknown, actor: string,
       // One fresh constrained attempt. Never echo an invalid program, send
       // a refusal back for a rewrite, or retry a failed safety decision.
       repairs++;
-      const cause = reminder || repairReminder(raw,manuscript,unchanged);
+      const cause = reminder || repairReminder(raw,manuscript,unchanged,bank);
       task = {...request, system:request.system +
         "\nThe last version failed validation. " + cause +
         (focused ? " Return only a changed text and script for the one requested scene." :

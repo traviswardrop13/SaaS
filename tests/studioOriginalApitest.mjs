@@ -252,6 +252,72 @@ assert.doesNotMatch(JSON.stringify(requests),/writer@example|local-login|never-s
 assert.doesNotMatch(JSON.stringify(stored),/honey garden|api_key|apple-parent|example.test|star bloom|profile_placeholder/i);
 
 console.log("PASS SDK wire format, metered generation, branching revision, and privacy");
+// Reuse only the practice words and pictures from a single sound. No child,
+// assignment, activity history or extra prompt belongs in a word pack.
+const rotated = ["robot", "rose", "rock", "ribbon"];
+const wordPack = rotated.join("-");
+const packRequest = {...payload, wordPack};
+const rotatedGame = structuredClone(manuscript);
+rotatedGame.pages.forEach((page, i) => { page.text = "The " + rotated[i] + " glowed in the garden."; });
+{
+  const before = attempts, beforeStorage = stored.length;
+  for (const invalid of [null,0,["robot","rose","rock","ribbon"],{},"","robot-rose-rock",
+    "robot-rose-rock-ribbon-rabbit","rabbit-rabbit-rock-rose","robot-rose-rock-sun",
+    "robot-rose-rock-private","robot-rose-rock-__proto__","robot-rose-rock-Ribbon",
+    "robot-rose-rock-ribbon\n","robot-rose-rock-🎀"]) {
+    await call(parent,{...payload,wordPack:invalid},400);
+  }
+  await call(parent,{...packRequest,original:{...original,length:6}},400);
+  await call(parent,{...packRequest,original:{...original,sound:"S"}},400);
+  await call(parent,{...packRequest,original:{...original,sound:"constructor"}},400);
+  await call(parent,{...packRequest,original:{...original,previous:manuscript}},400);
+  await call(parent,{...payload,original:{...original,wordPack}},400);
+  await call(parent,{transaction:account,wordPack,brief:{
+    kind:"game",sound:"R",interests:["space"],tone:"adventure",play:"find",length:4,revision:0
+  }},400);
+  assert.equal(attempts,before);
+  assert.equal(stored.length,beforeStorage,"bad packs must not consume generation or spend allowance");
+}
+success(rotatedGame);
+const varied = await call(parent,packRequest,200);
+assert.deepEqual(JSON.parse(requests.at(-2).messages[0].content).wordsInOrder,rotated);
+assert.deepEqual(varied.activity.steps.map(s=>s.word),rotated);
+assert.equal(varied.activity.steps[3].emoji,"🎀");
+assert.deepEqual(studio.readActivity(varied.activity),varied.activity);
+const forged = structuredClone(varied.activity);
+forged.steps[3].emoji = "🚀";
+assert.equal(studio.readActivity(forged),null);
+await call(parent,{...packRequest,transaction:"invalid"},401);
+const revisedRound = {...rotatedGame.pages[2],text:"The bee found a rock under a flower."};
+success(revisedRound);
+const variedEdit = await call(parent,{...packRequest,original:{...original,previous:rotatedGame,pageIndex:2}},200);
+assert.deepEqual(JSON.parse(requests.at(-2).messages[0].content).wordsInOrder,["rock"]);
+assert.equal(variedEdit.activity.steps[2].text,revisedRound.text);
+assert.deepEqual(variedEdit.activity.steps[3],varied.activity.steps[3]);
+const bookPack = "raccoon-river-ring-rain";
+const variedStory = structuredClone(story);
+variedStory.pages[0].text = "A raccoon followed a star.";
+variedStory.pages[1].text = "A river shook the tree.";
+const wrongWord = structuredClone(variedStory);
+wrongWord.pages[1].text = story.pages[1].text;
+responses.push({text:wrongWord});success(variedStory);
+const variedBook = await call(parent,{...payload,original:book,wordPack:bookPack},200);
+assert.match(requests.at(-2).system,/Page 2.*assigned word/);
+assert.deepEqual(JSON.parse(requests.at(-2).messages[0].content).wordsInOrder,
+  ["raccoon","river","ring","rain","ring","rain"]);
+assert.deepEqual(variedBook.activity.steps.slice(0,2).map(s=>s.emoji),["🦝","🏞️"]);
+assert.deepEqual(variedBook.activity.fork.alternate.map(s=>s.word),["ring","rain"]);
+assert.deepEqual(studio.readActivity(variedBook.activity),variedBook.activity);
+const newEnding = {...variedStory.pages[5],text:"The raccoon danced in the rain."};
+success(newEnding);
+const editedBook = await call(parent,{...payload,wordPack:bookPack,original:{...scoped,previous:variedStory}},200);
+assert.deepEqual(editedBook.activity.steps,variedBook.activity.steps);
+assert.equal(editedBook.activity.fork.alternate[1].text,newEnding.text);
+assert.equal(JSON.parse(requests.at(-1).messages[0].content).manuscript.pages[0].text,variedStory.pages[0].text);
+assert.doesNotMatch(JSON.stringify([requests,stored]),/wordPack|robot-rose-rock|raccoon-river-ring/);
+assert.doesNotMatch(JSON.stringify(stored),/raccoon|ribbon/);
+assert.equal(words.words.R[0].word,"rabbit");
+console.log("PASS approved word packs, revisions, both book paths and rejected overrides");
 // The safety pass must see the exact boards that will reach the player.
 const repeated=structuredClone(manuscript);
 repeated.pages[2].script="=";
