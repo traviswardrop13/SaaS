@@ -28,6 +28,7 @@ struct SetupPreviewChecks {
         precondition(NativeSetupDemoCopy.target(draft: draft, form: form) == "the voiced TH sound in “mother”")
         draft.chooseAllSounds()
         precondition(NativeSetupDemoCopy.target(draft: draft, form: form) == "a practice sound")
+        precondition(draft.next(in: form) && draft.step == .rachel)
         precondition(draft.next(in: form) && draft.step == .minutes)
 
         var preview = NativeSetupDemoSession(kind: .fruit)

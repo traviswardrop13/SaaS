@@ -92,7 +92,7 @@ struct NativeSetupDemoView: View {
             ZStack(alignment: .top) {
                 Group {
                     if previewTarget != nil {
-                        FruitOrchardBackdrop()
+                        Image("customize-sky").resizable().scaledToFill()
                     } else if kind == .fruit {
                         Image("customize-jungle").resizable().scaledToFill()
                     } else {

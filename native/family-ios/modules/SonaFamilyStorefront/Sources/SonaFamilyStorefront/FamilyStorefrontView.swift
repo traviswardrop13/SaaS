@@ -4,22 +4,6 @@ import SonaFamilyAccess
 import SwiftUI
 import UIKit
 
-/// Copy carried from the family's answers in memory, for the first setup offer.
-public struct FamilyStorefrontSetupCopy {
-    public let headline: String
-    public let subtitle: String
-
-    let gameCover: String?
-    let covers: [Image]
-
-    public init(headline: String, subtitle: String, covers: [Image] = [], gameCover: String? = nil) {
-        self.headline = headline
-        self.subtitle = subtitle
-        self.covers = covers
-        self.gameCover = gameCover
-    }
-}
-
 /// The plan can open from a locked item, family setup, or Grown-ups Settings.
 /// Apple confirms purchases, and the preview bundle cannot transact.
 public struct FamilyStorefrontView: View {
@@ -31,7 +15,7 @@ public struct FamilyStorefrontView: View {
     private let headline: String
     private let artwork: [String]
     private let mascot: String
-    private let setupCopy: FamilyStorefrontSetupCopy?
+    private let setupGameCover: String?
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -41,14 +25,14 @@ public struct FamilyStorefrontView: View {
     public init(store: FamilyStorefrontStore, websiteRestore: FamilyEmailRestoreStore? = nil,
                 headline: String = "Unlock every game",
                 artwork: [String] = ["game-slice", "game-tiles"], mascot: String = "echo-cheer",
-                setupCopy: FamilyStorefrontSetupCopy? = nil,
+                setupGameCover: String? = nil,
                 reminderOn: @escaping @MainActor (FamilyStoreOffer) -> Bool = { _ in false }) {
         self.store = store
         self.reminderOn = reminderOn
         self.headline = headline
         self.artwork = artwork
         self.mascot = mascot
-        self.setupCopy = setupCopy
+        self.setupGameCover = setupGameCover
         self.websiteRestore = websiteRestore ?? FamilyEmailRestoreStore(repository: nil, origin: .app)
     }
 
@@ -130,24 +114,6 @@ public struct FamilyStorefrontView: View {
                         .accessibilityIdentifier("family-store-headline")
                     benefits
                         .padding(.top, gap).padding(.bottom, tight ? 5 : gap)
-                    if let setupCopy {
-                        VStack(spacing: 3) {
-                            Text(setupCopy.headline)
-                                .font(.system(size: small ? 16 : 18, weight: .heavy, design: .rounded))
-                                .foregroundStyle(accent).multilineTextAlignment(.center)
-                                .lineLimit(2).minimumScaleFactor(0.8)
-                            Text(setupCopy.subtitle)
-                                .font(.system(size: small ? 14 : 15, weight: .semibold, design: .rounded))
-                                .foregroundStyle(ink)
-                                .multilineTextAlignment(.center).lineLimit(2).minimumScaleFactor(0.88)
-                        }
-                        .frame(maxWidth: .infinity)
-                        .padding(.horizontal, 6).padding(.vertical, tight ? 5 : (small ? 8 : 11))
-                        .background(selection, in: RoundedRectangle(cornerRadius: 16))
-                        .padding(.bottom, gap)
-                        .accessibilityElement(children: .combine)
-                        .privacySensitive().accessibilityIdentifier("family-store-setup-summary")
-                    }
                     VStack(spacing: small ? 10 : 14) {
                         planRows(compact: small, family: true)
                     }
@@ -184,18 +150,13 @@ public struct FamilyStorefrontView: View {
             VStack(spacing: 0) {
                 hero
                 VStack(alignment: .leading, spacing: 16) {
-                    Text(store.accessHeadline ?? setupCopy?.headline ?? headline)
+                    Text(store.accessHeadline ?? headline)
                         .font(.system(.title, design: .rounded).weight(.heavy))
                         .foregroundStyle(ink)
                         .fixedSize(horizontal: false, vertical: true)
                         .accessibilityAddTraits(.isHeader)
                         .accessibilityIdentifier("family-store-headline")
                         .privacySensitive()
-                    if store.phase == .ready, store.accessHeadline == nil, let setupCopy {
-                        Text(setupCopy.subtitle).font(.system(.body, design: .rounded))
-                            .foregroundStyle(muted).fixedSize(horizontal: false, vertical: true)
-                            .privacySensitive().accessibilityIdentifier("family-store-setup-summary")
-                    }
                     if store.phase == .ready, store.accessHeadline == nil {
                         benefits
                     }
@@ -246,23 +207,17 @@ public struct FamilyStorefrontView: View {
     }
 
     private var familyArtwork: some View {
-        let covers = setupCopy?.covers ?? []
-        // Avoid duplicating the selected game when only one cover was supplied.
-        let fallback = artwork.first(where: { $0 != setupCopy?.gameCover })
+        let covers = setupGameCover.map { game in [game] + artwork.filter { $0 != game } } ?? artwork
         return ZStack {
             HStack(spacing: 22) {
-                ForEach(0..<2, id: \.self) { index in
-                    let art = covers.indices.contains(index) ? covers[index] :
-                        (covers.isEmpty ? (artwork.indices.contains(index) ? Image(artwork[index]) : nil) : fallback.map { Image($0) })
-                    if let art {
-                        art.resizable().scaledToFill()
-                            .frame(width: 137, height: 99)
-                            .clipShape(RoundedRectangle(cornerRadius: 17))
-                            .padding(4)
-                            .background(.white, in: RoundedRectangle(cornerRadius: 21))
-                            .shadow(color: ink.opacity(0.16), radius: 7, y: 5)
-                            .rotationEffect(.degrees(index == 0 ? -10 : 10))
-                    }
+                ForEach(Array(covers.prefix(2).enumerated()), id: \.offset) { index, name in
+                    Image(name).resizable().scaledToFill()
+                        .frame(width: 137, height: 99)
+                        .clipShape(RoundedRectangle(cornerRadius: 17))
+                        .padding(4)
+                        .background(.white, in: RoundedRectangle(cornerRadius: 21))
+                        .shadow(color: ink.opacity(0.16), radius: 7, y: 5)
+                        .rotationEffect(.degrees(index == 0 ? -10 : 10))
                 }
             }.offset(y: -7)
             Image(mascot).resizable().scaledToFit()
@@ -273,13 +228,11 @@ public struct FamilyStorefrontView: View {
 
     private var hero: some View {
         Group {
-            if let setupCopy {
+            if let setupGameCover {
                 HStack(spacing: 8) {
-                    ForEach(Array(setupCopy.covers.enumerated()), id: \.offset) { _, cover in
-                        cover.resizable().scaledToFill()
-                            .frame(width: 98, height: 80)
-                            .clipShape(RoundedRectangle(cornerRadius: 14))
-                    }
+                    Image(setupGameCover).resizable().scaledToFill()
+                        .frame(width: 98, height: 80)
+                        .clipShape(RoundedRectangle(cornerRadius: 14))
                     Image(mascot).resizable().scaledToFit()
                         .frame(width: 62, height: 76)
                 }
@@ -460,7 +413,7 @@ public struct FamilyStorefrontView: View {
                 }
                 .padding(.horizontal, 16).padding(.vertical, compact ? 9 : 12)
                 .frame(maxWidth: .infinity, minHeight: compact ? 52 : 66, alignment: .leading)
-                .background(picked ? (family ? selection : (setupCopy != nil ? setupPeach : .white)) : .white,
+                .background(picked ? (family ? selection : (setupGameCover != nil ? setupPeach : .white)) : .white,
                             in: RoundedRectangle(cornerRadius: 18))
                 .overlay(RoundedRectangle(cornerRadius: 18)
                     .stroke(picked ? (family ? accent : teal) : (family ? outline : line), lineWidth: picked ? 2.5 : 1.5))
@@ -470,8 +423,8 @@ public struct FamilyStorefrontView: View {
                     }
                 }
                 .padding(.top, recommended ? 10 : 0)
-                .scaleEffect(family || picked || reduceMotion || setupCopy != nil ? 1 : 0.985)
-                .animation(reduceMotion || setupCopy != nil ? nil : .easeOut(duration: 0.12), value: picked)
+                .scaleEffect(family || picked || reduceMotion || setupGameCover != nil ? 1 : 0.985)
+                .animation(reduceMotion || setupGameCover != nil ? nil : .easeOut(duration: 0.12), value: picked)
             }.buttonStyle(.plain).disabled(store.busy)
                 .accessibilityAddTraits(picked ? .isSelected : [])
                 .accessibilityIdentifier("family-store-product-\(offer.kind.rawValue)")
@@ -532,7 +485,7 @@ public struct FamilyStorefrontView: View {
 
     private var paper: Color {
         if isFamilyOffer { return Color(red: 1, green: 0.99, blue: 0.98) }
-        return setupCopy == nil ? Color(red: 1, green: 0.972, blue: 0.927) : Color(red: 1, green: 0.974, blue: 0.937)
+        return setupGameCover == nil ? Color(red: 1, green: 0.972, blue: 0.927) : Color(red: 1, green: 0.974, blue: 0.937)
     }
     private var ink: Color { Color(red: 0.153, green: 0.137, blue: 0.216) }
     private var muted: Color { Color(red: 0.40, green: 0.36, blue: 0.46) }
