@@ -359,6 +359,10 @@ struct ReviewStoryPage: Hashable {
 // cross the JSCore boundary as data. There are no native bindings to the web,
 // sensors, files, account, payments, audio, activities or speech controller.
 struct StudioOriginalBrief: Codable, Equatable {
+    // Never put a profile's rotation or assignment on a service request.
+    private enum CodingKeys: CodingKey { case kind, sound, length, idea, previous, pageIndex }
+    var localSet = 0
+
     var kind: String
     var sound: String
     var length: Int
@@ -372,6 +376,56 @@ struct StudioOriginalBrief: Codable, Equatable {
         return i<length ? "\(m.left) · Page \(i+1)" : "\(m.right) · Page \(i-length+3)"
     }
 }
+/// Only these local sequences can be selected or reopened. The stock catalog
+/// remains the wire format for existing projects and remote writers. Both
+/// branches of a book use the same sequence. A revision keeps its own words.
+enum StudioWordRotation {
+    static func groups(_ sound: String) -> [[StudioWord]] {
+        guard let bank = StudioCatalog.shared.words[sound], bank.count >= 6 else { return [] }
+        let first = Array(bank.prefix(4))
+        if sound == "R", bank.count >= 7 {
+            // Additional initial R targets already used by Rory and the Rainbow.
+            let ribbon = StudioWord(word: "ribbon", emoji: "🎀")
+            let raccoon = StudioWord(word: "raccoon", emoji: "🦝")
+            let river = StudioWord(word: "river", emoji: "🏞️")
+            return [first, [bank[4], bank[5], bank[6], ribbon], [raccoon, river, bank[2], bank[3]]]
+        }
+        return [first, [bank[4], bank[5], bank[2], bank[3]]]
+    }
+
+    static func index(of item: StudioActivity) -> Int {
+        guard item.isOriginal, item.steps.count == 4 else { return 0 }
+        return groups(item.sound).firstIndex { $0.map(\.word) == item.steps.map(\.word) } ?? 0
+    }
+
+    // The active profile's shelf is newest first. No extra practice history,
+    // child identifier, or prompt has to be written to disk.
+    static func next(sound: String, saved: [StudioActivity], assignedWords: [String]) -> Int {
+        let sets = groups(sound)
+        guard let last = saved.first(where: { $0.isOriginal && $0.sound == sound && $0.steps.count == 4 }),
+              !sets.isEmpty else { return 0 }
+        let allowed = Set(assignedWords.map { $0.lowercased() })
+        let prior = index(of: last)
+        for offset in 1...sets.count {
+            let i = (prior + offset) % sets.count
+            if allowed.isEmpty || sets[i].allSatisfy({ allowed.contains($0.word) }) { return i }
+        }
+        // Games with custom lists take speech cues from the active plan.
+        // Book creation already requires the entire default bank to be allowed.
+        return 0
+    }
+
+    static func catalog(sound: String, set: Int) -> StudioCatalog? {
+        let base = StudioCatalog.shared
+        guard set != 0 else { return base }
+        let sets = groups(sound)
+        guard sets.indices.contains(set) else { return nil }
+        var words = base.words
+        words[sound] = sets[set]
+        return StudioCatalog(interests: base.interests, words: words)
+    }
+}
+
 struct StudioManuscript: Codable, Equatable {
     struct Page: Codable, Equatable { var text: String; var script: String }
     var title: String
@@ -505,6 +559,12 @@ enum StudioOriginal {
             cache[key]=runtime
             return runtime
         }
+        func catalog(_ sound: String, _ set: Int) -> JSValue? {
+            if set == 0 { return bank }
+            guard let value = StudioWordRotation.catalog(sound: sound, set: set),
+                  let object = StudioParser.object(value) else { return nil }
+            return JSValue(object: object, in: context)
+        }
         func invoke(_ method:String,_ arguments:[Any],board:Bool=false)->JSValue? {
             context.exception=nil
             let result=(board ? vm : library).invokeMethod(method,withArguments:arguments)
@@ -520,32 +580,38 @@ enum StudioOriginal {
         }
     }
     static func words(_ brief:StudioOriginalBrief)->[String] {
-        guard let b=StudioParser.object(brief),let r=Runtime.current else {return []}
-        return r.invoke("words",[b,r.bank])?.toArray() as? [String] ?? []
+        guard let b=StudioParser.object(brief),let r=Runtime.current,
+              let bank=r.catalog(brief.sound, brief.localSet) else {return []}
+        return r.invoke("words",[b,bank])?.toArray() as? [String] ?? []
     }
     static func request(_ brief:StudioOriginalBrief)->Request? {
-        guard let b=StudioParser.object(brief),let r=Runtime.current else {return nil}
-        return r.call("request",[b,r.bank])
+        guard let b=StudioParser.object(brief),let r=Runtime.current,
+              let bank=r.catalog(brief.sound, brief.localSet) else {return nil}
+        return r.call("request",[b,bank])
     }
     static func validate(_ brief:StudioOriginalBrief)->Bool {
-        guard let b=StudioParser.object(brief),let r=Runtime.current else {return false}
-        return r.invoke("validate",[b,r.bank])?.toBool() == true
+        guard let b=StudioParser.object(brief),let r=Runtime.current,
+              let bank=r.catalog(brief.sound, brief.localSet) else {return false}
+        return r.invoke("validate",[b,bank])?.toBool() == true
     }
     static func read(_ activity:StudioActivity)->Bool {
-        guard let obj=StudioParser.object(activity),let r=Runtime.current else {return false}
-        return r.invoke("read",[obj,r.bank])?.toBool() == true
+        guard let obj=StudioParser.object(activity),let r=Runtime.current,
+              let bank=r.catalog(activity.sound, StudioWordRotation.index(of: activity)) else {return false}
+        return r.invoke("read",[obj,bank])?.toBool() == true
     }
     static func manuscript(_ activity:StudioActivity)->StudioManuscript? {
         guard activity.isOriginal,read(activity),let obj=StudioParser.object(activity),let r=Runtime.current else {return nil}
         return r.call("manuscript",[obj])
     }
     static func replacing(_ page:StudioManuscript.Page,in brief:StudioOriginalBrief)->StudioManuscript? {
-        guard let b=StudioParser.object(brief),let p=StudioParser.object(page),let r=Runtime.current else {return nil}
-        return r.call("replacePage",[b,p,r.bank])
+        guard let b=StudioParser.object(brief),let p=StudioParser.object(page),let r=Runtime.current,
+              let bank=r.catalog(brief.sound, brief.localSet) else {return nil}
+        return r.call("replacePage",[b,p,bank])
     }
     static func compile(_ brief:StudioOriginalBrief,_ manuscript:StudioManuscript,id:String=UUID().uuidString.lowercased())->StudioActivity? {
-        guard let b=StudioParser.object(brief),let m=StudioParser.object(manuscript),let r=Runtime.current else {return nil}
-        return r.call("compile",[b,m,r.bank,id])
+        guard let b=StudioParser.object(brief),let m=StudioParser.object(manuscript),let r=Runtime.current,
+              let bank=r.catalog(brief.sound, brief.localSet) else {return nil}
+        return r.call("compile",[b,m,bank,id])
     }
     static func isSolvable(_ source: String) -> Bool {
         Runtime.current?.invoke("playability", [source], board:true)?

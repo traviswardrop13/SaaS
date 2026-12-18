@@ -55,9 +55,10 @@ import Combine
         let previous = base.flatMap { StudioOriginal.manuscript($0) }
         guard base == nil || previous != nil else { throw StudioOriginalFailure.response }
         guard previous?.containsProfile(privateLabel) != true else {throw StudioOriginalFailure.idea}
-        let input = StudioOriginalBrief(kind:base?.kind ?? kind, sound:chosen,
+        var input = StudioOriginalBrief(kind:base?.kind ?? kind, sound:chosen,
             length:base?.steps.count ?? length, idea:idea.trimmingCharacters(in:.whitespacesAndNewlines),
             previous:previous,pageIndex:revisionIndex)
+        if let base { input.localSet = StudioWordRotation.index(of: base) }
         guard StudioOriginal.validate(input) else { throw StudioOriginalFailure.idea }
         return input
     }

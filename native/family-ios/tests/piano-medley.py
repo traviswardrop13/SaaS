@@ -46,10 +46,10 @@ import CoreGraphics
             let start = normal.notes.first!.distance
             for _ in 0..<12 {
                 _ = normal.tick(1/60,layout:layout,power:.init(),accessible:false)
-                _ = eased.tick(1/60,layout:layout,power:.init(speed:0.75,revision:1,live:true,slowing:true),accessible:false)
+                _ = eased.tick(1/60,layout:layout,power:.init(speed:ArcadePace.slowedFraction,revision:1,live:true,slowing:true),accessible:false)
             }
             let ratio = (eased.notes[0].distance-start)/(normal.notes[0].distance-start)
-            precondition(abs(ratio - 0.75) < 0.001)
+            precondition(abs(ratio - 0.55) < 0.001)
             print("Mid-fall movement ratio",ratio)
             let snapshot = eased.notes[0].distance
             for _ in 0..<240 { _ = eased.tick(1/60,layout:layout,power:.init(speed:0),accessible:false) }

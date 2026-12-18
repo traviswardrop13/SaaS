@@ -27,6 +27,8 @@ parser.add_argument('--charge', type=int, choices=range(6), help='Render the six
 parser.add_argument('--powered', action='store_true', help='Show a speech-earned move and the active arcade effects')
 parser.add_argument('--simple', action='store_true', help='Use the younger story paths and motor settings')
 parser.add_argument('--only', nargs='+', help='Render only these board IDs, for example --only hoops soccer')
+parser.add_argument('--dino-find', type=int, choices=range(1, 9), help='Capture the find banner after brushing this many bones')
+parser.add_argument('--fruit-backdrop', choices=('orchard-game', 'fruit-market-v3'), help='Compare a bundled painting on the same board')
 parser.add_argument('--piano-seconds', type=float, default=0, help='Simulate the first few seconds of falling keys at 60 fps')
 parser.add_argument('--stage', type=int, choices=(1,2,3), default=1, help='Starting song for Tiles or stage for legacy Stack')
 args = parser.parse_args()
@@ -326,6 +328,8 @@ for name in boards:
     code = code.replace('ScrollView {', 'VerticalViewport {')
     code = code.replace('Slider(value:', 'SliderFrame(value:').replace('Stepper("Counterweights:', 'StepperFrame("Counterweights:')
     code = re.sub(r'Picker\("[^"]+", selection: \$(\w+)\) \{\s+ForEach\(names\.indices[^\n]+\s+\}\s+\.pickerStyle\(\.segmented\)', r'PickerFrame(names:names, selected:\1)', code)
+    if name == 'ArcadeChargeScene' and args.fruit_backdrop:
+        code = code.replace('/assets/crafted/fruit-market-v3.webp', f'/assets/crafted/{args.fruit_backdrop}.webp')
     if name == 'ArcadeRoundView' and args.piano_seconds:
         code = code.replace('_roll = State(initialValue: PianoRoll(song: song, stage: stage, level: level))', """
         var preview = PianoRoll(song: song, stage: stage, level: level)
@@ -404,6 +408,19 @@ private struct NativeTreasurePointerSurface: View {
             _ = dig.earnBrush()
             return dig
         }()''')
+        if args.dino_find:
+            code = code.replace('_ = dig.earnBrush()', f"""
+            precondition(dig.earnBrush())
+            for number in 1...{args.dino_find} {{
+                dig.accessibleBrush()
+                for _ in 0..<200 {{
+                    _ = dig.advanceExcavation(seconds: 1.0/60)
+                    if number == {args.dino_find} && dig.phase == .found && dig.phaseProgress >= 0.85 {{ break }}
+                    if dig.found == number && dig.phase == .ready {{ break }}
+                }}
+            }}
+            precondition(dig.phase == .found && dig.bonesDiscovered == {args.dino_find})
+            """)
         code = code.replace('NativeDinoDrawing.scene(motor,', 'var scaled = motor; scaled.resize(size); NativeDinoDrawing.scene(scaled,')
     if name == 'NativeFeedRound':
         code = between(code, '@StateObject private var model:', '    var body:', '''

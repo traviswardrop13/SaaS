@@ -17,7 +17,6 @@ struct StudioShelfItems {
     var stars: [String:Int] = [:]
     // Creation shortcuts only request the grown-ups check, never the editor or store.
     var create: (@MainActor (String) -> (@MainActor () -> Void)?)? = nil
-    var starter: (@MainActor (String, Int) -> (@MainActor () -> Void)?)? = nil
     var customize: (@MainActor (StudioCatalogSource) -> (@MainActor () -> Void)?)? = nil
     let open: @MainActor (StudioActivity) -> Void
 }
@@ -35,10 +34,6 @@ private enum StudioNewActivityKindKey: EnvironmentKey {
     static let defaultValue: String? = nil
 }
 
-private enum StudioStarterKey: EnvironmentKey {
-    static let defaultValue: String? = nil
-}
-
 private enum StudioEntryKey: EnvironmentKey {
     static let defaultValue: StudioEntry? = nil
 }
@@ -48,11 +43,6 @@ private enum StudioShelfKey: EnvironmentKey {
 }
 
 extension EnvironmentValues {
-    var studioStarter: String? {
-        get { self[StudioStarterKey.self] }
-        set { self[StudioStarterKey.self] = newValue }
-    }
-
     var studioNewActivityKind: String? {
         get { self[StudioNewActivityKindKey.self] }
         set { self[StudioNewActivityKindKey.self] = newValue }
@@ -73,75 +63,23 @@ extension EnvironmentValues {
     }
 }
 
-/// Keep the shelf controls in one row when they fit, including on an empty
-/// shelf. Never truncate the practice sound or shrink a button to make room.
-struct StudioCreateButton: ViewModifier {
-    let kind: String
-    @Environment(\.studioShelf) private var shelf
-
-    func body(content: Content) -> some View {
-        if let create = shelf?.create?(kind) {
-            let button = Button { create() } label: {
-                Label("Create", systemImage: "sparkles")
-                    .font(.system(.subheadline, design: .rounded).weight(.bold))
-                    .padding(.horizontal, 12)
-                    .frame(minHeight: 44)
-                    .modifier(EchoAction())
-            }
-            .buttonStyle(SonaPressStyle())
-            .accessibilityLabel(kind == "book" ? "Create a book" : "Create a game")
-            .accessibilityHint("Opens the grown-ups check for Sona Studio.")
-            .accessibilityIdentifier("studio-create-" + kind)
-            let stacked = VStack(alignment: .leading, spacing: 8) {
-                content
-                button
-            }
-            if #available(iOS 16, *) {
-                ViewThatFits(in: .horizontal) {
-                    HStack(spacing: 8) {
-                        content.fixedSize()
-                        Spacer(minLength: 0)
-                        button.fixedSize()
-                    }
-                    stacked
-                }
-            } else {
-                stacked
-            }
-        } else {
-            content
-        }
-    }
-}
-
-/// Keep the entire original card a single play target. The parent action has
-/// its own hit area and VoiceOver label, outside the play button's traits.
+/// A tap always opens the title. An adult can still remix an eligible title
+/// via its context menu or VoiceOver actions, behind the parent check.
 struct StudioCustomize: ViewModifier {
     let source: StudioCatalogSource
     let title: String
     @Environment(\.studioShelf) private var shelf
 
     func body(content: Content) -> some View {
-        VStack(alignment: .leading, spacing: 5) {
+        if let open = shelf?.customize?(source) {
             content
-            if let open = shelf?.customize?(source) {
-                Button { open() } label: {
-                    HStack(spacing: 5) {
-                        Image(systemName: "sparkles").accessibilityHidden(true)
-                        Text("Customize in Studio").fixedSize(horizontal: false, vertical: true)
-                    }
-                    .font(.system(.caption, design: .rounded).weight(.bold))
-                    .foregroundStyle(SonaPalette.ink)
-                    .padding(.horizontal, 7).padding(.vertical, 5)
-                    .frame(maxWidth: .infinity, minHeight: 44)
-                    .background(SonaPalette.teal.opacity(0.10), in: RoundedRectangle(cornerRadius: 15))
-                    .contentShape(Rectangle())
+                .contextMenu {
+                    Button(action: open) { Label("Customize in Studio", systemImage: "pencil") }
+                        .accessibilityIdentifier("customize-" + source.identifier)
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Customize \(title) in Studio")
-                .accessibilityHint("Opens the grown-ups check to make a separate version.")
-                .accessibilityIdentifier("customize-" + source.identifier)
-            }
+                .accessibilityAction(named: Text("Customize \(title) in Studio")) { open() }
+        } else {
+            content
         }
     }
 }

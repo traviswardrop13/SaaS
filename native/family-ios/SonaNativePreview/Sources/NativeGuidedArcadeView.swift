@@ -77,12 +77,16 @@ extension EnvironmentValues {
         return self.isCurrent() && self.canListen
     }, credit: { [weak self] saying in
         guard let self, self.state == .playing, self.isCurrent(), saying.gameID == self.game.shippingID,
-              self.seen[saying.gateID, default: 0] < saying.sequence else { return }
+              self.seen[saying.gateID, default: 0] < saying.sequence else { return false }
         self.seen[saying.gateID] = saying.sequence
-        guard try await self.credit(saying), self.isCurrent(), let ticket = self.ticket else { return }
+        guard try await self.credit(saying), self.isCurrent(), let ticket = self.ticket else { return false }
         self.liveReps += 1
         self.ledger.update(ticket, reps: self.total)
-        if self.state == .playing { self.pace.boost() }
+        guard self.state == .playing else { return false }
+        // A repeat refreshes the active boost without taking the mic away again.
+        let playCue = self.pace.remaining == 0
+        self.pace.boost()
+        return playCue
     })
 
     init(game: NativeGame, ledger: ArcadeLedger, isCurrent: @escaping () -> Bool,
@@ -331,10 +335,10 @@ extension EnvironmentValues {
                     if game != .dino { Text("Best ever · \(best)").font(.subheadline) }
                 }.padding(20).frame(maxWidth: .infinity)
                     .background(.white, in: RoundedRectangle(cornerRadius: 24))
-                if let ticket = run.ticket, let number = ticket.number {
-                    Text("Try \(number) of 2 · Best \(ledger.board(ticket.day).best(game.shippingID)) reps")
-                        .font(.headline)
-                } else {
+                if today.best(game.shippingID) > 0 {
+                    Text("Best today: \(today.best(game.shippingID))").font(.headline)
+                }
+                if run.ticket?.number == nil {
                     Text("Practice round · Your reps still count toward your streak.")
                 }
                 Button(left > 0 ? "Play again" : "Play for practice") { run.leave(onReplay) }
@@ -363,7 +367,6 @@ extension EnvironmentValues {
         if run.loadFailed || ear.phase == .unavailable { return "Retry microphone" }
         if run.state == .storyWon { return "Mission complete!" }
         if run.state == .ready { return mission == nil ? "Charged up! Make your first move." : "Make your first move!" }
-        if active { return dino ? "Big brush!" : "Slow motion!" }
         if ear.title.isEmpty || ear.phase != .listening { return "Getting ready…" }
         return dino ? "Say \(ear.title) to brush more" : "Say \(ear.title) to slow down"
     }
@@ -406,34 +409,85 @@ extension EnvironmentValues {
     }
 
     private var microphone: some View {
+        ArcadeVoiceStrip(
+            remaining: run.state == .playing ? run.pace.remaining : 0, dino: dino,
+            listening: ear.phase == .listening, reps: run.repCount(for: mission),
+            instruction: text, pause: run.pause,
+            retry: run.loadFailed || ear.phase == .unavailable ? {
+                if run.loadFailed { retry() } else { ear.retry() }
+            } : nil)
+    }
+}
+
+// Keep the celebration in the existing control area. A floating overlay
+// could hide an approaching obstacle, piano key or fruit.
+private struct ArcadeVoiceStrip: View {
+    let remaining: Double
+    let dino: Bool
+    let listening: Bool
+    let reps: Int
+    let instruction: String
+    let pause: () -> Void
+    let retry: (() -> Void)?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
         HStack(spacing: 10) {
-            Button(action: run.pause) {
+            Button(action: pause) {
                 Image(systemName: "pause.fill").frame(width: 44, height: 44)
                     .background(.white.opacity(0.18), in: Circle())
             }.accessibilityLabel("Pause game")
-            if run.loadFailed || ear.phase == .unavailable {
-                Button { if run.loadFailed { retry() } else { ear.retry() } } label: {
-                    Label(text, systemImage: "mic.slash.fill").frame(minHeight: 44)
+            if let retry {
+                Button(action: retry) {
+                    Label(instruction, systemImage: "mic.slash.fill").frame(minHeight: 44)
                 }
             } else {
-                Image(systemName: ear.phase == .listening ? "mic.fill" : "mic")
-                    .accessibilityLabel(ear.phase == .listening ? "Listening" : "Microphone idle")
-                VStack(alignment: .leading, spacing: 5) {
-                    Text(text).font(.system(.subheadline, design: .rounded).bold())
-                        .minimumScaleFactor(0.8).lineLimit(2)
-                    GeometryReader { g in
-                        Capsule().fill(.white.opacity(0.2))
-                            .overlay(alignment: .leading) {
-                                Capsule().fill(Color.yellow)
-                                    .frame(width: g.size.width * CGFloat(run.pace.remaining))
-                            }
-                    }.frame(height: 5).accessibilityHidden(true)
+                Image(systemName: listening ? "mic.fill" : "mic")
+                    .accessibilityLabel(listening ? "Listening" : "Microphone idle")
+                Group {
+                    if remaining > 0 {
+                        banner.transition(reduceMotion ? .identity : .scale(scale: 0.88).combined(with: .opacity))
+                    } else {
+                        Text(instruction).font(.system(.subheadline, design: .rounded).bold())
+                            .minimumScaleFactor(0.8).lineLimit(2)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
                 }
+                .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: remaining > 0)
             }
             Spacer(minLength: 0)
-            Text("\(run.repCount(for: mission))").monospacedDigit().font(.headline)
-                .accessibilityLabel("\(run.repCount(for: mission)) reps")
+            Text("\(reps)").monospacedDigit().font(.headline)
+                .accessibilityLabel("\(reps) reps")
         }
+    }
+
+    private var banner: some View {
+        let ink = Color(red: 0.16, green: 0.12, blue: 0.32)
+        return HStack(spacing: 7) {
+            Image(systemName: dino ? "paintbrush.fill" : "tortoise.fill")
+                .accessibilityHidden(true)
+            Text(dino ? "BIG BRUSH!" : "SLOW-MO!")
+                .font(.system(.title3, design: .rounded).weight(.black))
+                .minimumScaleFactor(0.65).lineLimit(1)
+        }
+        .foregroundStyle(ink)
+        .padding(.horizontal, 8).padding(.bottom, 5)
+        .frame(maxWidth: .infinity, minHeight: 44)
+        .background(Color(red: 1, green: 0.86, blue: 0.35))
+        .overlay(alignment: .bottom) {
+            GeometryReader { g in
+                Rectangle().fill(ink.opacity(0.15))
+                    .overlay(alignment: .leading) {
+                        Rectangle().fill(ink)
+                            .frame(width: g.size.width * CGFloat(remaining))
+                    }
+            }
+            .frame(height: 5)
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 12))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(dino ? "Big brush active" : "Slow motion active")
+        .accessibilityIdentifier("arcade-active-boost")
     }
 }
 

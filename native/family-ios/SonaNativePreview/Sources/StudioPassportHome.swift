@@ -48,7 +48,7 @@ extension EnvironmentValues {
     }
 }
 
-/// Reachable from the tab bar only while the active assignment permits at
+/// Reachable from the Games shelf only while the active assignment permits at
 /// least one shelf item. Replays go through the same guarded launch as Games
 /// and Books. Each separate copy of a game has an independent island.
 @MainActor struct StudioPassportHome: View {

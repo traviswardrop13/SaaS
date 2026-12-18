@@ -51,7 +51,10 @@ private typealias Ink = StudioEditorInk
     private var book: Bool { kind == "book" }
     private var editing: Bool { !project.busy && !dictation.busy }
     private var compatible: Bool {
-        choices.contains(sound) && focus.allowsCreation(kind:kind,sound:sound)
+        guard choices.contains(sound), focus.allowsCreation(kind:kind,sound:sound) else { return false }
+        // A previously saved book can predate a new homework word list.
+        if let draft, book, !focus.assignedWords.isEmpty { return focus.shows(draft) }
+        return true
     }
     // StoreKit and family grants are resolved in StudioPurchase. The local
     // simulator is allowed to build, but never has an online transaction.
@@ -110,7 +113,8 @@ private typealias Ink = StudioEditorInk
                 #endif
                 project.open(item, source:.manual, offlinePlan:draft.plan)
                 return project.current?.id==item.id
-            }, access:.init(sounds:games,books:books,profileLabel:privateLabel), initialSound:sound)
+            }, access:.init(sounds:games,books:books,profileLabel:privateLabel, saved:saved,
+                            assignedWords:focus.assignedWords), initialSound:sound)
             .id(owner.file)
         }
     }
@@ -219,7 +223,7 @@ private typealias Ink = StudioEditorInk
         }
         .privacySensitive()
         .sheet(item:$approval) { checked in
-            OriginalApproval(request:checked.request, paid:paid, onlineReady:purchase.onlineReady,
+            OriginalApproval(request:localBrief(checked.request), paid:paid, onlineReady:purchase.onlineReady && localBrief(checked.request).localSet == 0,
                              writeHere:localAction(checked.request), buildOffline:builderAction(checked.request),
                              offerTheme:checked.request.previous == nil && checked.request.idea == catalogSession?.start.idea,
                              cancel:{ approval=nil }) {
@@ -319,11 +323,6 @@ private typealias Ink = StudioEditorInk
     }
 
     private func select(kind newKind: String, sound newSound: String) {
-        let current = StudioCatalogIdeas.starters(kind:kind, sound:sound)
-        let revised = StudioCatalogIdeas.starters(kind:newKind, sound:newSound)
-        if let index = current.firstIndex(of: project.idea), revised.indices.contains(index) {
-            project.idea = revised[index]
-        }
         project.kind = newKind
         project.sound = newSound
         project.error = nil
@@ -359,7 +358,7 @@ private typealias Ink = StudioEditorInk
                     }
                 }.pickerStyle(.segmented)
             } else {
-                Label(book ? "4 pages per path" : "4 rounds", systemImage:"rectangle.stack")
+                Label(book ? "4 pages per path" : "A 4-step puzzle adventure", systemImage:"rectangle.stack")
                     .font(.subheadline.bold())
             }
             if book {
@@ -368,32 +367,6 @@ private typealias Ink = StudioEditorInk
                     .fixedSize(horizontal:false,vertical:true)
             }
         }.padding(14).background(.white,in:RoundedRectangle(cornerRadius:18))
-    }
-
-    private var suggestions: [(String,String)] {
-        if draft == nil {
-            if catalogSession != nil { return StudioCatalogIdeas.themes }
-            return StudioCatalogIdeas.starters(kind:kind,sound:sound).map { ($0,$0) }
-        }
-        if builderOnly {
-            return book ? [
-                ("New setting", "Take them to the snowy hills."),
-                ("New hero", "Make the hero a robot."),
-                ("Surprise", "Turn it into a party.")
-            ] : [
-                ("Change a move", "Make round two a tap."),
-                ("New hero", "Make the hero a robot."),
-                ("Easier", "Make it easier and use only taps.")
-            ]
-        }
-        return book ? [
-            ("New ending","Keep the beginning. Make the second ending funny and give the smallest character a surprise."),
-            ("Change the art","Keep the story, but turn the sky from daylight to sunset as the pages turn.")
-        ] : [
-            ("Change a rule","Now make the first tap light something up and the next move unlock a hidden passage."),
-            ("Add a twist","On the last round, make players put the pieces in reverse order."),
-            ("Easier","Keep the goal but make the objects bigger and use only taps.")
-        ]
     }
 
     @ViewBuilder private var scopePicker:some View {
@@ -435,51 +408,26 @@ private typealias Ink = StudioEditorInk
                 ideaField
             } else {
                 if draft == nil {
-                    Text("Longer projects need the online writer. Choose a length of 4 to create on this device.")
+                    Text("Choose a length of 4 to create on this device.")
                 } else if project.revisionIndex == nil && appleReady {
                     Text("Choose one \(book ? "page" : "round") above to change it with Apple Intelligence on this device.")
                 } else if project.revisionIndex != nil && project.versions.last?.offlinePlan != nil {
                     Text("Select Whole project to keep editing with the offline builder.")
                 } else {
-                    Text("Editing this draft needs the online writer. You can still review it or start a new project on this device.")
+                    Text("You can review this draft or start a new project on this device.")
                 }
-            }
-            if !purchase.onlineReady, purchase.transaction != nil {
-                Button("Check online availability") { Task { await purchase.refresh() } }
-                    .disabled(purchase.busy).frame(minHeight:44)
             }
         }.id("original-compose")
     }
 
+    private var example: String {
+        if draft != nil { return "Example: “Move the adventure to a castle.”" }
+        return book ? "Example: “A book about a puppy who solves a forest mystery.”"
+                    : "Example: “A dinosaur race with swipe puzzles.”"
+    }
+
     private var ideaField: some View {
         VStack(alignment:.leading,spacing:10) {
-            let examples = suggestions
-            if !examples.isEmpty {
-                ScrollView(.horizontal,showsIndicators:false) {
-                    HStack {
-                        ForEach(examples.indices,id:\.self) { i in
-                            Button {
-                                if let start = catalogSession?.start, draft == nil {
-                                    project.idea = start.themedIdea(examples[i].1, editing: project.idea,
-                                                                   themes: examples.map { $0.1 })
-                                } else {
-                                    project.idea = examples[i].1
-                                }
-                                project.error = nil
-                            } label: {
-                                Text(examples[i].0)
-                                    .multilineTextAlignment(.leading)
-                                    .frame(maxWidth: 215, alignment: .leading)
-                                    .fixedSize(horizontal:false, vertical:true)
-                                    .padding(.horizontal,12).padding(.vertical,8).frame(minHeight:44)
-                                    .background(Ink.mint, in:RoundedRectangle(cornerRadius:16))
-                            }
-                            .font(.subheadline.bold()).buttonStyle(.plain)
-                            .accessibilityHint("Puts an editable suggestion in the message box.")
-                        }
-                    }
-                }.disabled(!editing)
-            }
             VStack(spacing:2) {
                 ZStack(alignment:.topLeading) {
                     TextEditor(text:$project.idea)
@@ -502,9 +450,7 @@ private typealias Ink = StudioEditorInk
                             else {
                                 dictation.start { words in
                                     if words.isEmpty { project.error="I couldn’t hear that. Try again or type the idea." }
-                                    else if draft == nil && catalogSession == nil && examples.contains(where: { $0.1 == project.idea }) {
-                                        project.idea = words
-                                    } else { project.idea += (project.idea.isEmpty ? "" : " ") + words }
+                                    else { project.idea += (project.idea.isEmpty ? "" : " ") + words }
                                 }
                             }
                         } label: {
@@ -514,6 +460,12 @@ private typealias Ink = StudioEditorInk
                         }.accessibilityLabel(dictation.busy ? "Stop dictation" : "Dictate on this device")
                             .accessibilityIdentifier("original-dictate")
                     }
+                    if !dictation.available && !dictation.busy && !typing {
+                        Button { typing = true } label: {
+                            Label("Type", systemImage:"pencil").frame(minHeight:44)
+                        }.font(.callout.bold()).accessibilityLabel("Type your idea")
+                        .disabled(!editing)
+                    }
                     if typing { Button("Done") { typing=false }.frame(minHeight:44) }
                     Spacer()
                     Text("\(project.idea.utf16.count) / 600").font(.footnote.monospacedDigit())
@@ -522,6 +474,10 @@ private typealias Ink = StudioEditorInk
             }
             .padding(12).background(.white,in:RoundedRectangle(cornerRadius:18))
             .overlay(RoundedRectangle(cornerRadius:18).stroke(typing ? Ink.teal : Ink.line,lineWidth:1.5))
+            Text(example)
+                .font(.subheadline).foregroundStyle(Ink.muted)
+                .fixedSize(horizontal:false,vertical:true)
+                .accessibilityIdentifier("original-example")
             Label("Use imaginary characters. Leave out names, locations, health details and contact information.",systemImage:"lock.fill")
                 .font(.footnote).foregroundStyle(Ink.muted).fixedSize(horizontal:false,vertical:true)
             Button {
@@ -613,7 +569,12 @@ private typealias Ink = StudioEditorInk
             Text(verbatim:item.title).font(.system(.title2,design:.rounded).weight(.heavy))
                 .accessibilityAddTraits(.isHeader)
                 .fixedSize(horizontal:false,vertical:true)
-            Text("Preview each \(book ? "page on both paths" : "round") before saving. No microphone or practice credit.")
+            if item.play == "script" {
+                Text("A \(item.steps.count)-step puzzle adventure").font(.headline)
+                Text("Your child solves one puzzle per step, with speech practice along the way.")
+                    .font(.subheadline).fixedSize(horizontal:false,vertical:true)
+            }
+            Text("Preview each \(book ? "page on both paths" : "puzzle") before saving. No microphone or practice credit.")
                 .font(.subheadline).fixedSize(horizontal:false,vertical:true)
         }.disabled(!editing)
     }
@@ -687,12 +648,20 @@ private typealias Ink = StudioEditorInk
         #endif
     }
 
+    private func localBrief(_ brief: StudioOriginalBrief) -> StudioOriginalBrief {
+        guard brief.previous == nil, brief.length == 4 else { return brief }
+        var result = brief
+        result.localSet = StudioWordRotation.next(sound:brief.sound, saved:saved, assignedWords:focus.assignedWords)
+        return result
+    }
+
     private func send(_ brief:StudioOriginalBrief, using writer: Writer, fallbackTheme: String? = nil) {
         typing=false
+        let writing = writer == .online ? brief : localBrief(brief)
         let proof = writer == .online ? purchase.transaction : nil
         let session = project.tokenForReset
         guard paid, editing, catalogSession?.isCurrent() != false,
-              writer != .online || (purchase.onlineReady && proof != nil),
+              writer != .online || (purchase.onlineReady && proof != nil && brief.localSet == 0),
               (try? project.proposal(defaultSound:defaultSound,choices:choices,privateLabel:privateLabel)) == brief,
               compatible, saved.count<16 else {
             project.error = paid ? StudioFailure.changed.localizedDescription : StudioFailure.subscription.localizedDescription
@@ -728,7 +697,7 @@ private typealias Ink = StudioEditorInk
                     #if (DEBUG && !SONA_STUDIO_SALES) || (SONA_STUDIO && SONA_STUDIO_SALES && SONA_STUDIO_JOURNEYS)
                     let access = StudioImagineAccess(sounds: [brief.sound], books: book ? [brief.sound] : [],
                                                      profileLabel: privateLabel)
-                    let built = try await access.build(brief, prior: project.versions.last?.offlinePlan,
+                    let built = try await access.build(writing, prior: project.versions.last?.offlinePlan,
                                                        fallbackTheme:fallbackTheme)
                     activity = built.item
                     offlinePlan = built.plan
@@ -737,7 +706,7 @@ private typealias Ink = StudioEditorInk
                     #endif
                 case .apple:
                     #if (DEBUG && !SONA_STUDIO_SALES) || (SONA_STUDIO && SONA_STUDIO_SALES && SONA_STUDIO_JOURNEYS)
-                    activity = try await StudioJourneyLocalWriter.make(brief, privateLabel: privateLabel)
+                    activity = try await StudioJourneyLocalWriter.make(writing, privateLabel: privateLabel)
                     #else
                     throw StudioOriginalFailure.disabled
                     #endif
@@ -758,7 +727,7 @@ private typealias Ink = StudioEditorInk
                 guard (try? project.proposal(defaultSound: defaultSound, choices: choices, privateLabel: privateLabel)) == brief
                 else { throw StudioFailure.changed }
                 guard catalogSession?.isCurrent() != false else { throw StudioFailure.changed }
-                try project.accept(activity, for: brief, privateLabel: privateLabel, usage: usage, offlinePlan: offlinePlan)
+                try project.accept(activity, for: writing, privateLabel: privateLabel, usage: usage, offlinePlan: offlinePlan)
             } catch {
                 if case StudioFailure.subscription = error { await purchase.refresh() }
                 throw error
@@ -799,7 +768,7 @@ private struct OriginalApproval: View {
                     let words = StudioOriginal.words(request)
                     if !words.isEmpty {
                         Text("Practice words").font(.headline)
-                        Text(words.joined(separator:"  ·  "))
+                        Text(words.prefix(request.length).joined(separator:"  ·  "))
                     }
                     if let previous = request.previous {
                         DisclosureGroup("Include “\(previous.title)” for revision") {
@@ -822,14 +791,14 @@ private struct OriginalApproval: View {
                             Button(request.previous == nil ? "Create on this device" : "Revise on this device", action: writeHere)
                                 .buttonStyle(StudioAction(fullWidth:true))
                                 .accessibilityIdentifier("original-on-device")
-                            Text("Apple Intelligence writes on this device. Your idea stays here and uses no online creation allowance.")
+                            Text("Apple Intelligence writes on this device. Your idea stays here.")
                                 .font(.footnote).foregroundStyle(Ink.muted)
                             Divider()
                         }
                         if onlineReady {
                             online
                         } else if buildOffline == nil && writeHere == nil {
-                            Label("The online writer isn’t available right now. Go back to keep editing.", systemImage:"wifi.slash")
+                            Label("Go back to keep editing.", systemImage:"pencil")
                         }
                         if let buildOffline {
                             if onlineReady { Divider() }

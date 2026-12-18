@@ -72,7 +72,7 @@ import SonaFamilyMigration
                         .padding(.horizontal, compact ? 22 : 24)
                         .padding(.top, draft.step == .name ? 8 : 16)
                         .padding(.bottom, 12)
-                        .frame(minHeight: draft.step == .welcome ? available.size.height : 0)
+                        .frame(minHeight: draft.step == .welcome || draft.step == .rachel ? available.size.height : 0)
                     }
                 }
                 .id(draft.step)
@@ -149,7 +149,7 @@ import SonaFamilyMigration
                     .accessibilityLabel("Back").accessibilityIdentifier("setup-back")
                     .disabled(pageBlocked)
                 }
-                if questionProgress == nil {
+                if questionProgress == nil && draft.step != .rachel {
                     Text("Sona").font(.system(.title, design: .rounded).weight(.heavy))
                         .tracking(-0.6)
                 }
@@ -191,7 +191,7 @@ import SonaFamilyMigration
         case .interests:
             interestPage
         case .rachel:
-            NativeSetupRachelView().padding(.top, 6)
+            NativeSetupRachelView(compact: compact)
         case .therapy:
             heading("Is \(displayName) in speech therapy?").privacySensitive()
             Text("Your answer stays on this phone.").foregroundStyle(NativeSetupArtworkStyle.muted)
@@ -232,7 +232,7 @@ import SonaFamilyMigration
             }
             Text("Sona practices — it doesn't test or diagnose.").font(.footnote).foregroundStyle(NativeSetupArtworkStyle.muted)
         case .demo:
-            NativeSetupDemoView(kind: .fruit, compact: compact, previewTarget: previewTarget)
+            NativeSetupDemoView(kind: .fruit, compact: compact)
         case .minutes:
             heading("How long each day?")
             ForEach([3, 5, 10], id: \.self) { minutes in

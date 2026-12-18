@@ -94,7 +94,7 @@ struct NativeSetupDemoView: View {
                     if previewTarget != nil {
                         FruitOrchardBackdrop()
                     } else if kind == .fruit {
-                        Image("customize-jungle").resizable().scaledToFill()
+                        NativeSetupArtworkImage(path: "/assets/crafted/fruit-market-v3.webp", contentMode: .fill)
                     } else {
                         NativeSetupArtworkImage(path: "/assets/crafted/piano-stage-v2.webp", contentMode: .fill)
                     }

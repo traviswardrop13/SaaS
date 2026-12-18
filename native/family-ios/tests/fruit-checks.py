@@ -42,12 +42,12 @@ extension FruitSliceScene {
         precondition(spy.row == 1 && childNode(withName:"swipe-guide") == nil)
 
         throwFruit(gold:true)
-        let slow = NativeArcadePowerEffect(speed:0.75,revision:1,live:true,slowing:true)
+        let slow = NativeArcadePowerEffect(speed:ArcadePace.slowedFraction,revision:1,live:true,slowing:true)
         spawnTime = 10
         setPower(slow)
         update(0)
         update(0.1)
-        precondition(abs(fruit[0].age - 0.075) < 0.001 && abs(spawnTime - 9.925) < 0.001)
+        precondition(abs(fruit[0].age - 0.055) < 0.001 && abs(spawnTime - 9.945) < 0.001)
         let airborne = fruit[0].node.position
         setPower(.init(speed:0,live:true))
         update(15)

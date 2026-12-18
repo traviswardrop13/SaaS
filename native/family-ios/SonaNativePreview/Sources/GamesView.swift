@@ -57,7 +57,7 @@ enum NativeGame: String, CaseIterable, Identifiable {
         case .stack: "Drop the blocks to build a tower."
         case .sprint: "Switch lanes to catch stars."
         case .glide: "Tap to fly through the gaps."
-        case .rise: "Drag the shield to protect your balloon."
+        case .rise: "Tap or drag to protect your balloon."
         case .hoops: "Swipe the ball toward the hoop."
         case .soccer: "Swipe past the keeper to score."
         case .dino: "Brush away the sand to find bones."
@@ -95,6 +95,7 @@ struct GamesView: View {
     var preferredGameIDs: Set<String> = []
     var foundStories: [NativeAdventure] = []
     var onReplayStory: (NativeAdventure) -> Void = { _ in }
+    var onWorld: (() -> Void)? = nil
     let onPlay: (NativeGame) -> Void
 
     @Environment(\.arcadeGameCards) private var levelCards
@@ -141,6 +142,20 @@ struct GamesView: View {
                     }
                 }
 
+                if let onWorld {
+                    Button(action: onWorld) {
+                        HStack {
+                            Label("My world", systemImage: "globe.americas.fill")
+                            Spacer()
+                            Image(systemName: "chevron.right").accessibilityHidden(true)
+                        }
+                        .font(.system(.headline, design: .rounded).bold())
+                        .padding(.horizontal).frame(minHeight: 50)
+                        .background(SonaPalette.lavender, in: RoundedRectangle(cornerRadius: 18))
+                    }
+                    .buttonStyle(SonaPressStyle())
+                    .accessibilityIdentifier("games-my-world")
+                }
                 DailyArcadeTile()
 
                 if showPowers && !games.isEmpty {
@@ -156,9 +171,6 @@ struct GamesView: View {
                         filterButton("No rush", showsGentle: true)
                     }
                 }
-                #if DEBUG || SONA_STUDIO
-                .modifier(StudioCreateButton(kind: "game"))
-                #endif
 
                 if games.isEmpty {
                     Text("Your assigned games aren’t available in this version. Ask your speech therapist to choose a new game.")

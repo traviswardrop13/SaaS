@@ -28,8 +28,20 @@ struct SetupPreviewChecks {
         precondition(NativeSetupDemoCopy.target(draft: draft, form: form) == "the voiced TH sound in “mother”")
         draft.chooseAllSounds()
         precondition(NativeSetupDemoCopy.target(draft: draft, form: form) == "a practice sound")
-        precondition(draft.next(in: form) && draft.step == .rachel)
         precondition(draft.next(in: form) && draft.step == .minutes)
+
+        var comparison = NativeSetupDemoSession(kind: .fruit)
+        comparison.reconfigure(kind: .fruit, now: 0, foreground: true, reducedMotion: false)
+        comparison.resize(CGSize(width: 354, height: 340))
+        for frame in 0...16 { comparison.advance(now: Double(frame) / 30) }
+        precondition(!comparison.fruit.fruits.isEmpty && comparison.clock.phase == .normal)
+        comparison.advance(now: 2.1)
+        precondition(comparison.clock.phase == .afterPractice)
+        comparison.select(.normal, now: 2.2)
+        comparison.reducedMotion(true, now: 2.3)
+        comparison.select(.afterPractice, now: 2.4)
+        comparison.advance(now: 10)
+        precondition(comparison.clock.phase == .afterPractice && !comparison.clock.isAnimating)
 
         var preview = NativeSetupDemoSession(kind: .fruit)
         preview.reconfigure(kind: .fruit, now: 0, foreground: true, reducedMotion: false, interactive: true)
@@ -49,9 +61,11 @@ struct SetupPreviewChecks {
         precondition(preview.fruit.time < normal.fruit.time)
         precondition((preview.previewPace?.remaining ?? 0) > 0)
         for n in 31...165 { preview.advance(now: 3 + Double(n) / 30) }
+        precondition(preview.clock.phase == .afterPractice && preview.previewPace?.help == 1)
+        for n in 166...216 { preview.advance(now: 3 + Double(n) / 30) }
         precondition(preview.clock.phase == .normal && preview.previewPace?.remaining == 0)
-        preview.select(.afterPractice, now: 9)
-        preview.foreground(false, now: 9.1)
+        preview.select(.afterPractice, now: 11)
+        preview.foreground(false, now: 11.1)
         preview.advance(now: 99)
         precondition(!preview.clock.isAnimating && preview.fruit.fruits.isEmpty)
         preview.foreground(true, now: 100)

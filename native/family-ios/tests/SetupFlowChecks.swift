@@ -19,8 +19,8 @@ struct SetupFlowChecks {
         let form = family(), ordinary = form.order
         let keys = ["name", "interests", "therapy", "sounds", "minutes"]
         check(ordinary.filter(\.isQuestion).map(\.rawValue) == keys, "five questions before the first plan")
-        check(ordinary == [.welcome, .name, .interests, .therapy, .sounds, .demo,
-                           .rachel, .minutes, .ready], "meet Rachel after the demo and before daily minutes")
+        check(ordinary == [.welcome, .name, .rachel, .interests, .therapy, .sounds, .demo,
+                           .minutes, .ready], "Rachel follows the name, demo follows sounds and plan precedes store")
         check(family(sales: false).order == ordinary, "household questions do not depend on sale capability")
         check(family(updates: true).order.suffix(2) == [.updates, .ready], "weekly email consent outside quiz count")
         check(form.orderedSteps(reminderEligible: true).last == .reminder, "trial reminder requires separate eligibility")
@@ -28,7 +28,7 @@ struct SetupFlowChecks {
         check(family(sales: false, login: false, asks: false, clinician: true).order == [.welcome,.name,.sounds,.ready], "clinician path")
         check(family(sales: false, login: false, asks: false, rewalk: true).order == [.welcome,.name,.sounds,.ready], "rewalk path")
         check(family(sales: false, login: false, asks: false).order == [.welcome,.name,.sounds,.ready], "additional child path")
-        check(family(login: false).order == [.welcome,.name,.sounds,.rachel,.minutes,.ready], "verified family retains legacy sales sequence")
+        check(family(login: false).order == [.welcome,.name,.rachel,.sounds,.minutes,.ready], "verified family sees Rachel right after the name")
     }
 
     static func checkWalking() {
@@ -38,7 +38,11 @@ struct SetupFlowChecks {
         d.name = "  "
         check(!d.next(in: form), "trimmed required nickname")
         d.name = "James"; d.selectAge("6")
-        check(d.next(in: form) && d.step == .interests, "interest follows nickname")
+        check(d.next(in: form) && d.step == .rachel, "Rachel follows nickname")
+        check(d.normalized(in: form) == d, "resuming Rachel does not require answering later questions")
+        check(d.back(in: form) && d.step == .name && d.name == "James" && d.age == "6", "back from Rachel preserves name and age")
+        check(d.next(in: form) && d.next(in: form) && d.step == .interests, "interests follow Rachel")
+        check(d.back(in: form) && d.step == .rachel && d.next(in: form), "back from interests returns to Rachel")
         check(!d.next(in: form), "pick an interest or explicitly skip")
         d.interests = ["music"]
         check(d.next(in: form) && d.step == .therapy && d.back(in: form) && d.interests == ["music"], "back keeps interest")
@@ -46,10 +50,7 @@ struct SetupFlowChecks {
         check(d.skipCurrent(in: form) && d.step == .sounds, "therapy optional")
         check(!d.skipCurrent(in: form) && !d.next(in: form), "sound or unsure required")
         d.chooseAllSounds(); check(d.next(in: form) && d.step == .demo, "unsure accepted")
-        check(d.next(in: form) && d.step == .rachel, "meet Rachel after the demo")
-        check(d.back(in: form) && d.step == .demo && d.next(in: form), "Rachel returns to the demo")
-        check(d.next(in: form) && d.step == .minutes, "daily minutes follow Rachel")
-        check(d.back(in: form) && d.step == .rachel && d.next(in: form), "daily minutes return to Rachel")
+        check(d.next(in: form) && d.step == .minutes, "demo leads directly to length without a format or time question")
         check(d.minutes == nil && d.skipCurrent(in: form) && d.step == .ready, "skip minutes and see the plan")
         check(d.back(in: form) && d.step == .minutes, "the plan returns to the last quiz question")
     }
@@ -100,7 +101,7 @@ struct SetupFlowChecks {
         held["step"] = "rachel"
         let intro = try decode(held).normalized(in: f)
         check(intro.step == .rachel && intro.focusSounds == d.focusSounds && intro.interests == d.interests,
-              "resume Rachel’s slide with the family's answers intact")
+              "resume Rachel with existing answers intact")
         for alias in ["buddy","piano","reel"] {
             held["step"] = alias
             let restored = try decode(held).normalized(in: f)

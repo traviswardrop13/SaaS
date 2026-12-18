@@ -40,7 +40,10 @@ support = ('import AppKit\nimport SpriteKit\nimport SwiftUI\n' +
            src('PianoSound') +
            src('HomeView').split('struct HomeView:')[0].replace('import UIKit', '') +
            part(src('ArcadeRoundView'), 'private struct GuidedReplayKey:', 'struct RoundActionStyle:') +
+           src('NativeArcadeRun') +
+           part(src('NativeGuidedArcadeView'), 'private struct ArcadeVoiceStrip:', 'private struct GuidedArcadeRestoredLivesKey:') +
            src('NativeArcadePowerBoard') + src('NativeArcadeDifficulty') + src('NativeArcadeMotionClock'))
+support = support.replace('Image(uiImage:', 'Image(nsImage:')
 scene = (src('FruitSliceView').replace('import UIKit', '')
          .replace('override func didMove(to view: SKView)', 'func prepareFrame()')
          .replace('override func touches', 'func touches')
@@ -58,12 +61,15 @@ capture = r'''
 }
 
 extension FruitSliceScene {
-    @MainActor func playSample(trio: Bool) {
+    @MainActor func playSample(trio: Bool) -> ArcadePace {
+        var pace = ArcadePace()
         let sample = trio ? 35 : 4
         accessibleSlice()
         for frame in 0...(sample * 120) {
             if tosses == sample {
-                setPower(.init(speed:0.75,revision:1,live:true,slowing:true))
+                pace.advance(to: Double(frame) / 60, active: true)
+                if !power.slowing { pace.boost() }
+                setPower(.init(speed:pace.speed,revision:1,live:true,slowing:true))
             }
             update(Double(frame)/60)
             let age = fruit.first?.age ?? 0
@@ -73,7 +79,8 @@ extension FruitSliceScene {
         for node in children where node.hasActions() && !fruit.contains(where: { $0.node === node }) {
             node.removeFromParent()
         }
-        precondition(fruit.count == (trio ? 3 : 2) && power.slowing)
+        precondition(fruit.count == (trio ? 3 : 2) && power.slowing && pace.help == 1)
+        return pace
     }
 }
 
@@ -84,9 +91,15 @@ extension FruitSliceView {
         let height: CGFloat = width == 320 ? 510 : (width == 390 ? 755 : 810)
         board.size = CGSize(width:width, height:height)
         board.prepareFrame()
-        board.playSample(trio: CommandLine.arguments[4] == "3")
+        let pace = board.playSample(trio: CommandLine.arguments[4] == "3")
         await Task.yield()
-        let view = self.frame(width:width, height:height)
+        let view = VStack(spacing:0) {
+            self.frame(width:width, height:height)
+            ArcadeVoiceStrip(remaining: pace.remaining, dino:false, listening:true, reps:6,
+                instruction:"", pause:{}, retry:nil)
+                .padding(.horizontal,14).padding(.vertical,6).foregroundStyle(.white)
+                .background(Color(red: 0.01, green: 0.39, blue: 0.39))
+        }.frame(width:width)
             .environment(\.colorScheme,.light).environment(\.scenePhase,.active)
             .environment(\.dynamicTypeSize,.large).buttonStyle(.plain)
             .progressViewStyle(RenderedProgress())

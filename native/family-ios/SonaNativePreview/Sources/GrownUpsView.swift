@@ -137,7 +137,8 @@ struct GrownUpsView: View {
                 .accessibilityIdentifier("grownups-progress")
                 divider
                 NavigationLink { soundPage } label: {
-                    FamilySettingsRow(title: "Practice sounds", symbol: "waveform", tint: GrownUpsPalette.blue, value: soundValue, locked: !assignedSounds.isEmpty)
+                    FamilySettingsRow(title: "Practice sounds", symbol: "waveform", tint: GrownUpsPalette.blue,
+                                      subtitle: dailyGoalLine, value: soundValue, locked: !assignedSounds.isEmpty)
                 }
                 .accessibilityHint(assignedSounds.isEmpty ? "" : "Set by the speech therapist’s homework.")
                 .accessibilityIdentifier("grownups-sounds")
@@ -300,6 +301,12 @@ struct GrownUpsView: View {
     }
 
     private func soundLabel(_ sound: String) -> String { sound == "THV" ? "TH (voiced)" : sound }
+
+    private var dailyGoalLine: String? {
+        guard let goal = practice?.goal, goal.goal > 0 else { return nil }
+        let focus = displayedSound.isEmpty ? "Today" : "Today · " + soundLabel(displayedSound)
+        return "\(focus) · \(goal.n) of \(goal.goal) reps"
+    }
 
     private var soundValue: String {
         if !assignedSounds.isEmpty { return assignedSounds.map(soundLabel).joined(separator: ", ") }

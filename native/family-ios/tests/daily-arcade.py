@@ -12,14 +12,25 @@ with tempfile.TemporaryDirectory() as temp:
 @main struct TestDaily {
     static func main() throws {
         for hz in [30, 60, 120] {
+            var early = ArcadePace()
+            early.advance(to:0,active:true)
+            early.boost()
+            early.advance(to:0.2,active:true)
+            precondition(abs(early.speed - 0.496) < 0.002, "Slow down from the first move")
             var pace = ArcadePace()
             var distance = 0.0
             for frame in 0...180*hz {
                 let t = Double(frame)/Double(hz)
                 pace.advance(to:t, active:true)
                 if frame == 30*hz || frame == 31*hz { pace.boost() }
-                if frame == 32*hz { precondition(pace.speed < 0.9 && pace.speed >= 0.7) }
-                if frame == 37*hz { precondition(pace.speed > 1.18 && pace.help == 0) }
+                if (32*hz...37*hz).contains(frame) {
+                    let normal = 0.90 + 0.70 * (1 - exp(-t / 65))
+                    let gentle = 0.90 + 0.34 * (1 - exp(-t / 85))
+                    precondition(abs(pace.speed / normal - 0.55) < 0.0001, "Spoken rep should set 55% speed for six seconds")
+                    precondition(abs(pace.speed(gentle:true) / gentle - 0.55) < 0.0001)
+                }
+                if frame == 37*hz + hz/2 { precondition(abs(pace.help - 0.5) < 0.001) }
+                if frame == 38*hz { precondition(pace.speed > 1.18 && pace.help == 0 && pace.remaining == 0) }
                 if frame == 60*hz { precondition(abs(pace.speed - 1.322) < 0.01) }
                 distance += pace.speed / Double(hz)
             }

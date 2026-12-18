@@ -39,7 +39,7 @@ enum StudioJourneyLocalWriter {
     let purchase = Access()
     var approval: Int? = nil, typing = false, sending = false, onDevice = false
     var saved = [StudioActivity]()
-    let focus = StudioFocus(sound:"R",position:"i",assignedWords:[])
+    var focus = StudioFocus(sound:"R",position:"i",assignedWords:[])
     let dictation = (busy:false, running:false)
     var checked = 0
     func checkSound(_ word:String) async throws -> Bool { checked += 1; return word == "R" }
@@ -47,6 +47,41 @@ enum StudioJourneyLocalWriter {
         fatalError("A local action sent a request")
     }
 ''' + between('private enum Writer', '    #if (DEBUG && !SONA_STUDIO_SALES) || (SONA_STUDIO && SONA_STUDIO_SALES && SONA_STUDIO_JOURNEYS)\n    private func imagine') + between('private var primaryWriter:', 'private var primaryTitle:') + between('private func localAction(', '\n}\n\n/// An explicit last look').replace('project.run {','project.run { [self] in').replace('return { theme in','return { [self] theme in').replace('return {\n','return { [self] in\n') + r'''
+    static func checkVariety() async throws {
+        var words = Set<String>()
+        var history = [StudioActivity]()
+        let builder = StudioImagineAccess(sounds:["R"], books:["R"], profileLabel:"SampleChild")
+        for i in 0..<5 {
+            let host = Host() // A new editor session, same profile's saved activities.
+            host.saved = history
+            host.project.kind = i.isMultiple(of:2) ? "game" : "book"
+            host.project.idea = i.isMultiple(of:2) ? "A dinosaur race with swipe puzzles." : "A book about a puppy who solves a forest mystery."
+            let request = try host.project.proposal(defaultSound:"R", choices:["R"], privateLabel:host.privateLabel)
+            host.builderAction(request)!(nil)
+            while host.project.busy { try await Task.sleep(nanoseconds:1_000_000) }
+            guard let draft=host.project.current, draft.isValid, !host.project.reviewed else {
+                print("FAIL no valid draft",host.project.error ?? ""); exit(1)
+            }
+            guard builder.checkedPlan(host.project.versions.last?.offlinePlan, for:draft) != nil else {
+                print("FAIL could not reopen rotated draft"); exit(1)
+            }
+            let terms=draft.steps.map(\.word)
+            if i == 1 {
+                let original = StudioCatalog.shared.words["R"]!.map(\.word)
+                host.focus = StudioFocus(sound:"R",position:"i",assignedWords:original)
+                precondition(!host.compatible, "A new list must block editing or saving an ineligible book")
+                let request = StudioOriginalBrief(kind:"book", sound:"R", length:4, idea:"A forest mystery.")
+                precondition(host.localBrief(request).localSet == 0)
+            }
+            if let last=history.first, Set(last.steps.map(\.word)) == Set(terms) {
+                print("FAIL consecutive drafts repeated", terms); exit(1)
+            }
+            words.formUnion(terms)
+            history.insert(draft, at:0)
+        }
+        guard words.count >= 10 else { print("FAIL five R drafts had",words.count,"distinct words");exit(1) }
+        print("PASS five R creations used",words.count,"different words")
+    }
     func check(_ format: String) async throws {
         project.kind = format
         project.idea = "A dinosaur and robot race through space."
@@ -116,6 +151,7 @@ enum StudioJourneyLocalWriter {
 }
 @main enum Main {
     @MainActor static func main() async throws {
+        try await Host.checkVariety()
         for kind in ["game","book"] { try await Host().check(kind) }
         print("PASS primary editor creates and revises both formats offline, checks Premium, prompt identity and writer availability")
     }

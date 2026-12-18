@@ -219,15 +219,19 @@ func sprite(named: String) -> SKSpriteNode { SKSpriteNode(color: .white, size: .
         check(ending.hearts == 0 && ending.progress == 0, "Flappy Glide: a loss must freeze scoring")
         let edge = FlyingScene(game: .rise)
         edge.start(hearts: 3)
-        edge.shield.position = CGPoint(x: 36, y: 420)
+        let touch = UITouch()
+        touch.point = CGPoint(x: 36, y: 420)
+        edge.touchesBegan([touch], with: nil)
+        // A new block falls onto an already parked shield.
         edge.addBlock()
         edge.blocks[0].node.position = edge.shield.position
-        let touch = UITouch()
-        touch.point = CGPoint(x: 100, y: 410)
-        edge.touchesBegan([touch], with: nil)
         touch.point.x -= 30
         edge.touchesMoved([touch], with: nil)
-        check(edge.progress == 0, "Rise Up: dragging outward at the edge credited a stationary shield")
+        check(edge.shield.position.x == 36 && edge.progress == 0, "Rise Up: dragging outward at the edge credited a stationary shield")
+        edge.touchesEnded([touch], with: nil)
+        edge.touchesBegan([touch], with: nil)
+        check(edge.progress == 1, "Rise Up: a deliberate second tap should clear the block at the edge")
+        edge.touchesEnded([touch], with: nil)
         let pair = FlyingScene(game: .rise)
         pair.record = NativeArcadeRoundRecord()
         pair.start(hearts: 3)
@@ -242,19 +246,22 @@ func sprite(named: String) -> SKSpriteNode { SKSpriteNode(color: .white, size: .
         for size in [CGSize(width: 320, height: 568), CGSize(width: 390, height: 844), CGSize(width: 1024, height: 1366)] {
             flyAndClimb(size)
         }
-        print("Flappy Glide and Rise Up · 27 flights and 27 climbs, frozen loss, shield edges and no double count")
+        print("Flappy Glide and Rise Up · 36 flights and 36 climbs, frozen loss, shield edges and no double count")
     }
 
     static func flyAndClimb(_ size: CGSize) {
         for level in 1...3 {
-            for speed in [0.75, 1.0, 1.6] {
+            for speed in [ArcadePace.slowedFraction, 0.75, 1.0, 1.6] {
                 let flight = FlyingScene(game: .glide)
                 flight.size = size
                 flight.start(hearts: 3)
                 flight.level = level; flight.power = .init(speed: speed, live: true)
                 var wins = 0
                 flight.onStop = { wins += 1 }
-                for frame in 0..<5000 where flight.playing {
+                // Compare at least the same distance as the original 0.75× run,
+                // even when an iPad-sized board is held in slow motion throughout.
+                let frames = Int(ceil(5000 * max(1, 0.75 / speed)))
+                for frame in 0..<frames where flight.playing {
                     // Only legal taps steer the balloon. Gravity, speed,
                     // gap placement, collisions and scoring are production code.
                     let middle = flight.gates.first(where: { !$0.crossed })?.middle ?? flight.size.height * 0.47
@@ -272,7 +279,7 @@ func sprite(named: String) -> SKSpriteNode { SKSpriteNode(color: .white, size: .
                 climb.level = level; climb.power = .init(speed: speed, live: true)
                 var cleared = 0
                 climb.onStop = { cleared += 1 }
-                for frame in 0..<5000 where climb.playing {
+                for frame in 0..<frames where climb.playing {
                     climb.update(Double(frame) / 60)
                     if let block = climb.blocks.first(where: { !$0.pushed && $0.node.position.y < size.height * 0.66 }) {
                         let t = UITouch()
@@ -295,7 +302,7 @@ func sprite(named: String) -> SKSpriteNode { SKSpriteNode(color: .white, size: .
         check(baseline > 1.31 && baseline < 1.33, "Ramp disappeared")
         pace.boost()
         pace.advance(to: 60.2, active: true)
-        check(abs(pace.speed / baseline - 0.75) < 0.01, "Spoken rep must slow the moving world")
+        check(abs(pace.speed / baseline - 0.55) < 0.01, "Spoken rep must slow the moving world")
         let helped = NativeArcadePowerEffect(speed: pace.speed, revision: 1, live: true, slowing: true)
         var lives = NativeArcadeLives()
         for t in [0.0, 1.6, 3.2] {

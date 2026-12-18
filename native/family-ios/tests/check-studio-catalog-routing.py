@@ -29,9 +29,11 @@ for screen, source in [(games, ".game(game.shippingID)"), (games, ".adventure(st
 gate = between(grownups, "struct StudioCatalogGate:", "struct GrownUpsCodeCheck:")
 assert "if unlocked {" in gate and "entry.editor()" in gate and "GrownUpsCodeCheck" in gate
 assert "StudioCatalogGate(entry: entry)" in app
+assert 'studioStarter' not in app + editor + shelf
+assert '.contextMenu' in shelf and '.accessibilityAction(named:' in shelf
 assert "catalogStart(request.source) == request" in app
-assert 'StudioCreateButton(kind: "game")' in games
-assert 'StudioCreateButton(kind: "book")' in books
+assert 'StudioCreateButton' not in games and 'StudioCreateButton' not in books
+assert 'shelf?.create?("game")' in (src / "HomeView.swift").read_text()
 assert "StudioCatalogGate(entry: entry)" in between(app, "else if let request = newStudioRequest,", "Back to the shelf")
 assert r".environment(\.studioNewActivityKind, request.kind)" in app
 assert "storefront: storefront(allowsWebsiteRestore: true)" in between(app, "private var studioEntry:", "private var studioSeats:")
@@ -95,7 +97,6 @@ enum FamilyHomework {
 
     var preparedShelfToken: UUID?
     var newActivityKind: String? { newStudioRequest?.kind }
-    var starterIdea: String? { newStudioRequest?.prompt }
     var draft, remix: StudioActivity?
     var maker = StudioMaker()
     let original = StudioOriginalDocument()
@@ -124,8 +125,6 @@ enum FamilyHomework {
         records.isPreview = false
         records.activeID?.origin = .website
         precondition(records.studioOwner == nil)
-        precondition(newStudioAction("game", starter: -1) == nil && newStudioAction("book", starter: 99) == nil)
-        let outdatedIdea = newStudioAction("book", starter: 0)!
         precondition(StudioCatalogIdeas.formatHint(in:"Write a storybook about a whale") == "book")
         precondition(StudioCatalogIdeas.formatHint(in:"Build a GAME about rockets") == "game")
         precondition(StudioCatalogIdeas.formatHint(in:"Make a game and book") == nil)
@@ -140,7 +139,6 @@ enum FamilyHomework {
         precondition(newStudioAction("book") == nil && newStudioAction("game") == nil)
         studioFocus = .init(sound: "S", position: "i", assignedWords: [])
         makeBook()
-        outdatedIdea()
         precondition(sheet == nil)
         studioFocus = .init(sound: "R", position: "i", assignedWords: [])
         studio.storageFailed = true
@@ -231,13 +229,16 @@ enum FamilyHomework {
             for kind in ["game", "book"] {
                 original.clear()
                 maker = StudioMaker()
-                for i in 0..<4 {
+                for prompt in StudioCatalogIdeas.starters(kind:kind, sound:sound) {
                     preparedShelfToken = nil
-                    newStudioAction(kind, starter: i)!()
+                    newStudioAction(kind)!()
                     precondition(sheet == .studioCatalog)
                     prepareShelfDraft()
                     precondition(original.kind == kind && original.current == nil && !original.busy)
-                    precondition(original.idea == StudioCatalogIdeas.starters(kind:kind, sound:sound)[i])
+                    precondition(original.idea.isEmpty)
+                    original.idea = prompt
+                    prepareShelfDraft()
+                    precondition(original.idea == prompt)
                     _ = try original.proposal(defaultSound:sound, choices:sounds, privateLabel:"PrivateStudent")
                     original.idea = "Keep this edit"
                     prepareShelfDraft()
@@ -293,7 +294,7 @@ enum FamilyHomework {
             }
         }
         print("PASS", requests, "catalog request variations, stale taps, active child, locked content, seasonal dates and found adventures")
-        print("PASS", sounds.count * 2, "blank game/book starts, 144 editable suggestions, restore, reset, Premium grants and family isolation")
+        print("PASS", sounds.count * 2, "blank game/book starts, 144 preserved parent ideas, restore, reset, Premium grants and family isolation")
     }
 }
 """
@@ -307,5 +308,5 @@ with tempfile.TemporaryDirectory(prefix="sona-studio-route-") as tmp:
     modules = ["StudioModels", "StudioMaker", "StudioLibrary", "StudioOriginalEditorModel", "StudioCatalogStart", "StudioCatalogIdeas"]
     subprocess.run(["swiftc", "-swift-version", "5", "-DSONA_STUDIO", "-DSONA_STUDIO_SALES",
                     "-DSONA_STUDIO_JOURNEYS", "-module-cache-path", root / "modules",
-                    *(src / (name + ".swift") for name in modules), adapter, "-o", root / "test"], check=True)
+                    *(src / (name + ".swift") for name in modules), project/"tests/StudioSampleIdeas.swift", adapter, "-o", root / "test"], check=True)
     subprocess.run([root / "test"], check=True)

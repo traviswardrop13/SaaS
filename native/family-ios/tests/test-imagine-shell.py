@@ -39,11 +39,10 @@ with TemporaryDirectory(prefix='imagine-ui-') as temp:
         ('Button {submit()}', 'build'),
         ('Button {history.undo()', 'undo'),
         ('Button {history.redo()', 'redo'),
-        ('Button {direction=examples[i]}', r'example-\(i)'),
+        ('Button { direction = example }', 'example'),
         ('Button {\n                if accept(draft)', 'review'),
     ]:
         view=inject(view,token,'QAButton("'+key+'")'+token[6:])
-    view=inject(view,'Button(s){direction=s}',r'QAButton("quick-\(s)",s){direction=s}')
     view=inject(view,'TextEditor(text:$direction)',r'''TextEditor(text:$direction)
         .onReceive(ShellProbe.text) { direction=$0 }''')
     view=inject(view,'.onDisappear {stop()}',r'''

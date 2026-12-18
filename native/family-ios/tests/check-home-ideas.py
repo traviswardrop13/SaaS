@@ -1,55 +1,34 @@
-"""Exercise the Swift Home prompt sequence with both kinds of practice plans."""
+"""Guard the child-facing Home, adult gate and navigation. Run the layout and
+catalog-routing tests alongside this for the actual Swift views and actions."""
 from pathlib import Path
-import subprocess, tempfile
+import re
 
 sources = Path(__file__).resolve().parents[1] / "SonaNativePreview" / "Sources"
-home = (sources / "HomeView.swift").read_text()
-app = (sources / "SonaNativePreviewApp.swift").read_text()
-ideas = (sources / "StudioCatalogIdeas.swift").read_text()
-assert 'static func homeExamples(' in ideas, 'Home needs one rotating suggestion instead of static chips'
-assert '"What should we play?"' in home and 'Image(buddy.asset)' in home
-assert 'home-studio-shuffle' not in home
-assert '.studioStarter, request.prompt' in app and 'StudioCatalogGate(entry: entry)' in app
-assert 'section == .home && sheet == nil && experience == nil' in app
-assert 'accessibilityVoiceOverEnabled' in home and 'accessibilityReduceMotion' in home
-check = r'''
-import Foundation
-
-struct StudioCatalog { static let shared = StudioCatalog(); let words = ["R":["rocket"], "SH":["shell"]] }
-
-@main enum Check {
-    static func main() {
-        for sound in ["R", "SH"] {
-            for books in [false, true] {
-                let cycle = StudioCatalogIdeas.homeExamples(sound:sound, includeBooks:books)
-                precondition(cycle.count == (books ? 8 : 4))
-                precondition(Set(cycle.map(\.text)).count == cycle.count)
-                for (slot, entry) in cycle.enumerated() {
-                    let kind = books && !slot.isMultiple(of: 2) ? "book" : "game"
-                    precondition(entry.kind == kind && entry.index == (books ? slot/2 : slot))
-                    let original = StudioCatalogIdeas.starters(kind:kind, sound:sound)[entry.index]
-                    precondition(entry.text.hasSuffix("for " + sound) && original.contains("for " + sound))
-                    precondition(entry.text.count <= 32 && entry.text.count < original.count)
-                }
-                precondition(cycle.first!.text == "Build a dinosaur race for " + sound)
-                if books { precondition(cycle[1].text == "Write a puppy story for " + sound) }
-                for step in 0...48 {
-                    let entry = StudioCatalogIdeas.homeExample(in:cycle, step:step)
-                    if step.isMultiple(of:3) { precondition(entry == nil) }
-                    else { precondition(entry == cycle[(step - (step/3) - 1) % cycle.count]) }
-                }
-            }
-        }
-        precondition(StudioCatalogIdeas.homeExamples(sound:"THV", includeBooks:true).isEmpty)
-        precondition(StudioCatalogIdeas.homeExample(in:[], step:1) == nil)
-        print("PASS Home, game-only and mixed prompts, repeated cycles, active sound, editing handoff and eligibility")
-    }
-}
-'''
-with tempfile.TemporaryDirectory() as temp:
-    path = Path(temp)
-    # Build the same catalog methods used by the application, without the iOS host.
-    (path / "Check.swift").write_text(ideas.split('    static let themes:')[0] + '}\n#endif\n' + check)
-    subprocess.run(["xcrun","swiftc","-DSONA_STUDIO","-parse-as-library","-module-cache-path",path/"modules",
-                    path/"Check.swift","-o",path/"check"], check=True)
-    subprocess.run([path / "check"], check=True)
+def source(name):
+    return (sources/(name+'.swift')).read_text()
+home = source("HomeView").split("private struct NativeHomeArtwork")[0]
+app = source("SonaNativePreviewApp")
+games = source("GamesView")
+adult = source("GrownUpsView")
+tabs = app.split("private var mainTabs:",1)[1].split("private func experienceContent",1)[0]
+assert not any(s in home for s in ["What should we play?", "HomeIdeaField", "homeExamples", "mic.fill",
+    "rotateIdeas", "Task.sleep", "home-levels", "home-target-sound", "home-daily-goal", "home-books-tag"]), "Remove the creator, mic, levels and goal from the child's Home"
+assert 'Image(buddy.asset)' in home and 'Button(action: onGrownUps)' in home
+assert 'Come back tomorrow!' in home and '.disabled(complete)' in home and 'play.fill' in home
+assert 'home-practice' in home and 'streak > 0' in home and 'Button(action: onRewards)' in home
+assert 'onRewards: { sheet = .collection }' in tabs and 'NativeRewardsHost(' in app
+assert 'practice?.goal' in adult and 'displayedSound' in adult
+assert re.findall(r'\.tabItem \{ Label\("([^"]+)"', tabs) == ["Home","Games","Books"]
+assert 'My world' in games and 'StudioPassportHome(' in app and 'Destination.world' not in app
+assert 'Make a game or book' in home and 'shelf?.create?("game")' in home
+assert 'create: { newStudioAction($0) }' in app and 'sheet = .studioCatalog' in app
+request = app.split('else if let request = newStudioRequest,',1)[1].split('Back to the shelf',1)[0]
+assert 'newStudioStart(request.kind' in request and 'StudioCatalogGate(entry: entry)' in request
+gate = adult.split('struct StudioCatalogGate:',1)[1].split('struct GrownUpsCodeCheck:',1)[0]
+assert 'GrownUpsCodeCheck' in gate and 'if unlocked {' in gate and 'entry.editor()' in gate
+for view in [games, source('BookShelfView')]:
+    assert 'StudioCreateButton' not in view
+daily = source('DailyArcadeView')
+assert 'Two tries per game today' not in daily and 'tries left' not in daily
+assert 'Best today:' in daily and 'Best today:' in source("NativeGuidedArcadeView")
+print("PASS child Home, three tabs, adult creation, goal, rewards, ranked messaging and My world on Games")

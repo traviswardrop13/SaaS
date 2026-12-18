@@ -7,9 +7,11 @@ enum PianoSound {
     static let thud = 7
     static func duration(_ pitch: Int) -> TimeInterval { pitch == thud ? 0.18 : 0.55 }
 
-    static func wave(_ pitch: Int) -> Data {
+    static let boostChime = wave(6, seconds: 0.14)
+    static func wave(_ pitch: Int) -> Data { wave(pitch, seconds: duration(pitch)) }
+
+    private static func wave(_ pitch: Int, seconds: TimeInterval) -> Data {
         let rate = 24_000
-        let seconds = duration(pitch)
         let frames = Int(Double(rate) * seconds)
         let harmonics = [1.0, 0.5, 0.28, 0.14, 0.07]
         let phase = 2 * Double.pi * notes[pitch]

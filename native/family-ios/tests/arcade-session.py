@@ -40,11 +40,12 @@ struct NativeArcadeCheckpointSelection {
 
 @MainActor final class NativeArcadePowerController {
     let isCurrent: () -> Bool
-    let credit: (GameSayingCredit) async throws -> Void
+    let credit: (GameSayingCredit) async throws -> Bool
     var installs = 0, starts = 0, interrupts = 0
     var listening = false
+    var cues = 0
     var shutdown: Hold?
-    init(isCurrent: @escaping () -> Bool, credit: @escaping (GameSayingCredit) async throws -> Void) {
+    init(isCurrent: @escaping () -> Bool, credit: @escaping (GameSayingCredit) async throws -> Bool) {
         self.isCurrent = isCurrent
         self.credit = credit
     }
@@ -56,8 +57,8 @@ struct NativeArcadeCheckpointSelection {
     func interrupt() async { interrupts += 1; cancel(); await shutdown?.wait() }
     // Deliver even stale callbacks. The session must reject them independently.
     func send(_ n: Int, _ gate: UUID, game: String = "glide") async throws {
-        try await credit(.init(gateID: gate, sequence: n, gameID: game,
-                              sound: "R", word: "rrrr", position: ""))
+        if try await credit(.init(gateID: gate, sequence: n, gameID: game,
+                                 sound: "R", word: "rrrr", position: "")) { cues += 1 }
     }
 }
 
@@ -121,7 +122,7 @@ struct NativeArcadeCheckpointSelection {
         try await ear.send(1, gate)
         player.accept = true
         try await ear.send(1, gate)
-        check(player.requests.count == 1 && run.liveReps == 0 && run.pace.remaining == 0,
+        check(player.requests.count == 1 && run.liveReps == 0 && run.pace.remaining == 0 && ear.cues == 0,
               "wrong game, rejected receipt and duplicate give no boost")
         try await ear.send(2, gate)
         try await ear.send(2, gate)
@@ -139,7 +140,7 @@ struct NativeArcadeCheckpointSelection {
         run.resume()
         run.resume()
         try await ear.send(1, UUID())
-        check(run.ticket == ticket && ear.starts == 2 && run.total == 7,
+        check(run.ticket == ticket && ear.starts == 2 && run.total == 7 && ear.cues == 1,
               "new capture can start a new sequence without spending another try")
         run.finish { player.finishes += 1 }
         run.finish { player.finishes += 1 }

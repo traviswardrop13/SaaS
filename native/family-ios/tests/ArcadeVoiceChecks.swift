@@ -24,8 +24,16 @@ private struct Fixture: Decodable {
     var holdCheck = false, checkWait: CheckedContinuation<Void, Never>?
     func setInterruptionHandler(_ handler: (@MainActor () -> Void)?) { interruption = handler }
     func requestPermissions() async -> Bool { granted }
-    func playPrompt(_ prompt: PracticePrompt) async throws { precondition(!opened); models += 1 }
-    func stopPlayback() {}
+    var holdCue = false, cueWait: CheckedContinuation<Void, Never>?
+    func playPrompt(_ prompt: PracticePrompt) async throws {
+        precondition(!opened)
+        models += 1
+        if holdCue {
+            precondition(prompt.encodedAudio == PianoSound.boostChime && prompt.volume > 0)
+            await withCheckedContinuation { cueWait = $0 }
+        }
+    }
+    func stopPlayback() { cueWait?.resume(); cueWait = nil }
     func openMicrophone(onFrame: @escaping @MainActor (PracticeAcousticFrame) -> Void,
                         onInterruption: @escaping @MainActor () -> Void) async throws {
         precondition(!opened && granted)
@@ -285,6 +293,7 @@ private struct Fixture: Decodable {
         let power = NativeArcadePowerController(isCurrent: { a.current }, credit: { event in
             check(a.opened && NativePracticeOccurrenceScope.current != nil, f.game + " one live capture with occurrence")
             a.credits.append(event)
+            return a.credits.count == 1
         }, driver: a, nowMilliseconds: { a.now })
         let target = f.cards[0].bare.text
         power.install(f.cards[0])
@@ -336,7 +345,8 @@ private struct Fixture: Decodable {
             a.piano(4, withVoice: true)
             a.emit(32)
         } else { a.say(target) }
-        await wait(f.game + " live credit") { a.credits.count == 1 }
+        await wait(f.game + " live credit") { a.credits.count == 1 && power.phase == .listening }
+        check(a.models == 1 && a.opens == 2 && a.opened, f.game + " one powered-up cue with the mic closed, then live again")
         a.transcript = target
         a.emit(53, voice: true)
         await wait(f.game + " following rep during boost") { a.credits.count == 2 }
@@ -355,10 +365,10 @@ private struct Fixture: Decodable {
         a.interruption?()
         power.poll(playing: true)
         await wait(f.game + " interruption closes") { !a.opened && power.phase == .interrupted }
-        check(a.opens == 1, f.game + " waits for explicit resume")
+        check(a.opens == 2 && a.models == 1, f.game + " waits for explicit resume, no extra cues during boost")
         power.poll(playing: false)
         power.poll(playing: true)
-        await wait(f.game + " resume") { a.opens == 2 && power.phase == .listening }
+        await wait(f.game + " resume") { a.opens == 3 && power.phase == .listening }
         let fresh = a.frameHandler
         a.frameHandler = stale
         a.emit(34)
@@ -382,14 +392,14 @@ private struct Fixture: Decodable {
         a.say(target)
         await wait(f.game + " acoustic fallback") { a.credits.count == 4 }
         await power.interrupt()
-        check(!a.opened && a.opens == 3 && a.credits.last?.gateID != a.credits.first?.gateID,
+        check(!a.opened && a.opens == 4 && a.credits.last?.gateID != a.credits.first?.gateID,
               f.game + " fresh owner after re-entry")
         print("CHECK", f.game, "live target", target, "held sound, veto, bleed, interruption, recovery")
     }
 
     static func continuousListening(_ f: Fixture) async {
         let a = Input()
-        let power = NativeArcadePowerController(isCurrent: { a.current }, credit: { a.credits.append($0) },
+        let power = NativeArcadePowerController(isCurrent: { a.current }, credit: { a.credits.append($0); return false },
             driver: a, nowMilliseconds: { a.now })
         power.poll(playing: true)
         power.install(f.hiss)
@@ -427,9 +437,34 @@ private struct Fixture: Decodable {
         await power.interrupt()
     }
 
+    static func boostAudio(_ selection: NativeArcadeCheckpointSelection) async {
+        let a = Input()
+        let power = NativeArcadePowerController(isCurrent: { a.current }, credit: {
+            a.credits.append($0)
+            return true
+        }, driver: a, nowMilliseconds: { a.now })
+        power.install(selection)
+        power.poll(playing: true)
+        guard await wait("open before cue", { power.phase == .listening }) else { return }
+        a.emit(45)
+        a.holdCue = true
+        a.say(selection.bare.text)
+        guard await wait("boost credited", { a.credits.count == 1 }) else { return }
+        if selection.volume == 0 {
+            check(a.opened && a.opens == 1 && a.models == 0 && power.phase == .listening,
+                  "muted play never interrupts the listener for a cue")
+        } else {
+            guard await wait("speaker owns the session", { a.cueWait != nil }) else { return }
+            check(!a.opened && a.opens == 1 && power.phase == .feedback, "cue after physical mic close")
+        }
+        await power.interrupt()
+        check(a.cueWait == nil && !a.opened && a.opens == 1 && a.credits.count == 1,
+              "exit during cue stops playback without reopening or granting a second credit")
+    }
+
     static func overlappingMusic(_ f: Fixture) async {
         let a = Input()
-        let power = NativeArcadePowerController(isCurrent: { a.current }, credit: { a.credits.append($0) },
+        let power = NativeArcadePowerController(isCurrent: { a.current }, credit: { a.credits.append($0); return false },
             driver: a, nowMilliseconds: { a.now })
         power.install(f.cards[0])
         power.poll(playing: true)
@@ -492,6 +527,14 @@ private struct Fixture: Decodable {
         await recovery(fixtures[0])
         await continuousListening(fixtures[0])
         await overlappingMusic(fixtures.first { $0.game == "tiles" }!)
+        await boostAudio(fixtures[0].cards[0])
+        let data = try Data(contentsOf: URL(fileURLWithPath: CommandLine.arguments[1]))
+        let raw = try JSONSerialization.jsonObject(with: data) as! [[String: Any]]
+        var silent = (raw[0]["cards"] as! [[String: Any]])[0]
+        silent["volume"] = 0
+        let muted = try JSONDecoder().decode(NativeArcadeCheckpointSelection.self,
+            from: JSONSerialization.data(withJSONObject: silent))
+        await boostAudio(muted)
         print("\(checks) checks, \(failures) failures")
         if failures != 0 { exit(1) }
     }

@@ -104,6 +104,56 @@ checks = r"""
             glide.balloon.position.y = glide.gates[2].middle
             for _ in 0...8 { glide.updateGlide(0, worldSeconds: 0) }
             require(stars == 4, "Golden star should award exactly three")
+            // A small child's tap should work without finding the shield first.
+            let rise = FlyingScene(game: .rise)
+            rise.size = size
+            let tally = NativeArcadeRoundRecord()
+            rise.configure(level: 1, record: tally)
+            rise.prepareLaunch(hearts: 3)
+            let finger = UITouch()
+            let y = (size.height * 0.62).rounded()
+            finger.point = CGPoint(x: 37, y: y)
+            rise.touchesBegan([finger], with: nil)
+            rise.touchesEnded([finger], with: nil)
+            require(rise.playing && rise.shield.position == finger.point && rise.progress == 0,
+                    "First Rise tap must position the shield immediately without a free point")
+            // Repositioning is not a drag across the entire screen.
+            let middle = size.width / 2
+            let right = size.width - 38
+            rise.addBlock(x: middle, height: y - size.height + 100)
+            rise.addBlock(x: right, height: y - size.height + 100)
+            finger.point = CGPoint(x: right, y: y)
+            rise.touchesBegan([finger], with: nil)
+            rise.touchesEnded([finger], with: nil)
+            require(!rise.blocks[0].pushed && rise.blocks[1].pushed && rise.progress == 1 && tally.currentCount == 1,
+                    "Tap must bat only the block at the destination")
+            rise.touchesBegan([finger], with: nil)
+            require(rise.progress == 1 && tally.currentCount == 1, "Tapping a cleared block must not award twice")
+            finger.point = CGPoint(x: 0, y: y)
+            rise.touchesMoved([finger], with: nil)
+            require(rise.blocks[0].pushed && rise.progress == 2 && tally.currentCount == 2 && rise.shield.position.x == 36,
+                    "Fast drag should sweep blocks along the segment and clamp to the edge")
+            finger.point = CGPoint(x: middle, y: 0)
+            rise.touchesMoved([finger], with: nil)
+            require(rise.shield.position == CGPoint(x: middle, y: rise.balloon.position.y + 72),
+                    "Shield should follow the finger after hitting an edge and stay above the balloon")
+            rise.touchesEnded([finger], with: nil)
+            let held = rise.shield.position
+            rise.power = .init(speed: 0)
+            finger.point = CGPoint(x: size.width, y: size.height)
+            rise.touchesBegan([finger], with: nil)
+            require(rise.shield.position == held && rise.progress == 2, "No taps during pause")
+            rise.power = .init(speed: 1)
+            rise.touchesBegan([finger], with: nil)
+            rise.touchesEnded([finger], with: nil)
+            require(rise.shield.position == CGPoint(x: size.width - 36, y: size.height - 110),
+                    "High taps must stay inside the board")
+            rise.sweep(-1)
+            let left = rise.shield.position.x
+            rise.sweep(1)
+            require(left < rise.shield.position.x && rise.progress == 2, "VoiceOver sweeps must still work")
+            rise.centerShield()
+            require(rise.shield.position.x == middle, "VoiceOver default action should center the shield")
             // Keep flying and steering across all the old scope boundaries.
             // Only the production touch handlers steer, no repositioning objects.
             for game in [FlyingGame.glide, .rise] {

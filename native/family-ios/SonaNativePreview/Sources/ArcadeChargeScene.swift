@@ -491,99 +491,30 @@ private extension ArcadeChargeScene {
     }
 }
 
-/// Both the opening basket and the SpriteKit play field sit against this
-/// continuous orchard. Keep the flight area clear of fruit-like background art.
+/// A single static layer behind the basket and the moving SpriteKit board.
+/// The empty sky keeps the play area clear. Haze at the sides softens the
+/// painted oranges so they don't compete with fruit a child can actually cut.
 struct FruitOrchardBackdrop: View {
     var body: some View {
-        Canvas { context, size in
-            let w = size.width, h = size.height
-            guard w > 1, h > 1 else { return }
-            let c = NativeSetupArtworkStyle.color
-            let field = Path(CGRect(origin: .zero, size: size))
-            context.fill(field, with: .linearGradient(
-                Gradient(colors: [c(0x10243e), c(0x175066), c(0x287177), c(0xc99b79)]),
-                startPoint: .zero, endPoint: CGPoint(x: 0, y: h)))
-            context.fill(field, with: .radialGradient(
-                Gradient(colors: [c(0x62b9a6).opacity(0.35), .clear]),
-                center: CGPoint(x: w * 0.5, y: h * 0.52), startRadius: 0, endRadius: max(w,h) * 0.45))
-            // Two layers of rolling hills and a distant picket fence.
-            for layer in 0..<2 {
-                let y = h * (0.72 + CGFloat(layer) * 0.1)
-                var ridge = Path()
-                ridge.move(to: CGPoint(x: 0, y: h))
-                ridge.addLine(to: CGPoint(x: 0, y: y))
-                ridge.addCurve(to: CGPoint(x: w, y: y + h * 0.025),
-                               control1: CGPoint(x: w * 0.32, y: y + h * 0.19),
-                               control2: CGPoint(x: w * 0.67, y: y - h * 0.04))
-                ridge.addLine(to: CGPoint(x: w, y: h))
-                ridge.closeSubpath()
-                context.fill(ridge, with: .color(layer == 0 ? c(0x276065) : c(0x15494d)))
-            }
-            let posts = max(8, Int(w / 34))
-            for i in 0...posts {
-                let x = CGFloat(i) / CGFloat(posts) * w
-                let post = CGRect(x: x, y: h * 0.875, width: 8, height: h * 0.09)
-                context.fill(Path(roundedRect: post, cornerRadius: 4), with: .color(c(0x103d43)))
-            }
-            for p: CGFloat in [0.897, 0.922] {
-                context.fill(Path(CGRect(x: 0, y: h * p, width: w, height: 6)), with: .color(c(0x103d43)))
-            }
-            // Branches frame the screen. Leaf pairs mix warm/cool greens at
-            // varying depth, with no moving decoration behind the active fruit.
-            let reach = min(w * 0.22, h * 0.17)
-            for side in 0..<2 {
-                var tree = context
-                if side == 1 {
-                    tree.translateBy(x: w, y: 0)
-                    tree.scaleBy(x: -1, y: 1)
-                }
-                for n in 0..<4 {
-                    let base = h * [0.025, 0.144, 0.825, 0.932][n]
-                    let length = reach * [1.45, 0.68, 0.55, 1.03][n]
-                    let bend = n < 2 ? length * 0.75 : -length * 0.94
-                    var branch = Path()
-                    branch.move(to: CGPoint(x: -10, y: base))
-                    branch.addQuadCurve(to: CGPoint(x: length, y: base + bend),
-                                        control: CGPoint(x: length * 0.6, y: base + bend * 0.3))
-                    tree.stroke(branch, with: .color(c(0x0d3441)), lineWidth: max(3, length * 0.065))
-                    for i in 0..<11 {
-                        let t = CGFloat(i) / 11
-                        let x = length * t
-                        let y = base + bend * (0.6 * t + 0.4 * t * t)
-                        var leaf = tree
-                        leaf.translateBy(x: x, y: y)
-                        let sign: Double = i.isMultiple(of: 2) ? 1 : -1
-                        leaf.rotate(by: .radians((bend > 0 ? 0.6 : -0.6) + sign * 0.79))
-                        let l = length * (0.54 - t * 0.24)
-                        var silhouette = Path()
-                        silhouette.move(to: .zero)
-                        silhouette.addQuadCurve(to: CGPoint(x: l, y: 0), control: CGPoint(x: l * 0.4, y: -l * 0.52))
-                        silhouette.addQuadCurve(to: .zero, control: CGPoint(x: l * 0.38, y: l * 0.43))
-                        leaf.fill(silhouette, with: .linearGradient(
-                            Gradient(colors: [c(0x0b3441), i.isMultiple(of: 2) ? c(0x2a725b) : c(0x1c574b)]),
-                            startPoint: .zero, endPoint: CGPoint(x: l, y: 0)))
-                        var vein = Path()
-                        vein.move(to: .zero)
-                        vein.addLine(to: CGPoint(x: l * 0.78, y: 0))
-                        leaf.stroke(vein, with: .color(c(0x74ae76).opacity(0.22)), lineWidth: 1)
-                    }
+        let color = NativeSetupArtworkStyle.color
+        LinearGradient(colors: [color(0x94c6e3), color(0xffedc5)], startPoint: .top, endPoint: .bottom)
+            .overlay {
+                if let painting = NativeSetupArtworkLoader.image(path: "/assets/crafted/fruit-market-v3.webp") {
+                    Image(uiImage: painting).resizable().scaledToFill()
+                        .saturation(0.72).contrast(0.86)
+                        .scaleEffect(1.025).blur(radius: 1.4, opaque: true)
                 }
             }
-            let lip = min(56, h * 0.06)
-            context.fill(Path(CGRect(x: 0, y: h - lip, width: w, height: lip)),
-                         with: .linearGradient(Gradient(colors:[c(0xea9e51), c(0xa55228), c(0x6e311d)]),
-                                               startPoint: CGPoint(x: 0, y: h - lip), endPoint: CGPoint(x: 0, y: h)))
-            for i in 1..<7 {
-                let y = h - lip + lip * CGFloat(i) / 7
-                var grain = Path()
-                grain.move(to: CGPoint(x: 0, y: y))
-                grain.addQuadCurve(to: CGPoint(x: w, y: y), control: CGPoint(x: w * 0.33, y: y + sin(CGFloat(i)) * 7))
-                context.stroke(grain, with: .color(c(0x7c3721).opacity(0.42)), lineWidth: 1.5)
+            .clipped()
+            .overlay {
+                let mist = color(0xfff1cf).opacity(0.26)
+                LinearGradient(stops: [
+                    .init(color: mist, location: 0), .init(color: .clear, location: 0.26),
+                    .init(color: .clear, location: 0.74), .init(color: mist, location: 1)
+                ], startPoint: .leading, endPoint: .trailing)
             }
-            context.fill(Path(CGRect(x: 0, y: h - lip, width: w, height: 4)), with: .color(c(0xffce76)))
-        }
-        .ignoresSafeArea()
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
+            .ignoresSafeArea()
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
     }
 }

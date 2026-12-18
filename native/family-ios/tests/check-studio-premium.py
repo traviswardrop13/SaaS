@@ -23,12 +23,13 @@ struct Fixture {
     static var bundleID = "com.speaksona.app"
     static var reply = #"{"ok":false}"#
     static var calls = 0
+    static var status = 200
     func finishTasksAndInvalidate() {}
     func data(for request: URLRequest) async throws -> (Data, URLResponse) {
         precondition(request.httpMethod == "GET" && request.httpBody == nil && !request.httpShouldHandleCookies)
         precondition(request.url?.absoluteString == "https://app.speaksona.com/api/studio")
         Self.calls += 1
-        return (Data(Self.reply.utf8), HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!)
+        return (Data(Self.reply.utf8), HTTPURLResponse(url: request.url!, statusCode: Self.status, httpVersion: nil, headerFields: nil)!)
     }
 }
 
@@ -99,6 +100,13 @@ extension StudioPurchase {
         Fixture.reply = #"{"ok":true,"entitlement":"full"}"#
         await refresh([.verified(plan)])
         precondition(gate.unlocked && gate.onlineReady)
+        // An endpoint disappearing must hide the remote action even after
+        // a successful check and even if the response body is unchanged.
+        Fixture.status = 404
+        await refresh([.verified(plan)])
+        precondition(gate.unlocked && !gate.onlineReady)
+        Fixture.status = 200
+        await refresh([.verified(plan)])
         let old = gate.transaction!
         try await gate.confirm(old)
         plan.revocationDate = Date()

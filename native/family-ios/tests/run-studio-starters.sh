@@ -1,5 +1,5 @@
 #!/bin/bash
-# Check the exact prompts shown to parents with the shipping offline builder.
+# Check the original example prompts as typed input to the offline builder.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 scratch=$(mktemp -d)
@@ -65,5 +65,5 @@ flags=()
 for condition in "${conditions[@]}"; do flags+=("-D$condition"); done
 swiftc "${flags[@]}" -swift-version 5 -Xfrontend -disable-sandbox -module-cache-path "$scratch/modules" \
     SonaNativePreview/Sources/{StudioCreatorProof,StudioModels,StudioPortable,StudioImagine,StudioImagineModel,StudioLibrary,StudioOriginalEditorModel,StudioCatalogIdeas}.swift \
-    "$scratch/StudioStarterChecks.swift" -o "$scratch/check"
+    tests/StudioSampleIdeas.swift "$scratch/StudioStarterChecks.swift" -o "$scratch/check"
 "$scratch/check"
