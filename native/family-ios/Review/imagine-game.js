@@ -32,6 +32,22 @@
   // Tiny four-beat tales for the assigned starting-word sequences. Placeholders
   // are closed subject labels. Never use the game to instruct or score speech.
   const story={
+    sand:'A tower of sand beside G fills up with bubbles!',
+    lock:'G opens the lock on a box of parade flags.',
+    cookie:'The box opens. Inside is a cookie shaped like G!',
+    gate:'A silver gate swings open. Out comes G!',
+    farm:'On the farm, G waves a rainbow of ribbons.',
+    shower:'G spots a tiny fin in a shower of wool.',
+    pan:'The chef flips a pancake shaped like G in a pan.',
+    bee:'A bee circles G and lands on the circus tent.',
+    boat:'The circus crew takes a bow on a bright red boat!',
+    mug:'A mug of cocoa warms G at the picnic.',
+    nine:'G spots nine feathers leading to a tiny bird.',
+    turtle:'A turtle helps G put up a sail.',
+    table:'They set a table on deck for a feast at sea!',
+    desk:'G taps a beat on a little desk.',
+    dad:'A proud dad steps up to lead the band.',
+    giraffe:'A giraffe leans down to wave at G.',
     robot:'A robot rolls up with a tiny map of L.',
     rose:'P spots a trail of rose petals.',
     rock:'Behind a rock, G is waiting with a flag.',
@@ -145,12 +161,38 @@
     jet:'A tiny jet circles high above G.',
     jeep:'The last picnic guests arrive in a jeep!'
   };
+  // In smaller banks some words can also be a clue or a finale.
+  // Keep the original captions when they start the adventure.
+  const clues={
+    chocolate:'Beside G sits a pie with a chocolate swirl.',
+    thirty:'G spots thirty dots making a picture.',
+    volcano:'A toy volcano beside G starts to dance.',
+    zigzag:'G follows a zigzag trail to a striped tent.'
+  };
+  const finales={
+    sandwich:'A bubble pops. A tiny sandwich lands on the picnic blanket!',
+    lollipop:'Everyone cheers as a giant lollipop floats by!',
+    cow:'A happy cow gives the surprise a big moo!',
+    goose:'A goose takes a bow and the crowd cheers!',
+    fork:'A tiny fork lifts a ribbon of cake for each friend.',
+    shirt:'A soft wool shirt is just the right size for a fin!',
+    chips:'The mystery is solved! Time for pie with tiny sweet chips.',
+    thorn:'A rose with one tiny thorn completes the picture.',
+    pie:'The cafe opens just in time for pie!',
+    mountain:'Everyone waves from the top of the mountain.',
+    nail:'A tiny bird hangs a welcome sign on a nail.',
+    vegetable:'A tiny vegetable band takes a bow!',
+    zip:'The curtains zip open. Time for the show!',
+    jacket:'A jacket pocket holds a picnic treat for everyone!'
+  };
   const inks=[
     ['🔴','F94F58'],['🔵','2382EE'],['🟣','A15DE7'],
     ['🟢','52BB5F'],['🟠','FF9537'],['🟡','FFD145']
   ];
-  function caption(cast,where,word) {
-    const s=Object.prototype.hasOwnProperty.call(story,word)?story[word]:'A pennant in L spells “'+word+'”.';
+  function caption(cast,where,word,i) {
+    const extra=i===2?clues:i===3?finales:null;
+    const lines=extra&&Object.prototype.hasOwnProperty.call(extra,word)?extra:story;
+    const s=Object.prototype.hasOwnProperty.call(lines,word)?lines[word]:'A pennant in L spells “'+word+'”.';
     return s.replace(/\b[HPGL]\b/g, token=>{
       if(token==='L')return where;
       const label=cast[['H','P','G'].indexOf(token)];
@@ -181,7 +223,7 @@
     const seed=seedOf(keys,p.setting+plot),quest=campaigns[plot];
     const cast=keys.map(k=>labels[k]||k);
     return {title:'The '+cast[0].replace(/\b[a-z]/g,c=>c.toUpperCase())+' '+quest.title+' at '+theme[0],left:'',right:'',
-      pages:words.map((word,i)=>({text:caption(cast,theme[0],word),script:round(i,p,cast,keys,theme,seed,quest)}))};
+      pages:words.map((word,i)=>({text:caption(cast,theme[0],word,i),script:round(i,p,cast,keys,theme,seed,quest)}))};
   }
   function round(r,p,cast,keys,theme,seed,quest) {
     const mode=p.actions[r];

@@ -26,7 +26,7 @@ enum StudioJourneyLocalWriter {
         var unlocked = true
         var transaction:String? = nil
         var onlineReady = false
-        func confirm(_ value:String) async throws { throw StudioFailure.subscription }
+        func confirm(_ value:String) async throws { guard value == transaction else { throw StudioFailure.subscription } }
         func refresh() async {}
     }
     struct Catalog { func isCurrent() -> Bool { true } }
@@ -42,12 +42,23 @@ enum StudioJourneyLocalWriter {
     var focus = StudioFocus(sound:"R",position:"i",assignedWords:[])
     let dictation = (busy:false, running:false)
     var checked = 0
+    var sent = [StudioOriginalBrief]()
     func checkSound(_ word:String) async throws -> Bool { checked += 1; return word == "R" }
     func create(_ brief: StudioOriginalBrief,_ proof:String) async throws -> StudioOriginalBuild {
-        fatalError("A local action sent a request")
+        guard purchase.onlineReady, proof == "test" else { fatalError("A local action sent a request") }
+        sent.append(brief)
+        let access = StudioImagineAccess(sounds:["R"], books:["R"], profileLabel:privateLabel)
+        let built = try await access.build(brief, prior:nil)
+        return StudioOriginalBuild(activity:built.item,usage:StudioOriginalUsage(inputTokens:10,outputTokens:10,estimatedMicros:1))
     }
 ''' + between('private enum Writer', '    #if (DEBUG && !SONA_STUDIO_SALES) || (SONA_STUDIO && SONA_STUDIO_SALES && SONA_STUDIO_JOURNEYS)\n    private func imagine') + between('private var primaryWriter:', 'private var primaryTitle:') + between('private func localAction(', '\n}\n\n/// An explicit last look').replace('project.run {','project.run { [self] in').replace('return { theme in','return { [self] theme in').replace('return {\n','return { [self] in\n') + r'''
     static func checkVariety() async throws {
+        let protected = Host()
+        protected.privateLabel = "Rabbit"
+        let sample = StudioOriginalBrief(kind:"book",sound:"R",length:4,idea:"A little dinosaur finds a map.")
+        guard !StudioOriginal.words(protected.localBrief(sample)).contains("rabbit") else {
+            print("FAIL reviewer selected a practice word matching the child's name"); exit(1)
+        }
         var words = Set<String>()
         var history = [StudioActivity]()
         let builder = StudioImagineAccess(sounds:["R"], books:["R"], profileLabel:"SampleChild")
@@ -66,12 +77,33 @@ enum StudioJourneyLocalWriter {
                 print("FAIL could not reopen rotated draft"); exit(1)
             }
             let terms=draft.steps.map(\.word)
+            if i == 1 || i == 2 {
+                let remote = Host()
+                remote.saved = history
+                remote.project.kind = request.kind
+                remote.project.idea = request.idea
+                remote.purchase.onlineReady = true
+                remote.purchase.transaction = "test"
+                let reviewed = remote.localBrief(request)
+                precondition(remote.primaryWriter == .review && reviewed.localSet != 0)
+                remote.send(request, using:.online)
+                precondition(remote.sent.isEmpty && !remote.project.busy)
+                remote.send(request, using:.online, reviewed:request)
+                precondition(remote.sent.isEmpty && !remote.project.busy)
+                remote.send(request, using:.online, reviewed:reviewed)
+                while remote.project.busy { try await Task.sleep(nanoseconds:1_000_000) }
+                guard remote.sent == [reviewed],
+                      remote.project.current?.steps.map(\.word) == terms,
+                      remote.project.versions.last?.source == .server
+                else { print("FAIL hosted writer did not receive reviewed words"); exit(1) }
+            }
             if i == 1 {
                 let original = StudioCatalog.shared.words["R"]!.map(\.word)
                 host.focus = StudioFocus(sound:"R",position:"i",assignedWords:original)
                 precondition(!host.compatible, "A new list must block editing or saving an ineligible book")
                 let request = StudioOriginalBrief(kind:"book", sound:"R", length:4, idea:"A forest mystery.")
-                precondition(host.localBrief(request).localSet == 0)
+                let selected = StudioOriginal.words(host.localBrief(request))
+                precondition(!selected.isEmpty && Set(selected).isSubset(of:Set(original)))
             }
             if let last=history.first, Set(last.steps.map(\.word)) == Set(terms) {
                 print("FAIL consecutive drafts repeated", terms); exit(1)

@@ -314,11 +314,94 @@ private final class StudioFixtureService {
         precondition(reader.passport.pages[book.id] == nil && reader.passport.pages[world.id]?.stars == 6)
     }
 
+    // Exercise the parent originals against real files. An interrupted write
+    // must leave the reviewed draft available for another tap without AI.
+    @MainActor private static func originals(_ directory: URL) async throws {
+        let service = StudioFixtureService()
+        let api = StudioAPI(fixture:service.intercept)
+        let samples = StudioOriginalDocument.samples()
+        let game = samples.first { $0.brief.kind == "game" }!
+        let story = samples.first { $0.brief.kind == "book" }!
+        let shelf = StudioLibrary(root:directory, api:api)
+        shelf.bind(linked)
+        let file = directory.appendingPathComponent(owner.file)
+        let fm = FileManager.default
+        var saved = [StudioActivity]()
+        for sample in [game, story] {
+            let editor = StudioOriginalDocument()
+            let draft = StudioOriginal.compile(sample.brief, sample.manuscript)!
+            try editor.accept(draft, for:sample.brief, privateLabel:"PrivatePlayer")
+            for page in editor.pages.indices { editor.approve(page) }
+            precondition(editor.reviewed)
+
+            // A regular file where the shelf folder should be forces a
+            // real write error even on test devices with elevated privileges.
+            let backup = directory.appendingPathExtension("backup")
+            if !saved.isEmpty { try fm.moveItem(at:directory,to:backup) }
+            try Data([0]).write(to:directory)
+            editor.run { try shelf.save(draft,owner:owner) }
+            while editor.busy { await Task.yield() }
+            precondition(editor.error != nil && editor.current == draft && editor.reviewed && shelf.parent == saved)
+            try fm.removeItem(at:directory)
+            if !saved.isEmpty { try fm.moveItem(at:backup,to:directory) }
+            editor.run { try shelf.save(draft,owner:owner) }
+            while editor.busy { await Task.yield() }
+            try shelf.save(draft,owner:owner)
+            saved.insert(draft,at:0)
+            precondition(editor.error == nil && shelf.parent == saved)
+
+            let fresh = StudioLibrary(root:directory,api:api)
+            fresh.bind(linked)
+            precondition(fresh.parent == saved)
+            let seat = fresh.seat(for:draft,owner:owner)!
+            fresh.bind(StudioContext(owner:sibling,connection:nil))
+            precondition(fresh.parent.isEmpty && fresh.page(for:seat) == nil)
+            do { try fresh.save(draft,owner:owner); fatalError("saved to a sibling") }
+            catch StudioFailure.changed {}
+            fresh.bind(linked)
+            precondition(fresh.parent == saved && fresh.page(for:seat) == nil)
+            precondition(fresh.seat(for:draft,owner:owner) != nil)
+        }
+        precondition(service.creations == 0)
+
+        let bytes = try Data(contentsOf:file)
+        let collision = StudioOriginal.compile(story.brief,story.manuscript,id:saved[1].id)!
+        do { try shelf.save(collision,owner:owner); fatalError("overwrote a different creation with the same ID") }
+        catch StudioFailure.invalid {}
+        let unchanged = try Data(contentsOf:file)
+        precondition(bytes == unchanged && shelf.parent == saved)
+
+        // Simulate protected files being readable again. Retrying a local
+        // read must not revoke an unrelated, current therapist assignment.
+        let guest = StudioOriginal.compile(game.brief,game.manuscript)!
+        service.assigned = [guest]
+        try Data("unreadable".utf8).write(to:file)
+        let retry = StudioLibrary(root:directory,api:api)
+        retry.bind(linked)
+        precondition(retry.storageFailed && retry.parent.isEmpty)
+        await retry.refresh(linked)
+        let loan = retry.seat(for:guest,owner:owner)!
+        precondition(loan.borrowed && retry.earned(gate:UUID(),sequence:1,for:loan))
+        try bytes.write(to:file)
+        retry.bind(linked)
+        precondition(!retry.storageFailed && retry.parent == saved)
+        precondition(retry.page(for:loan)?.stars == 1, "local retry revoked shared practice")
+        do { try retry.save(guest,owner:owner); fatalError("copied a borrowed assignment") }
+        catch StudioFailure.invalid {}
+        let revision = StudioOriginal.compile(game.brief,game.manuscript)!
+        try retry.save(revision,owner:owner)
+        retry.bind(household)
+        precondition(retry.parent == [revision] + saved && retry.shared.isEmpty)
+        print("PASS reviewed game and branching book save failures, retry, reopen, stale saves and temporary assignments")
+    }
+
     @MainActor static func main() async throws {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at:folder) }
         let directory = folder.appendingPathComponent("parent")
         let service = StudioFixtureService()
+        try FileManager.default.createDirectory(at:folder,withIntermediateDirectories:true)
+        try await originals(folder.appendingPathComponent("originals"))
         let library = StudioLibrary(root:directory,api:StudioAPI(fixture:service.intercept))
         library.bind(household)
         let (world,book) = try await create(library,service:service)

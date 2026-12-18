@@ -74,4 +74,5 @@ with tempfile.TemporaryDirectory(prefix="sona-ai-creation-") as path:
                     *[src / (name + ".swift") for name in sources], rules / "NativeFamilyRules.swift",
                     tmp / "Launch.swift", tests / "AICreationChecks.swift", "-o", tmp / "check"],
                    cwd=root, check=True)
-    subprocess.run([tmp / "check"], cwd=root, check=True, timeout=175)
+    # Exercise every playable pack (240, up from 37), including each edited copy.
+    subprocess.run([tmp / "check"], cwd=root, check=True, timeout=1200)

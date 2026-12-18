@@ -152,7 +152,8 @@ private final class Writer {
                 precondition(focus.acceptsCredit(for: item, gameID: book ? "book" : "studio",
                     sound: item.sound, day: "2026-12-17"))
                 precondition(!shelf.earned(gate: gate, sequence: 2, for: seat))
-                precondition(shelf.earned(gate: gate, sequence: 1, for: seat))
+                precondition(shelf.earned(gate: gate, sequence: 1, for: seat),
+                    "Receipt failed for \(item.sound) \(item.kind) \(step.word), pack \(StudioWordRotation.index(of: item)); storageFailed=\(shelf.storageFailed), passportSaveFailed=\(shelf.passportSaveFailed)")
                 precondition(!shelf.earned(gate: gate, sequence: 1, for: seat))
                 acceptedTurns += 1
             }
@@ -266,8 +267,9 @@ private final class Writer {
                 if item.sound == "R", item.kind == "book" {
                     let assigned = StudioCatalog.shared.words["R"]!.map(\.word)
                     let plan = StudioFocus(sound: "R", position: "i", assignedWords: assigned)
-                    precondition(plan.shows(item) == (first.localSet == 0))
-                    precondition(StudioWordRotation.next(sound: "R", saved: [item], assignedWords: assigned) == 0)
+                    precondition(plan.shows(item) == item.steps.allSatisfy { assigned.contains($0.word) })
+                    let next = StudioWordRotation.next(sound: "R", saved: [item], assignedWords: assigned)
+                    precondition(StudioWordRotation.groups("R")[next].allSatisfy { assigned.contains($0.word) })
                     let final = StudioFocus(sound: "R", position: "f", assignedWords: [])
                     precondition(!final.shows(item) && !final.allowsCreation(kind: "book", sound: "R"))
                 }

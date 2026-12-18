@@ -83,7 +83,9 @@ enum FamilyHomework {
     var today = "2026-12-01"
     var checkSound: @MainActor (String) async throws -> Bool = { _ in true }
     var focus: StudioFocus {studioFocus}
-    var kind: String {project.current!.kind}
+    var draft: StudioActivity? {project.current}
+    var kind: String {draft?.kind ?? project.kind}
+    var book: Bool {kind == "book"}
     var sound: String {project.current!.sound}
     init(_ library:StudioLibrary, _ context:StudioContext, _ target:String) {
         studio = library
@@ -97,6 +99,7 @@ enum FamilyHomework {
     }
     var catalogSession: Scope?
     var passport: (library: StudioLibrary, owner: StudioOwner)? { (studio, studioContext!.owner) }
+    var isCurrent = true
     var canCreate = true
     var paid: Bool { canCreate }
     let childLabel = "FictionalFamilySlot"

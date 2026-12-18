@@ -186,7 +186,7 @@ struct StudioImagineAccess {
             modelPlan=try await StudioImagineModel.revise(message,planJSON:selected,sound:chosen)
         }
         try Task.checkCancellation()
-        let localSet = StudioWordRotation.next(sound:chosen, saved:saved, assignedWords:assignedWords)
+        let localSet = StudioWordRotation.next(sound:chosen, saved:saved, assignedWords:assignedWords, privateLabel:profileLabel)
         return try materialize(message,prior,chosen,modelPlan,localSet:localSet)
     }
 }

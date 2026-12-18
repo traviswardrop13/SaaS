@@ -254,6 +254,13 @@ import Foundation
         do { try await parent.add(item); throw Failure("Expired Premium saved a draft") }
         catch StudioFailure.subscription {}
         parent.canCreate = true
+        // The selected child can change before the shelf's binding task runs.
+        if game { parent.checkSound = { _ in parent.isCurrent = false; return true } }
+        else { parent.isCurrent = false }
+        try await expectBlocked(parent,item,"Saved after the active profile changed")
+        try check(library.parent.isEmpty && doc.reviewed && doc.current == item, "Lost reviewed draft")
+        parent.isCurrent = true
+        parent.checkSound = { $0 == item.sound }
         try await parent.add(item)
         let disk = try String(contentsOf:root.appendingPathComponent(owner.file),encoding:.utf8)
         try check(!disk.contains(first.idea), "Parent request in archive")

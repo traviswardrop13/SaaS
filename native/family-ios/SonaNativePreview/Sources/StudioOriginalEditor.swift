@@ -40,6 +40,7 @@ private typealias Ink = StudioEditorInk
     private struct Approval: Identifiable {
         let id = UUID()
         let request: StudioOriginalBrief
+        let reviewed: StudioOriginalBrief
     }
 
     private enum Writer { case online, apple, builder }
@@ -223,12 +224,12 @@ private typealias Ink = StudioEditorInk
         }
         .privacySensitive()
         .sheet(item:$approval) { checked in
-            OriginalApproval(request:localBrief(checked.request), paid:paid, onlineReady:purchase.onlineReady && localBrief(checked.request).localSet == 0,
+            OriginalApproval(request:checked.reviewed, paid:paid, onlineReady:purchase.onlineReady,
                              writeHere:localAction(checked.request), buildOffline:builderAction(checked.request),
                              offerTheme:checked.request.previous == nil && checked.request.idea == catalogSession?.start.idea,
                              cancel:{ approval=nil }) {
                 approval=nil
-                send(checked.request, using: .online)
+                send(checked.request, using: .online, reviewed:checked.reviewed)
             }
         }
         .confirmationDialog("Start over? Unsaved changes will be lost.",isPresented:$confirmReset,titleVisibility:.visible) {
@@ -487,7 +488,7 @@ private typealias Ink = StudioEditorInk
                     switch primaryWriter {
                     case .apple: send(brief, using: .apple)
                     case .builder: send(brief, using: .builder)
-                    case .review: approval = Approval(request:brief)
+                    case .review: approval = Approval(request:brief, reviewed:localBrief(brief))
                     }
                 } catch { project.error = error.localizedDescription }
             } label: {
@@ -498,7 +499,10 @@ private typealias Ink = StudioEditorInk
             if primaryWriter == .apple && (purchase.onlineReady || canBuildLocally) {
                 Button("Other ways to create") {
                     typing = false
-                    do { approval = Approval(request:try checkedRequest()) }
+                    do {
+                        let brief = try checkedRequest()
+                        approval = Approval(request:brief, reviewed:localBrief(brief))
+                    }
                     catch { project.error = error.localizedDescription }
                 }
                 .frame(minHeight:44)
@@ -651,17 +655,18 @@ private typealias Ink = StudioEditorInk
     private func localBrief(_ brief: StudioOriginalBrief) -> StudioOriginalBrief {
         guard brief.previous == nil, brief.length == 4 else { return brief }
         var result = brief
-        result.localSet = StudioWordRotation.next(sound:brief.sound, saved:saved, assignedWords:focus.assignedWords)
+        result.localSet = StudioWordRotation.next(sound:brief.sound, saved:saved, assignedWords:focus.assignedWords, privateLabel:privateLabel)
         return result
     }
 
-    private func send(_ brief:StudioOriginalBrief, using writer: Writer, fallbackTheme: String? = nil) {
+    private func send(_ brief:StudioOriginalBrief, using writer: Writer,
+                      fallbackTheme: String? = nil, reviewed: StudioOriginalBrief? = nil) {
         typing=false
-        let writing = writer == .online ? brief : localBrief(brief)
+        let writing = localBrief(brief)
         let proof = writer == .online ? purchase.transaction : nil
         let session = project.tokenForReset
         guard paid, editing, catalogSession?.isCurrent() != false,
-              writer != .online || (purchase.onlineReady && proof != nil && brief.localSet == 0),
+              writer != .online || (purchase.onlineReady && proof != nil && reviewed == writing),
               (try? project.proposal(defaultSound:defaultSound,choices:choices,privateLabel:privateLabel)) == brief,
               compatible, saved.count<16 else {
             project.error = paid ? StudioFailure.changed.localizedDescription : StudioFailure.subscription.localizedDescription
@@ -712,7 +717,7 @@ private typealias Ink = StudioEditorInk
                     #endif
                 case .online:
                     guard let proof, purchase.onlineReady else { throw StudioFailure.subscription }
-                    let created=try await create(brief,proof)
+                    let created=try await create(writing,proof)
                     activity=created.activity
                     usage=created.usage
                 }

@@ -5,7 +5,75 @@ import Foundation
         var brief: StudioOriginalBrief
         var manuscript: StudioManuscript
     }
+    // Exercise real selection over more than a full shelf. Only pass in the
+    // activities retained for this child, exactly as the editor does.
+    static func checkWordRotation() {
+        func item(_ sound: String, _ pack: [StudioWord], _ kind: String) -> StudioActivity {
+            let steps = pack.map { StudioStep(text: $0.word, word: $0.word, emoji: $0.emoji, item: "", world: "") }
+            return StudioActivity(id: UUID().uuidString, kind: kind, title: "Draft", sound: sound,
+                                  buddy: "", world: "", play: "script", interests: [], steps: steps)
+        }
+        var count = 0
+        for (sound, fullBank) in StudioCatalog.shared.words.sorted(by: { $0.key < $1.key }) {
+            let bank = fullBank.map(\.word)
+            var supported = Set(bank).subtracting(["video"])
+            if sound == "R" { supported.formUnion(["ribbon", "raccoon", "river"]) }
+            let groups = StudioWordRotation.groups(sound)
+            let words = groups.map { $0.map(\.word) }
+            guard groups.count >= 8 else { print("FAIL \(sound) has only \(groups.count) word packs"); exit(1) }
+            precondition(words[0] == Array(bank.prefix(4)))
+            if sound == "R" {
+                precondition(words[1] == ["robot", "rose", "rock", "ribbon"])
+                precondition(words[2] == ["raccoon", "river", "ring", "rain"])
+            } else {
+                precondition(words[1] == [bank[4], bank[5], bank[2], bank[3]])
+            }
+            precondition(Set(words.flatMap { $0 }) == supported)
+            precondition(Set(words.map { Set($0) }).count == groups.count)
+            for (i, group) in groups.enumerated() {
+                precondition(group.count == 4 && Set(words[i]).count == 4)
+                precondition(StudioWordRotation.index(of: item(sound, group, "book")) == i)
+                precondition(StudioWordRotation.next(sound: sound, saved: [], assignedWords: words[i].map { $0.uppercased() }) == i)
+                precondition(StudioWordRotation.catalog(sound: sound, set: i)?.words[sound]?.prefix(4) == group[...])
+            }
+            precondition(StudioWordRotation.catalog(sound: sound, set: groups.count) == nil)
+            precondition(StudioWordRotation.index(of: item(sound, Array(fullBank.prefix(6)), "game")) == 0)
+            var shelf: [StudioActivity] = []
+            var used = Set<String>()
+            var firstCycle = Set<Int>()
+            for turn in 0..<40 {
+                let index = StudioWordRotation.next(sound: sound, saved: shelf, assignedWords: [])
+                let next = Set(words[index])
+                if turn == 0 { precondition(index == 0) }
+                if turn < groups.count { precondition(firstCycle.insert(index).inserted) }
+                if let last = shelf.first {
+                    // With six targets at least two must recur between packs.
+                    let unavoidable = max(0, 8 - supported.count)
+                    precondition(next.intersection(last.steps.map(\.word)).count <= unavoidable + 1)
+                }
+                if turn < 3 { used.formUnion(next) }
+                shelf.insert(item(sound, groups[index], turn.isMultiple(of: 2) ? "book" : "game"), at: 0)
+                if shelf.count > 16 { shelf.removeLast() }
+            }
+            precondition(used == supported, "\(sound) did not use its bank in the first three creations")
+            precondition(StudioWordRotation.next(sound: "other", saved: shelf, assignedWords: []) == 0)
+            precondition(StudioWordRotation.next(sound: sound, saved: [], assignedWords: []) == 0)
+            if sound == "R" {
+                // Never weaken manuscript privacy when a family name also happens
+                // to be an approved target. Choose another pack up front.
+                for (turn, label) in ["Rabbit", "Róse", "River"].enumerated() {
+                    let recent = (0..<turn).reversed().map { item(sound, groups[$0], "game") }
+                    let pick = StudioWordRotation.next(sound: sound, saved: recent, assignedWords: [], privateLabel: label)
+                    precondition(!StudioManuscript.mentions(label, in: words[pick].joined(separator: " ")))
+                }
+            }
+            count += groups.count
+        }
+        print("PASS \(count) distinct practice packs, legacy ordering, full banks, 40 creations per sound")
+    }
+
     static func main() throws {
+        checkWordRotation()
         let data = try Data(contentsOf: Bundle.main.url(forResource:"StudioOriginals",withExtension:"json")!)
         let examples = try JSONDecoder().decode([Example].self,from:data)
         let encoder = JSONEncoder()
