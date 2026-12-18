@@ -8,7 +8,7 @@ enum FlyingGame {
 
     var title: String { self == .glide ? "Flappy Glide" : "Rise Up" }
     var instruction: String {
-        self == .glide ? "Tap to float through the gaps." : "Drag the shield to push blocks away."
+        self == .glide ? "Tap to float through the gaps." : "Tap a block or drag the shield to push it away."
     }
     var balloonAsset: String { self == .glide ? "flying-glide-balloon" : "flying-rise-balloon" }
 }
@@ -50,13 +50,14 @@ struct FlyingGamesView: View {
             .ignoresSafeArea(edges: [.top, .horizontal])
             .accessibilityLabel(game.title + ". " + game.instruction)
             .accessibilityIdentifier(game == .glide ? "nativeGlideBoard" : "nativeRiseBoard")
-            .accessibilityAction { round.scene.beginInput() }
         if game == .rise {
             board
+                .accessibilityHint("Double-tap to center the shield. Use Push left or Push right to sweep.")
+                .accessibilityAction { round.scene.centerShield() }
                 .accessibilityAction(named: Text("Push left")) { round.scene.sweep(-1) }
                 .accessibilityAction(named: Text("Push right")) { round.scene.sweep(1) }
         } else {
-            board
+            board.accessibilityAction { round.scene.beginInput() }
         }
     }
 
@@ -114,7 +115,7 @@ struct FlyingGamesView: View {
                         Text(game.title)
                             .font(.system(size: 26, weight: .heavy, design: .rounded))
                             .accessibilityIdentifier("nativeFlyingTitle")
-                        Text(game == .glide ? "Tap to catch the star!" : "Drag anywhere to move the shield!")
+                        Text(game == .glide ? "Tap to catch the star!" : "Tap or drag to move the shield!")
                             .font(.system(size: 16, weight: .semibold, design: .rounded))
                             .multilineTextAlignment(.center)
                     }
@@ -275,7 +276,6 @@ private final class FlyingScene: SKScene {
     private var nextSpawn: TimeInterval = 0
     private var invulnerableUntil: TimeInterval = 0
     private var verticalSpeed: CGFloat = 0
-    private var lastTouch: CGPoint?
     private var activeTouch: UITouch?
     private var spawned = 0
     private var groups = 0
@@ -413,8 +413,7 @@ private final class FlyingScene: SKScene {
 
     func resetClock() {
         previousTime = nil
-        activeTouch = nil
-        lastTouch = nil
+        resetTouch()
     }
 
     // The charged board is immediately playable. The very
@@ -641,8 +640,8 @@ private final class FlyingScene: SKScene {
             if !reduceMotion { blocks[index].node.zRotation += seconds * (blocks[index].pushed ? 3.4 : 0.35) }
             let point = blocks[index].node.position
             if !blocks[index].pushed && distance(point, shield.position) < blocks[index].radius + shieldRadius {
-                // The round shield only bats a block away when the child
-                // actually sweeps it. A parked shield cannot win the run.
+                // Only a tap or sweep bats a block away.
+                // A parked shield cannot win the run.
                 let side: CGFloat = point.x < shield.position.x ? -1 : 1
                 blocks[index].velocity.dx = side * 23
             }
@@ -781,9 +780,12 @@ private final class FlyingScene: SKScene {
 
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
         guard power.speed > 0, !isPaused, (playing || awaitingInput), let touch = touches.first else { return }
+        if game == .rise, activeTouch != nil { return }
         beginInput()
-        activeTouch = touch
-        lastTouch = touch.location(in: self)
+        if game == .rise {
+            activeTouch = touch
+            moveShield(to: touch.location(in: self), tapping: true)
+        }
     }
 
     private func lift() {
@@ -801,29 +803,36 @@ private final class FlyingScene: SKScene {
     }
 
     override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
-        guard playing, game == .rise, let touch = activeTouch, touches.contains(touch), let previous = lastTouch else { return }
-        let point = touch.location(in: self)
-        lastTouch = point
-        moveShield(dx: point.x - previous.x, dy: point.y - previous.y)
+        guard game == .rise, let touch = activeTouch, touches.contains(touch) else { return }
+        moveShield(to: touch.location(in: self))
+    }
+
+    func centerShield() {
+        beginInput()
+        moveShield(to: CGPoint(x: size.width / 2, y: shield.position.y), tapping: true)
     }
 
     func sweep(_ direction: CGFloat) {
         beginInput()
-        moveShield(dx: direction * max(65, size.width / 3), dy: 0)
+        moveShield(to: CGPoint(x: shield.position.x + direction * max(65, size.width / 3),
+                               y: shield.position.y))
     }
 
-    private func moveShield(dx: CGFloat, dy: CGFloat) {
-        guard playing, power.speed > 0, !isPaused else { return }
+    private func moveShield(to point: CGPoint, tapping: Bool = false) {
+        guard game == .rise, playing, power.speed > 0, !isPaused else { return }
         let start = shield.position
         shield.position = CGPoint(
-            x: min(size.width - 36, max(36, start.x + dx)),
-            y: max(balloon.position.y + 72, min(size.height - 110, start.y + dy))
+            x: min(size.width - 36, max(36, point.x)),
+            y: max(balloon.position.y + 72, min(size.height - 110, point.y))
         )
-        // Dragging farther into a wall moves the finger but not the shield.
-        let travel = abs(shield.position.x - start.x) + abs(shield.position.y - start.y)
-        guard travel > 1 else { return }
+        // Tap a block directly, without clearing every block between touches.
+        // A real drag sweeps the whole path, even across a dropped frame.
+        let from = tapping ? shield.position : start
+        let dx = shield.position.x - from.x
+        let travel = abs(dx) + abs(shield.position.y - from.y)
+        guard tapping || travel > 1 else { return }
         for index in blocks.indices {
-            if !blocks[index].pushed && segmentDistance(blocks[index].node.position, start, shield.position) <= blocks[index].radius + shieldRadius {
+            if !blocks[index].pushed && segmentDistance(blocks[index].node.position, from, shield.position) <= blocks[index].radius + shieldRadius {
                 blocks[index].pushed = true
                 _ = record?.recordPushedBlock()
                 sparks(at: blocks[index].node.position)
@@ -840,9 +849,11 @@ private final class FlyingScene: SKScene {
         if let touch = activeTouch, touches.contains(touch) { resetTouch() }
     }
 
-    override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) { resetTouch() }
+    override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
+        if let touch = activeTouch, touches.contains(touch) { resetTouch() }
+    }
 
-    private func resetTouch() { activeTouch = nil; lastTouch = nil }
+    private func resetTouch() { activeTouch = nil }
 
     private func distance(_ a: CGPoint, _ b: CGPoint) -> CGFloat {
         hypot(a.x - b.x, a.y - b.y)

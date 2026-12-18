@@ -41,9 +41,20 @@ struct NativeDinoDigRound: View {
                             .font(.system(.headline, design: .rounded).weight(.heavy))
                             .accessibilityIdentifier("dino-name")
                         Spacer(minLength: 2)
-                        Label("\(motor.found) / \(motor.dino.bones.count)", systemImage: "pawprint.fill")
-                            .font(.system(.headline, design: .rounded).weight(.heavy))
-                            .accessibilityLabel("\(motor.found) bones found")
+                        VStack(spacing: 3) {
+                            Text("Bones  \(motor.bonesDiscovered) / \(motor.dino.bones.count)")
+                                .font(.system(.subheadline, design: .rounded).weight(.heavy))
+                                .monospacedDigit()
+                            HStack(spacing: 3) {
+                                ForEach(motor.dino.bones.indices, id: \.self) { index in
+                                    Capsule().fill(index < motor.bonesDiscovered ? SonaPalette.teal : Color.brown.opacity(0.22))
+                                        .frame(width: 9, height: 6)
+                                }
+                            }
+                        }
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel("\(motor.bonesDiscovered) of \(motor.dino.bones.count) bones found")
+                        .accessibilityIdentifier("dino-bones-found")
                     }
                     .padding(.horizontal, 14).padding(.vertical, 7)
                     .background(.white.opacity(0.9), in: Capsule())
@@ -88,6 +99,7 @@ struct NativeDinoDigRound: View {
                 NativeDinoDrawing.scene(motor, context: context, size: size, reduceMotion: reduceMotion, powered: powered, strength: power.boostStrength)
             }
                 .overlay { partners(motor, size: drawSize) }
+                .overlay { discovery(motor, size: drawSize) }
                 .clipShape(RoundedRectangle(cornerRadius: 22))
                 .overlay { RoundedRectangle(cornerRadius: 22).strokeBorder(.white.opacity(0.9), lineWidth: 4) }
                 .shadow(color: .brown.opacity(0.32), radius: 5, y: 5)
@@ -107,12 +119,31 @@ struct NativeDinoDigRound: View {
                 .onChange(of: drawSize) { self.motor?.resize($0) }
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel("A sandy dig site with the outline of \(motor.dino.a) \(motor.dino.name) skeleton")
-                .accessibilityValue("\(motor.found) bones placed")
+                .accessibilityValue("\(motor.bonesDiscovered) of \(motor.dino.bones.count) bones found")
                 .accessibilityAddTraits(.isButton)
                 .accessibilityHint("Double tap to sweep the sand.")
                 .accessibilityAction { brush() }
                 .accessibilityAction(named: "Sweep sand", brush)
                 .accessibilityIdentifier("dino-sand")
+        }
+    }
+
+    @ViewBuilder
+    private func discovery(_ motor: NativeDinoDig, size: CGSize) -> some View {
+        if motor.phase == .found || motor.phase == .flying || motor.phase == .placed {
+            let arriving = motor.phase == .found && !reduceMotion
+            let progress = arriving ? min(1, motor.phaseProgress * 2.3) : 1
+            Label("Found!", systemImage: "sparkles")
+                .font(.system(.headline, design: .rounded).weight(.heavy))
+                .foregroundStyle(.white)
+                .padding(.horizontal, 14).padding(.vertical, 7)
+                .background(SonaPalette.teal, in: Capsule())
+                .overlay(Capsule().strokeBorder(.white, lineWidth: 2))
+                .shadow(color: .brown.opacity(0.3), radius: 3, y: 3)
+                .scaleEffect(0.78 + 0.22 * progress + 0.19 * sin(.pi * progress))
+                .position(x: size.width / 2, y: size.height * 0.48)
+                .allowsHitTesting(false)
+                .accessibilityIdentifier("dino-found")
         }
     }
 
@@ -167,7 +198,9 @@ struct NativeDinoDigRound: View {
     }
 
     private func tick() {
-        guard active, access?.isCurrent() != false, let scene = motor, scene.hasDug else {
+        // Start the first hint even when a child doesn't know where to rub.
+        // Stop the clock once it's visible until a stroke starts the run.
+        guard active, access?.isCurrent() != false, let scene = motor, scene.hasDug || !scene.glow else {
             lastTick = nil
             return
         }
@@ -280,8 +313,10 @@ private enum NativeDinoDrawing {
     static func bone(_ bone: NativeDinoDefinition.Bone, context: GraphicsContext, origin: CGPoint, scale: Double, ghost: Bool, rotation: Double = 0) {
         let t = CGAffineTransform(translationX: origin.x, y: origin.y).rotated(by: rotation).scaledBy(x: scale, y: scale)
         var path = Path(); bone.parts.forEach { path.addPath(part($0)) }; path = path.applying(t)
-        if ghost { context.stroke(path, with: .color(Color(red: 0.44, green: 0.26, blue: 0.15).opacity(0.82)), style: StrokeStyle(lineWidth: 2, dash: [4,5])) }
-        else {
+        if ghost {
+            context.fill(path, with: .color(color("#FFF8EC").opacity(0.48)))
+            context.stroke(path, with: .color(color("#704226").opacity(0.88)), style: StrokeStyle(lineWidth: 2, dash: [4,5]))
+        } else {
             context.fill(path, with: .color(color("#FFF8EC")))
             context.stroke(path, with: .color(color("#B9A27E")), style: StrokeStyle(lineWidth: max(1.5,2.2*scale),lineJoin: .round))
             for mark in bone.marks ?? [] {
@@ -378,7 +413,7 @@ private enum NativeDinoDrawing {
             else { sand.fill(Path(pit), with: .color(color("#EBC48A"))) }
             if m.phase == .ready, let fragment = m.currentBone {
                 var hint = sand
-                hint.opacity = m.glow ? 0.66 : 0.22
+                hint.opacity = m.glow ? 0.94 : 0.60
                 bone(fragment, context: hint, origin: m.boneOrigin, scale: m.boneScale, ghost: true)
             }
             if !reduceMotion, let tip = m.brushCenter, m.phase == .ready {
@@ -393,10 +428,10 @@ private enum NativeDinoDrawing {
                 }
             }
             if m.phase == .ready && (powered || m.brushCenter != nil || !m.hasDug) {
-                // Match the actual eraser footprint. Before the first stroke
-                // park it on the sand, without giving away the hidden bone.
+                // Leave the silhouette clear until the child touches it.
                 let radius = m.brushRadius(powered: powered, strength: strength)
-                let center = m.brushCenter ?? CGPoint(x: m.digRect.midX, y: m.digRect.midY)
+                let dockX = m.digRect.midX < pit.midX ? pit.maxX - radius - 9 : pit.minX + radius + 9
+                let center = m.brushCenter ?? CGPoint(x: dockX, y: pit.midY)
                 let disk = Path(ellipseIn: CGRect(x: center.x - radius, y: center.y - radius,
                                                  width: radius * 2, height: radius * 2))
                 dig.fill(disk, with: .color(.white.opacity(0.16)))

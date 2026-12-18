@@ -35,24 +35,18 @@ struct DailyAttemptsLabel: View {
     var body: some View {
         if let daily {
             TimelineView(.everyMinute) { tick in
-                let day = daily.ledger.board(ArcadeCalendar.day(tick.date))
-                let left = day.left(game.shippingID)
-                HStack(spacing: 5) {
-                    ForEach(0..<2, id: \.self) { i in
-                        Image(systemName: left > i ? "star.fill" : "star")
-                            .foregroundStyle(left > i ? Color.orange : Color.secondary)
-                    }.accessibilityHidden(true)
-                    Text(left == 0 ? "Practice" : left == 1 ? "1 try left" : "2 tries left")
+                let best = daily.ledger.board(ArcadeCalendar.day(tick.date)).best(game.shippingID)
+                if best > 0 {
+                    Text("Best today: \(best)")
+                        .font(.system(.caption, design: .rounded).bold())
+                        .accessibilityLabel("Best today, \(best) reps")
                 }
-                .font(.system(.caption, design: .rounded).bold())
-                .accessibilityLabel(left == 0 ? "Practice only until tomorrow" : "\(left) ranked tries remaining today")
             }
         }
     }
 }
 
 struct DailyArcadeTile: View {
-    var compact = false
     @Environment(\.dailyArcade) private var daily
     @State private var details = false
     var body: some View {
@@ -66,20 +60,20 @@ struct DailyArcadeTile: View {
                         ZStack {
                             Circle().fill(.white.opacity(0.16))
                             Image(systemName: "flame.fill")
-                                .font(.system(size: compact ? 18 : 25, weight: .bold))
+                                .font(.system(size: 25, weight: .bold))
                                 .foregroundStyle(Color(red: 1, green: 0.8, blue: 0.28))
-                        }.frame(width: compact ? 32 : 46, height: compact ? 32 : 46)
+                        }.frame(width: 46, height: 46)
                         VStack(alignment: .leading, spacing: 3) {
                             Text(streak == 0 ? "Start a streak" : "\(streak)-day streak")
-                                .font(.system(compact ? .subheadline : .title3, design: .rounded).weight(.heavy))
-                            Text(total == 0 ? "Two tries per game today" : "\(total) ranked reps today")
+                                .font(.system(.title3, design: .rounded).weight(.heavy))
+                            Text(total == 0 ? "Play to set today’s best" : "Best today: \(total)")
                                 .font(.system(.subheadline, design: .rounded).weight(.semibold))
                         }.fixedSize(horizontal: false, vertical: true)
                         Spacer(minLength: 0)
                         Image(systemName: "list.number").font(.headline)
                         Image(systemName: "chevron.right").font(.caption.bold())
                     }
-                    .padding(.horizontal,14).padding(.vertical,compact ? 5 : 14).frame(minHeight:44).foregroundStyle(.white)
+                    .padding(.horizontal,14).padding(.vertical,14).frame(minHeight:44).foregroundStyle(.white)
                     .background(LinearGradient(colors: [Color(red: 0.11, green: 0.23, blue: 0.32), SonaPalette.teal],
                                                startPoint: .leading, endPoint: .trailing),
                                 in: RoundedRectangle(cornerRadius: 21))
@@ -190,7 +184,6 @@ private struct DailyBoardView: View {
                 .clipShape(RoundedRectangle(cornerRadius: 12)).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 3) {
                 Text(game.title).font(.system(.headline, design: .rounded).bold())
-                DailyAttemptsLabel(game: game)
             }
             Spacer()
             Text(n == 0 ? "—" : "\(n) reps").font(.headline).monospacedDigit().foregroundStyle(SonaPalette.teal)

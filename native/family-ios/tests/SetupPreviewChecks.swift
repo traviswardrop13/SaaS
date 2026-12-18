@@ -48,9 +48,11 @@ struct SetupPreviewChecks {
         precondition(preview.fruit.time < normal.fruit.time)
         precondition((preview.previewPace?.remaining ?? 0) > 0)
         for n in 31...165 { preview.advance(now: 3 + Double(n) / 30) }
+        precondition(preview.clock.phase == .afterPractice && preview.previewPace?.help == 1)
+        for n in 166...216 { preview.advance(now: 3 + Double(n) / 30) }
         precondition(preview.clock.phase == .normal && preview.previewPace?.remaining == 0)
-        preview.select(.afterPractice, now: 9)
-        preview.foreground(false, now: 9.1)
+        preview.select(.afterPractice, now: 11)
+        preview.foreground(false, now: 11.1)
         preview.advance(now: 99)
         precondition(!preview.clock.isAnimating && preview.fruit.fruits.isEmpty)
         preview.foreground(true, now: 100)

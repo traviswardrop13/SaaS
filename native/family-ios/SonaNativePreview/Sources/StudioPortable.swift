@@ -121,7 +121,20 @@ struct StudioPortable: Codable, Equatable {
         guard let m=shape(value,keys:["title","left","right","pages"]),
               let rawPages=m["pages"] as? [Any],rawPages.count<=10,
               rawPages.allSatisfy({shape($0,keys:["text","script"]) != nil}) else {throw Failure.format}
-        let b=project.brief, draft=project.manuscript
+        var b=project.brief
+        let draft=project.manuscript
+        if let replyTo {
+            guard b.kind == replyTo.kind, b.sound == replyTo.sound, b.length == replyTo.length else { throw Failure.context }
+            b.localSet = replyTo.localSet
+        } else if b.length == 4 {
+            // A portable export contains no profile metadata. Match only a full,
+            // locally authored sequence, then validate all scenes as usual.
+            b.localSet = StudioWordRotation.groups(b.sound).firstIndex { group in
+                draft.pages.count >= 4 && zip(group, draft.pages).allSatisfy {
+                    StudioOriginal.hasReadingWord($0.0.word, in: $0.1.text)
+                }
+            } ?? 0
+        }
         guard StudioOriginal.validate(b) else {throw Failure.context}
         let words=StudioOriginal.words(b)
         guard !words.isEmpty, words.count==draft.pages.count else {throw Failure.context}

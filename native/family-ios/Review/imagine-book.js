@@ -31,6 +31,25 @@
   // clauses map the same noun, action or number to different jobs in the story.
   // Columns across the four plots are rescue, mystery, party and race.
   var arrivals = {
+    robot:['🤖','A robot beeped for help.','A robot tilted its head.','A robot made confetti.','A robot waved the flag.'],
+    raccoon:['🦝','A raccoon pointed up.','A raccoon listened.','A raccoon tied bows.','A raccoon rang the starting bell.'],
+    seal:['🦭','A seal looked up.','A seal listened.','A seal clapped.','A seal cheered.'],
+    lamp:['💡','A lamp shone up high.','A lamp lit the bell.','A lamp twinkled.','A lamp flashed green.'],
+    king:['👑','A king called for help.','A king held his breath.','A king baked a cake.','A king waved a flag.'],
+    guitar:['🎸','A guitar went twang!','A guitar fell silent.','A guitar played.','A guitar gave the signal.'],
+    foot:['👟','One little foot kicked.','A foot tapped.','A foot kept the beat.','One foot forward. Go!'],
+    shell:['🐚','A shell tumbled down.','A shell hummed.','A shell held flowers.','A shell marked the start.'],
+    chocolate:['🍫','A chocolate bar fell.','Was there chocolate inside?','A chocolate cake was ready.','The prize was chocolate!'],
+    thirty:['⭐','All thirty stars blinked.','They counted to thirty.','They made thirty hats.','All thirty fans cheered.'],
+    pumpkin:['🎃','A pumpkin rolled by.','A pumpkin shook.','A pumpkin wore a hat.','A pumpkin marked the start.'],
+    bed:['🛏️','A tiny bed tipped.','A doll sat up in bed.','Bows covered the bed.','A bear leaped out of bed.'],
+    monkey:['🐒','A monkey pointed up.','A monkey listened.','A monkey made hats.','A monkey yelled go!'],
+    noodle:['🍜','A noodle dangled down.','One noodle wiggled.','A noodle made a bow.','A noodle marked the start.'],
+    toy:['🧸','A toy bear waved.','A toy bear listened.','A toy bear danced.','A toy bear waved a flag.'],
+    deer:['🦌','A deer looked up.','A deer froze.','A deer brought hats.','A deer gave the signal.'],
+    volcano:['🌋','A volcano puffed.','The volcano went quiet.','A volcano puffed confetti.','A volcano gave a puff.'],
+    zigzag:['⚡','A zigzag flashed.','A zigzag lit up.','A zigzag made a bow.','A zigzag marked the start.'],
+    jar:['🫙','A jar tipped over.','A jar began to shake.','Fireflies lit a jar.','A jar held the prize.'],
     rabbit:['🐇','A rabbit pointed up.','A rabbit held one ear high.','A rabbit tied bows.','A rabbit raised the flag.'],
     sun:['🌞','The sun blinked.','Even the sun listened.','The sun lit the dance floor.','The sun winked. Go!'],
     lion:['🦁','A lion let out a yelp.','A lion stopped humming.','A lion blew up balloons.','A lion gave the starting roar.'],
@@ -51,6 +70,25 @@
     jam:['🍓','A drop of jam fell from above.','A spoon paused in the jam.','The buns were full of jam.','The flag was red as jam. Go!']
   };
   var turns = {
+    rose:['🌹','A rose petal floated up.','A rose petal fluttered.','A rose went on the cake.','They raced past a rose.'],
+    river:['🏞️','It drifted over the river.','The river went quiet.','Lights danced on the river.','They reached the river.'],
+    sandwich:['🥪','A sandwich flew up too.','A sandwich giggled.','A sandwich wore a hat.','They passed a sandwich stand.'],
+    lollipop:['🍭','Up went a lollipop.','A lollipop rolled past.','A lollipop made a wand.','They passed a lollipop cart.'],
+    cow:['🐮','A cow pointed up.','A cow listened.','A cow set the table.','A cow cheered.'],
+    goose:['🦢','A goose flew up.','A goose tilted its head.','A goose arrived early.','A goose flew ahead.'],
+    fork:['🍴','A fork pointed up.','A fork went clink.','Each fork wore a bow.','They came to a fork in the road.'],
+    shirt:['🧥','A shirt flapped above.','A shirt sleeve moved.','A shirt sparkled.','A red shirt waved.'],
+    chips:['🍟','Even the chips flew up.','Some chips went crunch.','The chips were ready.','They passed a cart of chips.'],
+    thorn:['🌹','It missed a thorn.','A thorn tickled the rim.','A thorn held a bow.','They dodged a thorn.'],
+    pie:['🥧','A pie floated up too.','A pie bubbled.','The pie smelled good.','They passed a pie shop.'],
+    book:['📖','A book flew open.','A book snapped shut.','A book held the guest list.','A book showed the way.'],
+    mountain:['🏔️','It floated above a mountain.','A mountain echoed.','Music drifted down the mountain.','They passed a mountain.'],
+    nail:['🔨','A nail held the string.','A nail went tap.','A nail held the sign.','A nail held a little sign.'],
+    ten:['⭐','It rose ten feet.','They counted to ten.','They blew up ten balloons.','They raced past ten flags.'],
+    dinosaur:['🦕','A dinosaur looked up.','A dinosaur listened.','A dinosaur brought cake.','A dinosaur ran beside them.'],
+    vegetable:['🥦','A vegetable floated up too.','A vegetable cart rattled.','A vegetable tray was ready.','They zipped past a vegetable stand.'],
+    zip:['🧥','They saw a bird zip by.','A jacket went zip.','Time to zip up the gift bag.','They heard a zip.'],
+    jacket:['🧥','A jacket flew up.','A jacket sleeve moved.','A jacket sparkled.','A red jacket marked the turn.'],
     rocket:['🚀','The balloon sailed past a rocket.','A rocket rumbled past.','A rocket delivered the last hat.','They zoomed past a rocket.'],
     soap:['🧼','A trail of soap bubbles led up.','A soap bubble popped.','A wind full of soap bubbles blew in.','Soap bubbles flew by.'],
     leaf:['🍃','A leaf spun up after it.','A leaf rustled.','A leaf blew across the table.','A leaf floated by.'],
@@ -73,6 +111,11 @@
   // Each pair belongs to one decision. Choosing a new path changes what the
   // third word actually does, even when both paths use the same target.
   var helps = {
+    rock:['🪨',
+      'A smooth rock made a fine step.','A rock held the kite string.',
+      'A little rock rolled out.','A rock hummed inside.',
+      'A rock began to shine.','A rock made a tiny drum.',
+      'A flat rock helped them launch.','A rock made a perfect step.'],
     ring:['💍',
       'A ring made the perfect bubble wand.','A gold ring held the kite string tight.',
       'A ring of fur tickled the rim.','A tiny brass ring began to hum.',
@@ -167,6 +210,11 @@
   // The closing word belongs to the consequence of the chosen action. These
   // are final sentences, except for the race, where the shared prize follows.
   var endings = {
+    ribbon:['🎀',
+      'A ribbon of bubbles floated away.','They tied a ribbon on the kite.',
+      'A ribbon made the nest cozy.','A ribbon fluttered to the tune.',
+      'A ribbon of stars lit up the sky.','A ribbon danced to the beat.',
+      'They sailed under a ribbon.','They bounced over a ribbon.'],
     rain:['🌧️',
       'A little rain came out too!','They slid down a rainbow after the rain.',
       'Soft as rain, the bell began to ring.','It sang as sweetly as summer rain.',
@@ -326,6 +374,12 @@
   // For words with no glyph in the VM, draw a small prop with an allowed
   // placeholder. All placements use the same art path as the main cast.
   var specials = {
+    '🫙':['🍓','rect EFFFF3 22 20 56 72','rect F45A69 27 33 46 54','rect 267895 18 9 64 16'],
+    '🎃':['🍊','rect 548F20 43 4 14 28','oval D75811 50 56 48 32','oval FC781B 50 57 35 35'],
+    '🍴':['🥄','rect 46658B 43 6 14 92','poly 46658B 24 5 33 5 33 33 67 33 67 5 76 5 76 47 24 47'],
+    '🛏️':['🏠','poly 794633 3 24 11 24 11 65 97 65 97 88 89 88 89 75 3 75','oval FFFFEB 26 49 15 10','rect 50C1DC 11 52 78 14'],
+    '🥧':['🍰','oval BA5F1B 50 62 48 30','oval FFD15C 50 50 47 27','oval BD4D21 50 50 35 19'],
+    '🔨':['🧲','rect 4A6074 42 20 16 55','poly 4A6074 42 75 58 75 50 96','rect 648CA9 24 10 52 15'],
     '🪭':['🌬️','poly CE554E 5 26 28 9 50 4 72 9 95 26 50 81','poly F9BC62 28 9 72 9 50 81','rect 672B45 46 74 8 20'],
     '🧥':['👒','poly F5AA30 7 11 33 1 50 37 67 1 93 11 78 41 83 93 17 93','rect 694067 48 35 5 58','rect FFE47E 27 54 47 11'],
     '🏺':['💐','poly 71CCFA 22 3 78 3 63 31 91 61 77 94 23 94 9 61 37 31','rect 5A67CF 10 55 80 12','oval F8F9FE 50 9 25 5'],
@@ -425,7 +479,7 @@
     }
     // A proper name containing the assigned word would take the reader's
     // highlight away from its sentence. Use a consistent nickname throughout.
-    var nicknames={shark:'Fin',pizza:'Slice',fireengine:'Siren',soccer:'Goalie'};
+    var nicknames={robot:'Bolt',shark:'Fin',pizza:'Slice',fireengine:'Siren',soccer:'Goalie'};
     function cast(key) {
       var label=name(key);
       if (own.call(nicknames,key) && label.toLowerCase().split(' ').some(function (w) {return words.indexOf(w)>=0;})) {

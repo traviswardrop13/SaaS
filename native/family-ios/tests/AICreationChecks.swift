@@ -212,7 +212,8 @@ private final class Writer {
             catch StudioOriginalFailure.idea {}
         }
         doc.idea = first.idea
-        let request = try submit()
+        var request = try submit()
+        request.localSet = first.localSet
         precondition(request == first)
         try await write(request)
         var previous: StudioActivity?
@@ -226,6 +227,7 @@ private final class Writer {
                 if hosted { doc.revisionIndex = isGame ? 1 : doc.pages.count - 1 }
                 doc.idea = hosted ? "Add a little surprise." : isGame ? "Make round two a swipe." : "Take them underwater."
                 let revision = try submit()
+                precondition(revision.localSet == first.localSet)
                 if hosted {
                     writer.status = 404
                     do { try await write(revision); fatalError("Unavailable writer succeeded") }
@@ -257,6 +259,19 @@ private final class Writer {
             shelf = reopen()
             precondition(shelf.parent == [item] + [previous].compactMap { $0 })
             try await play(item, shelf: shelf)
+            if !hosted && !copy {
+                let data = try StudioPortable.encode(item, privateLabel: label)
+                let back = try StudioPortable.check(data, replyTo: nil, privateLabel: label)
+                precondition(back.steps == item.steps && back.fork == item.fork)
+                if item.sound == "R", item.kind == "book" {
+                    let assigned = StudioCatalog.shared.words["R"]!.map(\.word)
+                    let plan = StudioFocus(sound: "R", position: "i", assignedWords: assigned)
+                    precondition(plan.shows(item) == (first.localSet == 0))
+                    precondition(StudioWordRotation.next(sound: "R", saved: [item], assignedWords: assigned) == 0)
+                    let final = StudioFocus(sound: "R", position: "f", assignedWords: [])
+                    precondition(!final.shows(item) && !final.allowsCreation(kind: "book", sound: "R"))
+                }
+            }
             if copy && isGame && item.sound == "R" {
                 for (position, assigned) in [("mix", []), ("m", []), ("f", []), ("i", ["rock", "rain"]), ("mix", ["car", "rain"])] {
                     let focus = StudioFocus(sound: "R", position: position, assignedWords: assigned)
@@ -288,10 +303,18 @@ private final class Writer {
                 } else {
                     idea = kind == "game" ? "A dinosaur race in space." : "A purple dragon and a unicorn find treasure in a castle."
                 }
-                try await exercise(.init(kind: kind, sound: sound, length: 4, idea: idea), hosted: false, writer: writer)
+                let sets = StudioWordRotation.groups(sound)
+                precondition(sets.count >= 2)
+                for (index, group) in sets.enumerated() {
+                    let brief = StudioOriginalBrief(localSet: index, kind: kind, sound: sound, length: 4, idea: idea)
+                    let expected = group.map(\.word)
+                    precondition(StudioOriginal.words(brief) == (kind == "game" ? expected : expected + expected.suffix(2)))
+                    try await exercise(brief, hosted: false, writer: writer)
+                }
             }
         }
-        print("PASS \(writer.samples.count) synthetic provider projects plus game and branching book for \(banks.count) local sound banks. Original and edited copies persisted, reopened and played.")
+        let sequences = banks.reduce(0) { $0 + StudioWordRotation.groups($1).count }
+        print("PASS \(writer.samples.count) synthetic provider projects plus games and books for \(sequences) sequences in \(banks.count) sound banks. Original and edited copies persisted, reopened and played.")
         print("PASS \(launches) game launches, \(moves) gestures, \(pages) narrated page plans, \(acceptedTurns) synthetic turn receipts. No network, microphone or model.")
     }
 }

@@ -4,7 +4,7 @@ import Foundation
 /// from this scratchpad. Eligibility comes from the canonical form projection.
 struct NativeSetupDraft: Codable, Equatable {
     enum Step: String, Codable, CaseIterable {
-        case welcome, name, interests, therapy, sounds, demo, rachel, minutes
+        case welcome, name, rachel, interests, therapy, sounds, demo, minutes
         case moment, companion, updates, ready
         case reminder = "remind"
         init(from decoder: Decoder) throws {
@@ -354,13 +354,13 @@ struct NativeSetupForm: Decodable {
     func orderedSteps(reminderEligible: Bool = false) -> [NativeSetupDraft.Step] {
         let sales = showSales && !rewalk && !isClinician
         var steps: [NativeSetupDraft.Step] = [.welcome,.name]
+        if usesToyBoxQuiz || sales { steps.append(.rachel) }
         if usesToyBoxQuiz {
             steps += [.interests, .therapy, .sounds, .demo]
             if askMinutes { steps.append(.minutes) }
         } else {
             if !sales && askQuestions && !isClinician { steps.append(.therapy) }
             steps.append(.sounds)
-            if sales { steps.append(.rachel) }
             if askMinutes && !isClinician { steps.append(.minutes) }
         }
         if askUpdates && !isClinician { steps.append(.updates) }

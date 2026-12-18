@@ -41,9 +41,9 @@ import ImageIO
         let inventory = Set([NativeGame.glide, .sprint, .rise, .dino, .tiles, .slice])
         let root = URL(fileURLWithPath:CommandLine.arguments[1])
         precondition(Set(sounds) == Set(targets.keys))
-        precondition(Set(DailyStory.games) == inventory && DailyStory.games.count == 6)
+        precondition(Set(DailyStory.games) == inventory && DailyStory.games.count == inventory.count)
         for day in ["2026-12-28","2024-02-27","2027-03-13","2027-11-06"] {
-            let cycle = (0..<6).map { DailyStory(day:ArcadeCalendar.shift(day,days:$0),sound:"R").game }
+            let cycle = (0..<inventory.count).map { DailyStory(day:ArcadeCalendar.shift(day,days:$0),sound:"R").game }
             precondition(Set(cycle) == inventory)
         }
         let day = "2026-12-17"
@@ -52,10 +52,13 @@ import ImageIO
         precondition(normal == DailyStory(day: day, sound:""))
         precondition(normal == DailyStory(day: day, sound:"R", game:.soccer))
         precondition(normal.id != DailyStory(day:day,sound:"S").id)
+        precondition(DailyStory(day:day,sound:"R",game:.rise).game == .rise)
+        precondition(DailyStory.selected(day:day,sound:"R",available:[.rise])?.game == .rise)
+        precondition(DailyStory.selected(day:day,sound:"R",available:[.rise,.soccer])?.game == .rise)
         let next = ArcadeCalendar.shift(day,days:1)
         precondition(normal.id != DailyStory(day:next,sound:"R").id)
         // Include every active subset and the real day-selection code.
-        for mask in 1..<64 {
+        for mask in 1..<(1 << inventory.count) {
             let eligible = DailyStory.games.enumerated().compactMap { i, game in
                 mask & (1 << i) != 0 ? game : nil
             }
@@ -84,7 +87,7 @@ import ImageIO
             let expected = Set(targets[sound]!.split(separator:" ").map(String.init))
             var used = Set<String>()
             var plots = Set<String>()
-            for offset in 0..<12 {
+            for offset in 0..<(2 * inventory.count) {
                 let day = ArcadeCalendar.shift(day,days:offset)
                 let story = DailyStory(day:day,sound:sound)
                 let other = DailyStory(day:day,sound:sound == "R" ? "S" : "R")

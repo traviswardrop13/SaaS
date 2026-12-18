@@ -33,7 +33,6 @@ import SonaSpeechCore
     }
 
     @Environment(\.studioNewActivityKind) private var newActivityKind
-    @Environment(\.studioStarter) private var starterIdea
     @Environment(\.studioCatalogSession) private var catalogSession
     @Environment(\.studioPassport) private var passport
     @Environment(\.scenePhase) private var scenePhase
@@ -386,13 +385,8 @@ import SonaSpeechCore
 
     private var composer: some View {
         VStack(alignment: .leading, spacing: 12) {
-            if let current = draft ?? remix {
-                shortcuts([current.steps.count == 6 ? "Make it shorter" : "Make it longer",
-                           current.kind == "game" && current.play == "world" ? "Make it a coloring book" : "Make it a world",
-                           current.kind == "book" ? "Tell me another story" : "Collect shells", "Make it silly"])
-            } else {
-                StudioPassportControls(suggest: { message = $0 })
-                shortcuts(["A fossil dig, then bowling with dinosaurs", "A silly space book", "Ocean coloring book"])
+            if draft == nil && remix == nil {
+                StudioPassportControls(suggest:nil)
             }
             controls.disabled(!editing)
             if !focus.allowsCreation(plan) {
@@ -445,6 +439,10 @@ import SonaSpeechCore
                         .disabled(creating != nil)
                         .accessibilityLabel(dictation.busy ? "Stop listening" : "Dictate an idea on this device")
                         .accessibilityIdentifier("studio-dictate")
+                    } else if !typing {
+                        Button { typing = true } label: {
+                            Image(systemName:"pencil").frame(width:44,height:44)
+                        }.disabled(creating != nil).accessibilityLabel("Type your idea")
                     }
                     if dictation.busy {
                         Text("Listening on this device…").font(.footnote.weight(.medium))
@@ -486,6 +484,8 @@ import SonaSpeechCore
             .background(.white, in: RoundedRectangle(cornerRadius: 22))
             .overlay { RoundedRectangle(cornerRadius: 22).stroke(typing ? Ink.teal : Ink.line, lineWidth: typing ? 2 : 1) }
             .id("composer")
+            Text((draft ?? remix) == nil ? "Example: “A silly space book.”" : "Example: “Make it shorter.”")
+                .font(.subheadline).foregroundStyle(Ink.muted).fixedSize(horizontal:false,vertical:true)
             if creating != nil {
                 Button("Cancel") {
                     creating?.cancel()
@@ -536,29 +536,6 @@ import SonaSpeechCore
                 "Guided creation uses the themes and settings you choose on this device.", systemImage: "lock.fill")
                 .font(.footnote).foregroundStyle(Ink.muted)
         }
-    }
-
-    private func shortcuts(_ examples: [String]) -> some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                ForEach(examples, id: \.self) { example in
-                    Button {
-                        if example == "Make it a coloring book" || example == "Make it a world" { maker.mode = nil }
-                        if example == "Make it shorter" || example == "Make it longer" { maker.length = nil }
-                        if example == "Make it silly" { maker.tone = nil }
-                        if example == "Add dinosaurs" { maker.removed.remove("dinosaurs") }
-                        message = example
-                        issue = nil
-                    } label: {
-                        Text(example).font(.subheadline.weight(.semibold))
-                            .padding(.horizontal, 14).frame(minHeight: 44)
-                            .background(Ink.mint, in: Capsule())
-                    }
-                    .accessibilityHint("Puts this idea in the message box.")
-                }
-            }
-        }
-        .disabled(!editing)
     }
 
     @ViewBuilder private func review(_ creation: StudioCreation) -> some View {
@@ -723,8 +700,6 @@ import SonaSpeechCore
               original.current == nil, original.idea.isEmpty, draft == nil, remix == nil,
               let kind = newActivityKind, kind == "book" || kind == "game" else { return }
         original.kind = kind
-        // Only prefill the first visit. Reset and restore must respect a parent's edits.
-        if preparedShelfToken == nil, let starterIdea { original.idea = starterIdea }
         if kind == "book" { maker.mode = "book" }
         preparedShelfToken = original.tokenForReset
     }
@@ -1065,6 +1040,7 @@ struct StudioAction: ButtonStyle {
     static var canDictate: Bool {
         AVAudioSession.sharedInstance().recordPermission == .granted &&
         SFSpeechRecognizer.authorizationStatus() == .authorized &&
+        recognizer?.isAvailable == true &&
         recognizer?.supportsOnDeviceRecognition == true
     }
 

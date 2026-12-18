@@ -147,7 +147,8 @@ final class StudioPurchase: ObservableObject {
         expiryCheck?.cancel()
         if let expiry = current?.expiry { scheduleExpiry(expiry) }
         readiness?.cancel()
-        if current?.transaction() != transaction { serverReady = false }
+        // Never offer a stale remote action during a new readiness check.
+        serverReady = false
         proof = current
         guard transaction != nil else { serverReady = false; return }
         // The network cannot delay access to on-device creation.

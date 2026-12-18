@@ -33,6 +33,8 @@ struct StudioImagineHistory {
 struct StudioImagineAccess {
     let sounds, books:[String]
     let profileLabel:String
+    var saved: [StudioActivity] = []
+    var assignedWords: [String] = []
 
     struct Problem:LocalizedError {
         let message:String
@@ -52,7 +54,7 @@ struct StudioImagineAccess {
                     Bundle.main.url(forResource:name,withExtension:"txt") else {return nil}
             return try? String(contentsOf:file,encoding:.utf8)
         }
-        init() throws {
+        init(catalog: StudioCatalog = .shared) throws {
             guard Self.modules.count==3, let c=JSContext() else {throw Problem.resource}
             c.evaluateScript("var window={};")
             for source in Self.modules {
@@ -60,7 +62,7 @@ struct StudioImagineAccess {
                 guard c.exception == nil else { throw Problem.resource }
             }
             guard let e=c.objectForKeyedSubscript("window")?.objectForKeyedSubscript("SonaImagine"),!e.isUndefined else {throw Problem.resource}
-            let bank=try JSONSerialization.jsonObject(with:JSONEncoder().encode(StudioCatalog.shared))
+            let bank=try JSONSerialization.jsonObject(with:JSONEncoder().encode(catalog))
             _=e.invokeMethod("configure",withArguments:[bank])
             guard c.exception==nil else {throw Problem.resource}
             context=c;editor=e
@@ -92,8 +94,9 @@ struct StudioImagineAccess {
         return choice
     }
     private func materialize(_ message:String,_ prior:String?,_ sound:String,_ modelPlan:String?,
-                             kind: String? = nil) throws -> StudioImagineDraft {
-        let engine=try Engine()
+                             kind: String? = nil, localSet: Int = 0) throws -> StudioImagineDraft {
+        guard let catalog=StudioWordRotation.catalog(sound:sound, set:localSet) else {throw Problem.invalid}
+        let engine=try Engine(catalog:catalog)
         let before:Any=try prior.map(decode) as Any? ?? NSNull()
         let result:[String:Any]
         if let modelPlan {
@@ -114,7 +117,9 @@ struct StudioImagineAccess {
         // The same checks as a portable import give this activity a new identity
         // and keep the review, private name, word and foreground sound boundaries.
         let bytes=try JSONSerialization.data(withJSONObject:project)
-        let item=try StudioPortable.check(bytes,replyTo:nil,privateLabel:profileLabel)
+        let check=StudioOriginalBrief(localSet:localSet, kind:kind ?? (plan["kind"] as? String ?? ""),
+                                      sound:sound,length:4,idea:"Verify the local draft.")
+        let item=try StudioPortable.check(bytes,replyTo:check,privateLabel:profileLabel)
         guard sounds.contains(item.sound),item.sound==sound,item.kind != "book" || books.contains(item.sound) else {throw Problem.unavailable}
         try Task.checkCancellation()
         return StudioImagineDraft(plan:try encode(plan),item:item,summary:summary,note:note)
@@ -129,9 +134,9 @@ struct StudioImagineAccess {
     /// both story paths or all game rounds, then keep its canonical design.
     func checkedPlan(_ candidate: String?, for item: StudioActivity) -> String? {
         guard let candidate, item.isOriginal, item.steps.count == 4,
-              let rendered = try? materialize("", nil, item.sound, candidate),
+              let rendered = try? materialize("", nil, item.sound, candidate, localSet: StudioWordRotation.index(of: item)),
               let manuscript = StudioOriginal.manuscript(rendered.item) else { return nil }
-        let brief = StudioOriginalBrief(kind:item.kind, sound:item.sound, length:4, idea:"Create an original adventure.")
+        let brief = StudioOriginalBrief(localSet:StudioWordRotation.index(of: item), kind:item.kind, sound:item.sound, length:4, idea:"Create an original adventure.")
         guard rendered.item.kind == item.kind, StudioOriginal.compile(brief, manuscript, id:item.id) == item else { return nil }
         return rendered.plan
     }
@@ -148,7 +153,7 @@ struct StudioImagineAccess {
         guard selected == brief.sound else { throw Problem.unavailable }
         let result: StudioImagineDraft
         do {
-            result = try materialize(brief.idea, prior, selected, nil, kind: brief.kind)
+            result = try materialize(brief.idea, prior, selected, nil, kind: brief.kind, localSet: brief.localSet)
         } catch let error as Problem where error.needsTheme && prior == nil {
             // Only an unchanged catalog starting point has a fallback theme
             // selected in the confirmation sheet. Never retry a failed safety
@@ -156,7 +161,7 @@ struct StudioImagineAccess {
             guard let fallbackTheme else { throw error }
             let themed = brief.idea + " " + fallbackTheme
             guard !StudioManuscript.mentions(profileLabel, in:themed) else { throw Problem.profile }
-            result = try materialize(themed, nil, selected, nil, kind: brief.kind)
+            result = try materialize(themed, nil, selected, nil, kind: brief.kind, localSet: brief.localSet)
         }
         guard result.item.kind == brief.kind else { throw Problem.invalid }
         if let previous = brief.previous, StudioOriginal.manuscript(result.item) == previous {
@@ -181,7 +186,8 @@ struct StudioImagineAccess {
             modelPlan=try await StudioImagineModel.revise(message,planJSON:selected,sound:chosen)
         }
         try Task.checkCancellation()
-        return try materialize(message,prior,chosen,modelPlan)
+        let localSet = StudioWordRotation.next(sound:chosen, saved:saved, assignedWords:assignedWords)
+        return try materialize(message,prior,chosen,modelPlan,localSet:localSet)
     }
 }
 #endif

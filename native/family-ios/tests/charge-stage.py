@@ -10,7 +10,11 @@ for path in sources.glob('*.swift'):
     assert 'Grown-ups: audio is never uploaded or saved.' not in text and 'Text(model.selection.microphonePromise)' not in text, path
 stage = (sources / 'ArcadeChargeScene.swift').read_text()
 assert 'UP NEXT' not in stage, 'Redundant card during handoff'
-assert 'FruitOrchardBackdrop()' in stage and 'orchard-game' not in stage
+assert 'FruitOrchardBackdrop()' in stage and 'FruitOrchardBackdrop()' in (sources / 'FruitSliceView.swift').read_text()
+orchard = stage.split('struct FruitOrchardBackdrop:', 1)[1]
+assert 'NativeSetupArtworkLoader.image(' in orchard, 'The basket and live board should use the same painted scene'
+assert any(name in orchard and (root / 'Artwork/crafted' / (name+'.webp')).is_file()
+           for name in ('fruit-market-v3','orchard-game'))
 for game in ('glide', 'rise', 'sprint', 'tiles', 'slice', 'dino'):
     assert 'case .' + game + ':' in stage, game
 for image in ('flying-glide-balloon', 'flying-rise-balloon', 'flying-shield'):

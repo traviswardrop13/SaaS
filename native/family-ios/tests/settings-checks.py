@@ -56,7 +56,11 @@ struct StaticField: View {
             .frame(maxWidth:.infinity,alignment:.leading)
     }
 }
-struct NativePracticeSummary { var parentProgress:ParentProgressSummary }
+struct NativePracticeSummary {
+    struct Goal { let n,goal:Int }
+    var parentProgress:ParentProgressSummary
+    var goal = Goal(n:12,goal:20)
+}
 struct BookBookmark: Codable {}
 struct TherapistQuickStartView: View { var body: some View {EmptyView()} }
 struct NativeFamilyFeedbackView: View { var body: some View {EmptyView()} }

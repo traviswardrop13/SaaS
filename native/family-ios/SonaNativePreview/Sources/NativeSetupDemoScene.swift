@@ -233,7 +233,7 @@ struct NativeSetupDemoSession {
             pace.advance(to: now, active: true)
             previewPace = pace
             if clock.phase == .afterPractice && pace.remaining <= 0 { clock.select(.normal, now: now) }
-            fruit.advance(dt * (1 - pace.help * 0.25), slow: false, size: size)
+            fruit.advance(dt * pace.multiplier, slow: false, size: size)
             return
         }
         clock.advance(now: now)

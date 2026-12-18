@@ -5,18 +5,21 @@ import SonaSpeechCore
 /// The arcade has one foreground microphone session. The board owns time,
 /// hearts and boosts. The ear only reports distinct accepted practice events.
 @MainActor final class NativeArcadePowerController: ObservableObject {
-    enum Phase { case idle, starting, listening, unavailable, interrupted }
+    enum Phase { case idle, starting, listening, feedback, unavailable, interrupted }
     @Published private(set) var phase = Phase.idle
     @Published private(set) var title = ""
 
     private let isCurrent: () -> Bool
-    private let credit: (GameSayingCredit) async throws -> Void
+    // True only on transition into a newly earned boost. Repeated practice
+    // during that boost refreshes its duration with no extra audio break.
+    private let credit: (GameSayingCredit) async throws -> Bool
     private let driver: PracticeAudioDriver
     private let now: () -> Double
     private let occurrenceNow: () -> NativePracticeOccurrence
     private var selection: NativeArcadeCheckpointSelection?
     private var playing = false
     private var capture: UUID?
+    private var inputGeneration = 0
     private var sequence = 0
     private var opening: Task<Void, Never>?
     private var closing: Task<Void, Never>?
@@ -30,7 +33,7 @@ import SonaSpeechCore
     private var speakerUntil = -Double.infinity
     private var overlapUntil = -Double.infinity
 
-    init(isCurrent: @escaping () -> Bool, credit: @escaping (GameSayingCredit) async throws -> Void,
+    init(isCurrent: @escaping () -> Bool, credit: @escaping (GameSayingCredit) async throws -> Bool,
          driver: PracticeAudioDriver? = nil,
          nowMilliseconds: @escaping () -> Double = { ProcessInfo.processInfo.systemUptime * 1_000 },
          occurrenceNow: @escaping () -> NativePracticeOccurrence = { .capture() }) {
@@ -73,20 +76,47 @@ import SonaSpeechCore
             self.armed = false
             self.previousFrame = nil
             self.quietSince = nil
-            do {
-                try await self.driver.openMicrophone(
-                    onFrame: { [weak self] frame in self?.receive(frame, from: id) },
-                    onInterruption: { [weak self] in self?.interrupted(id) })
-            } catch {
-                if self.current(id) { self.stop(.unavailable) }
-                return
-            }
-            guard self.current(id) else { return }
-            await self.openRecognition(id)
-            guard self.current(id) else { return }
-            self.phase = .listening
-            self.opening = nil
+            await self.startInput(id)
+            if self.current(id) { self.opening = nil }
         }
+    }
+
+    private func startInput(_ id: UUID) async {
+        guard current(id) else { return }
+        inputGeneration += 1
+        let generation = inputGeneration
+        do {
+            try await driver.openMicrophone(
+                onFrame: { [weak self] frame in
+                    guard let self, self.inputGeneration == generation else { return }
+                    self.receive(frame, from: id)
+                },
+                onInterruption: { [weak self] in
+                    guard let self, self.inputGeneration == generation else { return }
+                    self.interrupted(id)
+                })
+        } catch {
+            if current(id) { stop(.unavailable) }
+            return
+        }
+        guard current(id) else { return }
+        await openRecognition(id)
+        if current(id) { phase = .listening }
+    }
+
+    private func playCue(_ id: UUID, volume: Float) async {
+        // Keep the board moving. Detach the tap for one short local chime,
+        // then resume the original gate and sequence. Never treat time off
+        // the mic as the quiet needed between two distinct attempts.
+        phase = .feedback
+        inputGeneration += 1
+        previousFrame = nil
+        quietSince = nil
+        _ = await driver.closeMicrophone()
+        guard current(id) else { return }
+        try? await driver.playPrompt(.init(text: "", encodedAudio: PianoSound.boostChime, volume: volume * 0.6))
+        guard current(id) else { return }
+        await startInput(id)
     }
 
     func retry() {
@@ -135,6 +165,7 @@ import SonaSpeechCore
         recognizing = nil
         startup?.cancel()
         check?.cancel()
+        driver.stopPlayback()
         recognitionStarted = false
         // Never let a delayed permission result or a closing recognition
         // request take down a subsequent session. Finish before reopening.
@@ -210,17 +241,23 @@ import SonaSpeechCore
                 // replace the family-shaped acoustic evidence above.
                 rejected = false
             }
-            await self.openRecognition(id)
-            guard self.current(id) else { return }
-            self.recognizing = nil
-            guard !rejected else { return }
-            self.sequence += 1
-            let event = GameSayingCredit(gateID: id, sequence: self.sequence,
-                                         gameID: selection.gameID, sound: selection.sound,
-                                         word: selection.bare.text, position: selection.bare.position)
-            try? await NativePracticeOccurrenceScope.$current.withValue(occurrence) {
-                try await self.credit(event)
+            var playCue = false
+            if !rejected {
+                self.sequence += 1
+                let event = GameSayingCredit(gateID: id, sequence: self.sequence,
+                                             gameID: selection.gameID, sound: selection.sound,
+                                             word: selection.bare.text, position: selection.bare.position)
+                playCue = (try? await NativePracticeOccurrenceScope.$current.withValue(occurrence) {
+                    try await self.credit(event)
+                }) ?? false
             }
+            guard self.current(id) else { return }
+            if playCue && selection.volume > 0 {
+                await self.playCue(id, volume: selection.volume)
+            } else {
+                await self.openRecognition(id)
+            }
+            if self.current(id) { self.recognizing = nil }
         }
     }
 

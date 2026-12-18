@@ -19,6 +19,8 @@ features = {
     'a dig starts on the first stroke': 'NativeArcadePowerBoardPreference.self' in dino and 'hasDug' in dino,
     'speech strengthens a brush independent of old word gates': 'power.slowing' in dino and 'progress.advance()' not in dino,
     'no repetitive brush toll': 'Brush next patch' not in dino,
+    'hint can appear before a stroke': 'scene.hasDug || !scene.glow' in dino,
+    'clear discovery and bone count': '"dino-bones-found"' in dino and '"dino-found"' in dino,
     'digging clears the painted texture': 'sand.clip' in dino and 'row+col' not in dino,
 }
 missing = [name for name, ok in features.items() if not ok]
@@ -33,7 +35,7 @@ for number, sheet in enumerate(sheets, 1):
         box = [number, *crops[word][2:]]
         assert f'"{word}": ({", ".join(map(str, box))})' in art, word
 print(f'{len(crops)} original word crops in {len(sheets)} sheets')
-checks = """
+checks = r"""
 import Foundation
 for round in 0..<6 {
     var order = [0, 1, 2]
@@ -68,6 +70,7 @@ for round in 0..<6 {
 }
 print("Passed all five shuffles on six rounds, and each wave and bonus layout")
 let catalog = try JSONDecoder().decode(NativeDinoCatalog.self, from:Data(contentsOf: URL(fileURLWithPath: CommandLine.arguments[1])))
+precondition(catalog.dinos.map(\.name) == ["T. rex", "Triceratops", "Stegosaurus", "Brontosaurus"])
 var hinted = NativeDinoDig(catalog: catalog, level: 3)
 precondition(hinted.earnBrush())
 for cell in hinted.boneCells {
@@ -90,7 +93,7 @@ for width in [265.0, 350.0, 680.0] {
             precondition(site.earnBrush() && !site.hasDug)
             let untouched = site
             for _ in 0..<220 { _ = site.advance(seconds: 0.05) }
-            precondition(site.found == 0 && site.cleared.isEmpty && !site.hasDug)
+            precondition(site.found == 0 && site.cleared.isEmpty && !site.hasDug && site.glow)
             site.rub(at: .zero, powered: true)
             precondition(!site.hasDug && site.cleared.isEmpty)
             site = untouched
@@ -123,9 +126,15 @@ for width in [265.0, 350.0, 680.0] {
                         site.endStroke()
                     }
                 }
-                var moves = 0
+                var moves = 0, announcements = 0
                 for _ in 0..<90 {
                     guard let event = site.advanceExcavation(seconds:0.05) else { continue }
+                    if case .boneFound = event {
+                        announcements += 1
+                        precondition(site.bonesDiscovered == bone && site.found == bone - 1)
+                    }
+                    if case .flying = event { precondition(site.bonesDiscovered == bone) }
+                    if case .placed = event { precondition(site.bonesDiscovered == site.found && site.found == bone) }
                     if case .moveCompleted(let final) = event {
                         moves += 1
                         precondition(final == (bone == 8))
@@ -137,7 +146,7 @@ for width in [265.0, 350.0, 680.0] {
                     }
                     if case .roundCompleted = event { completions += 1 }
                 }
-                precondition(site.found == bone && moves == 1 && site.hasDug)
+                precondition(site.found == bone && moves == 1 && announcements == 1 && site.hasDug)
             }
             precondition(site.phase == .complete && completions == 1)
             precondition(collection.got.count == min(round+1, catalog.dinos.count))
