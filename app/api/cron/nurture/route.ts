@@ -7,6 +7,7 @@ import { runRc } from "@/lib/revenuecat";
 import { founderKey, sameSecret } from "@/lib/founder";
 import { mailConfigured } from "@/lib/mail";
 import { runBfDaily } from "@/lib/bfmail";
+import { runCreatorTrends } from "@/lib/creatorTrends";
 import { syncAllReferralRewards } from "@/lib/referral";
 
 /**
@@ -39,7 +40,11 @@ export async function GET(req: NextRequest) {
   const okCron = Boolean(cronSecret) && sameSecret(auth, `Bearer ${cronSecret}`);
   const okManual = founderKey(req) === null;
   if (!okCron && !okManual) return NextResponse.json({ ok: false }, { status: 401 });
+  // Start only after authentication. Run alongside the mail jobs so
+  // research never uses up their deadline or depends on their credentials.
+  const trends = runCreatorTrends(started);
   if (!configured()) {
+    await trends;
     // names only, never values: this is how a founder finds out why no
     // welcome email went out
     const missing = ["UNSUB_SECRET", "EMAIL_POSTAL"].filter((k) => !(process.env[k] || "").trim());
@@ -77,5 +82,5 @@ export async function GET(req: NextRequest) {
   // whose link has brought someone in. After the mail, with the time left.
   let referrals: unknown = null;
   try { referrals = await syncAllReferralRewards({ deadline: started + 280000 }); } catch (e) { referrals = said(e); }
-  return NextResponse.json({ ok: true, ...r, rc, bf, report, weekly, list: { unsub, older }, referrals });
+  return NextResponse.json({ ok: true, ...r, rc, bf, report, weekly, list: { unsub, older }, referrals, trends: await trends });
 }
