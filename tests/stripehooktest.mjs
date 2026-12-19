@@ -527,7 +527,7 @@ reset();
   const bfToken = bfTok ? decodeURIComponent(bfTok[1]) : "";
   ok("a discounted Sona Pro start ($9.99 coupon, from /plans or /discount) emails one sign-in link",
     r.status === 200 && MAILS.length === 1 && JSON.stringify(bfMail.to) === JSON.stringify(["promo.buyer@clinic.org"]) &&
-    /Sona Pro is on/.test(bfMail.subject || "") && /slp-login\.html/.test(bfMail.text || "") && !!bfToken &&
+    /Your Sona sign-in link/.test(bfMail.subject || "") && (bfMail.text || "").includes("Free for you and every family you work with.") && /slp-login\.html/.test(bfMail.text || "") && !!bfToken &&
     K.get("slpbuymail:sub_bf1") === "sent" && !K.has("slpacct:promo.buyer@clinic.org"), r);
   r = await post(evt("checkout.session.completed", {
     id: "cs_bf1", object: "checkout.session", mode: "subscription", status: "complete", payment_status: "paid", amount_total: 999,
@@ -547,15 +547,15 @@ reset();
   let acct = null;
   try { acct = JSON.parse(K.get("slpacct:promo.buyer@clinic.org") || "null"); } catch { acct = null; }
   ok("pressing the button creates the account, sets the dashboard cookie, and opens the dashboard",
-    signed.status === 303 && signed.headers.get("location") === "https://app.speaksona.com/slp.html?start=trial" &&
-    /slp_session=/.test(signed.headers.get("set-cookie") || "") && acct && acct.email === "promo.buyer@clinic.org" && acct.terms === "pro-2026-11-12",
+    signed.status === 303 && signed.headers.get("location") === "https://app.speaksona.com/slp.html" &&
+    /slp_session=/.test(signed.headers.get("set-cookie") || "") && acct && acct.email === "promo.buyer@clinic.org" && acct.terms === "free-2026-12-18",
     { status: signed.status, location: signed.headers.get("location"), cookie: signed.headers.get("set-cookie"), acct });
   const spent = await verify.GET(new NextRequest(verifyUrl));
   ok("the same link does not sign anyone in twice; the sign-in page is where a fresh link is requested",
     spent.status === 302 && spent.headers.get("location") === "https://app.speaksona.com/slp-login.html?err=expired");
   const dash = readFileSync(path.join(REPO, "public/slp.html"), "utf8");
-  ok("that dashboard address opens another checkout only while the dashboard is locked and a free trial is still offered",
-    /start&&dashLocked\(\)&&proOffer\(\)&&proTrial\(\)/.test(dash));
+  ok("the legacy checkout return never starts a second purchase",
+    !/dashLocked\(|proTrial\(|proOffer\(|\/api\/slp\/(checkout|buy)/.test(dash));
 
   // The promo page may stamp the coupon and the email without from: plans.
   reset();

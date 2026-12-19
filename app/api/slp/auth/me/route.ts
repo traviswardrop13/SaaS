@@ -23,5 +23,6 @@ export async function GET(req: NextRequest) {
     name: (acct && (acct.name as string)) || "",
     clinic: (acct && (acct.clinic as string)) || "",
     onboarded: !!code,
-  });
+    creatorCardHidden: acct?.creatorCardHidden === true,
+  }, { headers: { "Cache-Control": "no-store" } });
 }

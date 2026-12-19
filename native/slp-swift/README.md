@@ -53,29 +53,33 @@ add `SONA_API_BASE` = the preview's address (debug builds only).
   left out for now).
 - **Add a family**: the parent's email, and only if given initials, an age
   and up to three sounds, never a name (`/api/slp/family`). The username and
-  password show once, with Copy message, Text it and Share. The message is
-  the web's, word for word (the server now also says whether the caseload is
-  covered, `covered`, so the Premium line is true).
+  password show once, with Copy message, Text it and Share. The message
+  matches the web dashboard and explains that every game is included free.
 - **Settings**: who is signed in, Message the Sona team, Privacy, Terms, Sign
   out, **Delete my account** (Apple requires it; `/api/slp/account` DELETE,
   the email typed back).
 - **The chat** (the speech bubble, top left on every tab): Help / Idea /
   Problem and a text box. The mic is the keyboard's own dictation key; the app
   never listens itself, so it asks for no microphone.
-- **No Sona Pro**: one plain card, "Your account doesn't have Sona Pro yet.",
-  with Check again, Sign out and Delete my account. **The app sells nothing**
-  (App Store rule 3.1.1): no price, no trial words, no link to buy, and no
-  Refer 3 SLPs (your Sona Pro is free when 3 pay; web only).
+- **Free access** for every signed-in clinician and every family who joins
+  through their link. Existing subscriptions stay unchanged. A clinician
+  with a renewing subscription can contact hello@speaksona.com to cancel
+  it before deleting their account.
 
 ## Not in version one
 
-Session games, assigning homework, archiving, notes, the clinic page and
-Refer 3 SLPs: all still on the web dashboard.
+Session games, assigning homework, archiving, notes and the clinic page
+are available on the web dashboard.
 
 ## App Store
 
-Same listing as `native/slp-ios/README.md` describes (App Review's sign-in,
-App Privacy, the review note). Differences: **no microphone** now (no
-Session games in the app), so no `NSMicrophoneUsageDescription`, and Apple's
-4.2 worry ("a repackaged website") no longer applies: every screen is native.
+Use the App Review sign-in instructions in `native/slp-ios/README.md`.
+The Swift app has no Session games or microphone features. Its review
+note should describe this version of the app.
+
+> Sona for SLPs is free for every speech therapist and every family
+> they invite. Sign in with the emailed code to view your caseload,
+> see home practice, and invite a family. You can delete your account
+> in Settings.
+
 Version 2.0, build 1 (`project.yml`).

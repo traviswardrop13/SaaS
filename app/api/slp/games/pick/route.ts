@@ -1,6 +1,5 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { NextRequest, NextResponse } from "next/server";
-import { dashboardGate } from "@/lib/proGate";
 import { PICKS_PROMPT, catalogFor, pickMessage, readPickInput, readPicks } from "@/lib/gamePicks";
 import { rateLimit } from "@/lib/rateLimit";
 import { kvCmd, readSession, liveSession } from "@/lib/slpAuth";
@@ -15,10 +14,7 @@ import { kvCmd, readSession, liveSession } from "@/lib/slpAuth";
 // and nothing reaches a family. What is suggested is Rachel's to review
 // (PICKS_PROMPT).
 //
-// The guards are the planner's, in the same order: a live session, this
-// site's own page, a rate limit, the account, the dashboard's plan (Sona Pro,
-// Sona Clinic owned or joined, or a free dashboard promised before 12 Nov
-// 2026); then the request.
+// Check the live session, origin, rate limit and clinician account before the request.
 
 export const runtime = "nodejs";
 // The AI's reply can take most of the default limit.
@@ -43,8 +39,6 @@ export async function POST(req: NextRequest) {
   const account = await kvCmd(["GET", "slpacct:" + session.email]);
   if (account === undefined) return error("Couldn't load your account. Try again shortly.", 503);
   if (!account) return error("Sign in to find Sona games.", 401);
-  const locked = await dashboardGate(session.email);
-  if (locked) return locked;
 
   const input = readPickInput(await req.json().catch(() => null));
   if ("error" in input) return error(input.error, 400);
