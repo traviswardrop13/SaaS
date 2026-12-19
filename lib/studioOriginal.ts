@@ -166,9 +166,23 @@ export function inputOK(v: unknown, bank = catalog): v is Brief {
 }
 
 // Preflight and generation must count exactly the same writer instructions.
-function writerRequest(brief: Brief, bank: typeof catalog): Instruction | null {
+function writerRequest(brief: Brief, bank: typeof catalog, compact = false): Instruction | null {
   const task = authoring.request(brief,bank);
   if (!task) return null;
+  // Keep all privacy checks, the independent review and the complete runtime
+  // compiler. For the phone trial use the renderer's built-in animated sprites
+  // rather than asking for hundreds of vector coordinates for each new story.
+  if (compact && !brief.previous) {
+    const game = brief.kind === "game";
+    const lines = task.system.split("\n").filter(line => !/^(After all put lines|Choreograph a few|Design the lead actor|End each picture|For coloring|Music actions|Motion actions)/.test(line));
+    task.system = lines.join("\n")
+      .replace("Aim for three to seven meaningful inputs per win.", "Aim for two meaningful moves per win.")
+      .replace("aim for 3-7", "aim for two moves")
+      .replace("Use only scene, put and draw commands.", "Use only scene and put commands.")
+      + "\\nCreate compact phone scenes. Use two to four widely spaced animated emoji actors, with colorful backgrounds. Additional allowed symbols include 🤖 🧺 🎀 🪨 🌹 🌷 🌿 🦝 🌊. Use no draw lines. Keep the same hero in each scene, vary the visual action and colors. Keep the language natural. One page for each entry of wordsInOrder even when the word repeats. Aim for fewer than 380 characters per script. "
+      + (game ? "Make a complete, distinct game per round. Match the requested moves. Use concise say lines and simple event rules with a win at the end. For sequencing use a single var step 0, guard the first rule with if step = 0 and set step 1, then guard the second with if step = 1. No unguarded score loops. Use only the listed actions. Avoid paint and vector art. Example syntax: scene A5E5FD 74CD97\\nput hero 🐰 21 65 27 bob\\nput food 🥕 76 30 22 pulse\\nsay Bring the carrot to the bunny!\\non drop food hero -> hide food; fx hero spin; say Yum!; win"
+        : "Illustrate each scene differently with three or four put lines. Include one first and one last line for each distinct ending. Each label must be an action that leads to its own ending. Give the characters an unexpected, kind solution to a specific problem.");
+  }
   const copy = "Check the title, page text, choices and every say hint, including feedback after moves. Exclude the reserved words camera, photo, photos, video, videos, school, birthday, name, names, named, secret, phone, address, doctor, hospital, private, chat and online even in fiction. Introduce characters through their actions. A celebration can be a party. For game directions, describe gestures on visible pieces, such as Tap the blue button. Never request device access or personal details.";
   const format = "Before returning JSON, check quotes and commas. Encode each script line break as \\n inside its JSON string. Use only listed emoji, including in icon actions.";
   return {system:task.system+"\n"+copy+"\n"+format,prompt:task.prompt};
@@ -275,7 +289,7 @@ export function originalFirstAttemptMicros(raw: unknown, wordPack?: unknown, tri
   const long = env.SONA_STUDIO_ORIGINAL_LONG_OUTPUT ?? "0";
   const bank = originalCatalog(raw,wordPack);
   if (!input || !output || !["0","1"].includes(long) || !bank || !inputOK(raw,bank)) return null;
-  const request = writerRequest(raw,bank);
+  const request = writerRequest(raw,bank,!!trial);
   return request ? limitsFor(raw,{input,output,large:long==="1"}).upper(request) : null;
 }
 
@@ -326,7 +340,7 @@ export async function generateOriginal(raw: unknown, actor: string,
   let request: Instruction | null;
   try {
     if (!bank || !inputOK(raw,bank)) return invalid();
-    request = writerRequest(raw,bank);
+    request = writerRequest(raw,bank,!!trial);
     if (!request) return invalid();
   } catch { return invalid(); }
 
@@ -348,7 +362,7 @@ export async function generateOriginal(raw: unknown, actor: string,
       apiKey: config.apiKey, authToken:null, baseURL: "https://api.anthropic.com", maxRetries:0, logLevel:"off",
     });
     const ask = async (task:Instruction, review:boolean) => {
-      const timeout = Math.min(review ? 18000 : config.large && !focused ? 78000 : 44000, deadline - Date.now() - (review ? 0 : 18000));
+      const timeout = Math.min(review ? 18000 : trial ? 76000 : config.large && !focused ? 78000 : 44000, deadline - Date.now() - (review ? 0 : 18000));
       if (timeout < 1500) throw Error("Time limit");
       const tokens = review ? reviewTokens : maxOutput;
       if (review && cost(bytes(task.system)+bytes(task.prompt)+4096,tokens) + usage.estimatedMicros > config.perBuild) {
