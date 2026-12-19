@@ -88,8 +88,15 @@ export async function POST(req:NextRequest) {
         Object.keys(body).some(key=>key!=="original" && key!=="wordPack")) return invalid();
   } catch { return invalid(); }
   try {
-    const result=await generateOriginal(body.original,"device-review",undefined,body.wordPack,await trialSettings());
-    if (!result.ok) return reply({ok:false, error:result.error},result.status);
+
+    const steps:string[]=[];
+    const test:StudioOperator={...await trialSettings(),note:tag=>{steps.push(tag)}};
+    const result=await generateOriginal(body.original,"device-review",undefined,body.wordPack,test);
+    if (!result.ok) {
+      const failure=reply({ok:false, error:result.error},result.status);
+      failure.headers.set("X-Operator-Step",steps.join(","));
+      return failure;
+    }
     return reply(result,200);
   } catch { return reply({ok:false,error:"Writer unavailable."},503); }
 }

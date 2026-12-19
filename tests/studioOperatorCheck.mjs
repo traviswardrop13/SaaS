@@ -48,7 +48,7 @@ globalThis.fetch=async(url,init)=>{
   assert.equal(String(url),"https://api.anthropic.com/v1/messages");
   calls++; requests.push(init.body);
   const manuscript={title:"The Honey Garden",left:"",right:"",pages:["robot","rose","rock","ribbon"].map((word,i)=>({
-    text:"A "+word+" glowed in the garden.",script:["scene 213552 419C91","put bee 🐝 "+(18+i*4)+" 50 18 bob","put bloom 🌻 79 60 22 still","var pollen 0","say Tap the flower then carry the bee over!","on tap bloom if pollen = 0 -> set pollen 1; fx bloom pulse; score 1; say Bring the bee!","on drop bee bloom if pollen = 1 -> move bee 76 28; icon bloom 🍯; score 2; say Honey!; win"].join("\n")
+    text:"A "+word+" glowed in the garden.",script:["scene 213552 419C91","put bee 🐝 "+(18+i*4)+" 50 18 bob","put bloom 🌻 79 60 22 still","var pollen 0","say Tap the flower then carry the bee over!","on tap bloom if pollen = 0 -> set pollen 1; fx bloom pulse; score 1; say Bring the bee!","on drop bee bloom if pollen = 1 -> move bee 76 28; icon bloom 🍯; score 2; say Honey!; win"].join(i % 2 ? "\\n" : "\n")
   }))};
   const text=calls===1?JSON.stringify(manuscript):"SAFE";
   return Response.json({id:"fake",type:"message",role:"assistant",model:"test",content:[{type:"text",text}],stop_reason:"end_turn",stop_sequence:null,usage:{input_tokens:100,output_tokens:10}});
@@ -95,6 +95,8 @@ assert.equal(calls,2);assert.ok(held>0);
 assert.match(JSON.parse(requests[0]).system,/compact phone scenes/);
 assert.doesNotMatch(JSON.parse(requests[0]).system,/eight simple layers/);
 assert.match(JSON.parse(requests[1]).system,/independent reviewer/);
+const draft = JSON.parse(JSON.parse(requests[1]).messages[0].content).manuscript;
+assert.ok(draft.pages.every(p => p.script.split("\n").length===7));
 assert.equal(requests.some(s=>s.includes(sample)||s.includes(admin)||s.includes("offline-fixture")),false);
 assert.equal((await call("HEAD",sample)).status,404);
 assert.equal((await call("HEAD",admin)).status,200);
