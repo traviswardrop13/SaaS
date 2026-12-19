@@ -1,4 +1,6 @@
 import crypto from "node:crypto";
+import { APPLICANTS, approvalKey } from "@/lib/creatorAccess";
+import { byCreator } from "@/lib/creatorVideos";
 import { kvCmd, rosterKey } from "@/lib/slpAuth";
 import { metaKey, followUpKey, goneKey, invIndexKey, invDataKey, invClaimKey, readInviteIndex, DELETED_CODE } from "@/lib/roster";
 import { hwKey } from "@/lib/homework";
@@ -173,6 +175,10 @@ export async function deleteClinicianAccount(
     "slpredeem-owner:" + email, "slp-feedback:" + email, "slprl:" + email,
     signInCodeKey(email), signInTryKey(email),
   ]);
+  // A future owner of this email needs their own approval. Disconnect
+  // the creator's video index but keep the founder's payment records.
+  if (typeof await kv(["HDEL", APPLICANTS, email]) !== "number") return { ok: false, why: "store" };
+  if (typeof await kv(["DEL", approvalKey(email), "creator:steps:" + email, byCreator(email)]) !== "number") return { ok: false, why: "store" };
   // The account last: anything above that failed can be tried again.
   if (typeof (await kv(["DEL", "slpacct:" + email])) !== "number") return { ok: false, why: "store" };
   // Every session issued until now is over (lib/slpAuth liveSession). A new
