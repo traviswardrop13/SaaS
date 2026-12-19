@@ -6,6 +6,13 @@ import { readFileSync } from "node:fs";
 import { rootCertificates } from "node:tls";
 import { X509Certificate, generateKeyPairSync } from "node:crypto";
 
+// Families must be able to see what the optional writer shares before sending.
+const privacy = readFileSync(new URL("../public/privacy.html", import.meta.url), "utf8");
+const notice = privacy.match(/<li><strong>Sona Studio<\/strong>[\s\S]*?<\/li>/)?.[0] || "";
+for (const term of ["Anthropic", "agree", "practice words", "recordings", "Apple", "seven days", "offline"]) {
+  assert.ok(notice.includes(term), "Missing Studio privacy disclosure for " + term);
+}
+
 const require = createRequire(import.meta.url);
 const ts = require("typescript");
 const apple = require("@apple/app-store-server-library");
