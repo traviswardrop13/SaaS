@@ -770,6 +770,7 @@
       <!-- Sona Clinic's owner only (the plan's answer shows it). -->
       <a class="nav-item" data-page="team" href="#team" hidden><span class="icon"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 21h18"/><path d="M5 21V7l7-4 7 4v14"/><path d="M9 21v-5h6v5"/></svg></span> Your clinic</a>
       <a class="nav-item" data-page="refer" href="#refer" data-sells><span class="icon"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="8" width="18" height="13" rx="2"/><path d="M12 8v13M3 12h18M12 8c-1.5-3-5-4-5-1.5S10 8 12 8zm0 0c1.5-3 5-4 5-1.5S14 8 12 8z"/></svg></span> Refer SLPs</a>
+      <a class="nav-item" id="creatorMenu" data-page="creator" href="/creators" data-sells hidden><span class="icon"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="6" width="14" height="12" rx="3"/><path d="m16 10 6-3v10l-6-3z"/></svg></span><span id="creatorLabel">Creator Program</span></a>
       <a class="nav-item nav-bottom" data-page="settings" href="#settings"><span class="icon"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 17h16"/><circle cx="9" cy="7" r="3" fill="white"/><circle cx="15" cy="17" r="3" fill="white"/></svg></span> Settings</a>
     </nav>
     <div class="sidebar-bottom">
@@ -790,6 +791,7 @@
     <div class="main-inner">
       <div class="load-notice" id="loadError" role="alert" hidden><span id="loadErrorText"></span><button class="btn ghost sm" id="loadRetry">Try again</button></div>
       <div class="loading-state" id="loadingState" role="status">Loading your workspace…</div>
+      <div class="page" id="page-creator" data-sells></div>
       <!-- BACK FROM STRIPE (/slp.html?plan_session=cs_…#premium): one line
            above whatever page opens, in the server's words only (it asks
            Stripe first). Unconfirmed, it keeps Check again; confirmed, it
@@ -1292,6 +1294,7 @@
                team with it that day (lib/slpDelete), even in a month already
                paid for. No plan name or price: this card shows in the app. -->
           <p class="sub">Deletes your Sona account and everything on it, for good: your caseload, practice history, homework, family invites and logins, and any posts you wrote in the clinician community. Families' own Sona apps keep working and keep their own progress, but they stop sending you updates, and any Premium your plan gave them ends. Copy any progress notes you need first.<span id="deleteClinic" hidden> You own your clinic's plan, so deleting your account also takes every clinician off it that day.</span></p>
+          <p class="sub" id="creatorDeletion" hidden data-sells>Creator access and your checklist go away. Sona keeps your email with submission and payment records for review and bookkeeping.</p>
           <div class="row" id="deleteStart" style="margin-top:10px;"><button class="btn danger sm" id="deleteOpen" type="button">Delete my account…</button></div>
           <div id="deleteConfirm" hidden style="margin-top:10px;">
             <label class="fl" for="deleteEmail">Type your account's email to confirm</label>
@@ -1612,7 +1615,7 @@
       document.querySelectorAll(".page").forEach(function(p){p.classList.remove("active");});
       var el=$("page-"+name); if(el)el.classList.add("active");
       document.querySelectorAll(".nav-item").forEach(function(n){var active=n.dataset.page===name||(name==="child"&&n.dataset.page==="caseload")||(name==="feedback"&&n.dataset.page==="settings");n.classList.toggle("active",active);if(active)n.setAttribute("aria-current","page");else n.removeAttribute("aria-current");});
-      $("pageCrumb").textContent={play:"Session games",today:"Today",caseload:"Caseload",child:"Child overview",team:"Your clinic",settings:"Settings",feedback:"Talk to Rachel",refer:"Refer SLPs",onboarding:"Welcome",locked:"Sona Pro",applock:"Sona Pro"}[name]||"Session games";
+      $("pageCrumb").textContent={play:"Session games",today:"Today",caseload:"Caseload",child:"Child overview",team:"Your clinic",settings:"Settings",feedback:"Talk to Rachel",refer:"Refer SLPs",creator:"Creator Hub",onboarding:"Welcome",locked:"Sona Pro",applock:"Sona Pro"}[name]||"Session games";
       document.title="Sona · "+$("pageCrumb").textContent;
       setMenu(false);
       window.scrollTo(0,0);
@@ -1623,6 +1626,9 @@
       if(name==="locked")paintLock();
       if(name==="settings")renderSettings();
       if(name==="feedback")paintFeedback();
+      $("mainContent").classList.toggle("in-hub",name==="creator");
+      if(name==="creator")openCreator(arg);
+      else if(window.SonaCreator)window.SonaCreator.close();
       if(name==="refer")paintRefer();
       if(name==="team")renderTeam();
       document.documentElement.classList.toggle("app-locked",SLP_APP&&dashLocked());
@@ -1636,6 +1642,10 @@
       // same evening): Plan activities, and the two planners before it, open
       // Session games; a child's old "Next session" tab, or "Plan" address,
       // opens it with that child's sound and age chosen (never a name).
+      if(name==="creator"&&(SLP_APP||!account.creator)){
+        if(!SLP_APP){location.replace("/creators");return;}
+        name="play";history.replaceState(null,"","#play");
+      }
       var MOVED={plan:"play","plan-day":"play","homework-draft":"play",community:"today",affiliate:"today"};
       if(MOVED[name]){name=MOVED[name];arg=null;h=[name];history.replaceState(null,"","#"+name);}
       if(name==="child"&&(h[2]==="plan"||h[2]==="play")){var seedKid=kidById(arg);if(seedKid)PLAY_SEED=seedKid.childId;name="play";arg=null;h=[name];history.replaceState(null,"","#play");}
@@ -1665,7 +1675,7 @@
       // dashboard is locked: every new account starts locked and with no
       // code, and the locked screens lead to Settings for Delete my account,
       // which must never need a code made first (18 Nov 2026).
-      if(!code&&["feedback","refer","play","applock","locked","team"].indexOf(name)<0&&!(name==="settings"&&dashLocked())){switchPage("onboarding");return;}
+      if(!code&&["feedback","refer","creator","play","applock","locked","team"].indexOf(name)<0&&!(name==="settings"&&dashLocked())){switchPage("onboarding");return;}
       if(!PREVIEW_FEATURES&&previewOnlyPage(name)){name="today";history.replaceState(null,"","#today");}
       if(name==="invite"){switchPage("caseload");openInvite();return;}
       if(!$("page-"+name)||name==="applock"&&!SLP_APP||name==="locked"&&SLP_APP||name==="refer"&&SLP_APP)name="play";
@@ -1673,7 +1683,7 @@
       if(name==="child")setChildView(h[2]||"overview");
     }
     window.addEventListener("hashchange",route);
-    document.querySelectorAll(".nav-item[data-page]").forEach(function(n){ n.onclick=function(e){e.preventDefault();go(n.dataset.page);}; });
+    document.querySelectorAll(".nav-item[data-page]").forEach(function(n){ n.onclick=function(e){if(n.id==="creatorMenu"&&!account.creator)return;e.preventDefault();go(n.dataset.page);}; });
 
     function setMenu(open){
       $("sidebar").classList.toggle("open",open);$("overlay").classList.toggle("open",open);
@@ -2744,7 +2754,7 @@
     // Whose plan a member is on, by the owner's own name (never an email).
     function clinicWhose(){var n=String((clinicPlan()&&clinicPlan().ownerName)||"").trim();return n?n+"'s":"your clinic's";}
     function dashLocked(){return PLAN&&PLAN.dashboard?PLAN.dashboard.open===false:LOCKED_SERVER;}
-    var LOCK_OPEN_PAGES={team:1,settings:1,feedback:1,refer:1};
+    var LOCK_OPEN_PAGES={team:1,settings:1,feedback:1,refer:1,creator:1};
     function answer(r){return r.json().catch(function(){return null;}).then(function(j){return {status:r.status,j:j||{}};});}
     // A date said short: "Dec 2" this year, "Sep 24, 2027" in another.
     function planDate(sec){var d=new Date(sec*1000);if(isNaN(d.getTime()))return "";var o={month:"short",day:"numeric"};if(d.getFullYear()!==new Date().getFullYear())o.year="numeric";return d.toLocaleDateString(undefined,o);}
@@ -3452,11 +3462,43 @@
     if(SLP_APP)$("exportCsv").textContent="Share CSV";
     $("appLockOut").onclick=function(){$("logout").click();};
     $("logout").onclick=function(e){e.preventDefault();fetch("/api/slp/auth/logout",{method:"POST"}).then(function(){location.replace("/slp-login.html");}).catch(function(){location.replace("/slp-login.html");});};
+    // Load the web-only view on demand. The server holds the copy, checklists
+    // and money. A hash or a modified menu cannot grant access.
+    var creatorReady;
+    function openCreator(section){
+      if(SLP_APP||!account||!account.creator)return;
+      var host=$("page-creator");
+      if(!creatorReady){
+        host.textContent="Opening Creator Hub…";
+        creatorReady=new Promise(function(resolve,reject){
+          var css=document.createElement("link"),js=document.createElement("script");
+          css.rel="stylesheet";css.href="/creator-hub.css";
+          js.src="/creator-hub.js";js.onload=resolve;js.onerror=reject;
+          document.head.appendChild(css);document.head.appendChild(js);
+        });
+      }
+      creatorReady.then(function(){
+        if(host.classList.contains("active"))window.SonaCreator.open(host,section,{copy:copy,esc:esc,notify:notify,niceDate:niceDate});
+      }).catch(function(){
+        creatorReady=null;
+        host.innerHTML='<p>Couldn’t open Creator Hub.</p><button class="btn" type="button">Try again</button>';
+        host.querySelector("button").onclick=route;
+      });
+    }
     function boot(){
       if(window.__sonaFamilyRedirect)return;
       fetch("/api/slp/auth/me").then(function(r){return r.json();}).then(function(j){
         if(!j||!j.ok){location.replace("/slp-login.html");return;}
         account=j;code=j.code||"";
+        if(!SLP_APP){
+          var menu=$("creatorMenu");
+          if(j.creator){
+            $("creatorDeletion").hidden=false;
+            menu.href="#creator";$("creatorLabel").textContent="Creator Hub";
+            if(/^#creator(?:\/|$)/.test(location.hash)){AUTO_ASK=false;autoDone();}
+          }
+          menu.hidden=false;
+        }
         $("chatFab").hidden=false;
         if(JOINED_TEAM)notify("You've joined your clinic's Sona plan.");
         // In the background, so every family message knows whether Premium is
@@ -3484,6 +3526,7 @@
     // Try again, never Session games as if open.
     function firstNoCode(planReady){
       planReady.then(function(){
+        if(!PLAN&&account.creator&&!SLP_APP&&/^#creator(?:\/|$)/.test(location.hash)){$("loadingState").hidden=true;route();return;}
         if(!PLAN){$("loadingState").hidden=true;$("loadError").hidden=false;$("loadErrorText").textContent="Couldn't check your plan. Try again.";return;}
         $("loadError").hidden=true;
         if(autoTrial())return;$("loadingState").hidden=true;route();
