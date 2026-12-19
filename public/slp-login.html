@@ -16,7 +16,22 @@
     var bridge = window.Capacitor;
     native = !!(bridge && (typeof bridge.isNativePlatform === "function" ? bridge.isNativePlatform() : true));
   } catch (e) {}
-  if (!native) return;
+  if (!native) {
+    // A host-only cookie set on www cannot follow the dashboard to app.
+    // Move BEFORE accepting credentials. Do not carry arbitrary query data.
+    if (location.origin === "https://www.speaksona.com" || location.origin === "https://speaksona.com" ||
+        (location.origin === "https://app.speaksona.com" && location.pathname !== "/slp-login")) {
+      var query = new URLSearchParams(location.search), safe = new URLSearchParams();
+      ["err", "joined", "deleted", "verify", "switch"].forEach(function (k) {
+        var v = query.get(k);
+        if (v === "expired" || v === "store" || v === "team" || v === "1") safe.set(k, v);
+      });
+      window.__sonaMovingLogin = true;
+      document.documentElement.style.visibility = "hidden";
+      window.location.replace("https://app.speaksona.com/slp-login" + (safe.toString() ? "?" + safe : ""));
+    }
+    return;
+  }
   window.__sonaFamilyRedirect = true;
   document.documentElement.style.visibility = "hidden";
   // Home owns active-child selection and the first-run setup guard.
@@ -75,6 +90,7 @@
       transition:border-color .15s, box-shadow .15s; }
     input::placeholder { color:#9ca3af; }
     input:focus { outline:none; border-color:var(--accent); box-shadow:0 0 0 4px rgba(14,124,134,.14); }
+    [hidden] { display:none !important; }
     .btn { margin-top:12px; width:100%; height:52px; border:none; border-radius:12px; font:inherit; font-size:16px; font-weight:650; color:#fff;
       background:var(--accent); box-shadow:0 3px 0 var(--accent-d); cursor:pointer; transition:transform .08s, box-shadow .08s, background .15s; }
     .btn:hover { background:#0c727b; }
@@ -121,6 +137,8 @@
         <label class="fl" for="email">Work email</label>
         <input id="email" type="email" inputmode="email" autocomplete="email" placeholder="you@yourclinic.org" />
         <button class="btn" id="send">Send my sign-in link</button>
+        <button class="btn ghost" id="switchUser" hidden>Sign out of the other account</button>
+        <button class="btn ghost" id="useCode" hidden>I already have a code</button>
         <div class="err" id="err" role="status"></div>
         <div class="devbox" id="devbox" style="display:none;"></div>
         <p class="fine">We&rsquo;ll also send occasional tips from Rachel. Unsubscribe anytime.</p>
@@ -160,9 +178,13 @@
   <script>
     var $=function(id){return document.getElementById(id);};
     var APP=!!window.__sonaSlpApp, SENT_TO="";
-    var SEND_LABEL=APP?"Email me a code":"Send my sign-in link";
-    if(APP){var ao=document.querySelector(".app-only");if(ao)ao.hidden=false;$("send").textContent=SEND_LABEL;}
     var qp=new URLSearchParams(location.search);
+    var instant=!APP&&!qp.has("verify")&&!qp.has("joined")&&!qp.has("err")&&!qp.has("deleted");
+    var SEND_LABEL=APP?"Email me a code":instant?"Open my dashboard":"Send my sign-in link";
+    $("send").textContent=SEND_LABEL;
+    if(APP){var ao=document.querySelector(".app-only");if(ao)ao.hidden=false;}
+    if(instant)document.querySelector("#formCard .fine").textContent="Play session games now. We’ll email a secure link for family tools and occasional tips from Rachel. Unsubscribe anytime.";
+    if(!APP)$("useCode").hidden=false;
     // Reuse the opt-in address once. Verification still happens in the inbox.
     if (!APP) {
       try {
@@ -178,18 +200,45 @@
     // (app/api/slp/team/accept says why), so this is where they sign in.
     if(qp.get("joined")==="team"){$("err").className="err info";$("err").textContent="You’ve joined your clinic’s Sona team. Sign in with the email your invite went to.";}
 
+    function offerSwitch(){
+      $("err").textContent="Another account is signed in on this device.";
+      $("switchUser").hidden=false;
+    }
+    if(!APP&&qp.get("switch")==="1")offerSwitch();
+    $("switchUser").onclick=function(){
+      $("switchUser").disabled=true;
+      fetch("/api/slp/auth/logout",{method:"POST"}).then(function(r){
+        if(!r.ok)throw new Error();
+        $("err").textContent="";$("switchUser").hidden=true;$("email").focus();
+      }).catch(function(){$("err").textContent="Couldn't sign out. Try again.";$("switchUser").disabled=false;});
+    };
+    function showCode(email,message){
+      SENT_TO=email;
+      $("sentMsg").textContent=message;
+      $("codeErr").textContent="";$("code").value="";
+      $("formCard").style.display="none";$("sentCard").style.display="block";
+      try{$("code").focus();}catch(e){}
+    }
+    $("useCode").onclick=function(){
+      var email=$("email").value.trim();
+      if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)){$("err").textContent="Enter the email you used first.";$("email").focus();return;}
+      showCode(email,"Enter the most recent code we sent to "+email+".");
+    };
     function send(){
-      if(window.__sonaFamilyRedirect||$("send").disabled)return;
+      if(window.__sonaFamilyRedirect||window.__sonaMovingLogin||$("send").disabled)return;
       var email=($("email").value||"").trim();
       $("err").textContent="";$("err").className="err";
       $("devbox").style.display="none";
       if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)){$("err").textContent="Enter a valid email.";return;}
-      $("send").disabled=true;$("send").textContent="Sending…";
+      $("useCode").disabled=$("send").disabled=true;$("send").textContent=instant?"Opening…":"Sending…";
       var req={email:email,wantCode:true};
+      if(instant)req.instant=true;
       fetch("/api/slp/auth/request",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(req)})
-        .then(function(r){return r.json();})
+        .then(function(r){return r.json().then(function(j){if(r.status===409)j.conflict=true;return j;});})
         .then(function(j){
-          $("send").disabled=false;$("send").textContent=SEND_LABEL;
+          $("useCode").disabled=$("send").disabled=false;$("send").textContent=SEND_LABEL;
+          if(j&&j.ok&&j.sent&&j.quick&&instant){location.replace("/slps");return;}
+          if(j&&j.conflict){offerSwitch();return;}
           if(!j||!j.ok){$("err").textContent=(j&&j.error)||"Couldn't send right now.";return;}
           if(j.devLink){
             var a=document.createElement("a");
@@ -201,20 +250,16 @@
             if(!j.code)return;
           }
           else if(!j.sent){$("err").textContent="We couldn’t send your sign-in link. Try again in a moment.";return;}
-          SENT_TO=email;
-          $("sentMsg").textContent=APP?"We sent a 6-digit code to "+email+". Type it here. It expires in 15 minutes."
-            :"We sent a sign-in link and a 6-digit code to "+email+". Tap the link, or type the code here. Both expire in 15 minutes.";
-          $("codeErr").textContent="";$("code").value="";
-          $("formCard").style.display="none";$("sentCard").style.display="block";
-          try{$("code").focus();}catch(e){}
+          showCode(email,APP?"We sent a 6-digit code to "+email+". Type it here. It expires in 15 minutes."
+            :"We sent a sign-in link and a 6-digit code to "+email+". Tap the link, or type the code here. Both expire in 15 minutes.");
         })
-        .catch(function(){$("send").disabled=false;$("send").textContent=SEND_LABEL;$("err").textContent="Network error — try again.";});
+        .catch(function(){$("useCode").disabled=$("send").disabled=false;$("send").textContent=SEND_LABEL;$("err").textContent="Network error — try again.";});
     }
     $("send").onclick=send;
     $("email").addEventListener("keydown",function(e){if(e.key==="Enter")send();});
     $("again").onclick=function(){$("sentCard").style.display="none";$("formCard").style.display="block";$("email").focus();};
     function signInWithCode(){
-      if(window.__sonaFamilyRedirect||$("codeGo").disabled)return;
+      if(window.__sonaFamilyRedirect||window.__sonaMovingLogin||$("codeGo").disabled)return;
       var c=($("code").value||"").replace(/[\s-]/g,"");
       $("codeErr").textContent="";
       if(!/^\d{6}$/.test(c)){$("codeErr").textContent="Type the 6 digits from the email.";return;}
@@ -222,7 +267,7 @@
       fetch("/api/slp/auth/code",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({email:SENT_TO,code:c})})
         .then(function(r){return r.json();})
         .then(function(j){
-          if(j&&j.ok){location.replace("/slp.html");return;}
+          if(j&&j.ok){location.replace(APP?"/slp.html":"/slps");return;}
           $("codeGo").disabled=false;$("codeGo").textContent="Sign in";
           $("codeErr").textContent=(j&&j.error)||"That didn’t work. Try again.";
         })

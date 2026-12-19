@@ -408,6 +408,13 @@ try {
     PLAN=plan("none");ACCT={...acct,code:"",familyKey:""};writes.length=0;
     let {ctx,pg}=await open("#play");await pg.waitForTimeout(150);
     ok("open, no code: Session games works before the clinician has picked a code",await visible(pg,"#page-play")&&!await visible(pg,"#page-onboarding"));
+    for(const width of [1440,390]){
+      await pg.setViewportSize({width,height:900});
+      const text=(await pg.locator("#mainContent").innerText()).split("Target sound")[0];
+      ok("Session games has no stray numeric line above the game controls at "+width,
+        text.includes("Session games")&&!text.split("\n").some(line=>/^[\d?\s]+$/.test(line.trim())),text);
+    }
+    await pg.setViewportSize({width:1440,height:900});
     await pg.evaluate(()=>location.hash="#caseload");await pg.waitForTimeout(80);
     ok("…while the caseload starts at the one form",await visible(pg,"#page-onboarding"));
     await pg.evaluate(()=>location.hash="#premium");await pg.waitForTimeout(80);
@@ -459,11 +466,20 @@ try {
     DATA={kids:[],invites:fixture().invites};failRoster=false;
     const {ctx,pg}=await open("#caseload");
     ok("pending invites render with zero joined children",/M.K./.test(await pg.locator("#invList").textContent()),await pg.locator("#invList").textContent());
+    ok("the pending invite states its daily goal in reps",/20 reps a day/.test(await pg.locator("#invList").innerText()));
     const button=pg.locator("#clTable button").filter({hasText:/Add a family/});
     ok("empty caseload offers Add a family",await button.count()>0);
     if(await button.count()){
       await button.first().click();await pg.waitForTimeout(150);
       ok("empty caseload Add a family opens the login dialog",await visible(pg,"#famDialog"),await pg.evaluate(()=>location.hash));
+      await pg.locator("#famPractice summary").click();
+      const selected=pg.locator("#famReps option:checked");
+      ok("without a target, the family's goal stays selected",(await selected.textContent())==="Family’s goal");
+      await pg.locator("#famSounds").getByRole("button",{name:"S",exact:true}).click();
+      ok("a sound defaults to 20 reps, with an explanation that the assignment takes priority",
+        (await selected.textContent())==="20 reps a day (default)"&&await visible(pg,"#famRepsHelp"));
+      await pg.selectOption("#famReps","30");
+      ok("chosen targets also show reps, not minutes",(await selected.textContent())==="30 reps a day");
     }
     await ctx.close();
   });

@@ -1,8 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
-import { kvConfigured, authSecretOk } from "@/lib/slpAuth";
+import { kvConfigured, authSecretOk, clearQuickCookie } from "@/lib/slpAuth";
 import { checkSignInCode, cleanSignInCode, finishSignIn } from "@/lib/slpSignIn";
 import { rateLimit } from "@/lib/rateLimit";
-import { APP_ORIGIN } from "@/lib/site";
+import { signInOptions, signInPost } from "@/lib/slpSignInOrigin";
 
 export const runtime = "nodejs";
 
@@ -16,42 +16,15 @@ export const runtime = "nodejs";
  * Only Sona’s own sign-in pages may post here. 30 tries an hour from one
  * address (an IPv6 /64 as one), five a code (lib/slpSignIn).
  */
-// The public opt-in lives on www, but the dashboard lives on app. Redeem
-// there so the HttpOnly session stays scoped to the dashboard host.
-function homepageOrigin(req: NextRequest): string | null {
-  const origin = req.headers.get("origin");
-  return new URL(req.url).origin === APP_ORIGIN &&
-    (origin === "https://www.speaksona.com" || origin === "https://speaksona.com") ? origin : null;
-}
-
-function allowHomepage(response: NextResponse, origin: string) {
-  response.headers.set("Access-Control-Allow-Origin", origin);
-  response.headers.set("Access-Control-Allow-Credentials", "true");
-  response.headers.append("Vary", "Origin");
-  return response;
-}
-
 export async function OPTIONS(req: NextRequest) {
-  const origin = homepageOrigin(req);
-  if (!origin) return new NextResponse(null, { status: 403 });
-  return allowHomepage(new NextResponse(null, { status: 204, headers: {
-    "Access-Control-Allow-Methods": "POST",
-    "Access-Control-Allow-Headers": "Content-Type",
-  } }), origin);
+  return signInOptions(req);
 }
 
 export async function POST(req: NextRequest) {
-  const origin = req.headers.get("origin");
-  const homepage = homepageOrigin(req);
-  const destination = new URL(req.url).origin;
-  if (origin && origin !== destination && !homepage) {
-    return NextResponse.json({ ok: false, error: "Sign in from the Sona sign-in page." }, { status: 403 });
-  }
-  const response = await redeem(req, destination);
-  return homepage ? allowHomepage(response, homepage) : response;
+  return signInPost(req, redeem);
 }
 
-async function redeem(req: NextRequest, destination: string) {
+async function redeem(req: NextRequest) {
   const limited = await rateLimit(req, { key: "slpauthcode", limit: 30, windowSec: 3600, v6prefix: true });
   if (limited) return limited;
   let body: { email?: unknown; code?: unknown };
@@ -72,12 +45,13 @@ async function redeem(req: NextRequest, destination: string) {
       : "We couldn't check your code just now. Try again in a moment.";
     return NextResponse.json({ ok: false, error, why: check.why }, { status: check.why === "store" ? 503 : 400 });
   }
-  const done = await finishSignIn(destination, check.stored);
+  const done = await finishSignIn(new URL(req.url).origin, check.stored);
   if (!done.ok) {
     return NextResponse.json({ ok: false, error: "We couldn't open your dashboard. Ask for a new code." }, { status: done.err === "store" ? 503 : 400 });
   }
   // Keep the account-creation flag for older clients.
   const res = NextResponse.json({ ok: true, fresh: done.fresh });
   res.headers.set("Set-Cookie", done.cookie);
+  res.headers.append("Set-Cookie", clearQuickCookie());
   return res;
 }
