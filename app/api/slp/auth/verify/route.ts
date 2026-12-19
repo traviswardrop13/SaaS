@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { approvalKey } from "@/lib/creatorAccess";
 import { kvCmd, hashToken } from "@/lib/slpAuth";
 import { finishSignIn, signInCodeKey } from "@/lib/slpSignIn";
 
@@ -88,7 +89,11 @@ export async function POST(req: NextRequest) {
   // The link always opens in a browser, never in the clinicians' app; the
   // dashboard still checks the plan first and opens checkout only while the
   // dashboard is locked and the trial is there to take.
-  const res = NextResponse.redirect(url.origin + (done.fresh ? "/slp.html?start=trial" : "/slp.html"), 303);
+  // The invitation and a new creator who needed a fresh link go to
+  // the Hub. The token prefix only picks a destination. The Hub checks
+  // founder approval independently, and no paid access is granted here.
+  const creator = token.startsWith("creator_") || (done.fresh && await kvCmd(["GET", approvalKey(done.email)]) === "1");
+  const res = NextResponse.redirect(url.origin + (creator ? "/slp.html#creator" : done.fresh ? "/slp.html?start=trial" : "/slp.html"), 303);
   res.headers.set("Set-Cookie", done.cookie);
   return res;
 }
