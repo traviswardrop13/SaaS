@@ -44,13 +44,15 @@ function load(name){
   new Function("require","module","exports",js)(load,mod,mod.exports);
   return mod.exports;
 }
+const replies=[];
 globalThis.fetch=async(url,init)=>{
   assert.equal(String(url),"https://api.anthropic.com/v1/messages");
   calls++; requests.push(init.body);
   const manuscript={title:"The Honey Garden",left:"",right:"",pages:["robot","rose","rock","ribbon"].map((word,i)=>({
     text:"A "+word+" glowed in the garden.",script:["scene 213552 419C91","put bee 🐝 "+(18+i*4)+" 50 18 bob","put bloom 🌻 79 60 22 still","var pollen 0","say Tap the flower then carry the bee over!","on tap bloom if pollen = 0 -> set pollen 1; fx bloom pulse; score 1; say Bring the bee!","on drop bee bloom if pollen = 1 -> move bee 76 28; icon bloom 🍯; score 2; say Honey!; win"].join(i % 2 ? "\\n" : "\n")
   }))};
-  const text=calls===1?JSON.stringify(manuscript):"SAFE";
+  const text=calls===1?JSON.stringify(manuscript):calls===2?"SAFE":replies.shift();
+  assert.equal(typeof text,"string","unexpected extra model call");
   return Response.json({id:"fake",type:"message",role:"assistant",model:"test",content:[{type:"text",text}],stop_reason:"end_turn",stop_sequence:null,usage:{input_tokens:100,output_tokens:10}});
 };
 const env=process.env;
@@ -106,3 +108,75 @@ assert.equal((await grant("0")).status,200);
 assert.equal((await call("POST",sample,game)).status,503);
 assert.equal(held,1900000);assert.equal(calls,2);
 console.log("PASS preview isolation, typed requests, no private sibling data, separate spending control, lifetime cap, safety review and word order");
+
+held=0;
+assert.equal((await grant("2")).status,200);
+const shortBook={original:{kind:"book",idea:"A robot takes a flower to a party by boat or by balloon.",sound:"R",length:4},wordPack:game.wordPack};
+const longBook={original:{kind:"book",idea:"A rabbit takes a rocket to two gardens.",sound:"R",length:6}};
+const story=(lines)=>({title:"A Garden Trip",left:"Sail away",right:"Float up",
+  pages:lines.map(([text,script])=>({text,script}))});
+const shortDraft=story([
+  ["A robot found a party hat.","meadow 🤖 🎉 🌻"],
+  ["She picked a rose for the party across the lake.","ocean 🤖 🌹 🌊"],
+  ["She sailed around a rock in a tiny boat.","ocean 🤖 ⛵ 🪨"],
+  ["Her friends tied a ribbon to the sail.","sunset 🤖 🎀 ⛵"],
+  ["She flew past a rock in a balloon.","sky 🤖 🎈 🪨"],
+  ["She gave the bear a ribbon and a flower.","meadow 🤖 🐻 🎀"],
+]);
+const longDraft=story([
+  ["A rabbit wanted to visit the sky gardens.","meadow 🐰 🌷 🌿"],
+  ["The rocket stopped at a fork in the clouds.","sky 🐰 🚀 ☁️"],
+  ["She sailed through a ring of stars.","night 🐰 ⛵ ⭐"],
+  ["She caught the rain in a cup.","ocean 🐰 🌧️ 💧"],
+  ["A robot helped her water a seed.","forest 🐰 🤖 🌱"],
+  ["A tiny rose opened under the trees.","forest 🐰 🌹 🌳"],
+  ["She held the ring on a balloon.","sunset 🐰 💍 🎈"],
+  ["She rose above the rain.","sky 🐰 🎈 🌧️"],
+  ["A robot waved her into a moon garden.","night 🐰 🤖 🌙"],
+  ["She danced with a rose in the starlight.","night 🐰 🌹 ⭐"],
+]);
+const vm=load("@/lib/studioRuntime/studio-script.js");
+for(const [body,answer,words] of [
+  [shortBook,shortDraft,["robot","rose","rock","ribbon","rock","ribbon"]],
+  [longBook,longDraft,["rabbit","rocket","ring","rain","robot","rose","ring","rain","robot","rose"]]
+]){
+  const start=calls;
+  replies.push(JSON.stringify(answer),"SAFE");
+  const result=await call("POST",sample,body);
+  assert.equal(result.status,200);
+  const {activity,usage}=await result.json();
+  assert.equal(calls-start,2);
+  assert.equal(usage.inputTokens,200);assert.equal(usage.outputTokens,20);
+  const [author,review]=requests.slice(start).map(s=>JSON.parse(s));
+  assert.deepEqual(JSON.parse(author.messages[0].content).wordsInOrder,words);
+  assert.match(author.system,new RegExp("exactly "+words.length+" page objects"));
+  assert.doesNotMatch(author.system,/draw lines|put id|var name/);
+  const full=activity.steps.concat(activity.fork.alternate);
+  assert.deepEqual(full.map(p=>p.word),words);
+  assert.deepEqual(full.map(p=>p.text),answer.pages.map(p=>p.text));
+  assert.equal(activity.steps.length,body.original.length);
+  assert.equal(activity.fork.alternate.length,body.original.length-2);
+  assert.equal(new Set(full.map(p=>p.script)).size,words.length);
+  for(const [i,page] of full.entries()){
+    assert.ok(vm.inspect(page.script,true).ok);
+    assert.deepEqual(vm.start(page.script,true).actors.map(a=>a.icon),answer.pages[i].script.split(" ").slice(1));
+  }
+  assert.match(review.system,/independent reviewer/);
+  assert.deepEqual(JSON.parse(review.messages[0].content).manuscript,
+    {...answer,pages:full.map(({text,script})=>({text,script}))});
+}
+const bad=structuredClone(shortDraft);
+bad.pages[5].script="meadow 🤖 🌷 🎁\nput extra 🎁 10 10 20 bob";
+replies.push(JSON.stringify(bad),JSON.stringify(bad));
+const invalid=await call("POST",sample,shortBook);
+assert.equal(invalid.status,422);
+assert.equal((await invalid.json()).activity,undefined);
+assert.equal(replies.length,0);
+assert.doesNotMatch(invalid.headers.get("x-operator-step"),/review/);
+replies.push(JSON.stringify(shortDraft),"REJECT");
+const refused=await call("POST",sample,shortBook);
+assert.equal(refused.status,422);
+assert.equal((await refused.json()).activity,undefined);
+assert.equal(refused.headers.get("x-operator-step"),"writer,review");
+assert.equal(replies.length,0);
+console.log("PASS preview books render six and ten distinct scenes, preserve word packs, review both complete paths and reject invalid art and unsafe drafts");
