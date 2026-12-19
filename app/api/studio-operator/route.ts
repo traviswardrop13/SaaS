@@ -1,6 +1,7 @@
 // Short-lived operator service for the private iPhone build only.
 // This branch is not for merging. No purchase proof, family identity, raw
 // audio, profile metadata or credentials are accepted as part of the body.
+import Anthropic from "@anthropic-ai/sdk";
 import { NextRequest, NextResponse } from "next/server";
 import { createHash, timingSafeEqual } from "node:crypto";
 import { generateOriginal, originalsAvailableForSales, type StudioOperator } from "@/lib/studioOriginal";
@@ -31,6 +32,7 @@ function authorize(req: NextRequest, expected=verifier) {
 // One immutable ledger across all deployments and midnight boundaries.
 // Its seven-day expiry is longer than the session. An uncertain provider
 // result holds the entire per-build allowance. No raw user data is stored.
+const model = "claude-sonnet-4-6";
 const maxAttempts = 32;
 const attempts = prefix + ":attempts";
 const grantKey = prefix + ":grant";
@@ -45,7 +47,7 @@ async function trialSettings(): Promise<StudioOperator> {
       ANTHROPIC_API_KEY: process.env.ANTHROPIC_API_KEY,
       SLP_AUTH_SECRET: undefined,
       SONA_STUDIO_ENABLED: "1", SONA_STUDIO_ORIGINALS:"1",
-      SONA_STUDIO_MODEL:"claude-sonnet-4-6",
+      SONA_STUDIO_MODEL:model,
       SONA_STUDIO_INPUT_USD_PER_MTOK:"3", SONA_STUDIO_OUTPUT_USD_PER_MTOK:"15",
       SONA_STUDIO_ORIGINAL_MAX_USD:"0.45", SONA_STUDIO_ORIGINAL_DAILY_USD:allowance,
       SONA_STUDIO_DAILY:String(maxAttempts), SONA_STUDIO_HOURLY:String(maxAttempts)
@@ -112,7 +114,20 @@ export async function HEAD(req:NextRequest) {
     const amounts=await kvCmd(["HMGET",prefix+":budget","allocatedMicros","estimatedMicros","calls","completed","uncertain"]);
     if (v===undefined || !Array.isArray(amounts) || amounts.length!==5 ||
         !amounts.every(y=>y===null || /^\d+$/.test(String(y)))) throw Error("unavailable");
+    let access = "unchecked";
+    // Control-only preflight. This reads model metadata and sends no prompts.
+    if (req.headers.get("x-operator-check-model")==="1") {
+      const client=new Anthropic({apiKey:process.env.ANTHROPIC_API_KEY,authToken:null,
+        baseURL:"https://api.anthropic.com",timeout:8000,maxRetries:0,logLevel:"off"});
+      try {
+        const details=await client.models.retrieve(model);
+        access=details.id.startsWith(model)?"verified":"mismatch";
+      } catch(error) {
+        access=error instanceof Anthropic.APIError ? String(error.status ?? "unknown") : "unavailable";
+      }
+    }
     return new NextResponse(null,{status:200,headers:{...headers,
+      "X-Operator-Model":access,
       "X-Operator-API":process.env.ANTHROPIC_API_KEY?.trim()?"ready":"missing",
       "X-Operator-Limit":v==="2"||v==="5"?v:"0",
       "X-Operator-Usage":amounts.map(y=>y??0).join(",")}});
