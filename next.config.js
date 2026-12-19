@@ -106,6 +106,7 @@ const nextConfig = {
       // trial).
       { source: "/", destination: "/start.html" },
       // The dashboard's "See plans" (20 Nov 2026), and the opt-in's next step.
+      { source: "/creators", destination: "/creators.html" },
       { source: "/plans", destination: "/for-slps.html" },
       // GoHighLevel's lead form and emails sent people to /checkout: the same
       // page, opened at its plans.
