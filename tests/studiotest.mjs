@@ -49,10 +49,13 @@ class Model {
 }
 const mod = {exports:{}};
 const js = ts.transpileModule(read('lib/studio.ts'),{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS,esModuleInterop:true}}).outputText;
+let store=async()=>allow?1:-1;
 const fixture = id => id==='@anthropic-ai/sdk'? Model : id.endsWith('studio-catalog.json') ? catalog
-  : id==='@/lib/slpAuth' ? {kvConfigured:()=>true,kvCmd:async()=>allow?1:-1}
+  : id==='@/lib/slpAuth' ? {kvConfigured:()=>true,kvCmd:command=>store(command)}
   : id==='@/lib/rateLimit' ? {RL_SPEND_SCRIPT:'-- rl:spend'} : id==='@/lib/studioRuntime/studio-brief.js' ? window.SonaBrief : require(id);
-new Function('require','module','exports',js)(fixture,mod,mod.exports);
+let utc = '2026-12-20T23:55:00.000Z';
+class TestClock extends Date { constructor(){super(utc);} }
+new Function('require','module','exports','Date',js)(fixture,mod,mod.exports,TestClock);
 const {readBrief,readActivity,generateStudio}=mod.exports;
 assert.deepEqual(readBrief(first),first);
 for (const bad of [{sound:'THV'},{length:100},{revision:NaN},{interests:['Pikachu']},{interests:['__proto__']},{play:'code'},{kind:'link'},{sound:'constructor'},{interests:[]},{interests:['space','space']},{name:'Eli'},{interests:['space','my full name']}]) assert.equal(readBrief({...first,...bad}), null, JSON.stringify(bad));
@@ -115,6 +118,9 @@ process.env.VERCEL='1';
 assert.equal((await generateStudio(first,actor)).source,'guided');
 delete process.env.VERCEL;
 delete process.env.VERCEL_ENV;
+delete process.env.NODE_ENV;
+assert.equal((await generateStudio(first,actor)).source,'guided');
+process.env.NODE_ENV='test';
 assert.equal(calls,0);
 const generated=await generateStudio(first,actor);
 assert.equal(generated.source,'ai');
@@ -193,3 +199,69 @@ const before=calls;
 assert.equal((await generateStudio(first,actor)).source,'guided');
 assert.equal(before,calls);
 console.log('Studio passed — chat, revisions, '+interests.length+' interests, '+Object.keys(words).length+' sound banks, guided and model generation, validation and quotas.');
+
+// Simulate each KV script as one atomic command. No in-memory fallback is
+// allowed when shared storage is unavailable or a reply is ambiguous.
+const {holdStudioGeneration}=mod.exports;
+assert.equal(typeof holdStudioGeneration,'function');
+const day='studio:original:2026-12-20';
+const t=()=> 'pending:'+randomUUID();
+const hold=(who, ticket=t(), key=day, perBuild=450000, perDay=10000000)=>
+  holdStudioGeneration(who,key,ticket,perBuild,perDay);
+const ledgers = new Map(), received = [];
+store=async command=>{
+  received.push(command);
+  const [op,script,n,key,ticket,amount,ceiling,user,hour,hourly,global,personal] = command;
+  assert.equal(op,'EVAL');assert.equal(n,1);
+  assert.match(script,/^-- studio:original-hold/);
+  assert.match(script,/redis\.call\("HSET"/);
+  assert.match(script,/redis\.call\("EXPIRE"/);
+  assert.match(key,/^studio:original:\d{4}-\d{2}-\d{2}$/);
+  assert.match(user,/^user:[a-f0-9]{32}$/);
+  assert.match(hour,/^hour:\d\d:[a-f0-9]{32}$/);
+  assert.equal(personal,10);
+  if(!ledgers.has(key))ledgers.set(key,new Map());
+  const ledger=ledgers.get(key), read=field=>ledger.get(field)??0;
+  if(ledger.has(ticket)||read(user)>=personal||read(hour)>=hourly||
+      read("builds")>=global||read("allocatedMicros")+amount>ceiling)return 0;
+  ledger.set(ticket,amount).set("allocatedMicros",read("allocatedMicros")+amount)
+    .set("builds",read("builds")+1).set(user,read(user)+1).set(hour,read(hour)+1);
+  return 1;
+};
+process.env.SONA_STUDIO_HOURLY="12";
+process.env.SONA_STUDIO_DAILY="250";
+assert.equal(await hold(actor,t(),day,450000,10000001),undefined);
+assert.equal(await hold(actor,t(),day,0),undefined);
+assert.equal(await hold(actor,t(),day,450000,400000),undefined);
+assert.equal(await hold(''),undefined);
+assert.equal(received.length,0);
+const marker=t();
+assert.equal(await hold(actor,marker),1);
+assert.equal(await hold(actor,marker),0); // duplicate reservation
+const many=await Promise.all(Array.from({length:15},()=>hold(actor)));
+assert.equal(many.filter(v=>v===1).length,9);
+assert.equal(many.filter(v=>v===0).length,6);
+assert.equal(received.length,17,'one atomic operation per request');
+assert.equal(await hold('another-author'),1);
+assert.equal(await hold('different-author',t(),day,5050001),0);
+assert.equal(await hold('different-author',t(),day,5050000),1);
+assert.equal(await hold('new-author',t(),day,1),0);
+assert.equal(ledgers.get(day).get('allocatedMicros'),10000000);
+assert.equal(ledgers.get(day).get('builds'),12);
+assert.doesNotMatch(JSON.stringify(received),/clinician@|another-author|different-author|new-author|test-only-no-real-secret/);
+utc='2026-12-21T00:00:01.000Z';
+const tomorrow='studio:original:2026-12-21';
+assert.equal(await hold(actor,t(),day),undefined);
+assert.equal(await hold(actor,t(),tomorrow),1);
+assert.notEqual(received.at(-1)[7],received[0][7],'quota IDs cannot link activity across days');
+process.env.SONA_STUDIO_HOURLY='1';
+assert.equal(await hold(actor,t(),tomorrow),0);
+utc='2026-12-21T01:00:01.000Z';
+assert.equal(await hold(actor,t(),tomorrow),1);
+process.env.SONA_STUDIO_DAILY='2';
+assert.equal(await hold('different-author',t(),tomorrow),0);
+for(const invalid of [undefined,null,NaN,'1',true,-1,2]){
+  store=async()=>invalid;
+  assert.equal(await hold(actor,t(),tomorrow),undefined);
+}
+console.log('PASS Studio UTC subscriber and shared spending limits, including concurrent reservations and day rollover');

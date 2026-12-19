@@ -277,9 +277,52 @@ function manuscript(raw: string, brief: StudioBrief, id: string): StudioActivity
   return checked;
 }
 
-// Require shared, atomic counters even on cold starts. A store outage or a
-// limit only disables provider calls. Budgets cover both writing and review.
-export async function reserveStudioGeneration(actor: string): Promise<boolean> {
+// One hash per UTC day. Check every gate before writing, so a full shared
+// budget never uses up a family's allowance. A build, including a revision,
+// takes one slot. Its repair and safety review share the same reservation.
+// On a provider timeout the entire hold stays in place until the day changes.
+const HOLD = `-- studio:original-hold
+local k = KEYS[1]
+if redis.call("HEXISTS", k, ARGV[1]) == 1 then return 0 end
+local function count(field)
+  local stored = redis.call("HGET", k, field)
+  if not stored then return 0 end
+  if not string.match(stored, "^%d+$") then return nil end
+  return tonumber(stored)
+end
+local used = count("allocatedMicros")
+local builds = count("builds")
+local daily = count(ARGV[4])
+local hourly = count(ARGV[5])
+if not used or not builds or not daily or not hourly then return -1 end
+local amount = tonumber(ARGV[2])
+if used + amount > tonumber(ARGV[3]) or daily >= tonumber(ARGV[8]) or
+   hourly >= tonumber(ARGV[6]) or builds >= tonumber(ARGV[7]) then return 0 end
+redis.call("HSET", k, "allocatedMicros", used + amount, "builds", builds + 1,
+  ARGV[4], daily + 1, ARGV[5], hourly + 1, ARGV[1], amount)
+redis.call("EXPIRE", k, 604800)
+return 1`;
+
+export async function holdStudioGeneration(actor: string, key: string, ticket: string,
+    amount: number, ceiling: number): Promise<0 | 1 | undefined> {
+  const secret = process.env.SLP_AUTH_SECRET?.trim();
+  const now = new Date().toISOString();
+  const hourly = Number(process.env.SONA_STUDIO_HOURLY ?? 12);
+  const global = Number(process.env.SONA_STUDIO_DAILY ?? 250);
+  if (!secret || !actor || !kvConfigured() || key !== "studio:original:" + now.slice(0,10) ||
+      !/^pending:[a-f0-9-]{36}$/.test(ticket) ||
+      ![amount, ceiling, hourly, global].every(n => Number.isSafeInteger(n) && n > 0) ||
+      amount > ceiling || ceiling > 10_000_000) return undefined;
+  // Apple verification supplies the original purchase ID across renewals and
+  // devices. Never write it to KV, even as a field name.
+  const tag = createHmac("sha256",secret).update(key + ":" + actor).digest("hex").slice(0,32);
+  const held = await kvCmd(["EVAL",HOLD,1,key,ticket,amount,ceiling,
+    "user:" + tag, "hour:" + now.slice(11,13) + ":" + tag, hourly, global, 10]);
+  return held === 1 || held === 0 ? held : undefined;
+}
+
+// Guided's local-only staging experiment cannot consume production holds.
+async function reserveStagedGuided(actor: string): Promise<boolean> {
   const secret = process.env.SLP_AUTH_SECRET;
   if (!secret || !actor || !kvConfigured()) return false;
   const key = createHmac("sha256",secret).update("studio-v1:" + actor).digest("hex").slice(0,32);
@@ -288,8 +331,8 @@ export async function reserveStudioGeneration(actor: string): Promise<boolean> {
     const count = await kvCmd(["EVAL",RL_SPEND_SCRIPT,1,"studio:spend:"+bucket,1,cap,seconds]);
     return typeof count === "number" && count > 0 && count <= cap;
   }
-  return await spend(key, Number(process.env.SONA_STUDIO_HOURLY ?? 12), 3600) &&
-    await spend("all", Number(process.env.SONA_STUDIO_DAILY ?? 250), 86400);
+  return await spend('staging:' + key, Number(process.env.SONA_STUDIO_HOURLY ?? 12), 3600) &&
+    await spend("staging:all", Number(process.env.SONA_STUDIO_DAILY ?? 250), 86400);
 }
 
 export async function generateStudio(input: StudioBrief, actor: string): Promise<Generation> {
@@ -302,9 +345,9 @@ export async function generateStudio(input: StudioBrief, actor: string): Promise
     // Reusing the Originals API key must never start a second, unmetered writer.
     // Preserve the older experiment only for an explicit local staging run.
     const staging = process.env.SONA_STUDIO_ENABLED === "1" && process.env.SONA_STUDIO_GUIDED_AI === "1" &&
-      process.env.SONA_STUDIO_OPERATOR === "staging" && process.env.NODE_ENV !== "production" &&
+      process.env.SONA_STUDIO_OPERATOR === "staging" && (process.env.NODE_ENV === "test" || process.env.NODE_ENV === "development") &&
       !process.env.VERCEL && !process.env.VERCEL_ENV;
-    if (staging && apiKey && model && await reserveStudioGeneration(actor)) {
+    if (staging && apiKey && model && await reserveStagedGuided(actor)) {
       const client = new Anthropic({apiKey, authToken:null, baseURL:"https://api.anthropic.com", maxRetries:0, logLevel:"off"});
       const ask = async (system:string, data:object, max_tokens:number, timeout:number) => {
         const response = await client.messages.create({model, system, max_tokens,

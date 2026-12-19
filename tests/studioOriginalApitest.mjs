@@ -14,7 +14,7 @@ Object.assign(env,{
   SONA_STUDIO_ENABLED:"1", SONA_STUDIO_ORIGINALS:"1", SLP_AUTH_SECRET:"test-only-secret",
   SONA_STUDIO_MODEL:"test-only-model", ANTHROPIC_API_KEY:"mock-only",
   SONA_STUDIO_INPUT_USD_PER_MTOK:"1.50", SONA_STUDIO_OUTPUT_USD_PER_MTOK:"6",
-  SONA_STUDIO_ORIGINAL_MAX_USD:"1", SONA_STUDIO_ORIGINAL_DAILY_USD:"100",
+  SONA_STUDIO_ORIGINAL_MAX_USD:"1", SONA_STUDIO_ORIGINAL_DAILY_USD:"10",
 });
 const account="never-share-this-receipt", actor="apple-parent-secret";
 let healthy=true, allowQuota=true, uncertainStore=false;
@@ -24,16 +24,15 @@ async function kv(command) {
   stored.push(command);
   const [op, script, n, key, marker, ...args]=command;
   if(!healthy)return undefined;
-  if(op==="GET" && script==="studio:spend:all")return count;
-  if(op==="HGET" && /^studio:original:\d{4}-\d\d-\d\d$/.test(script) && n==="allocatedMicros") {
+  if(op==="HGET" && /^studio:original:\d{4}-\d\d-\d\d$/.test(script)) {
     if(ledgerUnavailable)throw Error("private store error");
-    return allocated;
+    if(n==="builds")return count;
+    if(n==="allocatedMicros")return allocated;
   }
-  if(op==="EVAL"&&script.startsWith("-- rl:spend")) return allowQuota ? 1 : -1;
   if(op!=="EVAL"||n!==1||!/^studio:original:\d{4}-\d\d-\d\d$/.test(key)) throw Error("Unexpected cost operation");
   if(script.startsWith("-- studio:original-hold")) {
     const [hold,day]=args;
-    if(pending.has(marker)||allocated+hold>day)return 0;
+    if(!allowQuota || pending.has(marker)||allocated+hold>day)return 0;
     pending.set(marker,hold); allocated+=hold;
     return 1;
   }
@@ -106,12 +105,13 @@ const manuscript={
       "on drop bee bloom if pollen = 1 -> move bee 76 28; icon bloom 🍯; score 2; say Honey!; win"].join("\n")}))
 };
 const book={...original,kind:"book",idea:"Write a two-path tale about a fox looking for a star."};
-const story={
+const storyAnswer={
   title:"The Shy Star",left:"Explore",right:"Wait",
   pages:["A rabbit followed a star.","A rocket shook the tree.","A ring hung from a twig.",
     "The rain stopped and the star came out.","A ring of fireflies visited.",
     "The rain made one little star bloom."].map((text,i)=>({text,
-      script:"scene AAD6FF F2DAA8\nput fox 🦊 "+(16+i*4)+" 64 24 bob\nput star ⭐ 65 59 18 pulse"}))
+      script:["meadow 🦊 🐰 ⭐","forest 🦊 🚀 🌳","night 🦊 💍 🌙",
+              "sunset 🦊 ⭐ 🌈","night 🦊 🐝 ✨","meadow 🦊 🌻 🌧️"][i]}))
 };
 const payload={transaction:account,original};
 const builder=load("@/lib/studioRuntime/studio-original.js"), words=load("@/lib/studioRuntime/studio-catalog.json");
@@ -124,11 +124,25 @@ assert.equal(builder.validate({...original,idea:"Take our kid to /zz/ please."},
 assert.equal(builder.validate({...original,idea:"Make one at https://example.org/r/ please."}, words),false);
 assert.equal((await load(parent).GET()).status,200);
 const writerStatus=async()=>(await load(parent).GET()).status;
+// The launch rates and per-request cap leave enough for both complete
+// branches, including independent review, without reserving any funds.
+Object.assign(env,{SONA_STUDIO_INPUT_USD_PER_MTOK:"3",SONA_STUDIO_OUTPUT_USD_PER_MTOK:"15",
+  SONA_STUDIO_ORIGINAL_MAX_USD:"0.45"});
+assert.equal(await writerStatus(),200);
+for(const input of [book,original]) for(const length of [4,6]){
+  const quote=load("@/lib/studioOriginal").originalFirstAttemptMicros({...input,length});
+  assert.ok(quote>0 && quote<=450000);
+}
+Object.assign(env,{SONA_STUDIO_INPUT_USD_PER_MTOK:"1.50",SONA_STUDIO_OUTPUT_USD_PER_MTOK:"6"});
 env.SONA_STUDIO_ORIGINAL_MAX_USD="0.001";
 assert.equal(await writerStatus(),503,"a configured but unusable budget cannot advertise the writer");
 env.SONA_STUDIO_ORIGINAL_MAX_USD="1";
-allocated="99000000"; assert.equal(await writerStatus(),200);
-for(allocated of [99000001,"damaged",-1,undefined])assert.equal(await writerStatus(),503);
+env.SONA_STUDIO_ORIGINAL_DAILY_USD="10.000001";
+assert.equal(await writerStatus(),503,"the writer cannot exceed its total daily allowance");
+await call(parent,payload,503);
+env.SONA_STUDIO_ORIGINAL_DAILY_USD="10";
+allocated="9000000"; assert.equal(await writerStatus(),200);
+for(allocated of [9000001,"damaged",-1,undefined])assert.equal(await writerStatus(),503);
 allocated=null;assert.equal(await writerStatus(),200);
 allocated=0;ledgerUnavailable=true;
 assert.equal(await writerStatus(),503);
@@ -180,7 +194,11 @@ env.SONA_STUDIO_ORIGINAL_MAX_USD="1";allowQuota=false;await call(parent,payload,
 healthy=false;await call(parent,payload,503);healthy=true;
 assert.equal(attempts,0);
 console.log("PASS original authorization, private input, provider and spending gates");
-success(manuscript);
+// Exercise double-escaped line breaks from the provider's JSON schema.
+const wireGame=structuredClone(manuscript);
+wireGame.pages[0].script=wireGame.pages[0].script.replace(/\n/g,"\\n");
+wireGame.pages[2].script=wireGame.pages[2].script.replace(/\n/g,"\\r\\n");
+success(wireGame);
 const generated=await call(parent,payload,200);
 assert.equal(generated.activity.play,"script");
 assert.equal(generated.source,"ai");
@@ -190,7 +208,11 @@ assert.equal(allocated,696);
 assert.equal(requests[0].output_config.format.type,"json_schema");
 assert.equal(requests[0].service_tier,"standard_only");
 assert.equal(requests[0].model,"test-only-model");
+assert.match(requests[0].system,/compact phone scenes/);
+assert.doesNotMatch(requests[0].system,/eight simple layers/);
 assert.equal(requests[1].output_config,undefined);
+assert.deepEqual(JSON.parse(requests[1].messages[0].content).manuscript,manuscript);
+assert.deepEqual(builder.manuscript(generated.activity),manuscript);
 assert.ok(requests[1].messages[0].content.includes("on drop bee"));
 assert.equal(JSON.parse(requests[0].messages[0].content).idea,original.idea);
 const studio=load("@/lib/studio");
@@ -200,12 +222,78 @@ const mutated=structuredClone(generated.activity);
 mutated.steps[0].script="window.location";
 assert.equal(studio.readActivity(mutated),null);
 assert.equal(studio.readActivity({...generated.activity,play:"world"}),null);
-success(story);
+const extraRounds = structuredClone(manuscript);
+for (const [word,x] of [["robot",30],["rose",34]]) {
+  extraRounds.pages.push({text:"A "+word+" appeared in the garden.",
+    script:manuscript.pages[0].script.replace("18 50 18",""+x+" 50 18")});
+}
+success(extraRounds);
+const sixTurns = await call(parent,{...payload,original:{...original,length:6}},200);
+assert.deepEqual(sixTurns.activity.steps.map(s=>s.word),["rabbit","rocket","ring","rain","robot","rose"]);
+assert.deepEqual(JSON.parse(requests.at(-1).messages[0].content).manuscript,extraRounds);
+assert.deepEqual(studio.readActivity(sixTurns.activity),sixTurns.activity);
+success(storyAnswer);
 const draft=await call(parent,{...payload,original:book},200);
 assert.equal(draft.source,"ai");
 assert.equal(draft.draft,undefined);
 assert.equal(draft.activity.fork.alternate.length,2);
 assert.equal(draft.usage.estimatedMicros,696);
+const shortPair = requests.slice(-2);
+// Edits always see the actual compiled art returned to the device.
+const story=builder.manuscript(draft.activity);
+assert.equal(story.pages[0].script,"scene 9FE6FF 96D788\nput hero 🦊 24 65 32 bob\nput prop 🐰 78 65 22 pulse\nput detail ⭐ 32 20 17 drift");
+const longAnswer = { ...storyAnswer, pages:[
+  ["A rabbit followed a star.","meadow 🦊 🐇 ⭐"],
+  ["A rocket shook the tree.","forest 🦊 🚀 🌳"],
+  ["A ring of stars pointed the way.","night 🦊 💍 🌙"],
+  ["Soft rain fell on a flower.","meadow 🦊 🌹 🌧️"],
+  ["A robot lifted the flower into the sky.","sky 🦊 🤖 🌹"],
+  ["The star lit up a rose.","sunset 🦊 🌹 ⭐"],
+  ["A ring appeared in the sky.","sky 🦊 💍 ☁️"],
+  ["The rain made a rainbow.","ocean 🦊 🌧️ 🌈"],
+  ["A robot waved from the clouds.","sky 🦊 🤖 ☁️"],
+  ["One rose glowed under the moon.","night 🦊 🌹 🌙"]
+].map(([text,script])=>({text,script})) };
+success(longAnswer);
+const longDraft=await call(parent,{...payload,original:{...book,length:6}},200);
+const vm=load("@/lib/studioRuntime/studio-script.js");
+for(const [{activity},answer,[author,review],ordered] of [
+  [draft,storyAnswer,shortPair,["rabbit","rocket","ring","rain","ring","rain"]],
+  [longDraft,longAnswer,requests.slice(-2),["rabbit","rocket","ring","rain","robot","rose","ring","rain","robot","rose"]]
+]){
+  assert.deepEqual(JSON.parse(author.messages[0].content).wordsInOrder,ordered);
+  assert.match(author.system,new RegExp("exactly "+ordered.length+" page objects"));
+  assert.doesNotMatch(author.system,/draw lines|put id|var name/);
+  const pages=activity.steps.concat(activity.fork.alternate);
+  assert.deepEqual(pages.map(p=>p.word),ordered);
+  assert.deepEqual(pages.map(p=>p.text),answer.pages.map(p=>p.text));
+  assert.equal(activity.fork.alternate.length,activity.steps.length-2);
+  assert.equal(new Set(pages.map(p=>p.script)).size,ordered.length);
+  for(const [i,page] of pages.entries()){
+    assert.ok(vm.inspect(page.script,true).ok);
+    assert.deepEqual(vm.start(page.script,true).actors.map(a=>a.icon),answer.pages[i].script.split(" ").slice(1));
+  }
+  assert.match(review.system,/independent reviewer/);
+  assert.deepEqual(JSON.parse(review.messages[0].content).manuscript,
+    {...answer,pages:pages.map(({text,script})=>({text,script}))});
+  assert.deepEqual(studio.readActivity(activity),activity);
+}
+for(const script of ["constructor 🦊 🌹 ⭐","meadow 🦊 🌹","meadow 🦊 🌹 Ñ","meadow 🦊 🌹 ⭐\nput extra 🎁 10 10 20 bob"]){
+  const bad=structuredClone(storyAnswer);
+  bad.pages[5].script=script;
+  responses.push({text:bad},{text:bad});
+  await call(parent,{...payload,original:book},422);
+  assert.equal(settlements.at(-1).calls,2);
+  assert.match(requests.at(-1).system,/Page 6.*three listed emoji/);
+  assert.doesNotMatch(JSON.stringify(requests.at(-1)),/put extra/);
+}
+responses.push({text:storyAnswer},{text:"REJECT"});
+await call(parent,{...payload,original:book},422);
+assert.equal(settlements.at(-1).calls,2);
+assert.equal(settlements.at(-1).ok,0);
+assert.deepEqual(JSON.parse(requests.at(-1).messages[0].content).manuscript,story);
+assert.equal(responses.length,0);
+console.log("PASS compact games and pictures, six or ten rendered pages, independent review of both endings");
 const changed=structuredClone(story);
 changed.pages[5].text="The star danced in the rain.";
 success(changed);
@@ -295,7 +383,7 @@ assert.deepEqual(JSON.parse(requests.at(-2).messages[0].content).wordsInOrder,["
 assert.equal(variedEdit.activity.steps[2].text,revisedRound.text);
 assert.deepEqual(variedEdit.activity.steps[3],varied.activity.steps[3]);
 const bookPack = "raccoon-river-ring-rain";
-const variedStory = structuredClone(story);
+const variedStory = structuredClone(storyAnswer);
 variedStory.pages[0].text = "A raccoon followed a star.";
 variedStory.pages[1].text = "A river shook the tree.";
 const wrongWord = structuredClone(variedStory);
@@ -308,9 +396,10 @@ assert.deepEqual(JSON.parse(requests.at(-2).messages[0].content).wordsInOrder,
 assert.deepEqual(variedBook.activity.steps.slice(0,2).map(s=>s.emoji),["🦝","🏞️"]);
 assert.deepEqual(variedBook.activity.fork.alternate.map(s=>s.word),["ring","rain"]);
 assert.deepEqual(studio.readActivity(variedBook.activity),variedBook.activity);
-const newEnding = {...variedStory.pages[5],text:"The raccoon danced in the rain."};
+const variedPrior = builder.manuscript(variedBook.activity);
+const newEnding = {...variedPrior.pages[5],text:"The raccoon danced in the rain."};
 success(newEnding);
-const editedBook = await call(parent,{...payload,wordPack:bookPack,original:{...scoped,previous:variedStory}},200);
+const editedBook = await call(parent,{...payload,wordPack:bookPack,original:{...scoped,previous:variedPrior}},200);
 assert.deepEqual(editedBook.activity.steps,variedBook.activity.steps);
 assert.equal(editedBook.activity.fork.alternate[1].text,newEnding.text);
 assert.equal(JSON.parse(requests.at(-1).messages[0].content).manuscript.pages[0].text,variedStory.pages[0].text);
@@ -346,11 +435,11 @@ await call(parent,{...payload,original:{...original,previous:complex,pageIndex:3
 assert.equal(settlements.at(-1).calls,1);
 // Branch labels and story endings must differ by more than punctuation.
 for(const [detail,clone] of [
-  ["choice",{...story,right:"Explore!"}],
-  ["ending",{...story,pages:[...story.pages.slice(0,-1),
-    {...story.pages[5],text:"The rain stopped and the star came out!"}]}]
+  ["choice",{...storyAnswer,right:"Explore!"}],
+  ["ending",{...storyAnswer,pages:[...storyAnswer.pages.slice(0,-1),
+    {...storyAnswer.pages[5],text:"The rain stopped and the star came out!"}]}]
 ]) {
-  responses.push({text:clone});success(story);
+  responses.push({text:clone});success(storyAnswer);
   const unique=await call(parent,{...payload,original:book},200);
   assert.deepEqual(builder.manuscript(unique.activity),story);
   assert.match(requests.at(-2).system,new RegExp(detail,"i"));
@@ -367,7 +456,9 @@ for(const [index,text] of [[0,"The rabbit's hat glows."],[3,"The rain-soaked fox
   const broken=structuredClone(story);
   broken.pages[index].text=text;
   assert.ok(builder.compile(book,broken,words,generated.activity.id));
-  responses.push({text:broken});success(story);
+  const badCaption=structuredClone(storyAnswer);
+  badCaption.pages[index].text=text;
+  responses.push({text:badCaption});success(storyAnswer);
   const fixed=await call(parent,{...payload,original:book},200);
   assert.deepEqual(builder.manuscript(fixed.activity),story);
   assert.match(requests.at(-2).system,new RegExp("Page "+(index+1)+".*standalone"));

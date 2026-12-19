@@ -140,8 +140,25 @@ for (const key of ["SONA_STUDIO_APPLE_ROOTS","SONA_STUDIO_APPLE_KEY_ID","SONA_ST
   assert.equal((await route.GET()).status,503);
   env[key] = previous;
 }
-hasKV = false; assert.equal((await route.GET()).status,503); hasKV = true;
-freeMode = true; assert.equal((await route.GET()).status,503); freeMode = false;
+// A POST can arrive without preflight. Reject before any Apple or paid
+// provider request if server-side quota enforcement is unavailable.
+const offlineDraft = {transaction:device,original:{kind:"game",sound:"R",length:4,idea:"Visit the moon."}};
+hasKV = false;
+assert.equal((await route.GET()).status,503);
+assert.equal((await post(offlineDraft)).status,503);
+hasKV = true;
+freeMode = true;
+assert.equal((await route.GET()).status,503);
+assert.equal((await post(offlineDraft)).status,503);
+freeMode = false;
+for (const key of ["SLP_AUTH_SECRET","SONA_STUDIO_HOURLY","SONA_STUDIO_DAILY"]) {
+  const before = env[key];
+  env[key] = key==="SLP_AUTH_SECRET" ? "  " : "0";
+  assert.equal((await post(offlineDraft)).status,503);
+  if (before === undefined) delete env[key]; else env[key]=before;
+}
+assert.equal(lookups,0);
+assert.equal(originalCalls.length,0);
 env.VERCEL_ENV = "production"; env.SONA_STUDIO_APPLE_SANDBOX = "1";
 assert.equal((await route.GET()).status,503);
 assert.equal((await post()).status,503);

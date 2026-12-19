@@ -32,13 +32,19 @@ function apple() {
   return { environment, verifier, client };
 }
 
+// A direct POST can bypass the offer screen. Apply the same paid-mode,
+// shared storage and quota configuration requirements on both paths.
+function accessConfigured(): boolean {
+  const budgets = [Number(process.env.SONA_STUDIO_HOURLY ?? 12),Number(process.env.SONA_STUDIO_DAILY ?? 250)];
+  return budgets.every(n => Number.isSafeInteger(n) && n > 0) &&
+    process.env.SONA_STUDIO_ENABLED === "1" && !FREE_MODE && kvConfigured() &&
+    !!process.env.SLP_AUTH_SECRET?.trim();
+}
+
 // Read-only preflight for cloud creation. The route separately checks the
 // writer's provider settings, available budget and optional worker.
 export function parentStudioConfigured(): boolean {
-  const budgets = [Number(process.env.SONA_STUDIO_HOURLY ?? 12),Number(process.env.SONA_STUDIO_DAILY ?? 250)];
-  if (!budgets.every(n => Number.isSafeInteger(n) && n > 0) ||
-      process.env.SONA_STUDIO_ENABLED !== "1" || FREE_MODE || !kvConfigured() ||
-      !process.env.SLP_AUTH_SECRET?.trim()) return false;
+  if (!accessConfigured()) return false;
   try {
     apple();
     return true;
@@ -69,6 +75,7 @@ function valid(tx: JWSTransactionDecodedPayload, environment: Environment): tx i
 export async function parentStudioActor(jws: unknown): Promise<string | null> {
   if (process.env.SONA_STUDIO_ENABLED !== "1" || typeof jws !== "string" ||
       jws.length > 24000 || !/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]{86}$/.test(jws)) return null;
+  if (!accessConfigured()) throw Error("Studio verification unavailable");
   const { environment, verifier, client } = apple();
   try {
     const device = await verifier.verifyAndDecodeTransaction(jws);
