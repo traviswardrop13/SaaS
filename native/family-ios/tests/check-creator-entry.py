@@ -26,6 +26,7 @@ enum StudioJourneyLocalWriter {
         var unlocked = true
         var transaction:String? = nil
         var onlineReady = false
+        var checkingWriter = false
         func confirm(_ value:String) async throws { guard value == transaction else { throw StudioFailure.subscription } }
         func refresh() async {}
     }
@@ -123,8 +124,23 @@ enum StudioJourneyLocalWriter {
             exit(1)
         }
         precondition(localAction(request) == nil && primaryWriter == .builder)
+        // A late readiness response must never turn a review tap into
+        // an immediate local build or silently spend the family's allowance.
+        purchase.checkingWriter = true
+        guard primaryWriter == .review && builderAction(request) != nil else {
+            print("FAIL the main button skipped review while checking the writer")
+            exit(1)
+        }
+        purchase.checkingWriter = false
         purchase.onlineReady = true
         precondition(primaryWriter == .review)
+        StudioJourneyLocalWriter.available = true
+        guard primaryWriter == .review, localAction(request) != nil,
+              builderAction(request) != nil, sent.isEmpty else {
+            print("FAIL online writing is hidden behind the Apple-only action")
+            exit(1)
+        }
+        StudioJourneyLocalWriter.available = false
         purchase.onlineReady = false
         StudioJourneyLocalWriter.available = true
         precondition(localAction(request) != nil && primaryWriter == .apple)
