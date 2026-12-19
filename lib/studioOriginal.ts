@@ -59,15 +59,21 @@ function micros(value: string | undefined, maximum: number) {
   return n <= maximum * 1_000_000 ? n : 0;
 }
 
-function settings() {
-  const env = process.env;
+export type StudioOperator = Readonly<{
+  settings: NodeJS.ProcessEnv;
+  ledger: string;
+  attempts: string;
+  reserve: () => Promise<boolean>;
+}>;
+function settings(trial?: StudioOperator) {
+  const env = trial?.settings || process.env;
   const input = micros(env.SONA_STUDIO_INPUT_USD_PER_MTOK, 1000);
   const output = micros(env.SONA_STUDIO_OUTPUT_USD_PER_MTOK, 1000);
   const perBuild = micros(env.SONA_STUDIO_ORIGINAL_MAX_USD, 100);
   const perDay = micros(env.SONA_STUDIO_ORIGINAL_DAILY_USD, 100000);
   const apiKey = env.ANTHROPIC_API_KEY?.trim(), model = env.SONA_STUDIO_MODEL?.trim();
   if (env.SONA_STUDIO_ENABLED !== "1" || env.SONA_STUDIO_ORIGINALS !== "1" ||
-      !model || !apiKey || !env.SLP_AUTH_SECRET?.trim() || !kvConfigured() ||
+      !model || !apiKey || (!trial && !env.SLP_AUTH_SECRET?.trim()) || !kvConfigured() ||
       !input || !output || !perBuild || perDay < perBuild) return null;
   const large = env.SONA_STUDIO_ORIGINAL_LONG_OUTPUT;
   if (large !== undefined && large!=="0" && large!=="1") return null;
@@ -262,8 +268,8 @@ function limitsFor(raw: Brief, config: {input:number; output:number; large:boole
   return {cost, reviewTokens, focused, format, maxOutput, upper};
 }
 
-export function originalFirstAttemptMicros(raw: unknown, wordPack?: unknown) {
-  const env = process.env;
+export function originalFirstAttemptMicros(raw: unknown, wordPack?: unknown, trial?: StudioOperator) {
+  const env = trial?.settings || process.env;
   const input = micros(env.SONA_STUDIO_INPUT_USD_PER_MTOK,1000);
   const output = micros(env.SONA_STUDIO_OUTPUT_USD_PER_MTOK,1000);
   const long = env.SONA_STUDIO_ORIGINAL_LONG_OUTPUT ?? "0";
@@ -280,20 +286,20 @@ const ledgerKey = () => "studio:original:" + new Date().toISOString().slice(0,10
 // instructions, schema and token limits without ever calling the provider.
 // Reads do not spend a generation or reserve funds. Concurrent builds still
 // need the atomic HOLD at the point of use.
-export async function originalsAvailableForSales() {
-  const config = settings();
+export async function originalsAvailableForSales(trial?: StudioOperator) {
+  const config = settings(trial);
   if (!config) return false;
   const ideas = {
     game: "Build a moon garden. Drag the seeds into pots, then tap a cloud to water them. Let the flowers play music.",
     book: "Tell a story about a fox searching for a lost star. Let the reader choose a path through the forest or across the river.",
   };
   for (const kind of ["game","book"] as const) {
-    const estimate = originalFirstAttemptMicros({kind, sound:"R", length:6, idea:ideas[kind]});
+    const estimate = originalFirstAttemptMicros({kind, sound:"R", length:6, idea:ideas[kind]}, undefined, trial);
     if (!estimate || estimate > config.perBuild) return false;
   }
   const [held, attempts] = await Promise.all([
-    kvCmd(["HGET",ledgerKey(),"allocatedMicros"]),
-    kvCmd(["GET","studio:spend:all"]),
+    kvCmd(["HGET",trial?.ledger ?? ledgerKey(),"allocatedMicros"]),
+    kvCmd(["GET",trial?.attempts ?? "studio:spend:all"]),
   ]);
   // Redis returns null for a missing key and undefined on transport failure.
   function count(value: unknown) {
@@ -302,7 +308,7 @@ export async function originalsAvailableForSales() {
     return typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : Infinity;
   }
   return count(held) + config.perBuild <= config.perDay &&
-    count(attempts) < Number(process.env.SONA_STUDIO_DAILY ?? 250);
+    count(attempts) < Number((trial?.settings || process.env).SONA_STUDIO_DAILY ?? 250);
 }
 
 export type StudioTrialReceipt = Usage & {
@@ -313,8 +319,8 @@ export type StudioTrialReceipt = Usage & {
 // Numeric, request-local receipt for the private staging runner. No prompt,
 // manuscript, user ID or unfinished draft is returned to the observer.
 export async function generateOriginal(raw: unknown, actor: string,
-    observe?: (r:StudioTrialReceipt)=>void, wordPack?: unknown): Promise<Result> {
-  const config = settings();
+    observe?: (r:StudioTrialReceipt)=>void, wordPack?: unknown, trial?: StudioOperator): Promise<Result> {
+  const config = settings(trial);
   if (!config || !actor) return unavailable();
   const bank = originalCatalog(raw,wordPack);
   let request: Instruction | null;
@@ -325,7 +331,7 @@ export async function generateOriginal(raw: unknown, actor: string,
   } catch { return invalid(); }
 
   const id = randomUUID(), ticket = "pending:" + id;
-  const key = ledgerKey();
+  const key = trial?.ledger ?? ledgerKey();
   const usage: Usage = {inputTokens:0, outputTokens:0, estimatedMicros:0};
   const deadline = Date.now() + 99000;
   let calls = 0, uncertain = false, completed = false, reserved = false, repairs=0;
@@ -334,7 +340,7 @@ export async function generateOriginal(raw: unknown, actor: string,
   if (upper(request) > config.perBuild) return limited();
 
   try {
-    if (!await reserveStudioGeneration(actor)) return limited();
+    if (!await (trial ? trial.reserve() : reserveStudioGeneration(actor))) return limited();
     const held = await kvCmd(["EVAL", HOLD, 1, key, ticket, config.perBuild, config.perDay]);
     if (held !== 1) return held === 0 ? limited() : unavailable();
     reserved = true;
