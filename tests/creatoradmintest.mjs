@@ -30,8 +30,14 @@ try {
     { id: "one", version: 2, terms, links, posted, closesAt, email, views: 2000, cents: 800, status: "submitted", screenshot: true },
     { id: "two", version: 1, links: [links[0]], posted, closesAt, email, views: 900, cents: 1100, status: "submitted", bonus: true },
     { id: "old", version: 4, links: [links[2]], posted, closesAt: posted, email, views: 300, cents: 0, status: "submitted" },
+    { id: "rewrite", version: 7, terms, links: [{ ...links[0], views: 1200 }], posted, closesAt, email: "new@example.org", views: 1200, cents: 400,
+      status: "approved", pending: { links: [{ ...links[0], views: 2300 }, links[2]], views: 2600, cents: 800, reportedAt: posted } },
     { id: "deleted", version: 6, links: [], posted, closesAt, email: "former@example.org", views: 0, cents: 1100, status: "approved", deleted: true }
   ];
+  for (const v of videos) {
+    v.joinedAt = new Date(Date.now() - 45*86400000).toISOString();
+    v.submittedAt = new Date().toISOString();
+  }
   let proof, cancel = false, failedReads = 0;
   page.on("pageerror", e => issues.push(e.message));
   page.on("dialog", dialog => {
@@ -58,6 +64,11 @@ try {
       if (data) {
         const v = videos.find(v => v.id === data.id);
         if (!v || v.version !== data.version) return json({ ok: false, error: "Stale video" }, 409);
+        if (data.action === "correctDate") v.posted = data.posted;
+        if (data.action === "approve" && v.pending) {
+          Object.assign(v, v.pending);
+          delete v.pending;
+        }
         if (data.views) {
           v.links = v.links.map((l, i) => ({ ...l, views: data.views[i] }));
           v.views = data.views.reduce((a, b) => a + b, 0);
@@ -108,16 +119,62 @@ try {
   assert.equal(await first.getByRole("link").count(), 4);
   assert.equal(await first.getByRole("link").first().getAttribute("rel"), "noopener noreferrer");
   assert.equal(await panel.evaluate(el => el.scrollWidth <= el.clientWidth), true, "fits a small phone");
+  const earlier = new Date(Math.floor((Date.now() - 31*86400000)/60000)*60000);
+  const localTime = d => new Date(d - d.getTimezoneOffset()*60000).toISOString().slice(0,16);
+  await expired.getByText("Correct posting time", { exact: true }).click();
+  await expired.getByLabel("Posting time (local)").fill(localTime(earlier));
+  const eligible = expired.getByLabel("Eligible Instagram views");
+  assert.equal(await eligible.getAttribute("max"), "300");
+  assert.ok(await panel.evaluate(el => el.scrollWidth <= el.clientWidth), "date correction fits the phone");
+  await eligible.fill("200");
+  await press(expired, "Save posting time");
+  await expired.getByRole("button", { name: "Save posting time" }).waitFor({ state: "hidden" });
+  assert.match(dialogs.at(-1), /verified.*200 views/i);
+  const revised = panel.locator(".creator").filter({ hasText: "new@example.org" }).locator(".review");
+  assert.match(await panel.locator("summary").first().textContent(), /4 to review/);
+  assert.match(await revised.textContent(), /\$4\.00 approved/i);
+  assert.equal(await revised.getByRole("button", { name: "Mark paid" }).count(), 0);
+  assert.equal(await revised.getByLabel("TikTok views").inputValue(), "2300");
+  assert.equal(await revised.getByLabel("Instagram views").inputValue(), "300");
+  await revised.getByText("$8.00", { exact: true }).waitFor();
+  await revised.getByText("Correct posting time", { exact: true }).click();
+  await revised.getByLabel("Posting time (local)").fill(localTime(earlier));
+  assert.ok(await revised.getByRole("button", { name: "Save posting time" }).isDisabled());
+  await revised.getByText(/reject the update/i).waitFor();
+  await press(revised, "Cancel");
+  await revised.getByLabel("Instagram views").fill("700");
+  await revised.getByText("$12.00", { exact: true }).waitFor();
+  await press(revised, "Approve");
+  await revised.getByRole("button", { name: "Mark paid" }).waitFor();
+  const corrected = new Date(Math.floor((Date.now() - 7200000)/60000)*60000);
+  const local = localTime(corrected);
+  for (const row of [first, revised]) {
+    await row.getByText("Correct posting time", { exact: true }).click();
+    await row.getByLabel("Posting time (local)").fill(local);
+    if (row === revised) {
+      assert.ok(await row.getByRole("button", { name: "Mark paid" }).isDisabled());
+      cancel = true;
+      await press(row, "Save posting time");
+      assert.match(dialogs.at(-1), /payout.*cutoff/i);
+      assert.equal(calls.filter(c => c.data?.action === "correctDate").length, 2);
+      cancel = false;
+    }
+    await press(row, "Save posting time");
+    await row.getByRole("button", { name: "Save posting time" }).waitFor({ state: "hidden" });
+  }
   await bonus.getByLabel("TikTok views").fill("15000");
   await bonus.getByText("$11.00", { exact: true }).waitFor();
   await bonus.getByLabel("TikTok views").fill("900");
   assert.equal(await expired.getByRole("button", { name: "Update views" }).count(), 0);
-  assert.equal(await expired.getByLabel("Instagram views").getAttribute("max"), "300");
+  assert.equal(await expired.getByLabel("Instagram views").getAttribute("max"), "200");
   await first.getByLabel("TikTok views").fill("1900");
   await first.getByText("$12.00", { exact: true }).waitFor();
   await press(first, "Approve");
   await creator.getByText(/\$12.00 owed/).waitFor();
   await first.getByLabel("Facebook views").fill("25000");
+  await first.getByText("Correct posting time", { exact: true }).click();
+  assert.ok(await first.getByLabel("Posting time (local)").isDisabled());
+  await press(first, "Cancel");
   assert.equal(await first.getByRole("button", { name: "Mark paid" }).isDisabled(), true);
   await press(first, "Update views");
   await creator.getByText(/\$75.00 owed/).waitFor();
@@ -143,9 +200,13 @@ try {
   await creator.getByText(/Removed/).first().waitFor();
   await first.getByText("Paid", { exact: true }).waitFor();
   assert.deepEqual(calls.map(c => c.data).filter(Boolean), [
-    { action: "approve", id: "one", version: 2, views: [1900, 700, 300, 100] },
-    { action: "update", id: "one", version: 3, views: [1900, 700, 300, 25000] },
-    { action: "paid", id: "one", version: 4 },
+    { action: "correctDate", id: "old", version: 4, posted: earlier.toISOString(), views: [200] },
+    { action: "approve", id: "rewrite", version: 7, views: [2300, 700] },
+    { action: "correctDate", id: "one", version: 2, posted: corrected.toISOString() },
+    { action: "correctDate", id: "rewrite", version: 8, posted: corrected.toISOString() },
+    { action: "approve", id: "one", version: 3, views: [1900, 700, 300, 100] },
+    { action: "update", id: "one", version: 4, views: [1900, 700, 300, 25000] },
+    { action: "paid", id: "one", version: 5 },
     { action: "reject", id: "two", version: 1 }, { action: "remove", email }
   ]);
   await Promise.all([page.waitForEvent("load"), page.click("#lock")]);

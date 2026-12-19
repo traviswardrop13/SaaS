@@ -263,3 +263,18 @@ for (const origin of ["https://www.speaksona.com.example.org", "http://www.speak
   }
 }
 console.log("PASS only the exact Sona homepage origins can redeem codes on the dashboard host");
+
+// Link sign-in may finish on another device, with no access to the original tab.
+for (const to of ["creator", "https://example.org", undefined]) {
+  const result = await auth.POST(request("/api/slp/auth/request", { email: "apply@clinic.org", wantCode:true, to }));
+  assert.equal((await result.json()).sent, true);
+  const href = linkOf(sent.at(-1));
+  const form = await verify.GET(new NextRequest(href));
+  assert.ok((await form.text()).includes(new URL(href).search));
+  const done = await verify.POST(new NextRequest(href, {method:"POST"}));
+  assert.match(done.headers.get("set-cookie"), /^slp_session=/);
+  assert.equal(done.headers.get("location"), "https://app.speaksona.com" + (to === "creator" ? "/slps#creator" : "/slp.html"));
+  const again = await verify.POST(new NextRequest(href, {method:"POST"}));
+  assert.ok(!again.headers.has("set-cookie"));
+}
+console.log("PASS single-use links return applicants to Creator Hub and ignore other destinations");

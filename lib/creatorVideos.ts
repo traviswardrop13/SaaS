@@ -4,21 +4,29 @@ import { approvalKey, removedKey } from "@/lib/creatorAccess";
 import { creatorPay } from "@/lib/creatorConfig";
 
 type Link = { platform: string; url: string; views: number };
-type Terms = { viewsPerUnit: number; rateCents: number; capCents: number };
-type Video = {
-  id: string; email: string; version: number; links: Link[]; terms: Terms;
-  posted: string; closesAt: string; views: number; screenshot: boolean; cents: number; bonus: boolean;
+type Terms = {
+  viewsPerUnit: number; rateCents: number; capCents: number;
+  days: number; bonusHours: number; bonusCents: number;
+};
+type Report = { links: Link[]; views: number; cents: number; reportedAt: string };
+type Video = Report & {
+  id: string; email: string; version: number; terms: Terms; joinedAt: string;
+  posted: string; closesAt: string; screenshot: boolean; bonus: boolean; pending?: Report;
   status: "submitted" | "approved" | "rejected" | "paid";
   submittedAt: string; approvedAt?: string; paidAt?: string; deleted?: boolean;
 };
 
 // Pool the counts before rounding. Freeze the terms and the closing time on
 // submission so a future rate change cannot reprice posts under review.
-function estimate(links: Link[], terms: Terms) {
+function report(links: Link[], terms: Terms, bonus: boolean, reportedAt: string): Report {
   const views = links.reduce((sum, link) => sum + link.views, 0);
   if (!Number.isSafeInteger(views)) throw new VideoError("Check the number of views.");
-  const cents = Math.min(terms.capCents, Math.floor(views / terms.viewsPerUnit) * terms.rateCents);
-  return { views, cents };
+  const gross = bonus ? terms.bonusCents : Math.floor(views / terms.viewsPerUnit) * terms.rateCents;
+  return { links, views, cents: Math.min(terms.capCents, gross), reportedAt };
+}
+
+function bonusInTime(video: Video) {
+  return Date.parse(video.posted) - Date.parse(video.joinedAt) <= video.terms.bonusHours * 3600000;
 }
 
 const calendar = new Intl.DateTimeFormat("sv-SE", { timeZone: "America/Boise", dateStyle: "short" });
@@ -187,14 +195,14 @@ if old == '' or exists == 1 then redis.call('HSET', KEYS[2], ARGV[1], row) end
 return row`;
 
 async function save(previous: Video | null, video: Video, proof: string, approvedAt?: string) {
-  const eligible = !previous && approvedAt && Date.parse(video.posted) - Date.parse(approvedAt) <= creatorPay.bonusHours * 3600000;
-  const bonus = eligible ? { ...video, bonus: true, cents: Math.min(creatorPay.bonusCents, video.terms.capCents) } : null;
+  const bonus = !previous && approvedAt && bonusInTime(video)
+    ? { ...video, bonus: true, ...report(video.links, video.terms, true, video.reportedAt) } : null;
   const result = await kvCmd(["EVAL", SAVE, 7, ledger, byCreator(video.email), proofKey(video.id),
     "{creator-videos}:links", firstPosts, approvalKey(video.email), removedKey(video.email),
     video.id, previous ? JSON.stringify(previous) : "",
     JSON.stringify(video), proof, approvedAt ? "submit" : "review", hashToken(video.email),
     bonus ? JSON.stringify(bonus) : "", approvedAt || "",
-    ...video.links.map(link => postLink(link.platform, link.url).id)]);
+    ...(video.pending || video).links.map(link => postLink(link.platform, link.url).id)]);
   if (result === -2) throw new VideoError("Creator approval required.", 403);
   if (result === -1 || (result === 0 && !previous)) {
     throw new VideoError("This link was already submitted. Check your video list.", 409);
@@ -224,69 +232,120 @@ function parseLinks(input: unknown): Link[] {
   });
 }
 
-export async function submitVideo(email: string, approvedAt: string, body: Input, now = new Date()) {
-  const links = parseLinks(body.links), posted = body.posted, joined = Date.parse(approvedAt);
+function postedTime(posted: unknown, joinedAt: string, latest: number) {
+  const joined = Date.parse(joinedAt);
   if (typeof posted !== "string" || !Number.isFinite(Date.parse(posted)) ||
       new Date(posted).toISOString() !== posted || !Number.isFinite(joined) ||
-      Date.parse(posted) < joined || Date.parse(posted) > now.getTime()) {
-    throw new VideoError("Choose the time you posted, between joining and now.");
+      Date.parse(posted) < joined || Date.parse(posted) > latest) {
+    throw new VideoError("Choose a posting time between joining and submitting the video.");
   }
+  return posted;
+}
+
+const closeTime = (posted: string, terms: Terms) => new Date(Date.parse(posted) + terms.days * 86400000).toISOString();
+
+export async function submitVideo(email: string, approvedAt: string, body: Input, now = new Date()) {
+  const links = parseLinks(body.links);
   const old = body.id === undefined ? null : await reviewed(body.id, body.version);
-  if (old && (old.email !== email || old.status !== "submitted" || old.posted !== posted ||
-      old.links.some(prior => !links.some(link => link.url === prior.url)))) {
-    throw new VideoError("Keep the original links and date. Only submitted videos can be changed.", 409);
+  const prior = old?.pending || old;
+  if (old && (old.email !== email || old.deleted || !["submitted", "approved"].includes(old.status) ||
+      old.posted !== body.posted || prior?.links.some(p => !links.some(link => link.url === p.url)))) {
+    throw new VideoError("Keep the original links and date. Paid or rejected videos are locked.", 409);
   }
-  const closesAt = old?.closesAt || new Date(Date.parse(posted) + creatorPay.days * 86400000).toISOString();
+  if (old?.status === "approved" && old.links.some(p => links.some(l => l.url === p.url && l.views < p.views))) {
+    throw new VideoError("A count is below the approved total. Ask Sona to correct it.", 409);
+  }
+  const joinedAt = old?.joinedAt || approvedAt;
+  const posted = postedTime(body.posted, joinedAt, now.getTime());
+  const { viewsPerUnit, rateCents, capCents, days, bonusHours, bonusCents } = creatorPay;
+  const terms = old?.terms || { viewsPerUnit, rateCents, capCents, days, bonusHours, bonusCents };
+  const closesAt = old?.closesAt || closeTime(posted, terms);
   if (Date.parse(closesAt) <= now.getTime()) throw new VideoError("The view window has closed for this video.");
   const proof = screenshot(body.screenshot);
-  const keep = old?.screenshot && JSON.stringify(old.links) === JSON.stringify(links) && !proof;
-  const { viewsPerUnit, rateCents, capCents } = creatorPay;
-  const terms = old?.terms || { viewsPerUnit, rateCents, capCents };
-  const { views, cents } = estimate(links, terms);
-  const video: Video = {
-    id: old?.id || postLink(links[0].platform, links[0].url).id, links, email, posted, closesAt, terms, views,
-    screenshot: Boolean(proof || keep), bonus: old?.bonus || false, cents: old?.bonus ? old.cents : cents,
-    submittedAt: old?.submittedAt || now.toISOString(), version: (old?.version || 0) + 1, status: "submitted",
+  const sameCounts = JSON.stringify(prior?.links) === JSON.stringify(links);
+  const keep = old?.screenshot && sameCounts && !proof;
+  const bonus = old?.bonus || false;
+  const counts = report(links, terms, bonus, sameCounts && prior ? prior.reportedAt : now.toISOString());
+  const version = (old?.version || 0) + 1;
+  const video: Video = old?.status === "approved" ? {
+    ...old, version, pending: counts, screenshot: Boolean(proof || keep),
+  } : {
+    id: old?.id || postLink(links[0].platform, links[0].url).id, email, posted, closesAt, terms, joinedAt,
+    ...counts, screenshot: Boolean(proof || keep), bonus,
+    submittedAt: old?.submittedAt || now.toISOString(), version, status: "submitted",
   };
   return save(old, video, keep ? "keep" : proof, approvedAt);
+}
+
+function verifiedCounts(prior: Report, counts: unknown, video: Video, closed: boolean, now: Date) {
+  if (!Array.isArray(counts) || counts.length !== prior.links.length) throw new VideoError("Check each view count.");
+  let reportedAt = prior.reportedAt;
+  const links = prior.links.map((link, i) => {
+    const views = viewCount(counts[i]);
+    if (views > link.views) {
+      if (closed) throw new VideoError("Only views reported before the window closed count.");
+      reportedAt = now.toISOString();
+    }
+    return { ...link, views };
+  });
+  return report(links, video.terms, video.bonus, reportedAt);
 }
 
 export async function reviewVideo(body: Input, now = new Date()) {
   const old = await reviewed(body.id, body.version);
   if (old.deleted && body.action !== "paid") throw new VideoError("This account was deleted.", 409);
   const video = { ...old, version: old.version + 1 };
-  const pending = old.status === "submitted";
-  if ((body.action === "approve" && pending) ||
-      (body.action === "update" && (pending || old.status === "approved"))) {
-    const closed = now.getTime() >= Date.parse(old.closesAt);
-    const counts = body.views;
-    if (body.action === "update" && closed) throw new VideoError("The view window has closed for this video.");
-    if (counts !== undefined || body.action === "update") {
-      if (!Array.isArray(counts) || counts.length !== old.links.length) throw new VideoError("Check each view count.");
-      video.links = old.links.map((link, i) => {
-        const views = viewCount(counts[i]);
-        if (closed && views > link.views) throw new VideoError("Only views reported before the window closed count.");
-        return { ...link, views };
-      });
-      const { views, cents } = estimate(video.links, old.terms);
-      video.views = views;
-      if (!old.bonus) video.cents = cents;
+  const pending = old.status === "submitted" || !!old.pending;
+  const editable = old.status === "submitted" || old.status === "approved";
+  if (body.action === "correctDate" && editable) {
+    video.posted = postedTime(body.posted, old.joinedAt, Math.min(Date.parse(old.submittedAt), now.getTime()));
+    video.closesAt = closeTime(video.posted, video.terms);
+    // The first submission reserves this slot, even if initially outside
+    // the bonus window. Never transfer the slot to another video.
+    video.bonus = bonusInTime(video) && await firstVideoId(video.email) === video.id;
+    const cutoff = Date.parse(video.closesAt);
+    if (old.pending) {
+      if (Date.parse(old.pending.reportedAt) >= cutoff) {
+        throw new VideoError("Reject the late view update before correcting the date.");
+      }
+      video.pending = report(old.pending.links, video.terms, video.bonus, old.pending.reportedAt);
     }
+    if (Date.parse(old.reportedAt) >= cutoff) {
+      // A shorter window invalidates these counts. Require an explicit
+      // founder check, bounded by each previously reported count.
+      if (!body.views) throw new VideoError("Confirm the counts from before the corrected deadline.");
+      Object.assign(video, verifiedCounts(old, body.views, video, true, now));
+    } else {
+      Object.assign(video, report(old.links, video.terms, video.bonus, old.reportedAt));
+    }
+  } else if ((body.action === "approve" && pending) || (body.action === "update" && editable)) {
+    const closed = now.getTime() >= Date.parse(old.closesAt);
+    if (body.action === "update" && closed) throw new VideoError("The view window has closed for this video.");
+    const prior = old.pending || old;
+    const counts = body.views !== undefined || body.action === "update"
+      ? verifiedCounts(prior, body.views, video, closed, now)
+      : report(prior.links, video.terms, video.bonus, prior.reportedAt);
+    if (old.pending && body.action === "update") video.pending = counts;
+    else Object.assign(video, counts);
     if (body.action === "approve") {
+      delete video.pending;
       video.status = "approved";
-      video.approvedAt = now.toISOString();
+      video.approvedAt = old.approvedAt || now.toISOString();
     }
   } else if (body.action === "reject" && pending) {
-    video.status = "rejected";
-    video.cents = 0;
-  } else if (body.action === "paid" && old.status === "approved") {
+    if (old.pending) delete video.pending;
+    else {
+      video.status = "rejected";
+      video.cents = 0;
+    }
+  } else if (body.action === "paid" && old.status === "approved" && !old.pending) {
     video.status = "paid";
     video.paidAt = now.toISOString();
   } else {
     throw new VideoError("That action isn't available for this video.", 409);
   }
   // Discard the optional screenshot once a decision has been made.
-  video.screenshot = old.screenshot && video.status === "submitted";
+  video.screenshot = old.screenshot && (video.status === "submitted" || !!video.pending);
   return save(old, video, video.screenshot ? "keep" : "");
 }
 
@@ -308,11 +367,15 @@ async function videosFor(key: string): Promise<Video[]> {
 
 // The marker survives account deletion. An empty video list alone cannot
 // tell a returning creator whether a new post would qualify for the bonus.
-export async function firstVideoUsed(email: string): Promise<boolean> {
+async function firstVideoId(email: string) {
   const id = await kvCmd(["HGET", firstPosts, hashToken(email)]);
-  if (id === null) return false;
+  if (id === null) return null;
   if (typeof id !== "string" || !/^[0-9a-f]{64}$/.test(id)) throw new VideoError(unavailable, 503);
-  return true;
+  return id;
+}
+
+export async function firstVideoUsed(email: string): Promise<boolean> {
+  return await firstVideoId(email) !== null;
 }
 
 export async function videoEarnings(email: string, now = new Date()) {
@@ -344,7 +407,10 @@ export async function founderVideos(now = new Date()) {
 // On account deletion, erase every screenshot, pending or rejected video,
 // and the creator index. Keep only the financial record for amounts owed or
 // paid. Hashed post IDs and the first-video marker block duplicate claims.
-const DELETE = `-- creator-video:delete
+// Keep these as KEYS[1..3] when embedding the cleanup in account deletion.
+export const creatorVideoCleanup = {
+  keys: (email: string) => [ledger, byCreator(email), proofKey("")] as const,
+  lua: `-- creator-video:delete
 local rows = redis.call('HGETALL', KEYS[2])
 for i = 1, #rows, 2 do
   local id = rows[i]
@@ -362,9 +428,9 @@ for i = 1, #rows, 2 do
     redis.call('HDEL', KEYS[1], id)
   end
 end
-redis.call('DEL', KEYS[2])
-return 1`;
+redis.call('DEL', KEYS[2])`,
+};
 
 export async function deleteCreatorVideos(email: string, kv = kvCmd): Promise<boolean> {
-  return await kv(["EVAL", DELETE, 3, ledger, byCreator(email), proofKey("")]) === 1;
+  return await kv(["EVAL", creatorVideoCleanup.lua + "\nreturn 1", 3, ...creatorVideoCleanup.keys(email)]) === 1;
 }

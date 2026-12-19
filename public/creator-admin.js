@@ -46,7 +46,7 @@ window.SonaCreatorAdmin = function (root, key) {
     var dirty = box.querySelectorAll("[data-edited]");
     for (var i = 0; i < dirty.length; i++) {
       if (!data || dirty[i].getAttribute("data-edited") !== data.id) {
-        if (!confirm("This refresh will discard unsaved view counts. Continue?")) return;
+        if (!confirm("This refresh will discard unsaved changes. Continue?")) return;
         break;
       }
     }
@@ -100,13 +100,93 @@ window.SonaCreatorAdmin = function (root, key) {
     }, "ghost");
   }
 
+  function localTime(iso) {
+    var d = new Date(iso);
+    return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 19).replace(/:00$/, "");
+  }
+
+  function dateCorrection(row, v, pay, editing) {
+    var panel = node(row, "details", null, "correction");
+    node(panel, "summary", "Correct posting time");
+    var when = node(node(panel, "label", "Posting time (local)"), "input");
+    when.type = "datetime-local";
+    when.step = "1";
+    when.required = true;
+    if (v.joinedAt) when.min = localTime(v.joinedAt);
+    if (v.submittedAt) when.max = localTime(v.submittedAt);
+    when.value = localTime(v.posted);
+    var original = when.value;
+    var hint = node(panel, "div", "", "muted");
+    hint.setAttribute("role", "status");
+    var counts = node(panel, "div"), verified = [];
+    var actions = node(panel, "div", null, "actions");
+    var save = button(actions, "Save posting time", function () {
+      if (!when.reportValidity() || !verified.every(function (input) { return input.reportValidity(); })) return;
+      var data = { action: "correctDate", id: v.id, version: v.version, posted: posted() };
+      var prompt = "Change the posting time for " + v.email + " to " + date(data.posted) +
+        "? This recalculates the payout, first video bonus and view cutoff.";
+      if (verified.length) {
+        data.views = verified.map(function (input) { return Number(input.value); });
+        prompt += " You verified " + count(data.views.reduce(function (a, b) { return a + b; }, 0)) + " views before the new cutoff.";
+      }
+      if (confirm(prompt)) load(videosPath, data);
+    });
+    button(actions, "Cancel", function () {
+      if (when.value !== original) {
+        when.value = original;
+        update();
+      }
+      panel.open = false;
+    }, "ghost");
+    function posted() {
+      return when.value === when.min ? v.joinedAt : new Date(when.value).toISOString();
+    }
+    function update() {
+      var changed = when.value !== original;
+      editing(changed);
+      if (changed) panel.setAttribute("data-edited", v.id);
+      else panel.removeAttribute("data-edited");
+      verified = [];
+      counts.textContent = "";
+      hint.textContent = "Save or undo any view edits before changing the posting time.";
+      save.disabled = !changed;
+      if (!changed || !when.checkValidity()) return;
+      var cutoff = Date.parse(posted()) + (v.terms && v.terms.days || pay.days) * 86400000;
+      hint.textContent = "New cutoff " + date(cutoff) + ". Saving recalculates the payout.";
+      if (v.pending && Date.parse(v.pending.reportedAt) >= cutoff) {
+        hint.textContent += " The update arrived after this cutoff. Cancel and reject the update first.";
+        save.disabled = true;
+      } else if (Date.parse(v.reportedAt || v.submittedAt) >= cutoff) {
+        hint.textContent += " Enter only views you verified before this cutoff.";
+        v.links.forEach(function (link) {
+          var input = node(node(counts, "label", "Eligible " + link.platform + " views"), "input");
+          input.type = "number";
+          input.inputMode = "numeric";
+          input.min = "0";
+          input.max = link.views;
+          input.required = true;
+          verified.push(input);
+        });
+      }
+    }
+    when.oninput = update;
+    update();
+    return when;
+  }
+
   function video(parent, v, pay) {
     var row = node(parent, "div", null, "review");
     var heading = node(row, "div", null, "row");
-    node(heading, "strong", states[v.status]);
-    var amount = node(heading, "span", usd(v.cents), "money");
-    var pending = v.status === "submitted";
-    var editable = !v.deleted && v.links.length && (pending || v.status === "approved");
+    var report = v.pending || v;
+    node(heading, "strong", v.pending ? "Update to review" : states[v.status]);
+    var amount = node(heading, "span", usd(report.cents), "money");
+    if (v.pending) {
+      node(row, "div", usd(v.cents) + " approved for " + count(v.views) + " views", "ok");
+      node(row, "div", v.links.map(function (link) { return link.platform + " " + count(link.views); }).join(" · "), "muted");
+      node(row, "div", "Review the new total before paying.", "muted");
+    }
+    var pending = v.status === "submitted" || !!v.pending;
+    var editable = !v.deleted && report.links.length && (pending || v.status === "approved");
     var open = Date.now() < Date.parse(v.closesAt);
     var details = node(row, "div", "", "muted");
     node(row, "div", "Posted " + date(v.posted), "muted");
@@ -116,8 +196,8 @@ window.SonaCreatorAdmin = function (root, key) {
         pending ? "Counting closed. You can lower the counts before approval." : "Counting closed.", "muted");
     }
     var links = node(row, "div", null, "links");
-    var inputs = [], paid;
-    v.links.forEach(function (l) {
+    var inputs = [], paid, correction;
+    report.links.forEach(function (l) {
       var cell = node(links, "div");
       if (/^https:\/\/www\.(tiktok|instagram|youtube|facebook)\.com\//.test(l.url)) {
         var link = node(cell, "a", l.platform);
@@ -148,13 +228,14 @@ window.SonaCreatorAdmin = function (root, key) {
 
     // Only a preview while editing. The server owns the recorded amounts.
     function preview() {
-      var changed = false, valid = true, total = v.views, cents = v.cents;
+      var changed = false, valid = true, total = report.views, cents = report.cents;
       inputs.forEach(function (input, i) {
         if (!input.checkValidity()) valid = false;
-        if (Number(input.value) !== v.links[i].views) changed = true;
-        total += Number(input.value) - v.links[i].views;
+        if (Number(input.value) !== report.links[i].views) changed = true;
+        total += Number(input.value) - report.links[i].views;
       });
       if (paid) paid.disabled = changed || !valid;
+      if (correction) correction.disabled = changed || !valid;
       if (changed || !valid) row.setAttribute("data-edited", v.id);
       else row.removeAttribute("data-edited");
       // Keep the original rate or flat bonus if the deal changes later.
@@ -172,9 +253,11 @@ window.SonaCreatorAdmin = function (root, key) {
         if (!inputs.every(function (input) { return input.reportValidity(); })) return;
         preview();
         data.views = inputs.map(function (input) { return Number(input.value); });
-        prompt = (action === "approve" ? "Approve this video from " : "Update views for ") + v.email + "? Amount to pay is " + amount.textContent + ".";
+        prompt = (action === "approve" ? "Approve this total for " : "Update views for ") + v.email + "? New total is " + amount.textContent + ".";
+        if (pending && action === "update") prompt += " This still needs approval.";
       } else if (action === "reject") {
-        prompt = "Reject this video from " + v.email + "?";
+        prompt = v.pending ? "Reject the update from " + v.email + "? The approved " + usd(v.cents) + " stays owed." :
+          "Reject this video from " + v.email + "?";
       } else {
         prompt = "Have you already paid " + v.email + " " + usd(v.cents) + "? This records the payment and locks the amount. It sends no money.";
       }
@@ -185,7 +268,13 @@ window.SonaCreatorAdmin = function (root, key) {
       button(actions, "Reject", function () { decide("reject"); }, "ghost");
     }
     if (editable && open) button(actions, "Update views", function () { decide("update"); }, "ghost");
-    if (v.status === "approved") paid = button(actions, "Mark paid", function () { decide("paid"); });
+    if (v.status === "approved" && !v.pending) paid = button(actions, "Mark paid", function () { decide("paid"); });
+    if (editable) {
+      correction = dateCorrection(row, v, pay, function (editing) {
+        inputs.forEach(function (input) { input.disabled = editing; });
+        Array.prototype.forEach.call(actions.children, function (b) { b.disabled = editing; });
+      });
+    }
     preview();
   }
 
@@ -200,7 +289,7 @@ window.SonaCreatorAdmin = function (root, key) {
     report.videos.forEach(function (v) {
       var g = group(v.email);
       g.videos.push(v);
-      if (v.status === "submitted") waiting++;
+      if (v.status === "submitted" || v.pending) waiting++;
       if (v.status === "approved") { g.owed += v.cents; total += v.cents; }
     });
     report.tax.forEach(function (t) { group(t.email).tax = t.cents; });

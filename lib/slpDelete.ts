@@ -7,7 +7,7 @@ import { loginKey, loginIndexKey, failKey, readLoginIndex } from "@/lib/familyLo
 import { currentPlan, recordActive, planKey, accessKey, teamKey, teamOfKey, parseTeamRow, StoreUnavailable, type PlanKind } from "@/lib/caseload";
 import { signInCodeKey, signInTryKey } from "@/lib/slpSignIn";
 import { approvalKey, membersKey, removedKey } from "@/lib/creatorAccess";
-import { deleteCreatorVideos } from "@/lib/creatorVideos";
+import { creatorVideoCleanup } from "@/lib/creatorVideos";
 import { markUnsubscribed } from "@/lib/contacts";
 
 /**
@@ -88,6 +88,19 @@ for _, raw in ipairs(reports) do
 end
 redis.call('DEL', KEYS[5], KEYS[6])
 return gone`;
+
+// Apply and submit also run as Redis scripts. They either finish before this
+// cleanup or see the missing account and grant. Do the fallible video work
+// before ending any session so an interrupted delete can still be retried.
+const FINISH_DELETE = `-- slpdelete:finish
+if (redis.call('GET', KEYS[4]) or '') ~= ARGV[3] then return 0 end
+if redis.call('HEXISTS', KEYS[6], ARGV[1]) == 1 then
+${creatorVideoCleanup.lua}
+  redis.call('HDEL', KEYS[6], ARGV[1])
+end
+redis.call('SET', KEYS[5], ARGV[2])
+redis.call('DEL', KEYS[4], KEYS[7], KEYS[8])
+return 1`;
 
 async function scanDel(pattern: string, kv: Kv): Promise<void> {
   let cursor = "0";
@@ -177,16 +190,10 @@ export async function deleteClinicianAccount(
     "slpredeem-owner:" + email, "slp-feedback:" + email, "slprl:" + email,
     signInCodeKey(email), signInTryKey(email),
   ]);
-  // End existing sessions before removing the grant. A concurrent Apply
-  // checks this timestamp and a concurrent submission checks the grant.
-  if (await kv(["SET", "slpsessfrom:" + email, String(now + 1)]) !== "OK") return { ok: false, why: "store" };
-  if (typeof (await kv(["DEL", approvalKey(email)])) !== "number") return { ok: false, why: "store" };
-  const member = await kv(["HGET", membersKey, email]);
-  if (member === undefined) return { ok: false, why: "store" };
-  if (member !== null && !await deleteCreatorVideos(email, kv)) return { ok: false, why: "store" };
-  if (typeof (await kv(["HDEL", membersKey, email])) !== "number") return { ok: false, why: "store" };
-  // Delete the account last so an interrupted cleanup can be retried.
-  if (typeof (await kv(["DEL", "slpacct:" + email, removedKey(email)])) !== "number") return { ok: false, why: "store" };
+  const finished = await kv(["EVAL", FINISH_DELETE, 8, ...creatorVideoCleanup.keys(email),
+    "slpacct:" + email, "slpsessfrom:" + email, membersKey, approvalKey(email), removedKey(email),
+    email, String((opts.now ?? Date.now()) + 1), String(raw ?? "")]);
+  if (finished !== 1) return { ok: false, why: "store" };
   try { await kv(["SADD", "email:unsub", email]); } catch { /* best effort */ }
   try { await (opts.unsubscribe || markUnsubscribed)(email); } catch { /* the daily run reconciles */ }
   return { ok: true };

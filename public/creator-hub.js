@@ -425,12 +425,18 @@
         '<p id="chRefreshError" class="ch-error" role="alert"></p>'+
         (ledger.videos.length ? '<button class="btn" id="chNewVideo">Add a video '+icon("next")+'</button><h3 class="ch-subhead">Your videos</h3>' : "")+
         ledger.videos.map(function (video, i) {
-          var canEdit = video.status === "submitted" && (!video.closesAt || Date.parse(video.closesAt) > now());
+          var canEdit = (video.status === "submitted" || video.status === "approved") &&
+            (!video.closesAt || Date.parse(video.closesAt) > now());
+          var update = video.pending;
           return '<article class="ch-video"><div class="ch-between"><b>'+esc(date(video.posted))+'</b><span class="chip">'+
             esc(video.status.charAt(0).toUpperCase()+video.status.slice(1))+'</span></div>'+
             '<p>'+video.links.map(function (l) {return esc(l.platform);}).join(" · ")+'</p>'+
             '<div class="ch-between"><span>'+number(video.views)+' views</span><b>'+
               (video.status === "submitted" ? "Est. " : "")+money(video.status === "rejected" ? 0 : video.cents)+'</b></div>'+
+            (update ? '<div class="ch-update"><b>Update in review</b><p>'+
+              update.links.map(function (l) {return esc(l.platform);}).join(" · ")+'</p>'+
+              '<div class="ch-between"><span>'+number(update.views)+' views</span><b>Est. '+money(update.cents)+'</b></div>'+
+              '<p class="ch-note">Your approved earnings stay in your totals during review.</p></div>' : "")+
             (canEdit ? '<button class="ch-link" data-update="'+i+'">Update views or add links</button>' : "")+'</article>';
         }).join("")+'<form id="chForm" class="ch-panel ch-stack" autocomplete="off"></form>';
       by("chRefresh").onclick = function () {
@@ -468,15 +474,18 @@
 
     function videoForm(old) {
       var form = by("chForm");
+      var approved = old && old.status === "approved";
+      var saveLabel = approved ? "Submit update" : old ? "Save changes" : "Submit video";
       form.innerHTML = '<h3>'+(old ? "Update your video" : "Paste your video link")+'</h3>'+
         '<p class="ch-note">Add up to '+pay.maxLinks+' links for the same video. Views add up across platforms.</p>'+
+        (approved ? '<p class="ch-note">We’ll review the new views before payment. Your approved '+money(old.cents)+' stays in your totals.</p>' : "")+
         '<div id="chLinks"></div><button class="ch-link" type="button" id="chAdd">+ Add another platform</button>'+
         '<label>Date and time posted<input type="datetime-local" name="posted" min="'+localTime(data.approvedAt)+'" required '+(old ? "disabled" : "")+'></label>'+
         '<label>Screenshot of views <small>Optional</small><input type="file" name="proof" accept="image/jpeg,image/png,image/webp"></label>'+
         '<p class="ch-note">'+(old && old.screenshot ? "A change in links or views clears the old screenshot. " : "")+
         'Crop out names and faces.</p>'+errorBox()+
         '<div class="ch-actions"><button type="button" id="chCancel" class="btn ghost" hidden>Cancel</button>'+
-        '<button type="submit" id="chSave" class="btn">'+(old ? "Save changes" : "Submit video")+'</button></div>';
+        '<button type="submit" id="chSave" class="btn">'+saveLabel+'</button></div>';
       var add = by("chAdd"), links = by("chLinks"), fields = form.elements, send = by("chSave");
       function setDirty(value) {
         by("chCancel").hidden = !value;
@@ -499,7 +508,11 @@
           platform.value = link.platform;
           platform.disabled = url.readOnly = true;
           url.value = link.url;
-          row.querySelector('[name="views"]').value = link.views;
+          var views = row.querySelector('[name="views"]');
+          views.value = link.views;
+          if (approved) old.links.forEach(function (original) {
+            if (original.url === link.url) views.min = original.views;
+          });
         } else if (links.children.length) {
           var used = Array.prototype.map.call(links.querySelectorAll("select"), function (s) {return s.value;});
           platform.value = platforms.filter(function (p) {return used.indexOf(p) === -1;})[0];
@@ -511,7 +524,7 @@
       }
       if (old) {
         fields.posted.value = localTime(old.posted);
-        old.links.forEach(addLink);
+        (old.pending || old).links.forEach(addLink);
       } else addLink();
       add.onclick = function () {changed();addLink();links.lastChild.querySelector("select").focus();};
       form.onsubmit = function (e) {
@@ -531,7 +544,7 @@
         var enabled = form.querySelectorAll("button:enabled, input:enabled, select:enabled");
         function busy(value) {
           Array.prototype.forEach.call(enabled, function (el) {el.disabled = value;});
-          send.textContent = value ? "Saving…" : old ? "Save changes" : "Submit video";
+          send.textContent = value ? "Saving…" : saveLabel;
         }
         busy(true);
         screenshot(fields.proof.files[0]).then(function (jpg) {
@@ -546,7 +559,7 @@
             reset();
             start();
           }
-          videos(old ? "Video updated." : "Video submitted. We’ll check your views.");
+          videos(result.video.pending ? "Update submitted for review." : old ? "Video updated." : "Video submitted. We’ll check your views.");
           if (current === "videos") window.scrollTo(0, 0);
         }).catch(function (err) {
           busy(false);

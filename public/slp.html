@@ -3008,7 +3008,10 @@
     function boot(){
       if(window.__sonaFamilyRedirect)return;
       fetch("/api/slp/auth/me").then(function(r){return r.json();}).then(function(j){
-        if(!j||!j.ok){location.replace("/slp-login.html");return;}
+        if(!j||!j.ok){
+          location.replace(/^#creator(?:\/|$)/.test(location.hash)?"/slp-login.html?to=creator":"/slp-login.html");
+          return;
+        }
         account=j;code=j.code||"";
         $("chatFab").hidden=false;
         if(CREATOR_EMBEDDED){$("loadingState").hidden=true;$("loadError").hidden=true;route();return;}

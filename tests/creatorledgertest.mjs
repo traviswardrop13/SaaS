@@ -106,6 +106,8 @@ const link = (id, views = 0) => ({ url: "https://www.tiktok.com/@demo/video/" + 
 const one = { links: [link(123)], posted: iso(now - hour) };
 const submit = (patch, status) => call(creator, session(me), { ...one, ...patch }, status);
 const review = ({ id, version }, action, status, views) => call(founder, key, { id, version, action, views }, status);
+const correct = ({ id, version }, posted, status, views) =>
+  call(founder, key, { id, version, action: "correctDate", posted, views }, status);
 const mine = () => call(creator, session(me));
 const all = () => call(founder, key);
 await call(creator, {}, one, 401);
@@ -206,16 +208,58 @@ const { video: grown } = await review(checked, "update", 200, [250, 250, 250, 12
 pay.rateCents = originalRate;
 assert.equal(grown.cents, 2 * pay.rateCents);
 assert.equal((await mine()).monthCents, 2 * pay.rateCents);
-const { video: paid } = await review(grown, "paid", 200, [0, 0, 0, 0]);
+// An early approval stays payable while a later count awaits review.
+const increase = { id: grown.id, version: grown.version, links: grown.links.map((link, i) =>
+  i ? link : { ...link, views: link.views + pay.viewsPerUnit }), screenshot: jpg };
+const { video: proposed } = await submit(increase);
+assert.equal(proposed.status, "approved");
+assert.equal(proposed.cents, grown.cents);
+assert.equal(proposed.views, grown.views);
+assert.equal(proposed.pending.cents, grown.cents + pay.rateCents);
+assert.equal(proposed.screenshot, true);
+assert.equal((await mine()).monthCents, grown.cents);
+await review(grown, "paid", 409);
+await review(proposed, "paid", 409);
+const { video: revisedCounts } = await review(proposed, "update", 200, [2250, 250, 250, 1250]);
+assert.equal(revisedCounts.pending.cents, 4 * pay.rateCents);
+assert.equal(revisedCounts.cents, grown.cents);
+const { video: retained } = await review(revisedCounts, "reject");
+assert.equal(retained.status, "approved");
+assert.equal(retained.pending, undefined);
+assert.equal(retained.screenshot, false);
+assert.deepEqual(retained.links, grown.links);
+assert.equal(retained.cents, grown.cents);
+const { video: paid } = await review(retained, "paid", 200, [0, 0, 0, 0]);
 assert.equal(paid.cents, grown.cents);
 await review(paid, "paid", 409);
 await review(paid, "update", 409, [1, 1, 1, 1]);
+await correct(paid, iso(now), 409);
+await correct(rejected, iso(now), 409);
+await submit({ id: paid.id, version: paid.version, links }, 409);
 const report = async (id, patch = {}) => (await call(creator, session(other), {
   links: [link(id, 500000)], posted: iso(enrolled + pay.bonusHours * hour + 1), ...patch,
 })).video;
-const late = await report(126);
+let late = await report(126);
 assert.equal(late.bonus, false);
 assert.equal(late.cents, pay.capCents);
+// A mistaken date can move the first post in or out of the bonus. Use
+// the original join time, original deadline length and original pay.
+const originalPost = late.posted;
+const frozen = { ...pay };
+Object.assign(pay, { bonusCents: 1, days: pay.days + 1, bonusHours: 1, capCents: 1, rateCents: 1 });
+const { video: eligible } = await correct(late, one.posted);
+assert.equal(eligible.posted, one.posted);
+assert.equal(eligible.bonus, true);
+assert.equal(eligible.cents, frozen.bonusCents);
+assert.equal(eligible.closesAt, iso(Date.parse(one.posted) + windowMs));
+assert.equal(eligible.joinedAt, iso(enrolled));
+await correct(late, originalPost, 409);
+now += hour;
+for (const invalid of [iso(enrolled - 1), iso(now), "2027-02-30", null]) await correct(eligible, invalid, 400);
+late = (await correct(eligible, originalPost)).video;
+assert.equal(late.bonus, false);
+assert.equal(late.cents, frozen.capCents);
+Object.assign(pay, frozen);
 const start = (await submit({ links: [link(127, 2000)] })).video;
 now = Date.parse(start.posted) + windowMs - 1;
 const { video: lock } = await review(start, "update", 200, [3000]);
@@ -251,6 +295,7 @@ assert.ok(kept.every(row => row.deleted && !row.links.length && !row.views && !r
 await review(approved, "paid", 409);
 const owe = kept.find(row => row.id === approved.id);
 await review(owe, "update", 409, []);
+await correct(owe, owe.posted, 409);
 assert.equal((await review(owe, "paid")).video.cents, pay.bonusCents);
 assert.equal(kv.has(byCreator(me)) && hash(byCreator(me)).size > 0, false);
 // Rejoining with the same email starts with an empty list, but the original
@@ -269,6 +314,35 @@ assert.equal(again.cents, pay.rateCents);
 kv.set("creator:approved:" + pending, iso(now));
 const pair = await Promise.all([890, 891].map(id => call(creator, session(pending), { links: [link(id)], posted: iso(now) })));
 assert.equal(pair.filter(r => r.video.bonus).length, 1);
+// Backdating to a shorter window cannot automatically approve late views.
+// Correcting another post to the same date cannot create a second bonus.
+const originalJoin = iso(now);
+now += hour;
+const { video: early } = await submit({ links: [link(893, pay.viewsPerUnit)], posted: iso(now) });
+const { video: owed } = await review(early, "approve");
+const { video: moved } = await correct(owed, originalJoin);
+assert.equal(moved.bonus, false);
+assert.equal(moved.cents, pay.rateCents);
+const { video: restored } = await correct(moved, early.posted);
+now = Date.parse(moved.closesAt);
+const more = { posted: early.posted, id: early.id, links: [link(893, 3 * pay.viewsPerUnit)] };
+const { video: added } = await submit({ ...more, version: restored.version });
+assert.equal(added.pending.reportedAt, iso(now));
+await correct(added, originalJoin, 400, [1]);
+now = Date.parse(early.closesAt);
+await submit({ ...more, version: added.version }, 400);
+await review(added, "approve", 400, [added.pending.views + 1]);
+const { video: earned } = await review(added, "approve");
+assert.equal(earned.pending, undefined);
+assert.equal(earned.cents, 3 * pay.rateCents);
+assert.equal(earned.approvedAt, owed.approvedAt);
+assert.equal((await mine()).allCents, earned.cents);
+await correct(earned, originalJoin, 400);
+await correct(earned, originalJoin, 400, [earned.views + 1]);
+const { video: verified } = await correct(earned, originalJoin, 200, [pay.viewsPerUnit]);
+assert.equal(verified.cents, pay.rateCents);
+assert.equal(verified.closesAt, moved.closesAt);
+await submit({ ...more, posted: originalJoin, version: verified.version }, 400);
 offline = true;
 await assert.rejects(() => firstVideoUsed(me), { status: 503 });
 await call(creator, session(me), undefined, 503);

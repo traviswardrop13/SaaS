@@ -163,6 +163,7 @@
     var SEND_LABEL=APP?"Email me a code":"Send my sign-in link";
     if(APP){var ao=document.querySelector(".app-only");if(ao)ao.hidden=false;$("send").textContent=SEND_LABEL;}
     var qp=new URLSearchParams(location.search);
+    var creatorReturn=qp.get("to")==="creator";
     // Reuse the opt-in address once. Verification still happens in the inbox.
     if (!APP) {
       try {
@@ -186,6 +187,7 @@
       if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)){$("err").textContent="Enter a valid email.";return;}
       $("send").disabled=true;$("send").textContent="Sending…";
       var req={email:email,wantCode:true};
+      if(creatorReturn)req.to="creator";
       fetch("/api/slp/auth/request",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(req)})
         .then(function(r){return r.json();})
         .then(function(j){
@@ -222,7 +224,7 @@
       fetch("/api/slp/auth/code",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({email:SENT_TO,code:c})})
         .then(function(r){return r.json();})
         .then(function(j){
-          if(j&&j.ok){location.replace("/slp.html");return;}
+          if(j&&j.ok){location.replace(creatorReturn?"/slps#creator":"/slp.html");return;}
           $("codeGo").disabled=false;$("codeGo").textContent="Sign in";
           $("codeErr").textContent=(j&&j.error)||"That didn’t work. Try again.";
         })

@@ -21,6 +21,7 @@ const SUITES = [
   "landingtest.mjs", // LANDING1: speaksona.com's Start free pop-up: who they are, the lead, then the App Store
   "bfmailtest.mjs", // Retired therapist campaigns cannot email a paid offer.
   "creatorjointest.mjs",
+  "creatorlogintest.mjs",
   "creatorscripttest.mjs",
   "creatorlibrarytest.mjs",
   "creatortrendstest.mjs",

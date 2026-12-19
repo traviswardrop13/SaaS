@@ -138,6 +138,7 @@
 #chAdd { margin:-10px 0; }
 .ch-video { padding:15px 0; font-size:14px; border-top:1px solid var(--line); }
 .ch-video p { margin:6px 0 3px; color:var(--muted); }
+.ch-update { margin-top:10px; border-left:3px solid var(--accent); padding-left:12px; }
 .ch-rules { list-style:none; }
 .ch-rules li { position:relative; padding-left:20px; }
 .ch-rules li + li { margin-top:11px; }

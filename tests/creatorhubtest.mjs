@@ -56,8 +56,20 @@ try {
       return json({ok:true,script:example,remaining:pay.scriptsPerDay-scripts.length});
     }
     if(p===api+"/videos"){
-      if(req.method()==="GET")return json({ok:true,videos,allCents:0,monthCents:0,bonusEarned:false});
+      if(req.method()==="GET"){
+        const earned=videos.filter(v=>v.status==="approved"||v.status==="paid").reduce((n,v)=>n+v.cents,0);
+        return json({ok:true,videos,allCents:earned,monthCents:earned,bonusEarned:earned>0});
+      }
       const b=req.postDataJSON();
+      if(b.id){
+        const v=videos[0];
+        assert.equal(b.id,v.id);
+        assert.equal(b.version,v.version);
+        assert.equal(b.posted,v.posted);
+        v.pending={links:b.links,views:b.links.reduce((n,l)=>n+l.views,0),cents:v.cents};
+        v.version++;
+        return json({ok:true,video:v});
+      }
       const video={...b,id:"one",version:1,status:"submitted",cents:pay.bonusCents,bonus:true,views:b.links.reduce((n,l)=>n+l.views,0)};
       videos.push(video);
       return json({ok:true,video});
@@ -157,6 +169,35 @@ try {
   await page.getByText("Submitted",{exact:true}).first().waitFor();
   assert.equal(videos[0].views,2901);
   await shot("videos",true);
+  Object.assign(videos[0],{status:"approved",version:2,closesAt:new Date(Date.now()+86400000).toISOString()});
+  await loc("#chRefresh").click();
+  const card=loc(".ch-video").first();
+  await card.getByText("Approved",{exact:true}).waitFor();
+  assert.equal(await card.locator("[data-update]").count(),1,"approved posts can report more views before cutoff");
+  await card.locator("[data-update]").click();
+  assert.ok(await loc('#chForm [name="posted"]').isDisabled());
+  const views=loc('#chForm [name="views"]').first();
+  await views.fill("5450");
+  await loc("#chSave").click();
+  await card.getByText(/update in review/i).waitFor();
+  assert.equal(videos[0].pending.views,6901);
+  assert.match(await card.textContent(),/2,901 views/);
+  assert.match(await card.textContent(),/6,901 views/);
+  assert.equal(await loc(".ch-totals b").last().textContent(),"$"+pay.bonusCents/100);
+  await card.locator("[data-update]").click();
+  assert.equal(await views.inputValue(),"5450","edit the latest report");
+  await loc("#chCancel").click();
+  videos[0].pending.links.reverse();
+  await loc("#chRefresh").click();
+  await card.getByText("Instagram · TikTok",{exact:true}).waitFor();
+  await card.locator("[data-update]").click();
+  assert.equal(await views.getAttribute("min"),"1451","approved minimum follows the link");
+  await loc("#chCancel").click();
+  videos[0].closesAt=new Date(Date.now()-1000).toISOString();
+  videos.push({...videos[0],id:"paid",pending:null,status:"paid",closesAt:new Date(Date.now()+86400000).toISOString()});
+  await loc("#chRefresh").click();
+  await loc(".ch-video").nth(1).getByText("Paid",{exact:true}).waitFor();
+  assert.equal(await loc("[data-update]").count(),0,"closed and paid posts cannot be changed");
   await section("start");
   await page.getByText("Make another video",{exact:true}).waitFor();
   await loc("#chAnswer").fill("Ages 4 to 6");

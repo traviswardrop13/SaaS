@@ -85,7 +85,7 @@ async function tellCrmEarly(origin: string, email: string, source: string, attri
 export async function POST(req: NextRequest) {
   let body: {
     email?: string; adminKey?: string; source?: string; attrib?: unknown;
-    clinicianRole?: unknown; workSetting?: unknown; flow?: unknown; wantCode?: unknown; ref?: unknown;
+    clinicianRole?: unknown; workSetting?: unknown; flow?: unknown; wantCode?: unknown; ref?: unknown; to?: unknown;
   };
   try {
     body = await req.json();
@@ -231,7 +231,9 @@ export async function POST(req: NextRequest) {
   // <their words>," (audit B2).
   const name = acct ? String(acct.name || "").trim().slice(0, 60) : "";
 
-  const token = randomToken();
+  // Bind one fixed return destination to the single-use token so the
+  // email can be opened on a different device. Never accept a return URL.
+  const token = (body.to === "creator" ? "creator_" : "") + randomToken();
   if (await kvCmd(["SET", "slptok:" + hashToken(token), email, "EX", 900]) !== "OK") {
     return NextResponse.json({ ok: false, error: "Couldn't make your sign-in link. Try again." }, { status: 503 });
   }
