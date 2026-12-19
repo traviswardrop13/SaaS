@@ -270,7 +270,14 @@ window.SonaCreatorAdmin = function (root, key) {
       button(actions, "Reject", function () { decide("reject"); }, "ghost");
     }
     if (editable && open) button(actions, "Update views", function () { decide("update"); }, "ghost");
-    if (v.status === "approved" && !v.pending) paid = button(actions, "Mark paid", function () { decide("paid"); });
+    if (v.status === "approved" && !v.pending) {
+      if (v.canMarkPaid) {
+        paid = button(actions, "Mark paid", function () { decide("paid"); });
+      } else {
+        node(row, "p", "Wait to pay. This video can still earn more. Refresh the totals after counting closes or the payout reaches its cap.", "muted");
+        button(actions, "Refresh totals", function () { load(); }, "ghost");
+      }
+    }
     if (editable) {
       correction = dateCorrection(row, v, pay, function (editing) {
         inputs.forEach(function (input) { input.disabled = editing; });
@@ -332,7 +339,7 @@ window.SonaCreatorAdmin = function (root, key) {
     report.tax.forEach(function (t) { group(t.email).tax = t.cents; });
     summary.textContent = "Creators and videos · " + waiting + " to review · " + usd(total) + " owed";
     approvalForm();
-    node(box, "p", "Check each post and its first " + report.pay.days + " days of views. Only approved videos count toward money owed. Send payment yourself, then mark paid.", "muted");
+    node(box, "p", "Check each post and its first " + report.pay.days + " days of views. Only approved videos count toward money owed. Wait for Mark paid to appear, then send payment yourself and record it here.", "muted");
     node(box, "p", "1099 review flags anyone paid over " + usd(report.pay.taxCents) + " in " + report.year + ".", "muted");
     var emails = Object.keys(groups);
     if (!emails.length) node(box, "p", "No creators yet.", "muted");

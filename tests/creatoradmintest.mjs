@@ -32,7 +32,7 @@ try {
     { id: "old", version: 4, links: [links[2]], posted, closesAt: posted, email, views: 300, cents: 0, status: "submitted" },
     { id: "rewrite", version: 7, terms, links: [{ ...links[0], views: 1200 }], posted, closesAt, email: "new@example.org", views: 1200, cents: 400,
       status: "approved", pending: { links: [{ ...links[0], views: 2300 }, links[2]], views: 2600, cents: 800, reportedAt: posted } },
-    { id: "deleted", version: 6, links: [], posted, closesAt, email: "former@example.org", views: 0, cents: 1100, status: "approved", deleted: true }
+    { id: "deleted", version: 6, links: [], posted, closesAt, email: "former@example.org", views: 0, cents: 1100, status: "approved", deleted: true, canMarkPaid: true }
   ];
   for (const v of videos) {
     v.joinedAt = new Date(Date.now() - 45*86400000).toISOString();
@@ -79,6 +79,7 @@ try {
           v.cents = Math.min(7500, Math.floor(v.views / 1000) * 400);
         }
         if (data.action === "approve") Object.assign(v, { status: "approved", screenshot: false });
+        if (data.action === "approve" || data.action === "update") v.canMarkPaid = v.cents === terms.capCents;
         if (data.action === "paid") {
           v.status = "paid";
           failedReads = 2; // The save succeeds but the refresh and first retry fail.
@@ -149,14 +150,17 @@ try {
   await revised.getByLabel("Instagram views").fill("700");
   await revised.getByText("$12.00", { exact: true }).waitFor();
   await press(revised, "Approve");
-  await revised.getByRole("button", { name: "Mark paid" }).waitFor();
+  await revised.getByText("Approved", { exact: true }).waitFor();
+  assert.equal(await revised.getByRole("button", { name: "Mark paid" }).count(), 0,
+    "an approved video must still be able to earn more before its cutoff");
+  assert.match(await revised.textContent(), /wait to pay/i);
   const corrected = new Date(Math.floor((Date.now() - 7200000)/60000)*60000);
   const local = localTime(corrected);
   for (const row of [first, revised]) {
     await row.getByText("Correct posting time", { exact: true }).click();
     await row.getByLabel("Posting time (local)").fill(local);
     if (row === revised) {
-      assert.ok(await row.getByRole("button", { name: "Mark paid" }).isDisabled());
+      assert.ok(await row.getByRole("button", { name: "Update views" }).isDisabled());
       cancel = true;
       await press(row, "Save posting time");
       assert.match(dialogs.at(-1), /payout.*cutoff/i);
@@ -175,13 +179,28 @@ try {
   await first.getByText("$12.00", { exact: true }).waitFor();
   await press(first, "Approve");
   await creator.getByText(/\$12.00 owed/).waitFor();
+  assert.equal(await first.getByRole("button", { name: "Mark paid" }).count(), 0);
   await first.getByLabel("Facebook views").fill("25000");
   await first.getByText("Correct posting time", { exact: true }).click();
   assert.ok(await first.getByLabel("Posting time (local)").isDisabled());
   await press(first, "Cancel");
-  assert.equal(await first.getByRole("button", { name: "Mark paid" }).isDisabled(), true);
+  assert.equal(await first.getByRole("button", { name: "Mark paid" }).count(), 0, "an unsaved cap is not payable");
   await press(first, "Update views");
   await creator.getByText(/\$75.00 owed/).waitFor();
+  await first.getByLabel("Facebook views").fill("100");
+  assert.ok(await first.getByRole("button", { name: "Mark paid" }).isDisabled());
+  await first.getByLabel("Facebook views").fill("25000");
+  await first.getByText("Correct posting time", { exact: true }).click();
+  await first.getByLabel("Posting time (local)").fill(localTime(earlier));
+  assert.ok(await first.getByRole("button", { name: "Mark paid" }).isDisabled());
+  await press(first, "Cancel");
+  // A refresh gets permission from the server when the window closes.
+  const final = videos.find(v => v.id === "rewrite");
+  final.closesAt = posted;
+  final.canMarkPaid = true;
+  await press(revised, "Refresh totals");
+  await revised.getByRole("button", { name: "Mark paid" }).waitFor();
+  assert.doesNotMatch(await revised.textContent(), /wait to pay/i);
   cancel = true;
   await press(first, "Mark paid");
   assert.match(dialogs.at(-1), /creator@example.org.*\$75.00/);

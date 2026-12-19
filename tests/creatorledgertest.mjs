@@ -208,7 +208,14 @@ const { video: grown } = await review(checked, "update", 200, [250, 250, 250, 12
 pay.rateCents = originalRate;
 assert.equal(grown.cents, 2 * pay.rateCents);
 assert.equal((await mine()).monthCents, 2 * pay.rateCents);
-// An early approval stays payable while a later count awaits review.
+// Approval records what's owed. Paying now would lock out later reports.
+const earlyPayment = await call(founder, key, { id: grown.id, version: grown.version,
+  action: "paid", canMarkPaid: true, bonus: true, closesAt: iso(now), cents: pay.capCents }, 409);
+assert.match(earlyPayment.error, /views/i);
+const ready = async v => (await all()).videos.find(row => row.id === v.id).canMarkPaid;
+assert.equal(await ready(grown), false);
+assert.equal(await ready(approved), true, "a flat bonus does not depend on views");
+// The approved balance stays visible while a later count awaits review.
 const increase = { id: grown.id, version: grown.version, links: grown.links.map((link, i) =>
   i ? link : { ...link, views: link.views + pay.viewsPerUnit }), screenshot: jpg };
 const { video: proposed } = await submit(increase);
@@ -229,13 +236,8 @@ assert.equal(retained.pending, undefined);
 assert.equal(retained.screenshot, false);
 assert.deepEqual(retained.links, grown.links);
 assert.equal(retained.cents, grown.cents);
-const { video: paid } = await review(retained, "paid", 200, [0, 0, 0, 0]);
-assert.equal(paid.cents, grown.cents);
-await review(paid, "paid", 409);
-await review(paid, "update", 409, [1, 1, 1, 1]);
-await correct(paid, iso(now), 409);
+await review(retained, "paid", 409);
 await correct(rejected, iso(now), 409);
-await submit({ id: paid.id, version: paid.version, links }, 409);
 const report = async (id, patch = {}) => (await call(creator, session(other), {
   links: [link(id, 500000)], posted: iso(enrolled + pay.bonusHours * hour + 1), ...patch,
 })).video;
@@ -263,7 +265,20 @@ Object.assign(pay, frozen);
 const start = (await submit({ links: [link(127, 2000)] })).video;
 now = Date.parse(start.posted) + windowMs - 1;
 const { video: lock } = await review(start, "update", 200, [3000]);
+assert.equal(now + 1, Date.parse(retained.closesAt));
+pay.capCents = retained.cents; // A new cap cannot shorten the old window.
+await review(retained, "paid", 409);
+assert.equal(await ready(retained), false);
+Object.assign(pay, frozen);
 now++;
+assert.equal(await ready(retained), true, "payment opens exactly when view reporting closes");
+const { video: paid } = await review(retained, "paid", 200, [0, 0, 0, 0]);
+assert.equal(paid.cents, grown.cents);
+assert.equal(await ready(paid), false);
+await review(paid, "paid", 409);
+await review(paid, "update", 409, [1, 1, 1, 1]);
+await correct(paid, iso(now), 409);
+await submit({ id: paid.id, version: paid.version, links }, 409);
 await submit({ links: [link(130)] }, 400);
 await review(lock, "update", 400, [3500]);
 await review(lock, "approve", 400, [3001]);
@@ -274,6 +289,7 @@ assert.equal((await mine()).allCents, pay.bonusCents + 4 * pay.rateCents);
 for (let i = 0; i < 7; i++) {
   const row = i ? await report(130 + i, { posted: iso(now) }) : late;
   const { video } = await review(row, "approve");
+  assert.equal(await ready(video), true, "capped videos are payable immediately");
   await review(video, "paid");
   const cents = (i + 1) * pay.capCents;
   assert.deepEqual((await all()).tax, cents > pay.taxCents ? [{ email: other, cents }] : []);
@@ -294,6 +310,7 @@ assert.equal(kept.length, 3);
 assert.ok(kept.every(row => row.deleted && !row.links.length && !row.views && !row.screenshot));
 await review(approved, "paid", 409);
 const owe = kept.find(row => row.id === approved.id);
+assert.equal(owe.canMarkPaid, true, "deleted accounts can still be paid without view data");
 await review(owe, "update", 409, []);
 await correct(owe, owe.posted, 409);
 assert.equal((await review(owe, "paid")).video.cents, pay.bonusCents);
@@ -314,6 +331,8 @@ assert.equal(again.cents, pay.rateCents);
 kv.set("creator:approved:" + pending, iso(now));
 const pair = await Promise.all([890, 891].map(id => call(creator, session(pending), { links: [link(id)], posted: iso(now) })));
 assert.equal(pair.filter(r => r.video.bonus).length, 1);
+const bonus = (await review(pair.find(r => r.video.bonus).video, "approve")).video;
+assert.equal((await review(bonus, "paid")).video.cents, pay.bonusCents);
 // Backdating to a shorter window cannot automatically approve late views.
 // Correcting another post to the same date cannot create a second bonus.
 const originalJoin = iso(now);
@@ -330,6 +349,8 @@ const { video: added } = await submit({ ...more, version: restored.version });
 assert.equal(added.pending.reportedAt, iso(now));
 await correct(added, originalJoin, 400, [1]);
 now = Date.parse(early.closesAt);
+assert.equal(await ready(added), false, "pending updates block payment even after counting closes");
+await review(added, "paid", 409);
 await submit({ ...more, version: added.version }, 400);
 await review(added, "approve", 400, [added.pending.views + 1]);
 const { video: earned } = await review(added, "approve");

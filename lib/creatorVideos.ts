@@ -291,6 +291,17 @@ function verifiedCounts(prior: Report, counts: unknown, video: Video, closed: bo
   return report(links, video.terms, video.bonus, reportedAt);
 }
 
+// Marking paid locks further reports. Check the saved terms and server time
+// both when showing the founder the action and when recording the payment.
+function paymentHold(video: Video, now: Date): string | null {
+  if (video.status !== "approved" || video.pending) return "That action isn't available for this video.";
+  // Deleted accounts retain only their final financial record, without terms.
+  if (video.deleted || video.bonus || video.cents >= video.terms.capCents || now.getTime() >= Date.parse(video.closesAt)) {
+    return null;
+  }
+  return "More views can still count. Wait until counting closes or the payout reaches its cap.";
+}
+
 export async function reviewVideo(body: Input, now = new Date()) {
   const old = await reviewed(body.id, body.version);
   if (old.deleted && body.action !== "paid") throw new VideoError("This account was deleted.", 409);
@@ -338,7 +349,9 @@ export async function reviewVideo(body: Input, now = new Date()) {
       video.status = "rejected";
       video.cents = 0;
     }
-  } else if (body.action === "paid" && old.status === "approved" && !old.pending) {
+  } else if (body.action === "paid") {
+    const hold = paymentHold(old, now);
+    if (hold) throw new VideoError(hold, 409);
     video.status = "paid";
     video.paidAt = now.toISOString();
   } else {
@@ -401,7 +414,7 @@ export async function founderVideos(now = new Date()) {
     }
   }
   const tax = Array.from(paid, ([email, cents]) => ({ email, cents })).filter(row => row.cents > creatorPay.taxCents);
-  return { videos, tax, year };
+  return { videos: videos.map(row => ({ ...row, canMarkPaid: !paymentHold(row, now) })), tax, year };
 }
 
 // On account deletion, erase every screenshot, pending or rejected video,
