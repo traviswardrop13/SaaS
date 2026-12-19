@@ -400,7 +400,7 @@
     function help() {
       var faq = [
         ["How do I get paid?", 'Add your post in <a href="#creator/videos">Videos</a>. The Sona team checks your views and pays you directly. '+
-          'Post your first video within '+pay.bonusHours+' hours of joining to earn a flat '+money(pay.bonusCents)+'. Other videos earn '+rates(pay)+' Our goal is '+money(pay.goalCents)+' per '+number(pay.viewsPerUnit)+' views if posts lead to enough sales. That rate isn’t active yet.'],
+          'Post your first video within '+pay.bonusHours+' hours of joining to earn a flat '+money(pay.bonusCents)+'. A late first video and later videos earn '+rates(pay)],
         ["When?", "We review each video before payment. You can track its status in Videos. Message us for the timing of your payout."],
         ["Do I need followers?", "No. You can start with a brand new account."],
         ["Can I show my clients?", "Only with written permission from their parent. Try filming yourself or a screen recording without any client details."],

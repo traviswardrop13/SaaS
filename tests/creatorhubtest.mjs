@@ -89,6 +89,8 @@ try {
   await loc('#chApply [name="handle"]').fill("@practice");
   await loc('#chApply [name="followers"]').selectOption("0–999");
   await loc('#chApply [name="agree"]').check();
+  const rateLabel="$"+pay.rateCents/100+" per "+pay.viewsPerUnit.toLocaleString("en-US")+" views";
+  assert.ok((await loc("#page-creator").innerText()).includes(rateLabel));
   await shot("apply",true);
   await loc("#chApply button").click();
   await loc("#chCountdown").waitFor();
@@ -130,6 +132,9 @@ try {
   assert.equal(await loc("#chPrompts button").count(),5);
   await shot("trends");
   await section("help");
+  const faq=loc("#page-creator details").filter({hasText:"How do I get paid?"});
+  assert.ok((await faq.textContent()).includes(rateLabel));
+  assert.doesNotMatch(await faq.textContent(),/goal is|isn’t active/);
   await shot("help",true);
   await loc("#chMessage").click();
   await loc("#chatPanel").waitFor();
