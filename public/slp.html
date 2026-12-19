@@ -1326,7 +1326,7 @@
       <p id="myAppIntro">Use this login on your own iPhone or iPad. Families get separate logins.</p>
       <p id="myAppBusy" role="status" hidden>Getting your login ready…</p>
       <p id="myAppError" role="alert" hidden></p>
-      <a class="btn" id="myAppSignIn" href="/slp-login" hidden>Sign in again</a>
+      <a class="btn" id="myAppSignIn" href="/slp-login?verify=1" hidden>Sign in again</a>
       <button id="myAppRetry" type="button" class="btn ghost" hidden>Try again</button>
       <div id="myAppDetails" hidden>
         <div class="personal-credentials">
@@ -2347,6 +2347,8 @@
     var appLoginBusy=false;
     var appLoginDialog=$("appLoginDialog");
     $("myAppDownload").href=APP_STORE_URL;
+    if(SLP_APP)$("myAppSignIn").href="/slp-login.html";
+    else if(/^#creator(?:\/|$)/.test(location.hash))$("myAppSignIn").href="/slp-login?to=creator";
     function clearAppPassword(){
       $("myAppPass").textContent="";
       $("myAppPassRow").hidden=true;

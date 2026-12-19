@@ -133,12 +133,14 @@ try {
     const ctx=await browser.newContext({viewport:{width,height:width===320?568:840},...(width===390?{userAgent:"Mobile SonaSLPApp/1"}:{})});
     const pg=await ctx.newPage();
     try {
-      if(mobile){ACCT={...acct,creatorCardHidden:true};DATA={kids:[],invites:[]};}
+      ACCT={...acct,appLogin:"slporca1234",creatorCardHidden:mobile};
+      if(mobile)DATA={kids:[],invites:[]};
       await pg.goto("http://127.0.0.1:"+PORT+"/slp.html#today");
       await pg.waitForSelector(mobile?"#todayBody .empty":"#todayBody .week-summary");
       await pg.evaluate(()=>document.fonts.ready);
       ok("Today has no creator banner or Hide control at "+width,
         !await pg.locator("#creatorCard,#creatorHide,#page-today a[href*='creator']").count());
+      ok("a returning therapist has My app login without a second popup at "+width,await visible(pg,"#myAppOpen")&&!await visible(pg,"#appLoginDialog"));
       if(mobile)await pg.click("#menuBtn");
       const link=pg.locator('#sidebar [data-page="caseload"] + #creatorMenu');
       ok("one Creator Program link directly below Caseload at "+width,

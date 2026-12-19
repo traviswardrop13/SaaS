@@ -94,7 +94,7 @@ try{
     const {page,writes,close}=await open(390,{fail:401});
     await page.waitForSelector("#myAppError:visible");
     assert.match(await page.textContent("#myAppError"),/Sign in/);
-    assert.equal(await page.getAttribute("#myAppSignIn","href"),"/slp-login");
+    assert.equal(await page.getAttribute("#myAppSignIn","href"),"/slp-login?verify=1");
     assert.equal(writes.length,1);
     await close();
     console.log("PASS stale sessions require a new sign-in");

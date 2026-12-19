@@ -17,6 +17,7 @@ const games = [
 async function visit(url, { width = 375, native = false } = {}) {
   const ctx = await browser.newContext({ viewport: { width, height: 820 } });
   const page = await ctx.newPage(), errors = [], calls = [], leads = [];
+  let issued = false;
   page.setDefaultTimeout(6000);
   page.on("pageerror", e => errors.push(String(e)));
   await page.exposeFunction("recordLead", args => leads.push(args));
@@ -46,8 +47,13 @@ async function visit(url, { width = 375, native = false } = {}) {
         : reply({ ok: true, sent: true, code: true });
       if (path === "/api/slp/auth/code") return reply({ ok: true }, "slp_session=test");
       if (path === "/api/slp/auth/me") {
-        if (cookie.includes("slp_session=test")) return reply({ ok: true, name: "Test" });
+        if (cookie.includes("slp_session=test")) return reply({ ok: true, name: "Test",
+          email:"example@clinic.test",appLogin:issued ? "slporca1234" : null });
         return reply(cookie.includes("slp_quick=test") ? { ok: false, quick: true, games } : { ok: false });
+      }
+      if (path === "/api/slp/personal-login" && cookie.includes("slp_session=test")) {
+        issued = true;
+        return reply({ok:true,user:"slporca1234",password:"mockpass"});
       }
       if (path === "/api/slp/plan") return reply({ ok: true, dashboard: { open: true } });
       if (path === "/api/slp/quick" && cookie.includes("slp_quick=test"))
@@ -118,11 +124,23 @@ try {
       await page.waitForSelector("#page-play.active #playGo");
       assert.equal(calls.filter(c => c.path === "/api/slp/auth/request").length, 1);
       assert.equal(calls.find(c => c.path === "/api/slp/auth/code").body.code, "012345");
+      await page.waitForSelector("#appLoginDialog[open] #myAppPass");
+      assert.equal(await page.textContent("#myAppUser"), "slporca1234");
+      assert.equal(await page.textContent("#myAppPass"), "mockpass");
+      assert.deepEqual(calls.filter(c=>c.path==="/api/slp/personal-login"), [
+        {path:"/api/slp/personal-login",origin:app,body:{email:"example@clinic.test",action:"ensure"}}
+      ]);
+      await page.click("#myAppDone");
+      await page.reload();
+      await page.waitForSelector("#myAppOpen");
+      assert.equal(await page.locator("#appLoginDialog").isVisible(),false);
+      assert.equal(calls.filter(c=>c.path==="/api/slp/personal-login").length,1);
     } else if (url === www + "/") {
       await ctx.addCookies([{ url: app, name: "slp_session", value: "test", httpOnly: true }]);
       await page.evaluate(() => window.dispatchEvent(new Event("focus")));
       await page.waitForSelector("#page-play.active #playGo");
       assert.equal(await page.locator("#quickGames").isVisible(), false);
+      await page.waitForSelector("#appLoginDialog[open] #myAppPass");
     }
     await finish();
     console.log("PASS immediate entry", url);
@@ -154,6 +172,21 @@ try {
     assert.deepEqual(calls.map(c => c.path), ["/api/slp/auth/request", "/api/slp/auth/logout"]);
     await finish();
     console.log("PASS shared browser switch never opens another dashboard");
+  }
+  {
+    const {page,calls,finish}=await visit(www + "/slp-login.html?to=creator&untrusted=ignore");
+    await page.waitForURL(app + "/slp-login?to=creator");
+    await page.fill("#email","example@clinic.test");
+    await page.click("#send");
+    await page.waitForSelector("#code:visible");
+    assert.equal(calls[0].body.to,"creator");
+    assert.equal(calls[0].body.instant,undefined);
+    await page.fill("#code","012345");
+    await page.waitForURL(app + "/slps#creator");
+    await page.waitForSelector("#appLoginDialog[open] #myAppPass");
+    assert.ok(calls.every(c=>c.origin===app));
+    await finish();
+    console.log("PASS creator return across hosts, then verified personal app login");
   }
   for (const url of [www + "/slp", www + "/slp-login"]) {
     const { page, calls, finish } = await visit(url, { native: true });
