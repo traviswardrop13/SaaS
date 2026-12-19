@@ -1,0 +1,77 @@
+/* Both public clinician pages use the family app's local type and artwork. */
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  min-height: 100vh;
+  min-height: 100svh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: max(24px, env(safe-area-inset-top)) 22px max(16px, env(safe-area-inset-bottom));
+  background: linear-gradient(#e1f6ef 0, #fff9eb 35%, #fff9eb 100%);
+  color: #272440;
+  text-align: center;
+  font: 600 17px/1.48 "Nunito", sans-serif;
+}
+main { margin: auto; width: min(100%, 570px); padding-block: 16px 32px; }
+.echo { display: block; margin: 0 auto 16px; width: clamp(94px, 16svh, 146px); height: auto; }
+h1, h2 { margin: 0; font: 800 clamp(30px, 8.9vw, 55px)/1.06 "Baloo 2", sans-serif; letter-spacing: -.035em; text-wrap: balance; }
+h2 { font-size: 25px; margin-bottom: 16px; color: #006d6c; }
+p { margin: 0; }
+.lede {
+  max-width: 27em;
+  margin: 12px auto 0;
+  text-wrap: balance;
+  font-size: clamp(17px, 4.6vw, 21px);
+  color: #444156;
+}
+.byline {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  margin-top: 18px;
+  font-size: clamp(14px, 3.8vw, 16px);
+  font-weight: 800;
+}
+.byline img { border-radius: 50%; object-fit: cover; }
+form, .apply { margin: 28px auto 0; max-width: 414px; }
+label { display: block; text-align: left; font-weight: 800; margin-bottom: 5px; font-size: 16px; }
+input, button { font: inherit; color: inherit; }
+input {
+  width: 100%;
+  border: 1.5px solid #9994a3;
+  background: #fff;
+  height: 56px;
+  border-radius: 15px;
+  padding-inline: 16px;
+}
+input::placeholder { color: #737080; opacity: 1; }
+#oCode { letter-spacing: .34em; text-align: center; font-weight: 800; font-size: 23px; }
+:focus-visible { outline: 3px solid #016866; outline-offset: 4px; }
+button { border: none; background: none; cursor: pointer; }
+.btn {
+  display: block;
+  border-radius: 16px;
+  background: #007f80;
+  box-shadow: 0 4px #005c62;
+  color: white;
+  text-decoration: none;
+  padding: 14px 10px;
+  width: 100%;
+  margin-top: 14px;
+  font: 800 clamp(19px, 5vw, 22px)/1.3 "Baloo 2", sans-serif;
+}
+.btn:hover { background: #006d71; }
+.btn:active { transform: translateY(2px); box-shadow: 0 2px #005c62; }
+button:disabled { cursor: default; opacity: .75; }
+#change { margin-top: 14px; padding: 10px; color: #006765; text-decoration: underline; }
+.note { margin: 18px auto 0; font-size: 14px; line-height: 1.45; color: #625f70; text-wrap: balance; }
+.error:not(:empty) { color: #aa2537; font-size: 16px; text-align: left; margin-top: 8px; }
+footer { display: flex; flex-wrap: wrap; justify-content: center; column-gap: clamp(12px, 4vw, 24px); font-size: 14px; }
+footer a { padding-block: 10px; color: #535065; text-underline-offset: 3px; }
+@media (max-height: 700px) {
+  main { padding-block: 0 12px; }
+  .echo { width: 78px; margin-bottom: 10px; }
+  .byline, form { margin-top: 12px; }
+}

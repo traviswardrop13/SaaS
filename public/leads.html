@@ -38,6 +38,31 @@
     .msg .line{color:#4A4766;overflow-wrap:anywhere;}
     .msg .line b{font-weight:800;}
     .msg .text{margin:8px 0 0;padding:8px 10px;background:#FBF6EE;border-radius:10px;white-space:pre-wrap;overflow-wrap:anywhere;}
+    #creatorAdmin{overflow-wrap:anywhere;}
+    #creatorAdmin details{background:#fff;border:2px solid #F0E8DB;border-radius:16px;padding:0 16px;margin:10px 0;}
+    #creatorAdmin summary{cursor:pointer;padding:13px 0;font-weight:800;}
+    #creatorAdmin fieldset{border:0;margin:0;padding:0 0 12px;min-width:0;}
+    #creatorAdmin .review{border-top:1px solid #F0E8DB;padding:14px 0;display:flex;flex-wrap:wrap;gap:12px;align-items:center;}
+    #creatorAdmin .info{flex:1 1 230px;min-width:0;}
+    #creatorAdmin .info>div{margin-top:5px;}
+    #creatorAdmin .info>div span{display:inline-block;margin-left:6px;}
+    #creatorAdmin .actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center;}
+    #creatorAdmin .money{font-weight:800;font-size:18px;font-variant-numeric:tabular-nums;}
+    #creatorAdmin input,#key{min-width:0;max-width:100%;}
+    #creatorAdmin input[type=number]{width:145px;margin-left:6px;}
+    #creatorAdmin img{display:block;width:min(100%,520px);margin-top:12px;}
+    #creatorAdmin a{font-weight:800;color:#0E6E7A;}
+    #creatorAdmin button:disabled{opacity:.6;cursor:wait;}
+    #creatorAdmin .muted{color:#625E78;}
+    @media(max-width:480px){
+      .wrap{padding:16px;}
+      .msgs{grid-template-columns:1fr;}
+      #creatorAdmin .actions{width:100%;}
+      #creatorAdmin form>*{width:100%;}
+      #creatorAdmin .actions label{width:100%;}
+      #creatorAdmin input[type=number]{width:100%;margin:4px 0 0;}
+      #creatorAdmin .actions button{flex-grow:1;}
+    }
   </style>
 </head>
 <body>
@@ -48,6 +73,7 @@
   <div class="row" id="gate">
     <input id="key" type="password" autocomplete="off" placeholder="Founder key" aria-label="Founder key" />
     <button id="go">Show leads</button>
+    <button id="lock" type="button" class="ghost" hidden>Lock</button>
     <span class="err" id="err" role="alert"></span>
   </div>
 
@@ -57,6 +83,11 @@
       <div class="card"><span class="muted">In Resend</span><b id="nCrm">0</b></div>
       <div class="card"><span class="muted">Therapist accounts</span><b id="nSlp">0</b></div>
     </div>
+
+    <section id="creatorAdmin" aria-labelledby="creatorTitle">
+      <h2 id="creatorTitle">Creator Hub</h2>
+      <div id="creatorTools">Loading creators…</div>
+    </section>
 
     <!-- PREMIUM IN THE APP (RCHOOK1, 16 Oct 2026): what RevenueCat last told
          Sona, per parent who gave the app their email. A family who gave no
@@ -147,6 +178,7 @@
   </div>
 </div>
 
+<script src="/creator-admin.js"></script>
 <script>
   (function () {
     var $ = function (id) { return document.getElementById(id); };
@@ -235,16 +267,35 @@
       $("sNone").hidden = !n.none;
     }
 
+    function hidePrivateData() {
+      DATA = null;
+      $("out").hidden = true;
+      $("creatorTools").textContent = "";
+      $("key").disabled = false;
+      $("lock").hidden = true;
+    }
+    $("lock").onclick = function () {
+      hidePrivateData();
+      $("key").value = "";
+      try { sessionStorage.removeItem("sona.founderKey"); } catch (e) {}
+      location.reload();
+    };
+    // A browser can restore a whole private page on Back after the tab was locked.
+    window.addEventListener("pagehide", hidePrivateData);
+    window.addEventListener("pageshow", function (e) { if (e.persisted) location.reload(); });
+
     function load() {
       var key = ($("key").value || "").trim();
+      hidePrivateData();
       $("err").textContent = "";
       if (!key) { $("err").textContent = "Enter your founder key."; return; }
+      $("key").disabled = true;
       $("go").disabled = true; $("go").textContent = "Loading…";
       fetch("/api/founders/leads", { headers: { "x-founder-key": key }, cache: "no-store" })
         .then(function (r) { return r.json(); })
         .then(function (j) {
           $("go").disabled = false; $("go").textContent = "Show leads";
-          if (!j || !j.ok) { $("err").textContent = (j && j.error) || "Couldn't load."; return; }
+          if (!j || !j.ok) { $("key").disabled = false; $("err").textContent = (j && j.error) || "Couldn't load."; return; }
           // Kept for this tab only, so a refresh doesn't ask again.
           try { sessionStorage.setItem("sona.founderKey", key); } catch (e) {}
           DATA = j;
@@ -264,12 +315,16 @@
           table($("tLeads"), LEAD_COLS, j.leads);
           table($("tSlp"), SLP_COLS, j.clinicians);
           $("out").hidden = false;
+          $("lock").hidden = false;
           loadMessages(key);
           loadTrials(key);
           loadReferrals(key);
+          if (window.SonaCreatorAdmin) window.SonaCreatorAdmin($("creatorTools"), key);
+          else $("creatorTools").textContent = "Reload the page to try loading creators again.";
         })
         .catch(function () {
           $("go").disabled = false; $("go").textContent = "Show leads";
+          $("key").disabled = false;
           $("err").textContent = "Network hiccup — try again.";
         });
     }

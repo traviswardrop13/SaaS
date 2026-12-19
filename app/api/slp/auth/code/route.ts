@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
-import { kvConfigured, authSecretOk } from "@/lib/slpAuth";
+import { approvalKey } from "@/lib/creatorAccess";
+import { slpAppRequest } from "@/lib/slpApp";
+import { kvCmd, kvConfigured, authSecretOk } from "@/lib/slpAuth";
 import { checkSignInCode, cleanSignInCode, finishSignIn } from "@/lib/slpSignIn";
 import { rateLimit } from "@/lib/rateLimit";
 
@@ -47,7 +49,9 @@ export async function POST(req: NextRequest) {
   }
   // `fresh`: this code made the account, so a browser goes on to the free
   // trial as the link does (TRIALGO1). The clinicians' app ignores it.
-  const res = NextResponse.json({ ok: true, fresh: done.fresh });
+  const creator = done.fresh && !slpAppRequest(req.headers.get("user-agent")) &&
+    await kvCmd(["GET", approvalKey(done.email)]) === "1";
+  const res = NextResponse.json({ ok: true, fresh: done.fresh && !creator, ...(creator ? { creator: true } : {}) });
   res.headers.set("Set-Cookie", done.cookie);
   return res;
 }
