@@ -281,11 +281,11 @@ window.SonaCreatorAdmin = function (root, key) {
   }
 
   function approvalForm() {
-    var form = node(box, "form", null, "card");
+    var form = node(box, "form", null, "card approval");
     form.setAttribute("aria-label", "Approve a creator");
     form.autocomplete = "off";
     node(form, "strong", "Approve a creator");
-    node(form, "p", "Use the verified Sona email from the Google Form. New approvals start the first video bonus clock. No email is sent.", "muted");
+    node(form, "p", "Use the Sona email from the Google Form. Approval starts the first video bonus window. Let the creator know when you approve them.", "muted");
     var fields = node(form, "div", null, "row");
     var email = node(node(fields, "label", "Sona email"), "input");
     email.type = "email";
@@ -294,11 +294,10 @@ window.SonaCreatorAdmin = function (root, key) {
     var handle = node(node(fields, "label", "Social handle (optional)"), "input");
     handle.maxLength = 81;
     handle.placeholder = "@handle";
-    var check = node(form, "label");
+    var check = node(form, "label", null, "approval-check");
     var reviewed = node(check, "input");
     reviewed.type = "checkbox";
     reviewed.required = true;
-    reviewed.style.cssText = "display:inline-block;width:20px;height:20px;vertical-align:middle;margin:0 6px 0 0";
     check.appendChild(document.createTextNode("I reviewed this Google Form response and confirmed the applicant agreed to the program rules."));
     var submit = node(node(form, "div", null, "actions"), "button", "Approve creator");
     submit.type = "submit";

@@ -218,6 +218,9 @@ try {
   const reviewed = form.getByRole("checkbox", {name:/reviewed.*Google Form.*agreed/i});
   const approve = form.getByRole("button", {name:"Approve creator"});
   const approvals = () => calls.filter(c => c.pathname === "/api/founders/creators" && c.data?.action === "approve");
+  for (const field of [applicant, handle]) {
+    assert.ok(await field.evaluate(el=>el.getBoundingClientRect().width >= 220), "phone approval fields fit an email or handle");
+  }
   await applicant.fill("unverified@example.org");
   assert.ok(await approve.isDisabled());
   await reviewed.check();
