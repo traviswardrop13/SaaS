@@ -477,9 +477,11 @@ charterReply = null;
       !document.querySelector('meta[name="robots"][content*="noindex"]') && document.documentElement.scrollWidth <= innerWidth &&
       document.body.innerText.includes("Creator Program") && !window.fbq));
   const application = "https://docs.google.com/forms/d/e/1FAIpQLSdsarxdJ-h3kwr5xb7pLTH_HYlXoCL4hBs8SaTdByfAhoWPIA/viewform";
-  ok("the page quotes the form and links to the correct application", await page.evaluate(url => {
+  ok("the page links to the correct application and does not promise instant approval", await page.evaluate(url => {
     const link = document.querySelector("#apply");
-    return document.querySelector(".lede").textContent.trim() === "Get paid $2 for every 1,000 views on your Sona videos. Takes 2 minutes to apply. We'll reply within a week." &&
+    return [document.querySelector(".lede").textContent, document.querySelector('meta[name="description"]').content,
+      document.querySelector('meta[property="og:description"]').content].every(text =>
+      /apply/i.test(text) && !/instant|\$\d|within a week/i.test(text)) &&
       link.textContent.trim() === "Apply" && link.target === "_blank" && link.relList.contains("noopener") && link.relList.contains("noreferrer") && link.href === url;
   }, application));
   await context.route(application, route => route.fulfill({ contentType: "text/html", body: "<title>Application</title>" }));

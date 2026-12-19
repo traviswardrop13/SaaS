@@ -6,6 +6,8 @@ import { gamesKey } from "@/lib/childGames";
 import { loginKey, loginIndexKey, failKey, readLoginIndex } from "@/lib/familyLogin";
 import { currentPlan, recordActive, planKey, accessKey, teamKey, teamOfKey, parseTeamRow, StoreUnavailable, type PlanKind } from "@/lib/caseload";
 import { signInCodeKey, signInTryKey } from "@/lib/slpSignIn";
+import { approvalKey, membersKey, removedKey } from "@/lib/creatorAccess";
+import { creatorVideoCleanup } from "@/lib/creatorVideos";
 import { markUnsubscribed } from "@/lib/contacts";
 
 /**
@@ -29,6 +31,8 @@ import { markUnsubscribed } from "@/lib/contacts";
  *    holds a ticket for that code and syncs after every practice; a freed
  *    code claimed by someone else would receive those children's practice.
  *    /api/pilot drops a sync to a deleted code, so nothing comes back.
+ *  - Approved and paid creator records for bookkeeping and hashed first-post
+ *    and video IDs to prevent duplicate payments. No links or screenshots.
  *  - Stripe's own records (receipts and tax). Sona keeps no card.
  *  - The families' own phones, untouched: their Sona keeps working, and the
  *    Premium a clinician's plan gave them ends with the account.
@@ -84,6 +88,19 @@ for _, raw in ipairs(reports) do
 end
 redis.call('DEL', KEYS[5], KEYS[6])
 return gone`;
+
+// Apply and submit also run as Redis scripts. They either finish before this
+// cleanup or see the missing account and grant. Do the fallible video work
+// before ending any session so an interrupted delete can still be retried.
+const FINISH_DELETE = `-- slpdelete:finish
+if (redis.call('GET', KEYS[4]) or '') ~= ARGV[3] then return 0 end
+if redis.call('HEXISTS', KEYS[6], ARGV[1]) == 1 then
+${creatorVideoCleanup.lua}
+  redis.call('HDEL', KEYS[6], ARGV[1])
+end
+redis.call('SET', KEYS[5], ARGV[2])
+redis.call('DEL', KEYS[4], KEYS[7], KEYS[8])
+return 1`;
 
 async function scanDel(pattern: string, kv: Kv): Promise<void> {
   let cursor = "0";
@@ -173,11 +190,10 @@ export async function deleteClinicianAccount(
     "slpredeem-owner:" + email, "slp-feedback:" + email, "slprl:" + email,
     signInCodeKey(email), signInTryKey(email),
   ]);
-  // The account last: anything above that failed can be tried again.
-  if (typeof (await kv(["DEL", "slpacct:" + email])) !== "number") return { ok: false, why: "store" };
-  // Every session issued until now is over (lib/slpAuth liveSession). A new
-  // sign-in later makes a new account, under a new code.
-  await kv(["SET", "slpsessfrom:" + email, String(now + 1)]);
+  const finished = await kv(["EVAL", FINISH_DELETE, 8, ...creatorVideoCleanup.keys(email),
+    "slpacct:" + email, "slpsessfrom:" + email, membersKey, approvalKey(email), removedKey(email),
+    email, String((opts.now ?? Date.now()) + 1), String(raw ?? "")]);
+  if (finished !== 1) return { ok: false, why: "store" };
   try { await kv(["SADD", "email:unsub", email]); } catch { /* best effort */ }
   try { await (opts.unsubscribe || markUnsubscribed)(email); } catch { /* the daily run reconciles */ }
   return { ok: true };

@@ -130,6 +130,11 @@ struct ProfileSetupView: View {
                 }
                 if let error { Text(error).foregroundStyle(.red) }
                 Button(busy ? "Saving…" : "Continue") { save() }.disabled(busy).fontWeight(.semibold)
+                NavigationLink {
+                    CreatorHubView()
+                } label: {
+                    Label("Creator Program", systemImage: "video")
+                }.disabled(busy)
                 Button("Sign out", role: .destructive) { Task { await model.signOut() } }
                 Button("Delete my account", role: .destructive) { deleting = true }
             }

@@ -20,6 +20,16 @@ const SUITES = [
   "shiptest.mjs",      // SHIP1: what reaches the phone — the header that makes a deploy visible, without re-downloading the app every page
   "landingtest.mjs", // LANDING1: speaksona.com's Start free pop-up: who they are, the lead, then the App Store
   "bfmailtest.mjs", // Retired therapist campaigns cannot email a paid offer.
+  "creatorjointest.mjs",
+  "creatorlogintest.mjs",
+  "creatorscripttest.mjs",
+  "creatorlibrarytest.mjs",
+  "creatortrendstest.mjs",
+  "creatorledgertest.mjs",
+  "creatorhubtest.mjs",
+  "creatoradmintest.mjs",
+  "creatorswifttest.mjs",
+
   "slpinstanttest.mjs", // Clean SLP links and immediate session games across real browser origins
   "slpwelcome.mjs", // Free clinician signup and the two follow-ups
   "nurturetest.mjs", // NURTURE1: a new sign-up gets the welcome now and the 5-minute email tomorrow, once each, with a real unsubscribe

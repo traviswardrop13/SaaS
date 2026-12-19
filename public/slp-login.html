@@ -26,6 +26,7 @@
         var v = query.get(k);
         if (v === "expired" || v === "store" || v === "team" || v === "1") safe.set(k, v);
       });
+      if (query.get("to") === "creator") safe.set("to", "creator");
       window.__sonaMovingLogin = true;
       document.documentElement.style.visibility = "hidden";
       window.location.replace("https://app.speaksona.com/slp-login" + (safe.toString() ? "?" + safe : ""));
@@ -179,7 +180,8 @@
     var $=function(id){return document.getElementById(id);};
     var APP=!!window.__sonaSlpApp, SENT_TO="";
     var qp=new URLSearchParams(location.search);
-    var instant=!APP&&!qp.has("verify")&&!qp.has("joined")&&!qp.has("err")&&!qp.has("deleted");
+    var creatorReturn=qp.get("to")==="creator";
+    var instant=!creatorReturn&&!APP&&!qp.has("verify")&&!qp.has("joined")&&!qp.has("err")&&!qp.has("deleted");
     var SEND_LABEL=APP?"Email me a code":instant?"Open my dashboard":"Send my sign-in link";
     $("send").textContent=SEND_LABEL;
     if(APP){var ao=document.querySelector(".app-only");if(ao)ao.hidden=false;}
@@ -232,6 +234,7 @@
       if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)){$("err").textContent="Enter a valid email.";return;}
       $("useCode").disabled=$("send").disabled=true;$("send").textContent=instant?"Opening…":"Sending…";
       var req={email:email,wantCode:true};
+      if(creatorReturn)req.to="creator";
       if(instant)req.instant=true;
       fetch("/api/slp/auth/request",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(req)})
         .then(function(r){return r.json().then(function(j){if(r.status===409)j.conflict=true;return j;});})
@@ -267,7 +270,7 @@
       fetch("/api/slp/auth/code",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({email:SENT_TO,code:c})})
         .then(function(r){return r.json();})
         .then(function(j){
-          if(j&&j.ok){location.replace(APP?"/slp.html":"/slps");return;}
+          if(j&&j.ok){location.replace(creatorReturn?"/slps#creator":APP?"/slp.html":"/slps");return;}
           $("codeGo").disabled=false;$("codeGo").textContent="Sign in";
           $("codeErr").textContent=(j&&j.error)||"That didn’t work. Try again.";
         })

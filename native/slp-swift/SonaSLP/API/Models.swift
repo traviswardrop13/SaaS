@@ -19,7 +19,6 @@ struct Me: Decodable {
     var code: String?
     var name: String?
     var clinic: String?
-    var creatorCardHidden: Bool?
 }
 
 struct DayStat: Decodable { var a: Int?; var p: Int? }

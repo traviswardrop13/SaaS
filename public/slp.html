@@ -221,11 +221,6 @@
     .chips { display:flex; flex-wrap:wrap; gap:6px; margin-top:7px; }
 
     /* ── Today ───────────────────────────────────── */
-    #creatorCard { display:flex; align-items:center; gap:12px; padding:7px 12px 7px 16px; border-color:var(--teal-line); }
-    #creatorLink { flex:1; min-width:0; padding:5px 0; color:var(--ink-2); font-size:14px; text-decoration:none; line-height:1.5; }
-    #creatorLink strong { display:inline-block; color:var(--accent-d); font-weight:600; }
-    #creatorLink:hover strong, #creatorHide:hover { text-decoration:underline; }
-    #creatorHide { flex:none; min-height:44px; min-width:44px; border:none; background:transparent; color:var(--muted); font:inherit; font-size:13px; text-decoration:underline; cursor:pointer; }
     #todayBody { display:grid; grid-template-columns:minmax(0,1.35fr) minmax(0,1fr); gap:16px; align-items:start; }
     #todayBody > .card { margin:0; min-width:0; }
     .week-summary { grid-column:1/-1; display:flex; align-items:center; gap:20px; flex-wrap:wrap; }
@@ -742,6 +737,13 @@
       #todayBody { display:block; } #todayBody > .card { margin-bottom:16px; } .card { break-inside:avoid; }
     }
   </style>
+  <link rel="stylesheet" href="/creator-hub.css"/>
+  <style>
+    .creator-open .workspace-bar, .creator-embedded .mobile-bar, .creator-embedded .sidebar, .creator-embedded .skip-link { display:none; }
+    .creator-embedded .main { padding-top:0; margin-left:0; }
+    .creator-open .main-inner { max-width:860px; }
+    @media (max-width:768px) { .creator-open .main-inner { padding-top:14px; } }
+  </style>
 </head>
 <body>
   <a class="skip-link" href="#mainContent">Skip to content</a>
@@ -759,13 +761,14 @@
        too; account deletion still scrubs its stored posts, lib/slpDelete);
        Talk to Rachel is a link in Settings. Your plan left on 18 Nov 2026
        (Travis: "they dont purcahse in the dashboard. just on the site"):
-       four places, Session games, Today, Caseload, Settings. -->
+       Session games, Today, Caseload, Creator Program and Settings. -->
   <aside class="sidebar" id="sidebar">
     <div class="brand"><img src="/assets/brand/echo-logo.webp" alt="" width="38" height="39"/> Sona <small>for SLPs</small></div>
     <nav aria-label="Main navigation">
       <a class="nav-item active" data-page="play" href="#play"><span class="icon"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="7" width="19" height="11" rx="5.5"/><path d="M7.5 10.5v4M5.5 12.5h4"/><circle cx="15.5" cy="11.5" r="1" fill="currentColor"/><circle cx="17.5" cy="13.5" r="1" fill="currentColor"/></svg></span> Session games</a>
       <a class="nav-item" data-page="today" href="#today"><span class="icon"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M16 3v4M8 3v4M3 11h18m-12 5 2 2 4-4"/></svg></span> Today <span class="badge warn" id="attnCount" style="display:none;">0</span></a>
       <a class="nav-item" data-page="caseload" href="#caseload"><span class="icon"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2m20 0v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/><circle cx="9" cy="7" r="4"/></svg></span> Caseload <span class="badge" id="familyCount" style="display:none;">0</span></a>
+      <a class="nav-item" id="creatorMenu" data-page="creator" href="#creator"><span class="icon"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="6" width="14" height="12" rx="3"/><path d="m16 10 6-3v10l-6-3"/></svg></span> Creator Program</a>
       <!-- Sona Clinic's owner only (the plan's answer shows it). -->
       <a class="nav-item" data-page="team" href="#team" hidden><span class="icon"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 21h18"/><path d="M5 21V7l7-4 7 4v14"/><path d="M9 21v-5h6v5"/></svg></span> Your clinic</a>
       <a class="nav-item nav-bottom" data-page="settings" href="#settings"><span class="icon"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 17h16"/><circle cx="9" cy="7" r="3" fill="white"/><circle cx="15" cy="17" r="3" fill="white"/></svg></span> Settings</a>
@@ -808,6 +811,7 @@
       </div>
 
       <!-- ════════ TODAY ════════ -->
+      <div class="page noprint" id="page-creator"></div>
       <div class="page" id="page-today">
         <div class="page-header">
           <div class="hi"><img class="hi-echo" src="/assets/crafted/echo-wave.webp" alt="" width="76" height="76"/><div><h1 id="todayHi">Today</h1><p id="todaySub">Who practiced, who went quiet, what ends soon.</p></div></div>
@@ -818,10 +822,6 @@
           <h2 id="followDueTitle">Follow-ups due</h2>
           <div id="followDueList"></div>
         </section>
-        <aside class="card noprint" id="creatorCard" hidden>
-          <a id="creatorLink" href="/creators" target="_blank" rel="noopener noreferrer">Want to get paid to post about Sona? <strong>Join the Creator Program →</strong></a>
-          <button type="button" id="creatorHide" aria-label="Hide Creator Program invitation">Hide</button>
-        </aside>
         <div id="todayBody"></div>
       </div>
 
@@ -1307,11 +1307,14 @@
   </div>
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
   <script src="/sona.js"></script>
+  <script src="/creator-hub.js"></script>
   <script>
     // Only the local fixture server opts in. Deployed pages default closed.
     // The clinicians' own iPhone app (SLPAPP1): set in the page's first
     // script from the app's user agent.
     var SLP_APP=window.__sonaSlpApp===true;
+    var CREATOR_EMBEDDED=SLP_APP&&/\bSonaCreatorHub\/\d/.test(navigator.userAgent||"");
+    if(CREATOR_EMBEDDED)document.body.classList.add("creator-embedded");
     var PREVIEW_FEATURES=window.SLP_PREVIEW_FEATURES===true&&/^(localhost|127\.0\.0\.1|\[?::1\]?)$/.test(location.hostname);
     document.querySelectorAll("[data-preview-only]").forEach(function(el){el.hidden=!PREVIEW_FEATURES;});
     // No page is preview-only right now. The switch stays for the next
@@ -1496,15 +1499,23 @@
        Hash routes so the back button and a bookmarked child page both work
        ("#child/abc123"). Family tools need a caseload code first. */
     function switchPage(name,arg){
+      if(CREATOR_EMBEDDED&&name!=="creator"){name="creator";arg=null;}
+      document.body.classList.toggle("creator-open",name==="creator");
+      if(name!=="creator"&&window.CreatorHub)window.CreatorHub.unmount();
       if(!PREVIEW_FEATURES&&previewOnlyPage(name))name="today";
       if(name==="invite"){name="caseload";}
       document.querySelectorAll(".page").forEach(function(p){p.classList.remove("active");});
       var el=$("page-"+name); if(el)el.classList.add("active");
       document.querySelectorAll(".nav-item").forEach(function(n){var active=n.dataset.page===name||(name==="child"&&n.dataset.page==="caseload")||(name==="feedback"&&n.dataset.page==="settings");n.classList.toggle("active",active);if(active)n.setAttribute("aria-current","page");else n.removeAttribute("aria-current");});
-      $("pageCrumb").textContent={play:"Session games",today:"Today",caseload:"Caseload",child:"Child overview",team:"Your clinic",settings:"Settings",feedback:"Talk to Rachel",onboarding:"Welcome"}[name]||"Session games";
+      $("pageCrumb").textContent={play:"Session games",today:"Today",caseload:"Caseload",child:"Child overview",team:"Your clinic",creator:"Creator Program",settings:"Settings",feedback:"Talk to Rachel",onboarding:"Welcome"}[name]||"Session games";
       document.title="Sona · "+$("pageCrumb").textContent;
       setMenu(false);
       window.scrollTo(0,0);
+      if(name==="creator"){
+        var host=$("page-creator");
+        if(!window.CreatorHub){host.textContent="Couldn’t load the Creator Program. Please refresh.";return;}
+        window.CreatorHub.mount(host,{notify:notify,message:function(){if($("chatPanel").hidden)$("chatFab").click();}},arg);
+      }
       if(name==="today")renderToday();
       if(name==="caseload")renderCaseload();
       if(name==="child")renderChild(arg);
@@ -1517,6 +1528,7 @@
     function route(){
       if(!account)return;
       var h=(location.hash||"#play").slice(1).split("/"); var name=h[0]||"play", arg=h[1]?decodeURIComponent(h[1]):null;
+      if(CREATOR_EMBEDDED){switchPage("creator",name==="creator"?arg:null);return;}
       // Pages that left the dashboard never dead-end. SLPCLEAN1 (17 Nov
       // 2026): Community and Affiliate partnerships open Today. SLPPRO1 (the
       // same evening): Plan activities, and the two planners before it, open
@@ -1526,7 +1538,7 @@
       if(MOVED[name]){name=MOVED[name];arg=null;h=[name];history.replaceState(null,"","#"+name);}
       if(name==="child"&&(h[2]==="plan"||h[2]==="play")){var seedKid=kidById(arg);if(seedKid)PLAY_SEED=seedKid.childId;name="play";arg=null;h=[name];history.replaceState(null,"","#play");}
       // Settings (including account deletion) and games work before a family code exists.
-      if(!code&&["feedback","play","settings","team"].indexOf(name)<0){switchPage("onboarding");return;}
+      if(!code&&["feedback","play","settings","team","creator"].indexOf(name)<0){switchPage("onboarding");return;}
       if(!PREVIEW_FEATURES&&previewOnlyPage(name)){name="today";history.replaceState(null,"","#today");}
       if(name==="invite"){switchPage("caseload");openInvite();return;}
       if(!$("page-"+name))name="play";
@@ -1590,29 +1602,7 @@
       if(due.length>3)$("followDueList").innerHTML+='<details><summary>Show '+(due.length-3)+' more</summary>'+rows(due.slice(3))+'</details>';
     }
 
-    if(SLP_APP)$("creatorLink").href="https://www.speaksona.com/creators";
-    $("creatorHide").onclick=function(){
-      if(!code||this.disabled)return;
-      var owner=code, button=this;
-      button.disabled=true;
-      function failed(){
-        button.disabled=false;
-        notify("Couldn’t hide the invitation. Please try again.");
-      }
-      fetch("/api/slp/account",{
-        method:"PATCH",headers:{"Content-Type":"application/json"},
-        body:JSON.stringify({hideCreatorCard:true,code:owner})
-      }).then(function(r){return r.json();}).then(function(j){
-        if(code!==owner||!j||!j.ok||j.creatorCardHidden!==true){failed();return;}
-        account.creatorCardHidden=true;
-        $("creatorCard").hidden=true;
-        button.disabled=false;
-        if($("page-today").classList.contains("active"))$("todayRefresh").focus();
-      }).catch(failed);
-    };
-
     function renderToday(){
-      $("creatorCard").hidden=!account||!code||account.creatorCardHidden===true;
       var live=KIDS.filter(function(k){return !k.d.archived;}), t=isoToday();
       showDueFollowUps(LOADED?live:[],t);
       $("todayHi").textContent=greeting();
@@ -3086,10 +3076,12 @@
     function boot(){
       if(window.__sonaFamilyRedirect||document.documentElement.style.visibility==="hidden")return;
       fetch("/api/slp/auth/me",{cache:"no-store"}).then(function(r){return r.json();}).then(function(j){
-        if(!SLP_APP&&j&&!j.ok&&j.quick&&Array.isArray(j.games)){openQuickGames(j.games);return;}
-        if(!j||!j.ok){location.replace(loginPage);return;}
+        var creatorReturn=/^#creator(?:\/|$)/.test(location.hash);
+        if(!creatorReturn&&!SLP_APP&&j&&!j.ok&&j.quick&&Array.isArray(j.games)){openQuickGames(j.games);return;}
+        if(!j||!j.ok){location.replace(loginPage+(creatorReturn?"?to=creator":""));return;}
         account=j;code=j.code||"";
         $("chatFab").hidden=false;
+        if(CREATOR_EMBEDDED){$("loadingState").hidden=true;$("loadError").hidden=true;route();return;}
         if(JOINED_TEAM)notify("You've joined your clinic.");
         loadPlan();
         $("sidebarName").textContent=(account&&account.name)||code||"";
@@ -3098,7 +3090,7 @@
         loadAll(function(){route();});
       }).catch(function(){$("loadingState").hidden=true;$("loadError").hidden=false;$("loadErrorText").textContent="Couldn't connect to your workspace. Try again.";});
     }
-    $("loadRetry").onclick=function(){if(!account){boot();}else{loadAll(function(){route();});}};
+    $("loadRetry").onclick=function(){if(!account||CREATOR_EMBEDDED){boot();}else{loadAll(function(){route();});}};
     boot();
   </script>
 </body>

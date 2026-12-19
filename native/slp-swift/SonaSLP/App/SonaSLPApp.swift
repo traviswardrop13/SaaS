@@ -34,9 +34,9 @@ struct RootView: View {
         case .signedOut:
             SignInView()
         case .needsProfile:
-            ProfileSetupView()
+            ProfileSetupView().id(model.me?.email)
         case .ready:
-            MainTabs()
+            MainTabs().id(model.me?.email)
         }
     }
 }
@@ -50,6 +50,8 @@ struct MainTabs: View {
                 .tabItem { Label("Today", systemImage: "calendar") }
             CaseloadView(chatOpen: $chatOpen)
                 .tabItem { Label("Caseload", systemImage: "person.2") }
+            CreatorHubView()
+                .tabItem { Label("Creator Program", systemImage: "video") }
             SettingsView(chatOpen: $chatOpen)
                 .tabItem { Label("Settings", systemImage: "gearshape") }
         }
@@ -57,7 +59,7 @@ struct MainTabs: View {
     }
 }
 
-/// The message-us button every screen carries in its top bar.
+/// The native tabs share this button. Creator Program uses the dashboard chat.
 struct ChatButton: View {
     @Binding var open: Bool
     var body: some View {
