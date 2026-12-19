@@ -41,6 +41,16 @@ So:
   just a failure with fewer words.
 
 ## Project
+
+**Free therapist dashboard (Travis, 18 Dec 2026).** This supersedes the older
+Sona Pro, Clinic, trial and referral sales instructions below. Every verified
+therapist account gets a free dashboard, session games and full practice.
+Families joining by a therapist's link keep full access free. Use “Free for
+you and every family you work with.” on /plans and in sign-up emails. No
+therapist checkout, trial, price, lock screen or rewards for clients. Keep
+existing Stripe subscriptions and discounts untouched. Keep family link
+validation, consent, privacy and independent parent purchases intact.
+
 **The grown-ups' pages, simplified (Travis, 5 Nov 2026: "simplify drastically
 the settings").** This supersedes every older note below that puts a goal
 picker, a rep line, Saved tries, a summary box, "How scoring works", the review

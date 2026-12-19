@@ -459,17 +459,14 @@ export async function sendMagicEmail(
   if (!mailConfigured()) {
     return { sent: false, devLink: process.env.VERCEL_ENV === "production" ? null : link };
   }
-  // A SIGN-UP's email (the trial form, or the old free-dashboard form). It
-  // says only what is true for anyone who might be reading it.
-  const signupIntro = "Open your Sona dashboard to pick Sona games for each session, share the app with families and see who practiced at home. New to Sona? You'll start your free trial first.";
-  // AN EXISTING ACCOUNT's email (18 Nov 2026): true whether the dashboard is
-  // open or locked; the route adds no Stripe call to tell which.
-  const signinIntro = "Here's your link to your Sona dashboard. Every family you send home gets Sona's free version.";
-  // A trial started on the website's own checkout (GHLPRO1, 19 Nov 2026): it
-  // is already on, so the link only signs them in.
-  const startedIntro = opts.started ? (opts.started.trial ? "Your " + opts.started.name + " free trial has started." : opts.started.name + " is on.") + " Open the link to sign in to your dashboard, then add your first family and send them Sona." : "";
-  const intro = opts.started ? startedIntro : opts.signup ? signupIntro : signinIntro;
   const firstSteps = !!opts.signup || !!opts.started;
+  // A delayed notification for a legacy purchase can still arrive. Free
+  // access doesn't cancel the subscription or change anything in Stripe.
+  const intro = "Free for you and every family you work with. " +
+    (opts.started ? "Any existing subscription continues until canceled. " : "") +
+    (firstSteps
+      ? "Open your Sona dashboard to pick games for each session, share the app with families and see who practiced at home."
+      : "Here's your link to your Sona dashboard.");
   // The site the link points at (APPHOST1: app.speaksona.com), so a retry is
   // never sent to a domain that no longer serves the dashboard.
   let site = APP_HOST;
@@ -484,16 +481,10 @@ export async function sendMagicEmail(
     const r = await sendMail({
         from,
         to: email,
-        subject: code ? "Your Sona sign-in code: " + spaced : opts.started ? (opts.started.trial ? "Your " + opts.started.name + " trial has started" : opts.started.name + " is on") : "Your Sona sign-in link",
+        subject: code ? "Your Sona sign-in code: " + spaced : "Your Sona sign-in link",
         html:
           `<div style="font-family:system-ui,Segoe UI,Roboto,sans-serif;font-size:15px;color:#16384f;line-height:1.6;max-width:520px;">` +
           `<p>${name ? "Hi " + esc(name) + "," : "Hi,"}</p>` +
-          // 24 Sep 2026: this said "free for you and for every family on
-          // your caseload" — the promise the grandfathered clinicians hold.
-          // 12 Nov 2026: it said "it's free", which a new clinician's
-          // dashboard no longer is (it comes with Sona Pro, after the free
-          // trial). The same email goes to every sign-in, so it says only
-          // what is true for every clinician.
           `<p>${intro}</p>` +
           (code ? `<p style="margin:18px 0 6px;">Your sign-in code:</p><p style="font-size:30px;font-weight:800;letter-spacing:6px;margin:0 0 6px;">${spaced}</p><p style="color:#6b86a3;font-size:13px;margin:0 0 18px;">Type it on the sign-in screen, in the app or in your browser. Or open the dashboard here:</p>` : "") +
           `<p><a href="${link}" style="display:inline-block;background:#58cc02;color:#fff;font-weight:700;text-decoration:none;padding:14px 26px;border-radius:12px;font-size:16px;">Open my dashboard</a></p>` +
@@ -583,6 +574,13 @@ function oneLine(s: string, max: number): string {
 const BUTTON = "display:inline-block;background:#58cc02;color:#fff;font-weight:700;text-decoration:none;padding:14px 26px;border-radius:12px;font-size:16px;";
 const FRAME = "font-family:system-ui,Segoe UI,Roboto,sans-serif;font-size:15px;color:#16384f;line-height:1.6;max-width:520px;";
 
+// Only promise access confirmed by the server, never from a link alone.
+function familyAccessNote(covered: boolean): string {
+  return covered
+    ? "Sona Premium is free for your family through your speech therapist."
+    : "Use your invitation to connect your family to your speech therapist.";
+}
+
 /**
  * THE PARENT INVITE (24 Sep 2026). In the dashboard's Add-a-child composer a
  * clinician MAY type the parent's email, and Sona sends this ONE email with
@@ -595,10 +593,6 @@ const FRAME = "font-family:system-ui,Segoe UI,Roboto,sans-serif;font-size:15px;c
  * clinician chose so that nobody at a school sends Sona a student's name; an
  * email to an address Sona cannot verify is the last place to put them. The
  * only name in it is the clinician's own, the one they typed about themselves.
- *
- * `covered` adds the Premium line only when the clinician's caseload is
- * covered (paid or grandfathered) — the email promises nothing the redeem
- * route would not then deliver.
  */
 export async function sendParentInviteEmail(
   to: string,
@@ -609,7 +603,7 @@ export async function sendParentInviteEmail(
   const name = oneLine(clinicianName, 80);
   const who = name || "Your child's speech therapist";
   const whoMid = name || "your child's speech therapist";
-  const premium = covered ? " Premium is included, on " + whoMid + "." : "";
+  const access = familyAccessNote(covered);
   const r = await resendSend({
     to,
     subject: who + " invited you to practice with Sona",
@@ -618,7 +612,7 @@ export async function sendParentInviteEmail(
       `<p>Hi,</p>` +
       `<p>${esc(who)} uses Sona for speech practice at home, and invited your family to join.</p>` +
       `<p><a href="${esc(link)}" style="${BUTTON}">Join on Sona</a></p>` +
-      `<p>Sona's free version (daily practice and free games) is free for your family.${esc(premium)}</p>` +
+      `<p>${esc(access)}</p>` +
       `<p style="color:#6b86a3;font-size:13px;margin-top:22px;">You're getting this one email because ${esc(whoMid)} asked Sona to send it. We didn't keep your address.</p>` +
       `</div>`,
     // plain text too, for the same reason the sign-in email has one: an
@@ -627,7 +621,7 @@ export async function sendParentInviteEmail(
       "Hi,\n\n" +
       who + " uses Sona for speech practice at home, and invited your family to join.\n\n" +
       "Join here:\n" + link + "\n\n" +
-      "Sona's free version (daily practice and free games) is free for your family." + premium + "\n\n" +
+      access + "\n\n" +
       "You're getting this one email because " + whoMid + " asked Sona to send it. We didn't keep your address.\n",
   }, "parent invite", false);
   if (r.sent) return { sent: true };
@@ -663,7 +657,7 @@ export async function sendFamilyLoginEmail(
   const name = oneLine(clinicianName, 80);
   const who = name || "Your child's speech therapist";
   const whoMid = name || "your child's speech therapist";
-  const premium = covered ? " Premium is included, on " + whoMid + "." : "";
+  const access = familyAccessNote(covered);
   const cred = "font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:18px;letter-spacing:.04em;";
   const r = await resendSend({
     to,
@@ -678,7 +672,7 @@ export async function sendFamilyLoginEmail(
       `<p><b>3.</b> Type your login:<br>Username: <span style="${cred}">${esc(login.user)}</span><br>Password: <span style="${cred}">${esc(login.password)}</span></p>` +
       `<p>Then say yes to sharing practice with ${esc(whoMid)}, and your child can start today. You can change the password in Sona's Settings, under Your login.</p>` +
       `<p>No iPhone or iPad? <a href="${esc(login.link)}">Start here instead</a>.</p>` +
-      `<p>Sona's free version (daily practice and free games) is free for your family.${esc(premium)}</p>` +
+      `<p>${esc(access)}</p>` +
       `<p style="color:#6b86a3;font-size:13px;margin-top:22px;">You're getting this one email because ${esc(whoMid)} asked Sona to send it.</p>` +
       `</div>`,
     text:
@@ -689,7 +683,7 @@ export async function sendFamilyLoginEmail(
       "3. Type your login:\nUsername: " + login.user + "\nPassword: " + login.password + "\n\n" +
       "Then say yes to sharing practice with " + whoMid + ", and your child can start today. You can change the password in Sona's Settings, under Your login.\n\n" +
       "No iPhone or iPad? Start here instead:\n" + login.link + "\n\n" +
-      "Sona's free version (daily practice and free games) is free for your family." + premium + "\n\n" +
+      access + "\n\n" +
       "You're getting this one email because " + whoMid + " asked Sona to send it.\n",
   }, "parent invite", false);
   if (r.sent) return { sent: true };

@@ -83,6 +83,8 @@ const nextConfig = {
       { source: "/icon-192.png", headers: noStore },
       { source: "/icon-512.png", headers: noStore },
       { source: "/", headers: noStore },
+      { source: "/creators", headers: noStore },
+      { source: "/clinician-landing.css", headers: noStore },
       { source: "/plans", headers: noStore },
       { source: "/checkout", headers: noStore },
       { source: "/blackfriday", headers: noStore },
@@ -96,27 +98,17 @@ const nextConfig = {
       { source: "/subscribe/success", headers: noStore },
     ];
   },
-  // The public homepage is the clinicians' opt-in; the plans are at /plans.
+  // The public homepage is the clinicians' opt-in; /plans explains free access.
   // The family page has its own URL.
   async rewrites() {
     return [
-      // THE AD FUNNEL (GHLEXIT1, 24 Nov 2026, Travis: "an opt in page too
-      // separate from payments page", at "straight up speaksona.com"): / takes
-      // an email, then /plans sells (Sona Premium in the App Store, Sona Pro's
-      // trial).
+      // Existing ads, invites and saved campaign URLs now lead to free therapist sign-up.
       { source: "/", destination: "/start.html" },
-      // The dashboard's "See plans" (20 Nov 2026), and the opt-in's next step.
+      { source: "/creators", destination: "/creators.html" },
       { source: "/plans", destination: "/for-slps.html" },
-      // GoHighLevel's lead form and emails sent people to /checkout: the same
-      // page, opened at its plans.
       { source: "/checkout", destination: "/for-slps.html" },
-      // BLACK FRIDAY (BF1, 24 Nov 2026): the week's opt-in with its countdown,
-      // and the plans page in its Black Friday mode.
       { source: "/blackfriday", destination: "/bf.html" },
       { source: "/blackfriday/plans", destination: "/for-slps.html" },
-      // REDEMPTION WEEKEND (10 Dec 2026): Sona Pro at $9.99 for 3 months,
-      // until Sunday 13 Dec at 11:59 PM Mountain. Its own page, so /plans
-      // stays the ordinary trial.
       { source: "/discount", destination: "/discount.html" },
       { source: "/for-parents", destination: "/parents.html" },
       // The ad's bridge page (Travis, 9 Oct 2026): a headline, a button, the App Store.

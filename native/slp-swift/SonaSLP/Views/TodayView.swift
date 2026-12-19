@@ -14,6 +14,9 @@ struct TodayView: View {
                 if let err = model.loadError {
                     Section { Label(err, systemImage: "wifi.exclamationmark").foregroundStyle(.red) }
                 }
+                if let me = model.me, let code = me.code, !code.isEmpty, me.creatorCardHidden != true {
+                    Section { CreatorInvitation(code: code).id(code) }
+                }
                 Section { summary }
                 if model.kids.isEmpty && model.invites.isEmpty && !model.loading {
                     Section {
@@ -103,6 +106,54 @@ struct TodayView: View {
         } header: {
             HStack { Text(title); Spacer(); Text("\(list.count)") }
         } footer: { Text(caption) }
+    }
+}
+
+private struct CreatorInvitation: View {
+    @Environment(AppModel.self) private var model
+    let code: String
+    @State private var busy = false
+    @State private var failed = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 8) {
+                Link(destination: URL(string: "https://www.speaksona.com/creators")!) {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("Want to get paid to post about Sona?").foregroundStyle(.primary)
+                        Text("Join the Creator Program →").fontWeight(.semibold).foregroundStyle(Color.sonaTeal)
+                    }
+                    .font(.subheadline)
+                    .fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 0)
+                Button(action: hide) {
+                    Text("Hide").font(.footnote).underline().frame(minWidth: 44, minHeight: 44)
+                }
+                .disabled(busy)
+                .accessibilityLabel("Hide Creator Program invitation")
+            }
+            .buttonStyle(.plain)
+            if failed {
+                Text("Couldn’t hide the invitation. Please try again.").font(.footnote).foregroundStyle(.red)
+            }
+        }
+    }
+
+    private func hide() {
+        guard !busy, model.me?.code == code else { return }
+        busy = true
+        failed = false
+        Task { @MainActor in
+            defer { busy = false }
+            do {
+                let result = try await API.shared.call("api/slp/account", method: "PATCH",
+                                                       body: ["hideCreatorCard": true, "code": code])
+                guard model.me?.code == code else { return }
+                guard result["creatorCardHidden"] as? Bool == true else { failed = true; return }
+                model.me?.creatorCardHidden = true
+            } catch { failed = true }
+        }
     }
 }
 

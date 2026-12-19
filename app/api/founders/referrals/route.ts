@@ -3,14 +3,7 @@ import { founderGate } from "@/lib/founder";
 import { kvCmd } from "@/lib/slpAuth";
 import { referralStats, REFERRERS } from "@/lib/referral";
 
-/**
- * FOUNDER VIEW OF REFER 3 SLPs: every clinician whose link brought in another
- * clinician, how many signed up, how many are on a free trial, how many pay,
- * and whether their own Sona Pro should be free (3 or more paying). The
- * coupon is applied by the webhook and the daily cron, not by this page.
- * The old $8-a-month hand payout is no longer totaled here. Behind
- * FOUNDER_KEY, from a header.
- */
+// Historical therapist referral counts. The former threshold is informational only.
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 

@@ -473,6 +473,25 @@ async function addUnsub(io: Io, email: string, exact = false): Promise<number | 
   return typeof r === "number" ? r : null;
 }
 
+// The daily list sync can be partway through its pages. Check the contact
+// again immediately before a clinician welcome, including a plain mailbox
+// with an alias. An unavailable or ambiguous response blocks the series.
+export async function contactSuppressed(email: string, io: Io = realIo()): Promise<boolean | null> {
+  if (!cleanEmail(email) || !contactsConfigured()) return null;
+  const local = await suppressed(email, io.kv);
+  if (local !== false) return local;
+  for (const address of new Set([email, mailbox(email)])) {
+    const r = await resend(io, "/contacts/" + encodeURIComponent(address), "GET");
+    if (r.status === 404) continue;
+    if (!r.ok || typeof r.json?.unsubscribed !== "boolean") return null;
+    if (r.json.unsubscribed) {
+      await addUnsub(io, email);
+      return true;
+    }
+  }
+  return suppressed(email, io.kv);
+}
+
 /** Where the daily check stopped, so the next one carries on from there. */
 export const RECONCILE_AT = "resend:reconcile:after";
 

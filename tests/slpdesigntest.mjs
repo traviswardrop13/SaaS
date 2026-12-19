@@ -33,27 +33,15 @@ let DATA = fixture(), failRoster = false, rosterReads = 0;
 const writes = [];
 const acct = { ok:true, email:"rachel@example.com", code:"rachel-k4", familyKey:"ABCD2345", name:"Rachel K", clinic:"Bright Steps", onboarded:true };
 let ACCT = acct;
-// CASELOAD PREMIUM (24 Sep 2026). GET /api/slp/plan in the route's own shape,
-// one fixture per state the page must draw, plus /api/charter for the one
-// line that names the family price. Every other /api/* call is logged, so a
-// page view that writes anything is caught.
+// Legacy plan responses can still arrive from a cached server. The dashboard must never sell.
 const PERIOD_END = Math.floor(new Date(2027, 8, 24, 12).getTime() / 1000);
-// SONA PRO (12 Nov 2026) is the one plan on sale; "paid" and "cancelling"
-// below are a yearly caseload plan bought before then, still renewing.
 const TRIAL_END = Math.floor(new Date(2026, 10, 26, 12).getTime() / 1000);
-// The clinician's own Premium, in the route's shape: on by default (a 24–29
-// Sep work email).
 const SELF_BASE = { periodEnd:null, cancelAtPeriodEnd:false, canRequest:false, workEmail:true, approved:false, requested:false };
 const SELF = { ...SELF_BASE, active:true, eligible:true, source:"work-email" };
 const SELF_OFF = { ...SELF_BASE, active:false, eligible:false, source:"none" };
-const SELF_PAID = { ...SELF_BASE, active:true, eligible:true, source:"paid", periodEnd:PERIOD_END };
-const SELF_ASK = { ...SELF_OFF, workEmail:false, canRequest:true };
 const PRO_BASE = { name:"Sona Pro", price:"$19.99", per:"a month", trialDays:14, trialEnd:null, periodEnd:null, cancelAtPeriodEnd:false, trialAvailable:false, offer:false };
 const PRO_OFF = { ...PRO_BASE, active:false, status:"none", trialAvailable:true, offer:true };
 const proOn = (o) => ({ ...PRO_BASE, active:true, status:"active", periodEnd:PERIOD_END, ...o });
-// SONA CLINIC (17 Nov 2026), in the route's `clinic` block. Offered to anyone
-// it does not cover (a Sona Pro holder included); one free trial per
-// clinician across both plans, so a Pro holder's Clinic has no free days.
 const CLINIC_OFF = { name:"Sona Clinic", price:"$99", per:"a month", trialDays:14, seats:25, role:null, active:false, status:"none", trialEnd:null, periodEnd:null, cancelAtPeriodEnd:false, trialAvailable:true, offer:true };
 const clinicOn = (o) => ({ ...CLINIC_OFF, role:"owner", active:true, status:"active", periodEnd:PERIOD_END, trialAvailable:false, offer:false, ...o });
 const plan = (state, self = SELF) => {
@@ -80,8 +68,7 @@ const plan = (state, self = SELF) => {
     lapsed:{ ...base, active:false, source:"none", periodEnd:null, cancelAtPeriodEnd:false, pro:{ ...PRO_OFF, trialAvailable:false }, clinic:{ ...CLINIC_OFF, role:"owner", status:"canceled", trialAvailable:false } },
   }[state];
 };
-const CHARTER_OPEN = { ok:true, free:false, cap:50, taken:12, left:38, open:true, source:"stripe", price:"$59.99", standard:"$99.99", label:"Charter" };
-let PLAN = plan("none"), failPlan = false, CHARTER = CHARTER_OPEN, buyReply = null;
+let PLAN = plan("none"), failPlan = false;
 // GET /api/slp/team in the route's shape: the owner first, then by name —
 // Zed has the most children and is still after Ann. Two numbers a row.
 const TEAM_OWNER = { ok:true, role:"owner", active:true, seats:25, used:4, rows:[
@@ -92,9 +79,6 @@ const TEAM_OWNER = { ok:true, role:"owner", active:true, seats:25, used:4, rows:
 ] };
 let TEAM = TEAM_OWNER, teamReply = null;
 const teamReads = [];
-// Replies served in order before PLAN, so one page load can meet a sequence
-// (the Stripe return: "not yet", then "yes").
-const planQueue = [];
 const planReads = [], charterReads = [];
 const server = createServer((req,res) => {
   const u = new URL(req.url,"http://local.test");
@@ -102,16 +86,17 @@ const server = createServer((req,res) => {
   let body="";req.on("data",c=>body+=c);req.on("end",()=>{
     let b={};try { b=body?JSON.parse(body):{}; } catch {}
     if(u.pathname==="/api/slp/auth/me")return json(ACCT);
-    if(u.pathname==="/api/slp/plan"&&req.method==="GET"){planReads.push(u.search);return failPlan?json({ok:false,error:"Temporary plan failure"},503):json(planQueue.length?planQueue.shift():PLAN);}
-    if(u.pathname==="/api/charter"&&req.method==="GET"){charterReads.push(1);return json(CHARTER);}
+    if(u.pathname==="/api/slp/plan"&&req.method==="GET"){planReads.push(u.search);return failPlan?json({ok:false,error:"Temporary plan failure"},503):json(PLAN);}
+    if(u.pathname==="/api/charter"&&req.method==="GET"){charterReads.push(1);return json({ok:false},404);}
     if(u.pathname==="/api/slp/team"&&req.method==="GET"){teamReads.push(u.search);return json(TEAM);}
-    // stand-ins for Stripe's hosted pages, so leaving for them can be seen
-    if(u.pathname==="/stripe-checkout-fixture"||u.pathname==="/stripe-portal-fixture"){res.writeHead(200,{"content-type":"text/html"});return res.end("<p>Stripe fixture</p>");}
+    if(u.pathname==="/api/slp/account"&&req.method==="PATCH"){
+      writes.push({method:req.method,path:u.pathname,body:b});
+      if(b.hideCreatorCard!==true||b.code!==ACCT.code)return json({ok:false},409);
+      ACCT={...ACCT,creatorCardHidden:true};
+      return json({ok:true,creatorCardHidden:true});
+    }
     if(u.pathname.startsWith("/api/")&&req.method==="POST"){
-      const here="http://127.0.0.1:"+PORT;
-      if(u.pathname==="/api/slp/plan"){writes.push({method:req.method,path:u.pathname,body:b});return buyReply?json(buyReply.body,buyReply.status):json({ok:true,url:here+"/stripe-checkout-fixture"});}
-      if(u.pathname==="/api/slp/plan/portal"){writes.push({method:req.method,path:u.pathname,body:b});return json({ok:true,url:here+"/stripe-portal-fixture"});}
-      if(u.pathname==="/api/slp/self"){writes.push({method:req.method,path:u.pathname,body:b});return json(b.action==="request"?{ok:true,requested:true}:{ok:true,sent:true});}
+      if(u.pathname==="/api/slp/self"){writes.push({method:req.method,path:u.pathname,body:b});return json({ok:true,sent:true});}
       if(u.pathname==="/api/slp/team"){writes.push({method:req.method,path:u.pathname,body:b});if(teamReply)return json(teamReply.body,teamReply.status);return json(b.action==="add"?{ok:true,sent:true,resent:b.email==="new@brightsteps.example"}:b.action==="remove"?{ok:true,removed:true}:{ok:true,left:true});}
       // POST /api/slp/account in the route's own shape: no email in it.
       if(u.pathname==="/api/slp/account"){writes.push({method:req.method,path:u.pathname,body:b});return json({ok:true,code:ACCT.code||b.code||"rachel-k4",familyKey:b.rotateKey?"WXYZ6789":(ACCT.familyKey||"ABCD2345"),name:b.name!=null?b.name:ACCT.name,clinic:b.clinic!=null?b.clinic:ACCT.clinic});}
@@ -148,6 +133,55 @@ async function open(hash="#today",width=1440,rejectClipboard=false,previewFeatur
 const names=pg=>pg.locator("#clTable tbody .name").allTextContents();
 async function run(name,fn){try{await fn();}catch(e){ok(name+" did not throw",false,String(e.message).slice(0,200));}}
 try {
+  await run("Today Creator Program",async()=>{
+    const ctx=await browser.newContext({viewport:{width:390,height:844},deviceScaleFactor:2});
+    const pg=await ctx.newPage();
+    const url="http://127.0.0.1:"+PORT+"/slp.html#today";
+    const ready=async()=>{await pg.goto(url);await pg.waitForSelector("#todayBody .week-summary");};
+    try {
+      await ready();
+      const link=pg.locator("#page-today #creatorLink");
+      ok("one small invitation appears on Today",await link.count()===1&&await link.isVisible());
+      if(!await link.count())return;
+      ok("the Creator Program link has the requested copy and never sends a referral or account identifier",
+        (await link.textContent()).replace(/\s+/g," ").trim()==="Want to get paid to post about Sona? Join the Creator Program →"&&
+        await link.getAttribute("href")==="/creators"&&await link.getAttribute("target")==="_blank"&&
+        /noreferrer/.test(await link.getAttribute("rel")));
+      if(process.env.SLP_CREATOR_SHOT){
+        await pg.evaluate(()=>document.fonts.ready);
+        await pg.screenshot({path:process.env.SLP_CREATOR_SHOT,animations:"disabled"});
+      }
+      await pg.emulateMedia({media:"print"});
+      ok("no promotion in printed caseload material",!await link.isVisible());
+      await pg.emulateMedia({media:"screen"});
+      await pg.evaluate(()=>location.hash="#caseload");
+      await pg.waitForSelector("#page-caseload.active");
+      ok("the invitation remains on Today only",!await link.isVisible());
+      await pg.evaluate(()=>location.hash="#today");
+      await link.waitFor();
+      const hide=pg.locator("#creatorHide");
+      await pg.route("**/api/slp/account",route=>route.fulfill({status:503,json:{ok:false}}),{times:1});
+      await hide.click();
+      await pg.waitForSelector("#toast.visible");
+      ok("a failed save permits retry",await hide.isEnabled()&&await link.isVisible());
+      await hide.click();
+      await link.waitFor({state:"hidden"});
+      ok("Hide changes one preference for the active account",ACCT.creatorCardHidden&&
+        writes.filter(w=>w.method==="PATCH"&&w.body.hideCreatorCard===true).length===1);
+      await pg.reload();
+      await pg.waitForSelector("#todayBody .week-summary");
+      ok("Hide survives reloading",!await link.isVisible());
+      ACCT={...acct,email:"other@example.com",code:"different-clinic"};
+      DATA={kids:[],invites:[]};
+      await pg.addInitScript(()=>Object.defineProperty(navigator,"userAgent",{value:"Mobile SonaSLPApp/1"}));
+      await pg.reload();
+      await pg.waitForSelector("#todayBody .empty");
+      ok("another clinician with an empty roster sees it in the app and opens the public site",
+        await link.isVisible()&&await link.getAttribute("href")==="https://www.speaksona.com/creators");
+    } finally {
+      ACCT=acct;DATA=fixture();writes.length=0;await ctx.close();
+    }
+  });
   await run("Caseload filters",async()=>{
     DATA=fixture();failRoster=false;
     const {ctx,pg}=await open("#caseload");
@@ -214,17 +248,13 @@ try {
     ok("view changes never send a write", writes.filter(w=>w.method!=="GET"&&w.method!=="HEAD").length===0,JSON.stringify(writes));
     await ctx.close();
   });
-  // THE DASHBOARD SELLS NOTHING (Travis, 18 Nov 2026: "they dont purcahse
-  // in the dashboard. just on the site"). Your plan, its two offer cards and
-  // every trial button left the page; a clinician picks a plan on
-  // speaksona.com/plans. What is left reads the plan and never writes.
-  const SELLING=/\$\s?\d|free trial|days free|Start my free trial|Get Sona Pro|Get Sona Clinic|Sona Clinic|a month|checkout|Unlimited families|spots? left/i;
+  const SELLING=/\$\s?\d|free trial|days free|Start my free trial|Manage billing|Sona Pro|Sona Clinic|a month|checkout|Unlimited families|spots? left/i;
   await run("No plan page",async()=>{
-    DATA=fixture();failRoster=false;PLAN=plan("none");CHARTER=CHARTER_OPEN;buyReply=null;ACCT=acct;writes.length=0;planReads.length=0;charterReads.length=0;
+    DATA=fixture();failRoster=false;PLAN=plan("none");ACCT=acct;writes.length=0;planReads.length=0;charterReads.length=0;
     const {ctx,pg,errors}=await open("#premium");
     await pg.waitForTimeout(150);
     const nav=await pg.locator(".sidebar nav").evaluate(n=>[...n.children].filter(c=>!c.hidden).map(c=>c.dataset.page||c.textContent.trim()));
-    ok("the menu is Session games, Today, Caseload, Share & earn and Settings: no Your plan",JSON.stringify(nav)===JSON.stringify(["play","today","caseload","refer","settings"])&&!(await pg.locator('[data-page="premium"]').count()),nav.join(","));
+    ok("the menu is Session games, Today, Caseload and Settings: no Your plan",JSON.stringify(nav)===JSON.stringify(["play","today","caseload","settings"])&&!(await pg.locator('[data-page="premium"]').count()),nav.join(","));
     ok("…and no plan page: its old address (#premium) opens Settings",!(await pg.locator("#page-premium").count())&&await visible(pg,"#page-settings")&&(await pg.locator("#pageCrumb").textContent())==="Settings"&&(await pg.evaluate(()=>location.hash))==="#settings");
     ok("…and Your clinic stays out of the menu for anyone but a Sona Clinic owner",!await visible(pg,'[data-page="team"]'));
     // Even while the server offers both plans, with prices, the page shows none.
@@ -233,54 +263,31 @@ try {
     ok("no price, offer, trial, Sona Clinic or checkout on any page, though the server offers Sona Pro and Sona Clinic",seen.length===0&&!(await pg.locator("#premiumTop,#proBuy,#clinicBuy,#setProBuy,#famProBuy").count()),seen);
     ok("viewing it sends no write: GETs only",writes.filter(w=>w.method!=="GET"&&w.method!=="HEAD").length===0,JSON.stringify(writes.filter(w=>w.method!=="GET")));
     ok("…the plan is asked without a session id, and /api/charter is never asked",planReads.length>0&&planReads.every(q=>q==="")&&charterReads.length===0,JSON.stringify(planReads));
-    ok("…and nothing on the page can ask for a checkout but TRIALGO1, once",(readFileSync(HTML,"utf8").match(/planPost\("\/api\/slp\/plan",/g)||[]).length===1);
+    ok("nothing in the dashboard can open billing or checkout",!/\/api\/slp\/plan\/portal|checkout|manage billing/i.test(readFileSync(HTML,"utf8")));
     ok("no runtime errors",errors.length===0,errors.join("; "));
     await ctx.close();
   });
-  // SETTINGS, ONCE A PLAN IS ON: one line (the plan and its date) and Manage
-  // billing, on the web. No price, ever.
-  await run("Plan states in Settings",async()=>{
-    const line=async(pg)=>({shown:await visible(pg,"#setPlan"),line:(await pg.locator("#setPlanLine").textContent()),manage:await visible(pg,"#setManage"),text:await pg.locator("#setPlan").innerText()});
-    PLAN=plan("trial");writes.length=0;
-    let {ctx,pg,errors}=await open("#settings");await pg.waitForTimeout(150);
-    let c=await line(pg);
-    ok("trial: \"Sona Pro · free trial until Nov 26\", with Manage billing, and no price",c.shown&&/^Sona Pro · free trial until Nov 26(, 2026)?$/.test(c.line)&&c.manage&&!/\$\d/.test(c.text),JSON.stringify(c));
-    ok("…showing it is a read, never a write",writes.filter(w=>w.method!=="GET").length===0,JSON.stringify(writes));
-    await pg.locator("#setManage").click();
-    await pg.waitForURL("**/stripe-portal-fixture",{timeout:3000}).catch(()=>{});
-    ok("…and Manage billing opens the billing portal the server returned",writes.filter(w=>w.path==="/api/slp/plan/portal"&&w.method==="POST").length===1&&/\/stripe-portal-fixture$/.test(pg.url()),pg.url());
-    ok("no runtime errors",errors.length===0,errors.join("; "));
-    await ctx.close();
-    for(const [state,want] of [["pro",/^Sona Pro · renews Sep 24, 2027$/],["procancelling",/^Sona Pro · ends Sep 24, 2027$/],["pastdue",/^Sona Pro · your last payment didn't go through\. Update your card in Manage billing\.$/],
-      ["paid",/^Your yearly plan · renews Sep 24, 2027$/],["cancelling",/^Your yearly plan · ends Sep 24, 2027$/],["clinic",/^Sona Clinic · renews Sep 24, 2027$/],["clinictrial",/^Sona Clinic · free trial until Nov 26(, 2026)?$/],["cliniccancelling",/^Sona Clinic · ends Sep 24, 2027$/]]){
-      PLAN=plan(state);({ctx,pg}=await open("#settings"));await pg.waitForTimeout(150);
-      c=await line(pg);
-      ok(state+": "+want.source.replace(/\\/g,"")+", with Manage billing",c.shown&&want.test(c.line)&&c.manage,JSON.stringify(c));
+  await run("Free access in Settings",async()=>{
+    for(const state of ["none","grandfathered","paid","cancelling","trial","pro","procancelling","pastdue","clinictrial","cliniccancelling","down"]){
+      PLAN=plan(state);failPlan=state==="down";writes.length=0;
+      const {ctx,pg,errors}=await open("#settings");
+      const text=await pg.locator("#page-settings").innerText();
+      ok(state+": free for clinicians and families",text.includes("Free for you and every family you work with.")&&await visible(pg,"#profName")&&await visible(pg,"#deleteOpen"),text);
+      ok(state+": no plan, billing, referral or checkout",!SELLING.test(text)&&!await pg.locator('#setPlan,#setManage,[href^="/plans"],#page-locked,#page-applock,#page-refer').count());
+      ok(state+": read only and no errors",writes.every(w=>w.method==="GET")&&!errors.length,JSON.stringify(writes)+errors.join("; "));
       await ctx.close();
     }
-    PLAN=plan("paid");writes.length=0;({ctx,pg}=await open("#settings"));await pg.waitForTimeout(150);
-    await pg.locator("#setManage").click();
-    await pg.waitForURL("**/stripe-portal-fixture",{timeout:3000}).catch(()=>{});
-    ok("a yearly plan still renewing: Manage billing opens the billing portal too",writes.some(w=>w.path==="/api/slp/plan/portal"&&w.method==="POST")&&/\/stripe-portal-fixture$/.test(pg.url()),pg.url());
-    await ctx.close();
-    for(const [state,label] of [["none","nothing on"],["grandfathered","grandfathered"]]){
-      PLAN=plan(state);({ctx,pg}=await open("#settings"));await pg.waitForTimeout(150);
-      ok(label+": no plan line and no billing to manage",!await visible(pg,"#setPlan")&&!await visible(pg,"#setManage"));
-      await ctx.close();
-    }
-    failPlan=true;({ctx,pg}=await open("#settings"));await pg.waitForTimeout(200);
-    ok("the plan didn't answer: no line, no button, no error page — Settings works",!await visible(pg,"#setPlan")&&await visible(pg,"#profName")&&await visible(pg,"#deleteOpen"));
-    failPlan=false;await ctx.close();
+    failPlan=false;
   });
   await run("Sona Clinic, owned or joined",async()=>{
     PLAN=plan("clinic");writes.length=0;
     let {ctx,pg,errors}=await open("#settings");await pg.waitForTimeout(150);
-    ok("owner: Your clinic in the menu, before Settings",JSON.stringify(await pg.locator(".sidebar nav").evaluate(n=>[...n.children].filter(c=>!c.hidden).map(c=>c.dataset.page)))===JSON.stringify(["play","today","caseload","team","refer","settings"]));
+    ok("owner: Your clinic in the menu, before Settings",JSON.stringify(await pg.locator(".sidebar nav").evaluate(n=>[...n.children].filter(c=>!c.hidden).map(c=>c.dataset.page)))===JSON.stringify(["play","today","caseload","team","settings"]));
     ok("…and the delete card says the team goes too",await visible(pg,"#deleteClinic")&&!await visible(pg,"#setTeam"));
     ok("no runtime errors",errors.length===0,errors.join("; "));
     await ctx.close();
     PLAN=plan("member");writes.length=0;({ctx,pg,errors}=await open("#settings"));await pg.waitForTimeout(200);
-    ok("member: one line and Leave, in place of a plan line: no price, no billing",await visible(pg,"#setTeam")&&(await pg.locator("#setTeamWho").innerText()).trim()==="You're on Dana Lee's Sona Clinic plan."&&await visible(pg,"#setTeamLeave")&&!await visible(pg,"#setPlan")&&!await visible(pg,"#setManage"));
+    ok("member: one line and Leave, in place of a plan line: no price, no billing",await visible(pg,"#setTeam")&&(await pg.locator("#setTeamWho").innerText()).trim()==="You're in Dana Lee's clinic."&&await visible(pg,"#setTeamLeave")&&!await visible(pg,"#setPlan")&&!await visible(pg,"#setManage"));
     ok("…and Your clinic is not in their menu",!await visible(pg,'[data-page="team"]'));
     await pg.locator("#setTeamLeave").click();await pg.waitForTimeout(250);
     const leave=writes.filter(w=>w.path==="/api/slp/team");
@@ -322,7 +329,7 @@ try {
     ok("Remove asks first, then posts remove for that address",posts.length===3&&JSON.stringify(posts[2].body)===JSON.stringify({action:"remove",email:"ann@brightsteps.example"})&&/Remove ann@brightsteps\.example from your clinic\?/.test(asked),JSON.stringify(posts)+" "+asked);
     teamReply={status:409,body:{ok:false,error:"All 25 seats on your clinic's plan are in use. Email hello@speaksona.com to add more."}};
     await pg.locator("#teamEmail").fill("full@brightsteps.example");await pg.locator("#teamAdd").click();await pg.waitForTimeout(250);
-    ok("a refusal is the server's own words",/All 25 seats/.test(await pg.locator("#teamErr").innerText()));
+    ok("a full team gets a neutral message without an upgrade",await pg.locator("#teamErr").innerText()==="Your clinic is full. Remove someone to add someone new.");
     teamReply=null;
     ok("no runtime errors",errors.length===0,errors.join("; "));
     await ctx.close();
@@ -335,7 +342,7 @@ try {
     // the plan has ended: nothing to add, the numbers go, removing still works
     TEAM={...TEAM_OWNER,active:false,rows:TEAM_OWNER.rows.map(r=>r.you||r.state==="invited"?r:{...r,children:null,practicedWeek:null})};PLAN=plan("lapsed");writes.length=0;
     ({ctx,pg}=await open("#team"));await pg.waitForTimeout(250);
-    ok("lapsed: says the plan isn't on (and points to no checkout), offers no invite, shows no numbers for others, and Remove still works",await visible(pg,"#teamLapsed")&&!(await pg.locator("#teamLapsed a").count())&&!await visible(pg,"#teamAddForm")&&
+    ok("lapsed: shows the clinic is inactive, offers no invite, shows no numbers for others, and Remove still works",await visible(pg,"#teamLapsed")&&!(await pg.locator("#teamLapsed a").count())&&!await visible(pg,"#teamAddForm")&&
       await pg.locator("[data-team-remove]").count()===3&&await pg.locator("[data-team-resend]").count()===0&&!/children/.test(await pg.locator("#teamList .team-row").nth(1).innerText()));
     await pg.locator('[data-team-remove="zed@brightsteps.example"]').click();await pg.waitForTimeout(250);
     ok("…and a removal there is posted",writes.some(w=>w.path==="/api/slp/team"&&w.body.action==="remove"&&w.body.email==="zed@brightsteps.example"));
@@ -351,8 +358,8 @@ try {
     PLAN=plan("member");planReads.length=0;writes.length=0;
     const {ctx,pg,errors}=await open("#premium",1440,false,false,"/slp.html?joined=team");
     await pg.waitForTimeout(250);
-    ok("?joined=team says so once, in a toast, and leaves the address bar",/You've joined your clinic's Sona plan\./.test(await pg.locator("#toast").innerText())&&(await pg.evaluate(()=>location.pathname+location.search+location.hash))==="/slp.html#settings",await pg.evaluate(()=>location.href));
-    ok("…on Settings, which says whose plan covers them",await visible(pg,"#setTeam")&&/Dana Lee's Sona Clinic plan/.test(await pg.locator("#setTeamWho").innerText()));
+    ok("?joined=team says so once, in a toast, and leaves the address bar",/You've joined your clinic\./.test(await pg.locator("#toast").innerText())&&(await pg.evaluate(()=>location.pathname+location.search+location.hash))==="/slp.html#settings",await pg.evaluate(()=>location.href));
+    ok("…on Settings, which says which clinic they joined",await visible(pg,"#setTeam")&&/Dana Lee's clinic/.test(await pg.locator("#setTeamWho").innerText()));
     ok("…by reading, never writing",writes.filter(w=>w.method!=="GET").length===0&&errors.length===0,JSON.stringify(writes)+errors.join(";"));
     await ctx.close();
   });
@@ -370,23 +377,7 @@ try {
     const send=writes.find(w=>w.path==="/api/slp/self");
     ok("…and one tap posts send, then says check your inbox",send&&send.body.action==="send"&&/Check your inbox/.test(await pg.locator("#selfDone").innerText()),JSON.stringify(send));
     await ctx.close();
-    PLAN=plan("paid",SELF_ASK);writes.length=0;({ctx,pg}=await open("#settings"));await pg.waitForTimeout(150);
-    const self=await pg.locator("#premiumSelf").innerText();
-    ok("24–29 Sep free-mail address: says a work email is needed, and offers a request — no price",!/\$\d/.test(self)&&/Premium on your own phone or tablet needs a work email — your school or clinic address\./.test(self)&&await visible(pg,"#selfRequest")&&!await visible(pg,"#selfSend")&&!await visible(pg,"#selfPending"),self);
-    await pg.locator("#selfRequest").click();await pg.waitForTimeout(150);
-    // Was "Requested — we'll email you." until 24 Sep 2026, and nothing sends
-    // that email: approval only flips a flag. So the card promises what the
-    // approval changes, and shows the greyed-out button it turns on.
-    const REQUESTED=/Requested — once we approve it, this button will work\./;
-    const asked=await pg.locator("#premiumSelf").innerText();
-    ok("…the request is one POST, then says what approval changes — and promises no email",writes.some(w=>w.path==="/api/slp/self"&&w.body.action==="request")&&REQUESTED.test(asked)&&!/we'll email you/i.test(asked)&&!await visible(pg,"#selfRequest"),asked);
-    ok("…beside the button it will turn on, shown and greyed out",await visible(pg,"#selfPending")&&await pg.locator("#selfPending").isDisabled()&&(await pg.locator("#selfPending").innerText()).trim()==="Email me my Premium link");
-    await ctx.close();
-    PLAN=plan("none",{...SELF_ASK,requested:true});({ctx,pg}=await open("#settings"));await pg.waitForTimeout(150);
-    ok("already requested: says so, with nothing to press",REQUESTED.test(await pg.locator("#premiumSelf").innerText())&&!await visible(pg,"#selfRequest")&&await pg.locator("#selfPending").isDisabled());
-    await ctx.close();
-    // Nothing on (a 29 Sep – 12 Nov account): their own phone comes with
-    // Sona Pro, which the dashboard does not sell, so there is no card.
+    // Stale metadata about a work email should never trigger an eligibility flow.
     PLAN=plan("none",SELF_OFF);({ctx,pg}=await open("#settings"));await pg.waitForTimeout(150);
     ok("own phone off: no card for it, and nothing selling it",!await visible(pg,"#premiumSelf")&&!SELLING.test(await pg.locator("#page-settings").innerText()));
     await ctx.close();
@@ -414,99 +405,27 @@ try {
     await ctx.close();
   });
   await run("Before a code",async()=>{
-    // Every new account starts with no family code; open or locked, what
-    // works then is the same as ever, with nothing written.
     PLAN=plan("none");ACCT={...acct,code:"",familyKey:""};writes.length=0;
     let {ctx,pg}=await open("#play");await pg.waitForTimeout(150);
     ok("open, no code: Session games works before the clinician has picked a code",await visible(pg,"#page-play")&&!await visible(pg,"#page-onboarding"));
     await pg.evaluate(()=>location.hash="#caseload");await pg.waitForTimeout(80);
-    ok("…while every other workspace page still starts at the one form",await visible(pg,"#page-onboarding"));
+    ok("…while the caseload starts at the one form",await visible(pg,"#page-onboarding"));
     await pg.evaluate(()=>location.hash="#premium");await pg.waitForTimeout(80);
-    ok("…the plan page's old address too (Settings needs a code while the dashboard is open)",await visible(pg,"#page-onboarding"));
+    ok("…the plan page's old address opens Settings, including account deletion",await visible(pg,"#page-settings")&&await visible(pg,"#deleteOpen"));
     ok("…with nothing written",writes.filter(w=>w.method!=="GET").length===0,JSON.stringify(writes));
     await ctx.close();
-    PLAN={...plan("none"),dashboard:{open:false}};writes.length=0;
-    ({ctx,pg}=await open("#premium"));await pg.waitForTimeout(150);
-    ok("locked, no code: the old address opens the locked screen, never the form",await visible(pg,"#page-locked")&&!await visible(pg,"#page-onboarding")&&(await pg.evaluate(()=>location.hash))==="#locked");
-    await pg.evaluate(()=>location.hash="#settings");await pg.waitForTimeout(100);
-    ok("…and Settings, Delete my account included, opens without a code",await visible(pg,"#page-settings")&&await visible(pg,"#deleteOpen"));
-    ok("…with nothing written",writes.filter(w=>w.method!=="GET").length===0,JSON.stringify(writes));
     ACCT=acct;await ctx.close();
   });
-  await run("Return from Stripe",async()=>{
-    PLAN=plan("trial");planReads.length=0;writes.length=0;rosterReads=0;
-    const {ctx,pg,errors}=await open("#premium",1440,false,false,"/slp.html?plan_session=cs_test_a1B2c3D4e5F6g7");
-    await pg.waitForTimeout(250);
-    ok("the session id is sent to the server to check with Stripe, once, before the caseload is read",planReads.filter(q=>q==="?session=cs_test_a1B2c3D4e5F6g7").length===1&&planReads[0]==="?session=cs_test_a1B2c3D4e5F6g7"&&rosterReads>=1,JSON.stringify(planReads));
-    ok("…then taken off the address bar, which lands on Settings",await pg.evaluate(()=>location.pathname+location.search+location.hash)==="/slp.html#settings"&&await visible(pg,"#page-settings"),await pg.evaluate(()=>location.href));
-    const said=await pg.locator("#planReturn").innerText();
-    ok("…and one line above the page says the trial has started only because the server says Sona Pro is on",await visible(pg,"#planReturn")&&/^Your free trial of Sona Pro has started\. Your dashboard is open/.test(said)&&!await visible(pg,"#planCheck")&&
-      /^Sona Pro · free trial until Nov 26/.test(await pg.locator("#setPlanLine").textContent()),said);
-    ok("…by reading, not writing",writes.filter(w=>w.method!=="GET").length===0,JSON.stringify(writes));
-    await pg.locator('[data-page="today"]').click();await pg.waitForTimeout(150);
-    ok("…and the line goes once the clinician moves on",!await visible(pg,"#planReturn")&&await visible(pg,"#page-today"));
-    ok("no runtime errors",errors.length===0,errors.join("; "));
-    await ctx.close();
-    PLAN=plan("none");planReads.length=0;
-    const again=await open("#premium",1440,false,false,"/slp.html?plan_session=cs_test_unconfirmed0001");await again.pg.waitForTimeout(200);
-    ok("an unconfirmed return says so, and offers to check again",/couldn't confirm that payment yet/.test(await again.pg.locator("#planReturn").innerText())&&await visible(again.pg,"#planCheck"));
-    await again.pg.locator('[data-page="today"]').click();await again.pg.waitForTimeout(150);
-    ok("…and, unconfirmed, it stays while they look around",await visible(again.pg,"#planReturn")&&await visible(again.pg,"#planCheck"));
-    await again.ctx.close();
-    // A 200 CAN SAY NO (24 Sep 2026). The route answers activated:false when
-    // Stripe didn't answer or the payment hasn't settled; the page used to
-    // drop the id on any 200, so Check again could only wait on Stripe's
-    // search index while families joining meanwhile were told "not covered".
-    // The id stays until the answer is yes, and Check again re-asks about it.
-    // Here the dashboard is locked until then: the locked screen, with the
-    // line above it.
-    const SID="cs_test_retryR3try0000042";
-    planReads.length=0;writes.length=0;
-    planQueue.push({...plan("none"),dashboard:{open:false},activated:false,retry:true},{...plan("pro"),activated:true,activatedPlan:"pro"});PLAN=plan("pro");
-    const retry=await open("#premium",1440,false,false,"/slp.html?plan_session="+SID);await retry.pg.waitForTimeout(250);
-    ok("activated:false on a locked dashboard: the locked screen, and the line says it couldn't confirm yet",await visible(retry.pg,"#page-locked")&&/couldn't confirm that payment yet/.test(await retry.pg.locator("#planReturn").innerText())&&await visible(retry.pg,"#planCheck"));
-    ok("…and keeps the session id, in the address bar too",planReads.filter(q=>q==="?session="+SID).length===1&&(await retry.pg.evaluate(()=>location.search))==="?plan_session="+SID,await retry.pg.evaluate(()=>location.href));
-    await retry.pg.locator("#planCheck").click();await retry.pg.waitForTimeout(400);
-    ok("Check again asks Stripe about that same session",planReads.filter(q=>q==="?session="+SID).length===2,JSON.stringify(planReads));
-    ok("…and on activated:true says thank you, takes the id off the address bar, and opens the dashboard",/^Thank you\. Sona Pro is on/.test(await retry.pg.locator("#planReturn").innerText())&&!await visible(retry.pg,"#planCheck")&&
-      (await retry.pg.evaluate(()=>location.search))===""&&!await visible(retry.pg,"#page-locked")&&await visible(retry.pg,"#page-play"),await retry.pg.evaluate(()=>location.href));
-    ok("…all of it by reading, never writing",writes.filter(w=>w.method!=="GET").length===0,JSON.stringify(writes));
-    planQueue.length=0;await retry.ctx.close();
-    // A YEARLY CHECKOUT OPENED BEFORE 12 NOV 2026, finished after: still
-    // activated by the server, and thanked for in its own words.
-    planReads.length=0;
-    planQueue.push({...plan("paid"),activated:true,activatedPlan:"caseload"});PLAN=plan("paid");
-    const old=await open("#premium",1440,false,false,"/slp.html?plan_session=cs_test_yearlyOldTab0001");await old.pg.waitForTimeout(200);
-    ok("a yearly plan finished from an old tab is thanked for as itself, never \"couldn't confirm\"",/Thank you\. Premium is on for your caseload/.test(await old.pg.locator("#planReturn").innerText())&&!await visible(old.pg,"#planCheck"),await old.pg.locator("#planReturn").innerText());
-    planQueue.length=0;await old.ctx.close();
-    // A REFUSAL NEVER TURNS INTO A YES (24 Sep 2026): activated:false with no
-    // retry flag means Stripe answered and the session is not this account's
-    // caseload purchase. Keeping it would re-ask forever, so it leaves the
-    // address bar; Check again then relies on the plan route's own recovery.
-    const NO="cs_test_refused00000077";
-    planReads.length=0;
-    planQueue.push({...plan("none"),activated:false});PLAN=plan("none");
-    const refused=await open("#premium",1440,false,false,"/slp.html?plan_session="+NO);await refused.pg.waitForTimeout(200);
-    ok("a refused session leaves the address bar after one ask",planReads.filter(q=>q==="?session="+NO).length===1&&(await refused.pg.evaluate(()=>location.search))==="",await refused.pg.evaluate(()=>location.href));
-    await refused.pg.locator("#planCheck").click();await refused.pg.waitForTimeout(250);
-    ok("…and Check again no longer sends it",planReads.filter(q=>q==="?session="+NO).length===1,JSON.stringify(planReads));
-    planQueue.length=0;await refused.ctx.close();
-    // A plan read that fails during the return: the line says it couldn't
-    // confirm, and Check again tries again.
-    failPlan=true;planReads.length=0;
-    const down=await open("#premium",1440,false,false,"/slp.html?plan_session=cs_test_storeDown00000001");await down.pg.waitForTimeout(200);
-    ok("a plan read that fails on the way back says it couldn't confirm, with Check again",/couldn't confirm that payment yet/.test(await down.pg.locator("#planReturn").innerText())&&await visible(down.pg,"#planCheck"));
-    failPlan=false;PLAN=plan("trial");
-    await down.pg.locator("#planCheck").click();await down.pg.waitForTimeout(300);
-    ok("…and once it answers, says the trial has started",/Your free trial of Sona Pro has started/.test(await down.pg.locator("#planReturn").innerText())&&planReads.filter(q=>q==="?session=cs_test_storeDown00000001").length>=2&&(await down.pg.evaluate(()=>location.search))==="",JSON.stringify(planReads));
-    await down.ctx.close();
-    // A brand-new account (no family code yet) back from its free trial: the
-    // dashboard's one form, with the line above it.
-    planReads.length=0;ACCT={...acct,code:"",familyKey:""};
-    planQueue.push({...plan("trial"),activated:true,activatedPlan:"pro"});PLAN=plan("trial");
-    const fresh=await open("#premium",1440,false,false,"/slp.html?plan_session=cs_test_freshTrial000001");await fresh.pg.waitForTimeout(250);
-    ok("a new account back from its free trial: the trial has started, above the one form that sets up their family link",/Your free trial of Sona Pro has started/.test(await fresh.pg.locator("#planReturn").innerText())&&await visible(fresh.pg,"#page-onboarding"),await fresh.pg.locator("#planReturn").innerText());
-    ACCT=acct;planQueue.length=0;await fresh.ctx.close();
+  await run("Legacy return and signup links",async()=>{
+    for(const query of ["?plan_session=cs_test_a1B2c3D4e5F6g7","?start=trial"]){
+      PLAN={...plan("none"),dashboard:{open:false}};
+      planReads.length=0;writes.length=0;rosterReads=0;
+      const {ctx,pg,errors}=await open("#premium",1440,false,false,"/slp.html"+query,"clinic");
+      ok("old link opens Settings and clears old intent",await visible(pg,"#page-settings")&&await pg.evaluate(()=>!location.search&&!localStorage.getItem("sona.slp.wantplan")));
+      ok("no activation, redirect or checkout",rosterReads>0&&planReads.every(q=>q==="")&&writes.every(w=>w.method==="GET")&&!errors.length,JSON.stringify({planReads,writes,errors}));
+      await ctx.close();
+    }
+    PLAN=plan("none");
   });
   await run("Roster failure and retry",async()=>{
     DATA=fixture();failRoster=false;

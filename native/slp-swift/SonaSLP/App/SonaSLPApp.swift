@@ -35,8 +35,6 @@ struct RootView: View {
             SignInView()
         case .needsProfile:
             ProfileSetupView()
-        case .locked:
-            LockedView()
         case .ready:
             MainTabs()
         }

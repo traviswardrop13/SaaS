@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import crypto from "node:crypto";
 import { kvCmd, readSession, liveSession, signSession, sessionCookie, SESSION_MAX_AGE, makeFamilyKey, replaceSlpAccount, clearCookie, kvConfigured } from "@/lib/slpAuth";
-import { PRO_TERMS } from "@/lib/caseload";
+import { FREE_THERAPIST_TERMS } from "@/lib/caseload";
 import { deleteClinicianAccount } from "@/lib/slpDelete";
 import { rateLimit } from "@/lib/rateLimit";
 import { foreignOrigin } from "@/lib/origin";
@@ -19,6 +19,29 @@ function accountSaveFailure(conflict: boolean): NextResponse {
   return NextResponse.json({
     ok: false, error: conflict ? "Your account changed while you were saving. Try again." : "Couldn't save your account just now. Try again in a moment.",
   }, { status: conflict ? 409 : 503 });
+}
+
+// Hide the Today invitation for this clinician on all their devices. An old
+// tab must not edit a different account, claim a code or restore a deleted one.
+export async function PATCH(req: NextRequest) {
+  const s = await liveSession(readSession(req));
+  if (!s) return NextResponse.json({ ok: false }, { status: 401 });
+  if (foreignOrigin(req)) return NextResponse.json({ ok: false }, { status: 403 });
+  const body = await req.json().catch(() => null);
+  if (body?.hideCreatorCard !== true || typeof body.code !== "string" || !body.code) {
+    return NextResponse.json({ ok: false }, { status: 400 });
+  }
+  const key = "slpacct:" + s.email;
+  const raw = await kvCmd(["GET", key]);
+  if (typeof raw !== "string") return accountSaveFailure(raw === null);
+  let account: Record<string, unknown>;
+  try { account = JSON.parse(raw); } catch { return accountSaveFailure(false); }
+  if (account?.code !== body.code) return accountSaveFailure(true);
+  if (account.creatorCardHidden !== true) {
+    const saved = await replaceSlpAccount(key, raw, { ...account, creatorCardHidden: true });
+    if (saved !== "OK") return accountSaveFailure(saved === null);
+  }
+  return NextResponse.json({ ok: true, creatorCardHidden: true });
 }
 
 // POST { name, clinic, code } → save the signed-in SLP's profile + claim their code.
@@ -69,9 +92,8 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ ok: true, code: acct.code, familyKey: acct.familyKey }, { headers: { "Cache-Control": "no-store" } });
   }
 
-  // An account made HERE (signed in, but the record is gone) is made under
-  // Sona Pro, like every account from this build on (lib/caseload).
-  if (raw === null) acct.terms = PRO_TERMS;
+  // Stamp a new account only. Existing accounts keep their original terms.
+  if (raw === null) acct.terms = FREE_THERAPIST_TERMS;
   acct.email = s.email;
   if (typeof body.name === "string") acct.name = body.name.slice(0, 80);
   if (typeof body.clinic === "string") acct.clinic = body.clinic.slice(0, 80);
@@ -189,9 +211,7 @@ export async function DELETE(req: NextRequest) {
     if (r.why === "renews") {
       return NextResponse.json({
         ok: false, renews: true,
-        // 18 Nov 2026: the dashboard sells nothing and has no plan page;
-        // Manage billing is in Settings, on the web (hidden in the app).
-        error: "Your paid Sona plan still renews. Cancel it first (on speaksona.com, in your dashboard: Settings → Manage billing), then delete your account. Or email hello@speaksona.com and we'll do both.",
+        error: "An existing subscription still renews. Contact hello@speaksona.com to cancel it before deleting this account.",
       }, { status: 409 });
     }
     return NextResponse.json({ ok: false, error: "We couldn't finish deleting your account. Try again in a moment." }, { status: 503 });

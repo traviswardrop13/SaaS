@@ -2,8 +2,8 @@ import crypto from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { clinicianRole, clinicianWorkSetting, kvCmd, kvConfigured, type ClinicianRole, type ClinicianWorkSetting } from "@/lib/slpAuth";
 import {
-  grandfathered, recordActive, accessKey, planKey, teamKey, teamOfKey, parseTeamRow, dashboardPromised,
-  FREE_SELF_TERMS, FREE_DASHBOARD_TERMS, type PlanRecord,
+  grandfathered, recordActive, accessKey, planKey, teamKey, teamOfKey, parseTeamRow,
+  FREE_SELF_TERMS, type PlanRecord,
 } from "@/lib/caseload";
 import { isWorkEmail } from "@/lib/workEmail";
 
@@ -75,26 +75,11 @@ export type Clinician = {
   // "clinic trial": they bought Sona Clinic (17 Nov 2026), and "clinic
   // member" is a clinician who joined someone else's live one.
   caseload: "pro" | "pro trial" | "clinic" | "clinic trial" | "clinic member" | "paid" | "grandfathered" | "none";
-  // Their own Premium (29 Sep 2026): how it is on, if it is. Only a 24 to
-  // 29 Sep account without a work email can still be approved by hand
-  // (`canApprove`); everyone after that buys it.
+  // Historical purchase and work-email records only. All clinicians have access.
   own: "pro" | "pro trial" | "clinic" | "clinic trial" | "clinic member" | "paid" | "free" | "older plan" | "none";
   canApprove: "yes" | "no";
-  // WHO WAS PROMISED A FREE DASHBOARD: "free" for every stamp from before
-  // 12 Nov 2026 (no stamp included, lib/caseload dashboardPromised); "with a
-  // plan" for everyone else, whose dashboard comes with Sona Pro or Sona
-  // Clinic. "with a plan (13–17 Nov signup)" marks the free-dashboard signups
-  // of 13 to 17 Nov 2026, and the Pro-era accounts that opened that door
-  // then: told the dashboard was free, moved to the trial on 17 Nov 2026
-  // (SLPPRO1, Travis: "Move them to the trial").
-  dashboard: "free" | "with a plan" | "with a plan (13–17 Nov signup)";
+  dashboard: "free";
 };
-
-/** How a dashboard is open, from the account's stamp and flag alone (lib/caseload dashboardOpen). */
-function dashboardWord(a: Record<string, unknown>): Clinician["dashboard"] {
-  if (dashboardPromised(a)) return "free";
-  return a.terms === FREE_DASHBOARD_TERMS || a.freeDashboard === true ? "with a plan (13–17 Nov signup)" : "with a plan";
-}
 
 /** An Upstash HGETALL answer — a flat [field, value, …] list — as an object. */
 function hashObj(flat: unknown): Record<string, string> {
@@ -107,9 +92,9 @@ function hashObj(flat: unknown): Record<string, string> {
  * Every clinician account, however it was created. SCAN, not KEYS, so a large
  * store is walked in pages instead of blocked; capped at 5000.
  *
- * "paid" here is the plan mirrors as last written (slpplan, slpplan-self), not a fresh
- * Stripe call per clinician: this is a list of everyone, and the mirror is
- * at most ten minutes behind for anyone whose families are checking in.
+ * "paid" here is the plan mirrors as last written (slpplan, slpplan-self), separate
+ * from free access. Family sign-ins no longer refresh subscription data.
+ * Use Stripe for a current list of paying customers.
  */
 export async function readClinicians(): Promise<Clinician[]> {
   const out: Clinician[] = [];
@@ -167,7 +152,7 @@ export async function readClinicians(): Promise<Clinician[]> {
           caseload: grandfathered(a) ? "grandfathered" : proOn || clinicOn || (recordActive(plan) ? "paid" : "none"),
           own: freeSelf ? "free" : proOn || clinicOn || (recordActive(mine) ? "paid" : recordActive(plan) && plan!.addon !== true ? "older plan" : "none"),
           canApprove: earlier && !isWorkEmail(email) && access.approved !== "1" ? "yes" : "no",
-          dashboard: dashboardWord(a),
+          dashboard: "free",
         });
       } catch { /* skip */ }
     }

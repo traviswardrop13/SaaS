@@ -599,13 +599,13 @@ if (A) {
   ok("a refused send says why, in the log", /refused the sign-in email/.test(auth));
   ok("…without ever logging the key", !/console\.error[\s\S]{0,200}RESEND_API_KEY/.test(auth));
 
-  // BUYNOW1 (25 Nov 2026): /plans sends no sign-in email of its own any
-  // more (its buttons open Stripe), so the one "we emailed you" it may say is
-  // the paid return's, after Stripe brought the clinician back.
-  ok("the page never says an email went before Stripe has been paid",
-    !/Check your email|We sent a sign-in link/.test(slps) && (slps.match(/We emailed you a link to open your dashboard/g) || []).length === 1 &&
-    /\[\?&\]\(\?:paid\|bought\)=\(cs_/.test(slps),
-    "'check your email' about an email that never went is a dead end");
+  const login = read("public/slp-login.html");
+  ok("the plans page never claims to have sent an email",
+    !/Check your email|We sent a sign-in link|We emailed you/.test(slps));
+  ok("the sign-in page confirms a send only after a successful response",
+    login.includes('fetch("/api/slp/auth/request"') &&
+    login.indexOf("if(!j.sent)") > 0 && login.indexOf("SENT_TO=email") > login.indexOf("if(!j.sent)") &&
+    login.indexOf('$("sentCard").style.display="block"') > login.indexOf("SENT_TO=email"));
 }
 
 
@@ -650,36 +650,21 @@ if (A) {
 
 // ── what the clinician sees when sign-up does not go through ──
 {
-  const slps = read("public/for-slps.html");
-  // The error line sits under the button — on a laptop, the bottom edge of the
-  // window. Shown there and left there, a refused sign-up looked like a button
-  // that did nothing (23 Sep 2026, with an ad running).
-  ok("every sign-up error is brought into view as it is shown",
-    /function err\(msg\)[\s\S]{0,200}scrollIntoView/.test(slps) &&
-    !/\$\("fErr"\)\.textContent = [^"]*"[^"]/.test(slps.replace('$("fErr").textContent = "";', "")),
-    "an error below the fold is an error nobody reads");
-  // (18 Nov 2026, SLPSITE1: a failed send also forgets the plan pick first,
-  // so nothing sends the clinician to checkout from an email never sent.)
-  ok("a checkout that does not open leaves the form available to retry",
-    /busy\(false\);\s*err\(\(j && j\.error\) \|\| "Couldn't open checkout\. Try again\."\);/.test(slps));
-}
-
-// ── the clinician homepage sends an email before sign-in ──
-{
-  const slps = read("public/for-slps.html");
-  const handler = slps.slice(slps.indexOf("function go()"));
-  // The homepage at / (also /plans) emails the sign-in link as flow
-  // "trial", which grants nothing; it is the front door again (20 Nov 2026),
-  // so a sent email is the Lead.
-  // BUYNOW1 (25 Nov 2026): the email opens Stripe's checkout; the sign-in
-  // link is emailed once Stripe says it is paid (/api/slp/checkout/done).
-  ok("the plans page opens the checkout, never a sign-in email first",
-    /fetch\("\/api\/slp\/checkout"/.test(handler) && !/\/api\/slp\/auth\/request|flow: "/.test(slps) && /fetch\("\/api\/slp\/checkout\/done"/.test(handler));
-  ok("…and the Lead is sent only as the page leaves for a checkout the server opened",
-    /if \(j && j\.ok && j\.url\) \{ toStripe\(j\.url\); return; \}/.test(handler) &&
-    !/sonaTrack\(/.test(handler.slice(0, handler.indexOf("// BACK FROM STRIPE, PAID"))));
-  ok("…the clinician gets no automatic dashboard or App Store navigation",
-    !/apps\.apple\.com|APP_STORE|location\.href\s*=|CompleteRegistration/.test(handler));
+  const start = read("public/start.html");
+  const handler = start.slice(start.indexOf("function go()"));
+  const plans = read("public/for-slps.html");
+  ok("an opt-in error scrolls into view and a refused email can be retried",
+    /function err\(msg\)[\s\S]{0,200}scrollIntoView/.test(start) &&
+    /res.status === 400\) \{ busy\(false\); err\(/.test(handler));
+  ok("one Lead is sent only for an email the server accepted",
+    /if \(res.ok && j && j.ok === true && j.sent === true\) \{[\s\S]{0,200}sonaTrack\("Lead"\)/.test(handler) &&
+    (handler.match(/sonaTrack\(/g) || []).length === 1 && !/sonaTrack\("Lead"\)/.test(plans));
+  ok("the clinician homepage and plans page offer the same free access",
+    start.includes("Sona is free for SLPs.") && start.includes("unlimited family accounts") &&
+    plans.includes("Free for you and every family you work with.") && [start, plans].every(page =>
+      !/Sona Pro|start a trial|\/api\/slp\/(?:checkout|buy|plan)\b/i.test(page)));
+  ok("the plans page leads directly to a dashboard or sign-in",
+    /href="\/slps"/.test(plans) && /href="\/slp-login.html"/.test(plans));
 
   // THE WELCOME (25 Sep 2026): one email, to a parent or "other", while the
   // app is not ready; a clinician hears it in their sign-in email instead.
@@ -742,7 +727,7 @@ if (A) {
     "first_name is only ever a clinician's own name; a parent's lead carries none");
   ok("…and records the list's answer on the saved lead", /list: listRes \? \(listRes\.ok \? listRes\.detail : "refused \(" \+ listRes\.detail \+ "\)"\) : "not configured"/.test(lead));
   ok("the landing page says, in its questions, that the email goes to the list at Resend",
-    /If you start from this page: your email, kept by Sona and on our email list at Resend/.test(read("public/for-slps.html")) &&
+    /Sona keeps your email and adds it to our list at Resend/.test(read("public/for-slps.html")) &&
     /just your email, kept by Sona and on our email list at Resend/.test(read("public/parents.html")));
 
   // A parent's email used to stay on the phone; it now goes to the list, with

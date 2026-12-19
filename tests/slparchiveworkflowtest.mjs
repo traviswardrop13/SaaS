@@ -3,6 +3,18 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { chromium, ROOT, launchOpts } from "./_env.mjs";
 
+// The Swift dashboard reads the same roster. A signed-in clinician should
+// never enter a separate purchase screen in either client.
+const swift = (file) => readFileSync(ROOT + "/../native/slp-swift/SonaSLP/" + file + ".swift", "utf8");
+const model = swift("App/AppModel"), login = swift("Views/SignInView"), invite = swift("Views/AddFamilyView");
+const sources = [model, login, invite, swift("API/API"), swift("App/SonaSLPApp")].join("\n");
+assert.equal(/LockedView|\bneedPlan\b|\blocked\b|Sona Pro|api\/slp\/(checkout|plan)\b/.test(sources), false, "no native plan gate or lock screen");
+assert.match(model, /e\.status == 401 \{ phase = \.signedOut \}/, "an expired sign-in still signs out");
+assert.match(login, /Free for you and every family you work with\./);
+assert.match(invite, /free for your family.+every game/);
+assert.doesNotMatch(invite, /daily practice and free games|\["covered"\]/);
+console.log("PASS native clinician sign-in, free roster and full family access");
+
 const pageSource = readFileSync(process.env.SLP_HTML || ROOT + "/slp.html", "utf8");
 const roster = ["c1", "c2"].map((childId, i) => ({
   childId, child: i ? "BB" : "AA", age: "6", focus: "R", meta: {}, outcomes: {},
@@ -22,7 +34,8 @@ try {
       if (path === "/api/slp" && failRosterRead) return route.fulfill({ status: 503, json: { ok: false } });
       const reads = {
         "/api/slp/auth/me": { ok: true, code: "demo", email: "staff@example.invalid", name: "Demo" },
-        "/api/slp/plan": { ok: true, dashboard: { open: true } },
+        // A cached pre-migration response cannot lock an authenticated child page.
+        "/api/slp/plan": { ok: true, dashboard: { open: false } },
         "/api/slp": { ok: true, kids: roster, invites: [], configured: true },
         "/api/slp/childgames": { ok: true, games: null },
       };

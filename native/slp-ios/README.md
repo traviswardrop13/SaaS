@@ -20,21 +20,12 @@ steps. The Xcode project (`ios/`) is made on a Mac and never committed.
   - every other page goes to the dashboard (the middleware, `sona.js`, and the
     two front pages all check). `sona.js` also lets `/slps` through, because
     `/slp.html` redirects there: before 17 Nov 2026 the app reloaded forever;
-  - every price, offer, checkout and Manage billing door is hidden
-    (`[data-sells]` in `slp.html`). Sona Pro is bought on the website
-    (`/plans`, since 18 Nov 2026 never inside the dashboard, web or app); a
-    plan bought there still works in the app. Sona Clinic is hidden from sale
-    since 18 Nov 2026; were one on, its "Your clinic" page and a member's
-    clinic card would show, with no plan name, price or billing.
+  - the dashboard is free in both the app and a browser. Existing teams
+    keep the owner’s clinic page and the member’s option to leave.
 - Sign-in is the 6-digit code from the email (`/api/slp/auth/code`), because
   the emailed link opens in Safari and an app keeps its own cookies.
-- **The dashboard needs Sona Pro** (or a Sona Clinic plan, hidden from sale since 18 Nov 2026) (SLPPRO1, 17 Nov 2026,
-  Travis: "now they have to have a trial to be inside there"). An account
-  without either (and without a free dashboard promised before 12 Nov 2026)
-  sees one plain card in the app: "Your account doesn't have Sona Pro yet."
-  and what Sona Pro opens, with Sign out and Settings. No price, no trial, no
-  button or link to buy or to the website (App Store rule 3.1.1). App
-  Review's account (`SLP_REVIEW_EMAIL`) stays open.
+- Every signed-in clinician has access. Families joining through a
+  clinician’s link get every game free.
 - Settings has **Delete your account** (Apple requires it for an app that
   makes accounts). **The community, and its Block, were removed on 17 Nov
   2026**: the app has no posts people write.
@@ -73,7 +64,8 @@ steps. The Xcode project (`ios/`) is made on a Mac and never committed.
      a pick. iOS asks for the microphone once; the game listens; its ✕ (or
      Back home) returns to Session games. Nothing in the game shows a price,
      setup or Home;
-   - an account with no Sona Pro: the one plain card, no price, Sign out works;
+   - verify that a new account opens Session games before choosing a family
+     code and can still sign out or delete the account in Settings.
    - airplane mode: the "Can't reach Sona" page, and Try again works.
 
 ## App Store Connect
@@ -96,20 +88,21 @@ steps. The Xcode project (`ios/`) is made on a Mac and never committed.
 4. **Review information:** App Review cannot read an email, so give it a
    demo account:
    - in Vercel, set `SLP_REVIEW_EMAIL` (an address only you use, e.g.
-     `appreview@speaksona.com`) and `SLP_REVIEW_CODE` (6 digits). That one
-     address gets an open dashboard, so the reviewer sees a working app; the
-     server recognises it by the address, never by anything the app sends;
+     `appreview@speaksona.com`) and `SLP_REVIEW_CODE` (6 digits). The code
+     signs the reviewer in to this one address. The reviewer has the same
+     dashboard access as every other clinician.
    - in the review notes: "Sign in: type the email, tap Email me a code, then
      type the code. Email: … Code: …";
    - after approval, delete both variables (the door closes) or keep them for
      the next review.
 5. **Review notes**, to paste: "Sona for SLPs is the free companion app for
    speech-language pathologists who use Sona with families. Clinicians sign
-   in with a code sent to their email. The app sells nothing: there are no
-   purchases, prices or links to purchase. Session games picks Sona games
-   for a speech session with AI and plays them on the device, listening to the
-   child's practice words on the device only. An account needs a Sona Pro
-   subscription bought on speaksona.com; the review account below has one. Settings › Delete your account deletes the account and its data."
+   in with a code sent to their email. The dashboard is free for all
+   clinicians. Every family that joins through their clinician’s link gets
+   full access for free. Session games uses AI to suggest activities for a
+   speech session. The games listen to the child’s practice words on the
+   device only. Settings › Delete your account deletes the account and its
+   data."
 
 ## Known and left
 
@@ -118,8 +111,8 @@ steps. The Xcode project (`ios/`) is made on a Mac and never committed.
   native parts (the microphone, notifications); this one has none yet. If
   review refuses it, the usual fix is one native feature (for example, a
   notification when a child practices); that is a next step, not built.
-- A clinician whose paid plan still renews cannot delete the account until the
-  plan is cancelled (on the website: Settings › Manage billing), or by email.
-  Being on someone else's Sona Clinic plan never stops it: only a plan the
-  clinician pays for themselves does.
+- Existing subscriptions keep renewing until canceled. Clinicians with
+  their own renewing subscription can contact hello@speaksona.com to
+  cancel it before deleting their account. Clinic membership alone never
+  blocks account deletion.
 - Nothing here is Rachel's: the dashboard's words and rules are unchanged.

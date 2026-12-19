@@ -104,7 +104,7 @@ struct AddFamilyView: View {
             do {
                 let j = try await API.shared.call("api/slp/family", method: "POST", body: payload)
                 let user = j["user"] as? String ?? "", pass = j["password"] as? String ?? "", link = j["link"] as? String ?? ""
-                let msg = Self.message(user: user, pass: pass, link: link, covered: j["covered"] as? Bool == true)
+                let msg = Self.message(user: user, pass: pass, link: link)
                 made = Made(user: user, password: pass, emailed: j["emailed"] as? Bool == true, emailError: j["emailError"] as? String, message: msg)
                 await model.load()
             } catch { self.error = error.localizedDescription }
@@ -112,10 +112,8 @@ struct AddFamilyView: View {
     }
 
     /// The web's loginMsg() + famMessage(), word for word.
-    static func message(user: String, pass: String, link: String, covered: Bool) -> String {
-        let offer = covered
-            ? "It's free for your family, and Premium is included through me, so your child gets every game."
-            : "It's free for your family: daily practice and free games."
+    static func message(user: String, pass: String, link: String) -> String {
+        let offer = "It's free for your family, and Premium is included through me, so your child gets every game."
         return "Hi! Here's your login for Sona, the speech-practice app I mentioned. \(offer)\n\n1. Get Sona for iPhone or iPad:\n\(appStore)\n2. Open it and tap Log in on the first screen.\n3. Username: \(user)\n   Password: \(pass)\n\nThen say yes to sharing practice with me, and your child can start today. You can change the password in Sona's Settings.\n\nNo iPhone or iPad? Start here instead:\n\(link)"
     }
 }

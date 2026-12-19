@@ -3,8 +3,7 @@ import { linkOrigin } from "@/lib/site";
 import { readSession, liveSession, kvConfigured, sendParentInviteEmail } from "@/lib/slpAuth";
 import { rateLimit } from "@/lib/rateLimit";
 import { readAccount, normalizeInvite, createInvite, deleteInvite, cleanToken } from "@/lib/roster";
-import { covered, bumpDaily, PARENT_EMAILS_PER_DAY } from "@/lib/caseload";
-import { dashboardGate } from "@/lib/proGate";
+import { bumpDaily, PARENT_EMAILS_PER_DAY } from "@/lib/caseload";
 import { deleteLogin } from "@/lib/familyLogin";
 
 /**
@@ -51,18 +50,13 @@ function parentEmailOf(v: unknown): string | null {
   return e;
 }
 
-/** Deleting an invite works whatever the clinician pays; making one is Sona Pro's (lib/proGate). */
-async function gate(req: NextRequest, write = true): Promise<{ code: string; familyKey: string; email: string; name: string } | NextResponse> {
+async function gate(req: NextRequest): Promise<{ code: string; familyKey: string; email: string; name: string } | NextResponse> {
   const s = await liveSession(readSession(req));
   if (!s) return NextResponse.json({ ok: false, error: "sign in required" }, { status: 401 });
   const rl = await rateLimit(req, { key: "slpinvite", limit: 60, windowSec: 3600 });
   if (rl) return rl;
   if (!kvConfigured()) {
     return NextResponse.json({ ok: false, error: "no data store connected" }, { status: 503 });
-  }
-  if (write) {
-    const locked = await dashboardGate(s.email);
-    if (locked) return locked;
   }
   const { code, familyKey, name, clinic } = await readAccount(s.email);
   // No key, no link: a link without the key is an honor system, and the
@@ -123,11 +117,7 @@ export async function POST(req: NextRequest) {
     } else if (n > PARENT_EMAILS_PER_DAY) {
       emailError = "That's " + PARENT_EMAILS_PER_DAY + " emails today, the daily limit. Copy the link and send it yourself.";
     } else {
-      // The Premium line goes in only when the caseload is covered right
-      // now; if that cannot be confirmed, the email promises less, not more.
-      let isCovered = false;
-      try { isCovered = await covered(g.email); } catch { isCovered = false; }
-      const sent = await sendParentInviteEmail(parentEmail, link, g.name, isCovered);
+      const sent = await sendParentInviteEmail(parentEmail, link, g.name, true);
       emailed = sent.sent;
       if (!sent.sent) emailError = sent.error || "The email didn't go through.";
     }
@@ -137,7 +127,7 @@ export async function POST(req: NextRequest) {
 
 // DELETE { token } → { ok, removed: token }
 export async function DELETE(req: NextRequest) {
-  const g = await gate(req, false);
+  const g = await gate(req);
   if (g instanceof NextResponse) return g;
   const body = await readBody(req);
   if (!body) return NextResponse.json({ ok: false, error: "bad request" }, { status: 400 });

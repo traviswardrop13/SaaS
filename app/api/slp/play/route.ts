@@ -1,5 +1,4 @@
 import { NextRequest, NextResponse } from "next/server";
-import { dashboardGate } from "@/lib/proGate";
 import { AGE_BANDS, catalogItem, positionFits, soundOk } from "@/lib/sonaCatalog";
 import { rateLimit } from "@/lib/rateLimit";
 import { kvCmd, readSession, liveSession } from "@/lib/slpAuth";
@@ -10,9 +9,7 @@ import { kvCmd, readSession, liveSession } from "@/lib/slpAuth";
 // device, set to the child's sound, for the session.
 //
 // This route is the server's yes. It answers only a signed-in clinician
-// whose dashboard is open (Sona Pro, Sona Clinic owned or joined, or a free
-// dashboard promised before 12 Nov 2026: dashboardGate), on this site's own
-// page, for a key in Sona's catalog (lib/sonaCatalog) with a real sound, a
+// on this site's own page, for a key in Sona's catalog (lib/sonaCatalog) with a real sound, a
 // word position that fits it and an age band. The answer is the page to open and when the session ends
 // (12 hours); the dashboard writes its tab-only record (sessionStorage
 // "sona.sessplay.v1") only after this said ok, and public/sona.js (block
@@ -41,8 +38,6 @@ export async function POST(req: NextRequest) {
   const account = await kvCmd(["GET", "slpacct:" + session.email]);
   if (account === undefined) return error("Couldn't load your account. Try again shortly.", 503);
   if (!account) return error("Sign in to play.", 401);
-  const locked = await dashboardGate(session.email);
-  if (locked) return locked;
 
   const b = await req.json().catch(() => null) as Record<string, unknown> | null;
   if (!b || typeof b !== "object" || Array.isArray(b)) return error("Choose a game.", 400);

@@ -3,89 +3,17 @@ import { kvCmd } from "@/lib/slpAuth";
 import { isWorkEmail } from "@/lib/workEmail";
 
 /**
- * SONA PRO: THE ONE PLAN A CLINICIAN CAN BUY NOW (Travis, 12 Nov 2026: "i
- * needa get this setup to sell to slps ... price it between 15 and 30 a month
- * for the dashboard and unlimited accounts for clients"; he chose $19.99 a
- * month, a 14-day free trial, no cap on families, and the page findable).
+ * Therapist access is free for every account and linked family. dashboardOpen
+ * and covered check the account only. Plan and subscription helpers below
+ * describe legacy billing records, including renewals and old receipts.
+ * Never use a plan mirror to decide who can practice.
  *
- *  - "Sona Pro", $19.99 a month (`plan: slp-pro`): the dashboard, every game
- *    on the clinician's own phone or tablet, and every game for every family
- *    who joins through their link, with no cap on how many.
- *  - A 14-day free trial, card up front, once per clinician: the first Pro
- *    subscription an email ever has. Stripe charges on day 15 unless they
- *    cancel; cancelled during the trial, nothing is charged.
- *  - THE DASHBOARD IS PART OF THE PLAN, for accounts made from this build
- *    (`terms: PRO_TERMS`), and since 17 Nov 2026 for the free-dashboard
- *    signups of 13 to 17 Nov too (SLPPRO1). Every account made before 12 Nov
- *    keeps the free dashboard it was promised; see dashboardOpen(). Sona
- *    Clinic (below, 17 Nov 2026) opens it too, for the owner and every
- *    clinician who joined their team.
+ * A clinician never earns anything from a linked family.
  *
- * The two yearly plans below are RETIRED FROM SALE, not cancelled: anyone
- * holding one keeps it, renewing at the price they bought it at, and it keeps
- * covering what it covered. Only the purchase path lost them
- * (app/api/slp/plan refuses them), the same rule the family plan's monthly
- * price went by.
- *
- * THE TWO RETIRED PLANS, one on top of the other
- * (24 Sep 2026; re-priced by Travis, 29 Sep 2026; sold until 12 Nov 2026).
- *
- *  - "Sona Premium for you", $59.99 a year: every game on the clinician's
- *    own phone or tablet, reached by the single-use link /api/slp/self
- *    emails to the account's own address.
- *  - "Sona Premium for your caseload", $59.99 a year MORE: every family who
- *    joins through that clinician's link gets Premium, whether or not they
- *    say "Yes, share progress" (access and sharing are separate promises).
- *    It is an add-on. It is sold only to a clinician whose own Premium is
- *    already on ("they're going to still pay the 60 bucks for an account,
- *    and they can pay an extra 60 bucks a year for all of their caseload").
- *
- * Until 29 Sep the caseload plan was $79.99 and the clinician's own Premium
- * was free with a work email. Both of those promises are kept for the people
- * they were made to; see WHO IS COVERED.
- *
- * The clinician earns nothing on their caseload, ever (CLAUDE.md: a
- * per-family payment to a clinician is a referral fee under several state
- * practice acts), and nothing here counts families toward anything a
- * clinician is paid.
- *
- * WHO IS COVERED. Every rule is STRUCTURAL: the `terms` stamp an account was
- * made with, or a Stripe subscription. No clock to get wrong, no cut-off to
- * argue about.
- *  - NO `terms` (signed up before 24 Sep 2026). Promised "Free forever,
- *    unlimited families, for you and every kid on your caseload". Their
- *    caseload AND their own phone are covered, free, forever.
- *  - `terms: FREE_SELF_TERMS` (24 to 29 Sep 2026). Told their own Premium was
- *    free with a work email (or the founder's approval). It still is. Their
- *    caseload is the add-on, bought at today's price.
- *  - `terms: CASELOAD_TERMS` (from 29 Sep 2026). They buy Premium for
- *    themselves, then may add their caseload.
- *  - PAID CASELOAD. A live subscription stamped `plan: slp-caseload` and
- *    `slp: <email>`. One sold before 29 Sep (no `addon` stamp) was the whole
- *    $79.99 plan and has always switched on the clinician's own phone too, so
- *    it still does, at the price they subscribed at. One sold from 29 Sep
- *    carries `addon: "1"` and covers the caseload only.
- *  - PAID SELF. A live subscription stamped `plan: slp-self`.
- *  - `terms: PRO_TERMS` (from 12 Nov 2026). Nothing until they start Sona
- *    Pro or join Sona Clinic: not the dashboard, not their own phone, not
- *    their caseload.
- *  - SONA PRO. A live subscription stamped `plan: slp-pro`. Covers all three,
- *    whatever the account's stamp. A month cancelled ends at the end of the
- *    month paid for (the billing page cancels at period end), so families
- *    keep every game to then.
- *  - SONA CLINIC (17 Nov 2026). A live subscription stamped `plan:
- *    slp-clinic` and `slp: <owner>`. Covers all three for the owner AND for
- *    every clinician who joined the owner's team (clinicStatus), whatever
- *    their stamps, for as long as it is live.
- *  - `terms: FREE_DASHBOARD_TERMS` (13 to 17 Nov 2026), or a Pro-era
- *    account carrying `freeDashboard: true` (opted in then). Told the
- *    dashboard was free; since 17 Nov 2026 (SLPPRO1, "Move them to the
- *    trial") they are treated exactly as PRO_TERMS: nothing until a plan.
- * Stripe keeps a cancelled-at-period-end subscription `active` until the
- * year that was paid for runs out, so families keep Premium to the end of
- * the paid year, then drop to the free version. past_due counts too: that is
- * the card-retry grace, and a declined renewal must not knock forty families
- * off Premium the same afternoon.
+ * Historical billing distinguishes Sona Pro and Clinic from two earlier
+ * annual products. A caseload plan sold before September 29, 2026 included
+ * own-phone Premium. Later purchases separated it into slp-self and a
+ * caseload subscription marked addon: "1". Keep those records independent.
  *
  * WHERE THE PAID STATE LIVES. One mirror per plan: `slpplan:<email>` for the
  * caseload, `slpplan-self:<email>` for the clinician's own, `slpplan-pro:`
@@ -105,9 +33,7 @@ import { isWorkEmail } from "@/lib/workEmail";
  * the spots run out.
  */
 
-// SONA PRO. A monthly price, printed as it is charged: "$19.99 a month",
-// never rounded to "$20" and never divided into anything. The trial length is
-// the one number checkout, the dashboard, for-slps and the Terms all read.
+// Historical Stripe product details.
 export const PRO_CENTS = 1999;
 export const PRO_PRICE = "$19.99";
 export const PRO_PER = "a month";
@@ -191,22 +117,10 @@ export async function ensureBfCoupon(stripe: Stripe): Promise<string> {
   }
 }
 
-/**
- * Stamped on every NEW slpacct from 12 Nov 2026: the dashboard is part of a
- * plan for them (Sona Pro or Sona Clinic). Still the stamp for every new
- * account after the free dashboard was reversed (17 Nov 2026), and on
- * purpose: dashboardOpen() opens any stamp that is not this one, so a new
- * stamp would quietly hand every new account a free dashboard.
- */
+/** Existing stamps remain intact to reconcile prior purchases. */
 export const PRO_TERMS = "pro-2026-11-12";
-/**
- * Verified signups from the homepage's free-dashboard offer, 13 to 17 Nov
- * 2026. SUPERSEDED (SLPPRO1, 17 Nov 2026, Travis: "i want this to be sona pro
- * tho. this is what they access when they create a free trial", and, of these
- * accounts, "Move them to the trial"): they now need Sona Pro (or Sona
- * Clinic) like PRO_TERMS accounts, and no door makes this stamp any more.
- * Kept for the records that carry it.
- */
+/** New verified accounts have no trial, plan or billing requirement. */
+export const FREE_THERAPIST_TERMS = "free-2026-12-18";
 export const FREE_DASHBOARD_TERMS = "free-dashboard-2026-11-13";
 
 // SONA CLINIC (Travis, 17 Nov 2026: "$99 a month"; every clinician at the
@@ -227,33 +141,19 @@ export const CLINIC_NAME = "Sona Clinic";
 /** Clinicians on one Clinic plan, the owner included; invited and joined both hold a seat. "Email us to add more." */
 export const CLINIC_SEATS = 25;
 /**
- * SONA CLINIC IS HIDDEN (Travis, 18 Nov 2026: "i actually wanna get rid of
- * the 99 or hide it for now"). Hidden, not deleted: while this is false
- * nothing sells it or names it to a clinician. /api/slp/plan refuses a
- * Clinic checkout and offers none, /api/slp/team adds nobody, the Terms
- * render no Clinic paragraph, and every "comes with" line names Sona Pro
- * alone (planNames). Everything that would honour a Clinic plan (coverage,
- * the team's removals, leaving, deleting an account) stays as built, so a
- * plan that somehow exists is still kept, and removing a clinician always
- * works. Turning it on is this value and `var CLINIC_ON` in
- * public/for-slps.html (tests/shiptest.mjs pins the two equal), plus the
- * Clinic lines put back in public/privacy.html (CLAUDE.md says which).
+ * Enable team invitations only. This never changes dashboard access, family
+ * access or sales. Existing members can always leave or be removed.
  */
 export const CLINIC_ON = false;
 
 /**
- * Is Sona Clinic on sale here? The constant, or, on a developer's machine or
+ * Are new team invitations enabled? The constant, or, on a developer's machine or
  * in a test (never a production build: Vercel builds previews with
  * NODE_ENV=production too), SONA_CLINIC_FORCE=1, so the Clinic suites keep
  * exercising the dormant code. Read on every call, never cached.
  */
 export function clinicOn(): boolean {
   return CLINIC_ON || (process.env.NODE_ENV !== "production" && process.env.SONA_CLINIC_FORCE === "1");
-}
-
-/** What the dashboard "comes with", in a clinician's words: "Sona Pro", or "Sona Pro or Sona Clinic" while Clinic is on sale. */
-export function planNames(): string {
-  return clinicOn() ? PRO_NAME + " or " + CLINIC_NAME : PRO_NAME;
 }
 
 // The add-on. $59.99 / 12 = $4.9991, so "under $5 a month": never "$4.99 a
@@ -482,9 +382,7 @@ export function grandfathered(acct: unknown): boolean {
 }
 
 /**
- * Made from 12 Nov 2026 (`terms: PRO_TERMS`): the dashboard, their own phone
- * and their caseload all come with Sona Pro, and with nothing else — no
- * retired plan was ever sold to them, so none is looked for.
+ * These accounts were never sold the older plans, so skip legacy lookups.
  */
 export function proTerms(acct: unknown): boolean {
   return !!acct && typeof acct === "object" && !Array.isArray(acct) &&
@@ -631,7 +529,7 @@ export async function currentPlan(email: string, opts: PlanOpts = {}): Promise<P
 }
 
 /**
- * Covered, and why. Grandfathered first: it needs no Stripe call and it
+ * Historical caseload billing. Grandfathered first: it needs no Stripe call and it
  * cannot lapse. `acct` may be passed by a caller that already read it.
  */
 export async function planStatus(email: string, opts: PlanOpts & { acct?: Record<string, unknown> | null } = {}): Promise<PlanStatus> {
@@ -640,7 +538,7 @@ export async function planStatus(email: string, opts: PlanOpts & { acct?: Record
   if (!norm(email)) return { active: false, source: "none", periodEnd: null, cancelAtPeriodEnd: false };
   const acct = opts.acct !== undefined ? opts.acct : await readAcct(email, kv);
   if (grandfathered(acct)) return { active: true, source: "grandfathered", periodEnd: null, cancelAtPeriodEnd: false };
-  // Sona Pro first: it is the plan on sale, and it covers the caseload
+  // Check the legacy monthly subscription first,
   // whatever the account's stamp.
   const pro = await currentPlan(email, { ...opts, kv, now, kind: "pro" });
   if (recordActive(pro, now)) {
@@ -662,13 +560,13 @@ export async function planStatus(email: string, opts: PlanOpts & { acct?: Record
   return { active: false, source: "none", periodEnd: null, cancelAtPeriodEnd: false };
 }
 
-/** Is every family on this clinician's caseload covered? Grandfathered, or paid and live. */
+/** A valid account covers every family linked to it, including legacy links. */
 export async function covered(email: string, opts: PlanOpts = {}): Promise<boolean> {
-  return (await planStatus(email, opts)).active;
+  return dashboardOpen(email, opts);
 }
 
 /**
- * The clinician's OWN Premium, and why (WHO IS COVERED, above). In the order
+ * Historical own-phone billing. In the order
  * that needs the fewest questions: the account stamp, then the store, then
  * Stripe. A 24 to 29 Sep account with a work email (or an approval) never
  * costs a Stripe call; neither does a grandfathered one.
@@ -861,9 +759,8 @@ export async function clinicStatus(email: string, opts: PlanOpts = {}): Promise<
 /**
  * App Review's account (SLPAPP1): only while SLP_REVIEW_EMAIL and a six-digit
  * SLP_REVIEW_CODE are both set in Vercel, that one address. lib/slpSignIn
- * signs it in with the fixed code; here its dashboard stays open, so Apple
- * can review the clinicians' app, which sells nothing (SLPPRO1). Unset either
- * and it is an ordinary account.
+ * signs it in with the fixed code. All accounts use the same free access
+ * rules. Unset either to disable the fixed code.
  */
 export function reviewEmail(): string {
   const e = norm(process.env.SLP_REVIEW_EMAIL);
@@ -871,46 +768,11 @@ export function reviewEmail(): string {
   return /^\d{6}$/.test(code) && /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e) ? e : "";
 }
 
-/**
- * THE PROMISED FREE DASHBOARDS, by the account's stamp alone (never
- * backfilled): no `terms` (before 24 Sep 2026: "free forever"), the 24 to 29
- * Sep stamp and the 29 Sep to 12 Nov stamp. Those clinicians were told the
- * dashboard was free, and it stays free for them, forever. Nothing else is.
- */
-export function dashboardPromised(acct: unknown): boolean {
-  if (!acct || typeof acct !== "object" || Array.isArray(acct)) return false;
-  if (grandfathered(acct)) return true;
-  const t = (acct as { terms?: unknown }).terms;
-  return t === FREE_SELF_TERMS || t === CASELOAD_TERMS;
-}
-
-/**
- * IS THE DASHBOARD OPEN? Every account made before 12 Nov 2026 was told the
- * dashboard was free, and it stays free for them, forever: a clinician's
- * caseload, notes and homework are never held behind a price they were not
- * shown (dashboardPromised). Everyone else needs a plan: Sona Pro, or (17
- * Nov 2026) Sona Clinic, owned or joined (clinicStatus), each trialing,
- * active, or in the card-retry grace of past_due. That is the 12 Nov
- * accounts (`terms: PRO_TERMS`) and, since 17 Nov 2026 (SLPPRO1, Travis: "i
- * want this to be sona pro tho. this is what they access when they create a
- * free trial"), the homepage's free-dashboard signups of 13 to 17 Nov
- * (FREE_DASHBOARD_TERMS, "Move them to the trial") and any account a
- * free-dashboard link once opened (`freeDashboard: true`, no longer read).
- * One who never had Sona Pro or Sona Clinic is offered the 14-day trial
- * (proStatus).
- * A signed-in session with no account record at all is treated as new.
- * App Review's one account stays open (reviewEmail). The promised stamps
- * answer from the account alone, with no Stripe call, in that order: App
- * Review, the stamp, then Sona Pro, then Sona Clinic.
- */
+/** Billing and clinic membership never determine access to a clinician's own dashboard. */
 export async function dashboardOpen(email: string, opts: PlanOpts & { acct?: Record<string, unknown> | null } = {}): Promise<boolean> {
-  const kv = opts.kv || kvCmd;
-  const review = reviewEmail();
-  if (review && norm(email) === review) return true;
-  const acct = opts.acct !== undefined ? opts.acct : await readAcct(email, kv);
-  if (dashboardPromised(acct)) return true;
-  if ((await proStatus(email, { ...opts, kv })).active) return true;
-  return (await clinicStatus(email, { ...opts, kv })).active;
+  if (!norm(email)) return false;
+  const acct = opts.acct !== undefined ? opts.acct : await readAcct(email, opts.kv);
+  return !!acct;
 }
 
 /**

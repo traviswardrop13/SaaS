@@ -94,9 +94,6 @@
     .note a, .fine a { color:var(--accent); font-weight:600; text-decoration:none; }
     .note a:hover { text-decoration:underline; }
     .new { font-size:15px; color:var(--ink); margin-top:22px; padding-top:20px; border-top:1px solid var(--line); }
-    .new a { color:var(--accent); font-weight:650; text-decoration:none; }
-    .new a:hover { text-decoration:underline; }
-    html.slp-app .web-only { display:none !important; }
     .devbox { margin-top:14px; background:var(--butter); border:1px solid #f3e3a3; border-radius:12px; padding:11px 13px; font-size:13px; color:#6b5200; line-height:1.5; word-break:break-all; }
     .side h2 { font-size:32px; max-width:420px; }
     .side ul { list-style:none; display:grid; gap:18px; max-width:440px; }
@@ -118,8 +115,8 @@
     <div class="wrap">
       <div class="card" id="formCard">
         <img class="echo" src="/assets/crafted/echo-wave.webp" alt="" width="72" height="72"/>
-        <h1>Welcome back</h1>
-        <p class="lead">Sign in with your email. No password needed.</p>
+        <h1>Open your dashboard</h1>
+        <p class="lead">Free for you and every family you work with.</p>
 
         <label class="fl" for="email">Work email</label>
         <input id="email" type="email" inputmode="email" autocomplete="email" placeholder="you@yourclinic.org" />
@@ -127,12 +124,7 @@
         <div class="err" id="err" role="status"></div>
         <div class="devbox" id="devbox" style="display:none;"></div>
         <p class="fine">We&rsquo;ll also send occasional tips from Rachel. Unsubscribe anytime.</p>
-
-        <!-- NEW HERE (17 Nov 2026): the free trial starts on the clinician
-             homepage at /. The clinicians' app
-             sells nothing and points nowhere to buy. -->
-        <p class="new web-only">New here? <a href="/">Start your free trial →</a></p>
-        <p class="new app-only" hidden>Use the email your Sona account is under.</p>
+        <p class="new app-only" hidden>New here? Your first sign-in creates your account.</p>
       </div>
 
       <div class="card" id="sentCard" style="display:none;">
@@ -171,12 +163,20 @@
     var SEND_LABEL=APP?"Email me a code":"Send my sign-in link";
     if(APP){var ao=document.querySelector(".app-only");if(ao)ao.hidden=false;$("send").textContent=SEND_LABEL;}
     var qp=new URLSearchParams(location.search);
+    // Reuse the opt-in address once. Verification still happens in the inbox.
+    if (!APP) {
+      try {
+        var optInEmail = sessionStorage.getItem("sona.optin.email");
+        sessionStorage.removeItem("sona.optin.email");
+        if (optInEmail && !qp.has("deleted") && !qp.has("joined")) $("email").value = optInEmail;
+      } catch (e) {}
+    }
     if(qp.get("err")==="expired") $("err").textContent="That link expired — enter your email for a fresh one.";
     if(qp.get("deleted")==="1"){$("err").className="err info";$("err").textContent="Your account is deleted. Thank you for using Sona.";}
     if(qp.get("err")==="store") $("err").textContent="We couldn’t open your dashboard. Enter your email for a new link.";
     // BACK FROM A CLINIC INVITE'S JOIN BUTTON: joining signs nobody in
     // (app/api/slp/team/accept says why), so this is where they sign in.
-    if(qp.get("joined")==="team"){$("err").className="err info";$("err").textContent="You’ve joined your clinic’s Sona plan. Sign in with the email your invite went to.";}
+    if(qp.get("joined")==="team"){$("err").className="err info";$("err").textContent="You’ve joined your clinic’s Sona team. Sign in with the email your invite went to.";}
 
     function send(){
       if(window.__sonaFamilyRedirect||$("send").disabled)return;
@@ -185,10 +185,6 @@
       $("devbox").style.display="none";
       if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)){$("err").textContent="Enter a valid email.";return;}
       $("send").disabled=true;$("send").textContent="Sending…";
-      // The same door in the clinicians' app as on the web (SLPPRO1, 17 Nov
-      // 2026: the app's free-dashboard door is gone). The dashboard is Sona
-      // Pro's, and the app sells nothing: without it, the app shows its one
-      // plain card (slp.html's applock).
       var req={email:email,wantCode:true};
       fetch("/api/slp/auth/request",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(req)})
         .then(function(r){return r.json();})
@@ -226,7 +222,7 @@
       fetch("/api/slp/auth/code",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({email:SENT_TO,code:c})})
         .then(function(r){return r.json();})
         .then(function(j){
-          if(j&&j.ok){location.replace(j.fresh&&!APP?"/slp.html?start=trial":"/slp.html");return;}
+          if(j&&j.ok){location.replace("/slp.html");return;}
           $("codeGo").disabled=false;$("codeGo").textContent="Sign in";
           $("codeErr").textContent=(j&&j.error)||"That didn’t work. Try again.";
         })
