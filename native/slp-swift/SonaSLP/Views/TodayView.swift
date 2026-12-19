@@ -6,6 +6,7 @@ import SwiftUI
 struct TodayView: View {
     @Environment(AppModel.self) private var model
     @Binding var chatOpen: Bool
+    let openCreatorHub: () -> Void
     @State private var adding = false
 
     var body: some View {
@@ -15,7 +16,7 @@ struct TodayView: View {
                     Section { Label(err, systemImage: "wifi.exclamationmark").foregroundStyle(.red) }
                 }
                 if let me = model.me, let code = me.code, !code.isEmpty, me.creatorCardHidden != true {
-                    Section { CreatorInvitation(code: code).id(code) }
+                    Section { CreatorInvitation(code: code, openCreatorHub: openCreatorHub).id(code) }
                 }
                 Section { summary }
                 if model.kids.isEmpty && model.invites.isEmpty && !model.loading {
@@ -112,16 +113,17 @@ struct TodayView: View {
 private struct CreatorInvitation: View {
     @Environment(AppModel.self) private var model
     let code: String
+    let openCreatorHub: () -> Void
     @State private var busy = false
     @State private var failed = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 8) {
-                Link(destination: URL(string: "https://www.speaksona.com/creators")!) {
+                Button(action: openCreatorHub) {
                     VStack(alignment: .leading, spacing: 3) {
                         Text("Want to get paid to post about Sona?").foregroundStyle(.primary)
-                        Text("Join the Creator Program →").fontWeight(.semibold).foregroundStyle(Color.sonaTeal)
+                        Text("Open Creator Hub →").fontWeight(.semibold).foregroundStyle(Color.sonaTeal)
                     }
                     .font(.subheadline)
                     .fixedSize(horizontal: false, vertical: true)

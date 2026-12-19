@@ -122,7 +122,7 @@ await advance(3);
 assert.equal(sent.length,2);
 await advance(4);
 assert.equal(sent.at(-1).subject,creators);
-assert.match(sent.at(-1).text,/https:\/\/(?:www\.)?speaksona\.com\/creators/);
+const creatorHub = load("lib/site.ts").APP_ORIGIN + "/slps#creator";
 await advance(9);
 assert.equal(sent.length,3);
 assert.equal(due.size,0);
@@ -136,8 +136,12 @@ for (const m of sent) {
   for (const part of [m.text,m.html]) {
     assert.ok(part.includes(process.env.EMAIL_POSTAL) && part.includes("Rachel, MS, CF-SLP") && part.includes(url));
     assert.doesNotMatch(part,/NEVER|Black Friday|Sona Pro|trial|checkout/i);
-    if (m.subject === creators) assert.ok(part.includes("Get paid $2 for every 1,000 views on your Sona videos."));
-    else assert.doesNotMatch(part,/\$\d/);
+    assert.doesNotMatch(part,/\$\d/);
+    if (m.subject === creators) {
+      assert.ok(part.includes(creatorHub) && part.includes("Creator Hub"));
+      assert.match(part,/instant/i);
+      assert.doesNotMatch(part,/docs\.google\.com|within a week/i);
+    }
   }
 }
 assert.equal(new Set(sent.map(m => m.key)).size,3);

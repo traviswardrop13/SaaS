@@ -7,6 +7,7 @@ import { backfill, syncUnsubscribes } from "@/lib/contacts";
 import { runRc } from "@/lib/revenuecat";
 import { founderKey, sameSecret } from "@/lib/founder";
 import { mailConfigured } from "@/lib/mail";
+import { runCreatorTrends } from "@/lib/creatorTrends";
 
 /**
  * Daily: sends the notes RevenueCat's news has queued ("Your free days end
@@ -38,7 +39,11 @@ export async function GET(req: NextRequest) {
   const okCron = Boolean(cronSecret) && sameSecret(auth, `Bearer ${cronSecret}`);
   const okManual = founderKey(req) === null;
   if (!okCron && !okManual) return NextResponse.json({ ok: false }, { status: 401 });
+  // Start only after authentication. Research runs alongside the mail jobs
+  // so each job keeps its deadline, even if no mail account is configured.
+  const trends = runCreatorTrends(started);
   if (!configured()) {
+    await trends;
     // names only, never values: this is how a founder finds out why no
     // welcome email went out
     const missing = ["UNSUB_SECRET", "EMAIL_POSTAL"].filter((k) => !(process.env[k] || "").trim());
@@ -61,5 +66,5 @@ export async function GET(req: NextRequest) {
   let weekly: unknown = null;
   try { weekly = await runWeekly(undefined, undefined, undefined, { force: okManual && req.nextUrl.searchParams.get("weekly") === "1", deadline: started + 255000 }); } catch (e) { weekly = said(e); }
   try { older = await backfill({ deadline: started + 265000 }); } catch (e) { older = said(e); }
-  return NextResponse.json({ ok: true, ...r, rc, slp, report, weekly, list: { unsub, older } });
+  return NextResponse.json({ ok: true, ...r, rc, slp, report, weekly, list: { unsub, older }, trends: await trends });
 }

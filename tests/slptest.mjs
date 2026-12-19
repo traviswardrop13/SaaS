@@ -475,7 +475,7 @@ async function open(hash) {
     active: [...document.querySelectorAll(".page.active")].map((p) => p.id).join(),
     crumb: document.getElementById("pageCrumb").textContent,
   }));
-  ok("the menu: Session games first, then Today, Caseload and Settings", JSON.stringify(st.nav) === JSON.stringify(["play", "today", "caseload", "settings"]) && !st.plan, st.nav.join(",") + " " + st.plan);
+  ok("the menu: Session games first, then Today, Caseload, Creator Hub and Settings", JSON.stringify(st.nav) === JSON.stringify(["play", "today", "caseload", "creator", "settings"]) && !st.plan, st.nav.join(",") + " " + st.plan);
   ok("…and Your clinic waits, hidden, for a Sona Clinic owner", st.team, JSON.stringify(st));
   ok("…and a visit with no address lands on Session games", st.active === "page-play" && st.crumb === "Session games", JSON.stringify(st));
   for (const [from, to] of [["#plan", "#play"], ["#plan-day", "#play"], ["#homework-draft", "#play"], ["#community", "#today"], ["#affiliate", "#today"]]) {
@@ -702,7 +702,7 @@ async function open(hash) {
   const st = await pg.evaluate(() => ({ nav: [...document.querySelectorAll(".sidebar nav .nav-item:not([hidden])")].map((a) => a.dataset.page),
     active: [...document.querySelectorAll(".page.active")].map((p) => p.id).join(), crumb: document.getElementById("pageCrumb").textContent,
     rows: [...document.querySelectorAll("#teamList .team-row")].map((r) => r.innerText.replace(/\s+/g, " ").trim()), text: document.getElementById("page-team").innerText }));
-  ok("a Sona Clinic owner has Your clinic in the menu, before Settings, and it opens", JSON.stringify(st.nav) === JSON.stringify(["play", "today", "caseload", "team", "settings"]) && st.active === "page-team" && st.crumb === "Your clinic", JSON.stringify(st));
+  ok("a Sona Clinic owner has Your clinic in the menu, before Settings, and it opens", JSON.stringify(st.nav) === JSON.stringify(["play", "today", "caseload", "creator", "team", "settings"]) && st.active === "page-team" && st.crumb === "Your clinic", JSON.stringify(st));
   ok("…one plain row per clinician, in the server's order: the owner (You), then by name, an invite last",
     st.rows.length === 3 && /^Rachel K You 6 children · 3 practiced in the last 7 days$/.test(st.rows[0]) && /^Ann Baker 2 children · 1 practiced in the last 7 days Remove$/.test(st.rows[1]) &&
     /^new@brightsteps\.example Invited Resend Remove$/.test(st.rows[2]), JSON.stringify(st.rows));

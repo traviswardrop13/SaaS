@@ -110,6 +110,10 @@ function kvExec(cmd) {
       if (/^-- rl:incr\n/.test(script) || /local n = redis.call\('INCR', KEYS\[1\]\)/.test(script)) {
         const k = keys[0], v = Number(KV.K.get(k) || 0) + 1; KV.K.set(k, String(v)); if (!KV.TTL.has(k)) KV.TTL.set(k, Number(argv[0] || 60)); return v;
       }
+      if (script.startsWith("-- creator-video:delete")) {
+        if (KV.K.has("creator:approved:" + keys[1].split(":by:")[1])) throw new Error("revoke before removing proof");
+        return kvExec(["DEL",keys[1]]) >= 0 ? 1 : 0;
+      }
       if (script.startsWith("-- slpdelete:community")) return scrubCommunity(keys, argv[0]);
       if (/ZREVRANGEBYSCORE/.test(script)) {
         const z = [...(KV.Z.get(keys[0]) || new Map())].sort((a, b) => b[1] - a[1]).slice(0, Number(argv[1]));
@@ -382,10 +386,15 @@ if (A && SI && R.request && R.code) {
   RENEWS.add(RACH);
   r = await call(R.account, "DELETE", "/api/slp/account", { as: RACH, iat: oldIat, body: { confirm: RACH } });
   ok("a paid plan that still renews blocks it, says how to cancel, and deletes nothing", r.status === 409 && r.json.renews === true && /Contact hello@speaksona\.com to cancel it/.test(r.json.error) && !!acctOf(RACH) && KV.H.get("slp:" + code)?.has("kid1") && KV.K.get("slpcode:" + code) === RACH, r);
+  KV.K.set("creator:approved:" + RACH, new Date().toISOString());
+  hash("creator:members").set(RACH, "{}");
+  hash("{creator-videos}:by:" + RACH).set("pending", "{}");
   RENEWS.delete(RACH); CANCELLED.add(RACH);
   r = await call(R.account, "DELETE", "/api/slp/account", { as: RACH, iat: oldIat, body: { confirm: " " + RACH.toUpperCase() + " " } });
   CANCELLED.delete(RACH);
   ok("a plan already cancelled (running out its paid month) does not; the typed email forgives case and spaces", r.status === 200 && r.json.deleted === true, r);
+  ok("deletion removes creator access, application and personal video index",
+    !KV.K.has("creator:approved:" + RACH) && !hash("creator:members").has(RACH) && !hash("{creator-videos}:by:" + RACH).size);
   ok("…the answer signs this screen out", /slp_session=;[^]*Max-Age=0/.test(r.cookie), r.cookie);
   const gone = ["slpacct:" + RACH, "slp:" + code, "slp:RACHEL-K4", "hw:" + code, "slpmeta:" + code, "slpgone:" + code, "inv:" + code, "inv:" + code + ":TOKENAAAAAA2",
     "invclaim:" + code + ":TOKENAAAAAA2", "famlogins:" + code, "famlogin:comet1234", "famloginfail:comet1234", "slpredeem:" + code, "slpredeem-owner:" + RACH,

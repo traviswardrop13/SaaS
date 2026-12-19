@@ -34,30 +34,38 @@ struct RootView: View {
         case .signedOut:
             SignInView()
         case .needsProfile:
-            ProfileSetupView()
+            ProfileSetupView().id(model.me?.email)
         case .ready:
-            MainTabs()
+            MainTabs().id(model.me?.email)
         }
     }
 }
 
 struct MainTabs: View {
+    private enum Tab { case today, caseload, creator, settings }
+    @State private var selection = Tab.today
     @State private var chatOpen = false
 
     var body: some View {
-        TabView {
-            TodayView(chatOpen: $chatOpen)
+        TabView(selection: $selection) {
+            TodayView(chatOpen: $chatOpen) { selection = .creator }
                 .tabItem { Label("Today", systemImage: "calendar") }
+                .tag(Tab.today)
             CaseloadView(chatOpen: $chatOpen)
                 .tabItem { Label("Caseload", systemImage: "person.2") }
+                .tag(Tab.caseload)
+            CreatorHubView()
+                .tabItem { Label("Creator Hub", systemImage: "video") }
+                .tag(Tab.creator)
             SettingsView(chatOpen: $chatOpen)
                 .tabItem { Label("Settings", systemImage: "gearshape") }
+                .tag(Tab.settings)
         }
         .sheet(isPresented: $chatOpen) { ChatView() }
     }
 }
 
-/// The message-us button every screen carries in its top bar.
+/// The native tabs share this button. Creator Hub uses the dashboard chat.
 struct ChatButton: View {
     @Binding var open: Bool
     var body: some View {

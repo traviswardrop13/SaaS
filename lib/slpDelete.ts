@@ -6,6 +6,8 @@ import { gamesKey } from "@/lib/childGames";
 import { loginKey, loginIndexKey, failKey, readLoginIndex } from "@/lib/familyLogin";
 import { currentPlan, recordActive, planKey, accessKey, teamKey, teamOfKey, parseTeamRow, StoreUnavailable, type PlanKind } from "@/lib/caseload";
 import { signInCodeKey, signInTryKey } from "@/lib/slpSignIn";
+import { approvalKey, membersKey, removedKey } from "@/lib/creatorAccess";
+import { deleteCreatorVideos } from "@/lib/creatorVideos";
 import { markUnsubscribed } from "@/lib/contacts";
 
 /**
@@ -29,6 +31,8 @@ import { markUnsubscribed } from "@/lib/contacts";
  *    holds a ticket for that code and syncs after every practice; a freed
  *    code claimed by someone else would receive those children's practice.
  *    /api/pilot drops a sync to a deleted code, so nothing comes back.
+ *  - Approved and paid creator records for bookkeeping and hashed first-post
+ *    and video IDs to prevent duplicate payments. No links or screenshots.
  *  - Stripe's own records (receipts and tax). Sona keeps no card.
  *  - The families' own phones, untouched: their Sona keeps working, and the
  *    Premium a clinician's plan gave them ends with the account.
@@ -173,11 +177,16 @@ export async function deleteClinicianAccount(
     "slpredeem-owner:" + email, "slp-feedback:" + email, "slprl:" + email,
     signInCodeKey(email), signInTryKey(email),
   ]);
-  // The account last: anything above that failed can be tried again.
-  if (typeof (await kv(["DEL", "slpacct:" + email])) !== "number") return { ok: false, why: "store" };
-  // Every session issued until now is over (lib/slpAuth liveSession). A new
-  // sign-in later makes a new account, under a new code.
-  await kv(["SET", "slpsessfrom:" + email, String(now + 1)]);
+  // End existing sessions before removing the grant. A concurrent Apply
+  // checks this timestamp and a concurrent submission checks the grant.
+  if (await kv(["SET", "slpsessfrom:" + email, String(now + 1)]) !== "OK") return { ok: false, why: "store" };
+  if (typeof (await kv(["DEL", approvalKey(email)])) !== "number") return { ok: false, why: "store" };
+  const member = await kv(["HGET", membersKey, email]);
+  if (member === undefined) return { ok: false, why: "store" };
+  if (member !== null && !await deleteCreatorVideos(email, kv)) return { ok: false, why: "store" };
+  if (typeof (await kv(["HDEL", membersKey, email])) !== "number") return { ok: false, why: "store" };
+  // Delete the account last so an interrupted cleanup can be retried.
+  if (typeof (await kv(["DEL", "slpacct:" + email, removedKey(email)])) !== "number") return { ok: false, why: "store" };
   try { await kv(["SADD", "email:unsub", email]); } catch { /* best effort */ }
   try { await (opts.unsubscribe || markUnsubscribed)(email); } catch { /* the daily run reconciles */ }
   return { ok: true };
