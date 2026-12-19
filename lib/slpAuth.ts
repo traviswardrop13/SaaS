@@ -279,9 +279,9 @@ export async function liveSession(s: Session | null): Promise<Session | null> {
  * bounds abuse is the redeem endpoint's per-IP limit and per-code cap, not a
  * short expiry that would silently stop a real child's data.
  */
-export type Ticket = { t: "enrol"; code: string; exp: number; cid?: string; self?: 1 };
+export type Ticket = { t: "enrol"; code: string; exp: number; cid?: string; self?: 1; personal?: 1 };
 
-export function signTicket(code: string, ttlDays = 400, childId = "", opts: { self?: boolean } = {}): string {
+export function signTicket(code: string, ttlDays = 400, childId = "", opts: { self?: boolean; personal?: boolean } = {}): string {
   requireAuthSecret();
   const payload: Ticket = { t: "enrol", code: String(code || "").toLowerCase(), exp: Date.now() + ttlDays * 86400000 };
   // Bind the ticket to ONE child where we know which one. A ticket proves the
@@ -291,13 +291,16 @@ export function signTicket(code: string, ttlDays = 400, childId = "", opts: { se
   // tickets carry no cid and stay valid; readTicket() reports what it has and
   // the caller decides. See app/api/homework.
   if (childId) payload.cid = String(childId).slice(0, 60);
-  // THE CLINICIAN'S OWN PHONE (24 Sep 2026). Minted only when redeem consumed
-  // a single-use link that was emailed to the clinician's ACCOUNT address
+  // THE CLINICIAN'S OWN PHONE. A personal login proves access directly.
+  // Older devices use a single-use link emailed to the clinician's address
   // (/api/slp/self), so it proves the inbox, not just the code. It is signed
   // into the ticket rather than stored beside it, so /api/slp/covered can
   // read it from the ticket alone; tickets without it are family tickets,
   // which is every ticket minted before this existed.
-  if (opts.self) payload.self = 1;
+  if (opts.self || opts.personal) payload.self = 1;
+  // Keep the shape the shipped phone reads, with a separate signed scope.
+  // A personal login grants app access, never a family’s roster privileges.
+  if (opts.personal) payload.personal = 1;
   const body = Buffer.from(JSON.stringify(payload)).toString("base64url");
   const sig = crypto.createHmac("sha256", SECRET()).update(body).digest("base64url");
   return body + "." + sig;
@@ -316,7 +319,7 @@ export function signTicket(code: string, ttlDays = 400, childId = "", opts: { se
  * never be told they were covered and a cancelled one's never told they
  * were not. Every route that WRITES (pilot, homework, claim) keeps the expiry.
  */
-export function readTicket(token: string | undefined | null, code: string, opts: { ignoreExpiry?: boolean } = {}): Ticket | null {
+export function readTicket(token: string | undefined | null, code: string, opts: { ignoreExpiry?: boolean; allowPersonal?: boolean } = {}): Ticket | null {
   if (!authSecretOk()) return null;
   if (!token || token.indexOf(".") < 0) return null;
   const [body, sig] = token.split(".");
@@ -325,6 +328,7 @@ export function readTicket(token: string | undefined | null, code: string, opts:
   try {
     const t = JSON.parse(Buffer.from(body, "base64url").toString()) as Ticket;
     if (t.t !== "enrol") return null;                        // not a session cookie
+    if (t.personal !== undefined && (!opts.allowPersonal || t.personal !== 1 || t.self !== 1)) return null;
     if (!t.exp || (!opts.ignoreExpiry && Date.now() > t.exp)) return null;
     if (!safeEqualStr(String(t.code || ""), String(code || "").toLowerCase())) return null;
     return t;

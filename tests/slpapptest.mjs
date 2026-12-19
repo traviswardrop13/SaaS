@@ -111,8 +111,9 @@ function kvExec(cmd) {
         const k = keys[0], v = Number(KV.K.get(k) || 0) + 1; KV.K.set(k, String(v)); if (!KV.TTL.has(k)) KV.TTL.set(k, Number(argv[0] || 60)); return v;
       }
       if (script.startsWith("-- slpdelete:finish")) {
-        const [ledger, index, proof, account, session, members, approval, removed] = keys;
-        const [email, from, previous] = argv;
+        const [ledger, index, proof, account, session, members, approval, removed, personal, login, reverse, fail] = keys;
+        const [email, from, previous, user, priorLogin] = argv;
+        if ((KV.K.get(personal) ?? "") !== user || (login && KV.K.get(login) !== priorLogin)) return 0;
         if ((KV.K.get(account) ?? "") !== previous) return 0;
         if (kvExec(["HEXISTS", members, email])) {
           // These fixtures have only pending posts. creatorledgertest covers paid records.
@@ -125,7 +126,11 @@ function kvExec(cmd) {
           kvExec(["HDEL", members, email]);
         }
         kvExec(["SET", session, from]);
-        kvExec(["DEL", account, approval, removed]);
+        if (login) {
+          if (KV.K.get(reverse) === user) del(reverse);
+          del(login); del(fail);
+        }
+        kvExec(["DEL", account, approval, removed, personal]);
         return 1;
       }
       if (script.startsWith("-- slpdelete:community")) return scrubCommunity(keys, argv[0]);
@@ -456,6 +461,12 @@ if (A && SI && R.request && R.code) {
     // a MEMBER deleting their account leaves the owner's team; the owner's team stays
     const BOSS = "boss@elsewhere.example", MIA = "mia@elsewhere.example";
     KV.K.set("slpacct:" + MIA, JSON.stringify({ email: MIA, name: "Mia", code: "", terms: "pro-2026-11-12", createdAt: iso() }));
+    const user = "slporca1234", personalCode = "sp0123456789abcdef0001";
+    const personalKeys = ["slppersonal:" + MIA, "slppersonalcode:" + personalCode, "famlogin:" + user, "famloginfail:" + user];
+    KV.K.set(personalKeys[0], user);
+    KV.K.set(personalKeys[1], user);
+    KV.K.set(personalKeys[2], JSON.stringify({ v: 1, personal: true, user, owner: MIA, code: personalCode, cid: "", inv: "" }));
+    KV.K.set(personalKeys[3], "2");
     hash("slpteam:" + BOSS).set(MIA, JSON.stringify({ state: "active", addedAt: iso(), acceptedAt: iso() }));
     hash("slpteam:" + BOSS).set("moved@elsewhere.example", JSON.stringify({ state: "active", addedAt: iso(), acceptedAt: iso() }));
     KV.K.set("slpteam-of:" + MIA, BOSS);
@@ -464,6 +475,7 @@ if (A && SI && R.request && R.code) {
     CLINIC_RENEWS.delete(BOSS);
     ok("a member's delete is never blocked by the owner's renewing plan, and takes them off that team; the owner's team stays",
       r.status === 200 && !acctOf(MIA) && !KV.H.get("slpteam:" + BOSS).has(MIA) && KV.H.get("slpteam:" + BOSS).has("moved@elsewhere.example") && !KV.K.has("slpteam-of:" + MIA), r);
+    ok("a clinician with no caseload loses their personal app login on account deletion", personalKeys.every(key => !KV.K.has(key)));
   }
   ok("every session from before the delete is over", (await A.liveSession({ email: RACH, iat: oldIat, exp: Date.now() + 9e5 })) === null && (await A.liveSession({ email: OTHER, iat: oldIat, exp: Date.now() + 9e5 })) !== null);
   ok("the address leaves Sona's email list", KV.S.get("email:unsub")?.has(RACH));

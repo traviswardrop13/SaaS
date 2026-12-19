@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { kvCmd, kvConfigured, readTicket, signTicket, authSecretOk } from "@/lib/slpAuth";
 import { rateLimit } from "@/lib/rateLimit";
+import { personalLoginActive } from "@/lib/slpPersonalLogin";
 import { covered, StoreUnavailable } from "@/lib/caseload";
 
 /**
@@ -55,8 +56,18 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ ok: false, error: "Bad request." }, { status: 400 });
   }
   const code = norm(String(body.code || ""));
-  const t = code ? readTicket(String(body.ticket || ""), code, { ignoreExpiry: true }) : null;
+  const t = code ? readTicket(String(body.ticket || ""), code, { ignoreExpiry: true, allowPersonal: true }) : null;
   if (!t) return NextResponse.json({ ok: false }, { status: 401, headers: NO_STORE });
+
+  if (t.personal === 1) {
+    // Never resolve a personal ID through a caseload, even if the two match.
+    try {
+      if (!await personalLoginActive(code)) return NextResponse.json({ ok: true, covered: false }, { headers: NO_STORE });
+      const renew = t.exp - Date.now() < RENEW_DAYS * 86400000;
+      const ticket = renew ? signTicket(t.code, TICKET_DAYS, t.cid || "", { personal: true }) : undefined;
+      return NextResponse.json({ ok: true, covered: true, ticket }, { headers: NO_STORE });
+    } catch { return unavailable(); }
+  }
 
   const owner = await kvCmd(["GET", "slpcode:" + code]);
   if (owner === undefined) return unavailable();

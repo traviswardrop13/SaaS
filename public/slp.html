@@ -444,6 +444,40 @@
     .acts-head h2 { font-size:16px; font-weight:600; }
     .acts-head .spacer { flex:1; }
 
+    /* A personal sign-in belongs to the therapist, separate from Add a family. */
+    #appLoginDialog { width:min(424px,calc(100% - 24px)); max-height:calc(100% - 24px); border-radius:22px; }
+    #appLoginDialog::backdrop { background:rgba(22,30,44,.5); }
+    #appLoginDialog .fam-body { padding:0 24px 20px; }
+    .personal-head { display:flex; align-items:center; gap:12px; padding:22px 20px 16px; }
+    .personal-head h2 { flex:1; font:700 25px/1.08 var(--display); letter-spacing:-.015em; }
+    .personal-head img { width:56px; height:56px; object-fit:contain; }
+    #appLoginDialog p { margin:0; font-size:15px; line-height:1.42; color:var(--muted); }
+    .personal-credentials { margin:16px 0 10px; padding:0 14px; border-radius:15px; background:var(--accent-bg); }
+    .personal-field { display:flex; align-items:center; gap:8px; padding:12px 0; }
+    .personal-field + .personal-field { border-top:1px solid var(--teal-line); }
+    .personal-field div { flex:1; min-width:0; }
+    .personal-field small { display:block; color:var(--accent-d); font-size:13px; font-weight:600; }
+    .personal-field b { display:block; font:600 18px/1.45 ui-monospace,Menlo,monospace; overflow-wrap:anywhere; user-select:all; }
+    .personal-field button, #myAppReset, #myAppDone { padding:8px; cursor:pointer; border:0; background:none; color:var(--accent-d); font:600 14px var(--font); min-height:42px; }
+    #appLoginDialog #myAppTip { font-size:13px; }
+    #appLoginDialog #myAppHow { margin:16px 0; color:var(--ink); }
+    #appLoginDialog #myAppError { color:var(--danger); }
+    #myAppDownload, #myAppDone { width:100%; min-height:46px; }
+    #myAppDownload { text-decoration:none; }
+    #myAppReset { text-decoration:underline; padding-left:0; }
+    @media (max-width:768px) { .app-actions #myAppOpen { flex:1 1 0; min-width:0; } }
+    @media (max-width:370px), (max-height:670px) {
+      .personal-head { padding:12px 12px 10px; gap:8px; }
+      .personal-head h2 { font-size:21px; }
+      .personal-head img { width:42px; height:42px; }
+      #appLoginDialog .fam-body { padding:0 16px 8px; }
+      #appLoginDialog p { font-size:14px; }
+      .personal-field { padding:7px 0; }
+      .personal-field b { font-size:16px; }
+      #appLoginDialog #myAppHow { margin:12px 0; }
+    }
+    @media print { #appLoginDialog { display:none !important; } }
+
     /* ── Add a family (SLPCLEAN1) ────────────────── */
     .fam-dialog { border:0; border-radius:14px; padding:0; width:min(520px, calc(100% - 32px)); max-height:calc(100% - 32px); color:var(--ink); box-shadow:0 20px 50px rgba(17,24,39,.18); margin:auto; }
     .fam-dialog::backdrop { background:rgba(17,24,39,.35); }
@@ -784,6 +818,7 @@
     <div class="workspace-bar">
       <div class="crumb">Workspace <span aria-hidden="true">/</span> <b id="pageCrumb">Session games</b></div>
       <div class="app-actions">
+        <button class="btn ghost app-download" id="myAppOpen" type="button" aria-haspopup="dialog" hidden><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="2" width="12" height="20" rx="3"/><path d="M10 18h4"/></svg><span>My app login<small>iPhone &amp; iPad</small></span></button>
         <a class="btn ghost app-download" id="downloadApp" href="https://apps.apple.com/us/app/sona-speech/id6785755867" target="_blank" rel="noopener noreferrer"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="2" width="12" height="20" rx="3"/><path d="M10 18h4M12 6v8m-3-3 3 3 3-3"/></svg><span>Download the app<small>iPhone &amp; iPad</small></span></a>
         <button class="btn" id="addFamilyTop" type="button" aria-haspopup="dialog"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span>Add a family</span></button>
       </div>
@@ -1278,6 +1313,34 @@
         <textarea class="fam-msg" id="famMsg" readonly></textarea>
         <div class="fam-actions"><button class="btn" id="famCopy" type="button">Copy message</button><a class="btn ghost" id="famText" hidden>Text it</a><button class="btn ghost" id="famAnother" type="button">Add another family</button></div>
       </div>
+    </div>
+  </dialog>
+
+  <dialog class="fam-dialog ph-no-capture" id="appLoginDialog" aria-labelledby="myAppTitle" aria-describedby="myAppIntro">
+    <div class="personal-head">
+      <img src="/assets/crafted/echo-wave.webp" alt="" width="56" height="56"/>
+      <h2 id="myAppTitle">Your app login</h2>
+      <button class="fam-close" type="button" id="myAppClose" aria-label="Close app login">×</button>
+    </div>
+    <div class="fam-body">
+      <p id="myAppIntro">Use this login on your own iPhone or iPad. Families get separate logins.</p>
+      <p id="myAppBusy" role="status" hidden>Getting your login ready…</p>
+      <p id="myAppError" role="alert" hidden></p>
+      <a class="btn" id="myAppSignIn" href="/slp-login" hidden>Sign in again</a>
+      <button id="myAppRetry" type="button" class="btn ghost" hidden>Try again</button>
+      <div id="myAppDetails" hidden>
+        <div class="personal-credentials">
+          <div class="personal-field"><div><small>Username</small><b id="myAppUser"></b></div>
+            <button type="button" id="myAppCopyUser" aria-label="Copy username">Copy</button></div>
+          <div class="personal-field" id="myAppPassRow"><div><small>Password</small><b id="myAppPass"></b></div>
+            <button type="button" id="myAppCopyPass" aria-label="Copy password">Copy</button></div>
+        </div>
+        <p id="myAppTip"></p>
+        <button id="myAppReset" type="button" hidden>Get a new password</button>
+        <p id="myAppHow">Open Sona and tap <strong>Log in</strong>. Enter your details. If asked to share progress, choose <strong>No thanks — just use Sona</strong>.</p>
+        <a class="btn" id="myAppDownload" target="_blank" rel="noopener noreferrer">Download Sona</a>
+      </div>
+      <button type="button" id="myAppDone">Go to dashboard</button>
     </div>
   </dialog>
 
@@ -2279,6 +2342,82 @@
       });
     }
     var APP_STORE_URL="https://apps.apple.com/us/app/sona-speech/id6785755867";
+    // Only a verified dashboard can reach this flow. The server supplies
+    // the password once. Never put it in account, browser storage or a URL.
+    var appLoginBusy=false;
+    var appLoginDialog=$("appLoginDialog");
+    $("myAppDownload").href=APP_STORE_URL;
+    function clearAppPassword(){
+      $("myAppPass").textContent="";
+      $("myAppPassRow").hidden=true;
+    }
+    function closeAppLogin(){
+      clearAppPassword();
+      appLoginDialog.close();
+    }
+    appLoginDialog.addEventListener("close",clearAppPassword);
+    window.addEventListener("pagehide",function(){if(appLoginDialog.open)closeAppLogin();});
+    $("myAppClose").onclick=$("myAppDone").onclick=closeAppLogin;
+    function showAppLogin(password){
+      clearAppPassword();
+      $("myAppUser").textContent=account.appLogin;
+      $("myAppPass").textContent=password||"";
+      $("myAppPassRow").hidden=!password;
+      $("myAppReset").hidden=!!password;
+      $("myAppTip").textContent=password?"Save this password now. It’s shown only once.":"Use the password you saved, or get a new one here.";
+      $("myAppDetails").hidden=false;
+      $("myAppCopyUser").textContent=$("myAppCopyPass").textContent="Copy";
+    }
+    function requestAppLogin(reset){
+      if(!account||appLoginBusy)return;
+      var payload={action:reset?"reset":"ensure",email:account.email};
+      if(reset)payload.user=account.appLogin;
+      appLoginBusy=true;
+      $("myAppSignIn").hidden=$("myAppRetry").hidden=$("myAppDetails").hidden=$("myAppError").hidden=true;
+      $("myAppBusy").hidden=false;
+      accountPost("/api/slp/personal-login",payload).then(function(res){
+        var j=res.j;
+        if(res.status===401||res.status===409){
+          appLoginBusy=false;
+          $("myAppBusy").hidden=true;
+          $("myAppError").textContent=res.status===401?"Sign in again to get your app login.":"Your account changed. Refresh your dashboard.";
+          $("myAppError").hidden=false;
+          $("myAppSignIn").hidden=res.status!==401;
+          return;
+        }
+        if(!j.ok||!j.user)throw new Error();
+        appLoginBusy=false;
+        $("myAppBusy").hidden=true;
+        account.appLogin=j.user;
+        if(appLoginDialog.open)showAppLogin(j.password);
+      }).catch(function(){
+        appLoginBusy=false;
+        $("myAppBusy").hidden=true;
+        $("myAppError").textContent="We couldn’t load your app login. Try again or reopen My app login from the dashboard.";
+        $("myAppRetry").hidden=$("myAppError").hidden=false;
+      });
+    }
+    function openAppLogin(){
+      if(!account||appLoginDialog.open)return;
+      $("myAppSignIn").hidden=$("myAppError").hidden=$("myAppDetails").hidden=$("myAppRetry").hidden=true;
+      appLoginDialog.showModal();
+      if(appLoginBusy)return;
+      if(account.appLogin)showAppLogin("");
+      else requestAppLogin(false);
+    }
+    function setupAppLogin(){
+      if(!account||!account.email||account.appLogin===undefined)return;
+      $("downloadApp").hidden=true;
+      $("myAppOpen").hidden=false;
+      if(!account.appLogin)openAppLogin();
+    }
+    $("myAppOpen").onclick=openAppLogin;
+    $("myAppRetry").onclick=function(){requestAppLogin(false);};
+    $("myAppReset").onclick=function(){
+      if(confirm("Replace your Sona app password? Your current password will stop working."))requestAppLogin(true);
+    };
+    $("myAppCopyUser").onclick=function(){copy($("myAppUser").textContent,this);};
+    $("myAppCopyPass").onclick=function(){copy($("myAppPass").textContent,this);};
     function familyOffer(){ return "It's free for your family, and Premium is included through me, so your child gets every game."; }
     function inviteMsg(child,link){ return "Hi! Here's your child's Sona link — the speech-practice app I mentioned. "+familyOffer()+" Open it on the phone your child will use, say yes to sharing practice with me, and they can start today. It listens and gives feedback as they play, and I'll see the practice add up on my end.\n\nYour family invite (start here):\n"+link+"\n\nDownload for iPhone or iPad:\n"+APP_STORE_URL; }
     /* ── Family logins (14 Nov 2026) ──────────────── */
@@ -2532,7 +2671,8 @@
     }
     function paintSelf(){
       var on=PLAN&&PLAN.self&&PLAN.self.active;
-      $("premiumSelf").hidden=!on;
+      // The older email link is unnecessary once the dashboard issues a login.
+      $("premiumSelf").hidden=!on||!!(account&&account.appLogin!==undefined);
       if(!on)return;
       $("selfEmail").textContent=(account&&account.email)||"your account email";
       $("selfNeedLink").hidden=!!code;
@@ -3086,6 +3226,7 @@
         loadPlan();
         $("sidebarName").textContent=(account&&account.name)||code||"";
         $("accountAvatar").textContent=((account.name||"S").split(/\s+/).map(function(n){return n.charAt(0);}).slice(0,2).join("")).toUpperCase();
+        setupAppLogin();
         if(!code){$("loadingState").hidden=true;$("loadError").hidden=true;route();return;}
         loadAll(function(){route();});
       }).catch(function(){$("loadingState").hidden=true;$("loadError").hidden=false;$("loadErrorText").textContent="Couldn't connect to your workspace. Try again.";});

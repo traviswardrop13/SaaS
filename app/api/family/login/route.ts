@@ -3,6 +3,7 @@ import { rateLimit } from "@/lib/rateLimit";
 import { kvCmd, kvConfigured, signTicket } from "@/lib/slpAuth";
 import { verifyLogin, markUsed, inviteForLogin } from "@/lib/familyLogin";
 import { countSignup, CAPPED_LOGIN_ERROR } from "@/lib/signups";
+import { personalLoginActive } from "@/lib/slpPersonalLogin";
 import { cleanChildId } from "@/lib/roster";
 
 /**
@@ -56,6 +57,21 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ ok: true, valid: false });
   }
   const rec = v.rec;
+  if (rec.personal) {
+    // The shipped iPhone app uses the Log in form for both audiences. A
+    // clinician's own account never consumes or redeems a family invitation.
+    try {
+      if (!childId || !await personalLoginActive(rec.code, rec.user)) {
+        return NextResponse.json({ ok: true, valid: false });
+      }
+      if (!await markUsed(rec)) {
+        return NextResponse.json({ ok: false, error: "Try again with your current app login." }, { status: 503 });
+      }
+      return personalAccess(rec.user, rec.code, childId);
+    } catch {
+      return NextResponse.json({ ok: false, error: "Couldn't open your app login. Try again." }, { status: 503 });
+    }
+  }
 
   // The clinician behind the login still holds this code. An account that is
   // gone takes its logins with it.
@@ -94,4 +110,11 @@ export async function POST(req: NextRequest) {
     ticket: signTicket(rec.code, 400, childId),
     inv,
   });
+}
+
+function personalAccess(user: string, code: string, childId: string) {
+  return NextResponse.json({
+    ok: true, valid: true, user, code: code.toUpperCase(), name: "Sona", inv: "",
+    personal: true, ticket: signTicket(code, 400, childId, { personal: true }),
+  }, { headers: { "Cache-Control": "no-store" } });
 }

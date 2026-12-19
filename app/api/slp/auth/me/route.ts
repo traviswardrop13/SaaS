@@ -21,9 +21,13 @@ export async function GET(req: NextRequest) {
     acct = null;
   }
   const code = (acct && (acct.code as string)) || "";
+  // A read never makes a password. Only the verified dashboard can request
+  // initial issuance or an explicit reset through the separate POST.
+  const user = acct ? await kvCmd(["GET", "slppersonal:" + s.email]) : undefined;
   return NextResponse.json({
     ok: true,
     email: s.email,
+    appLogin: typeof user === "string" ? user : user === null ? null : undefined,
     code,
     familyKey: (acct && (acct.familyKey as string)) || "",
     name: (acct && (acct.name as string)) || "",
