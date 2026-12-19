@@ -95,6 +95,10 @@ for (const body of ["bad json", {}, { answers: ["4"] }, { answers: ["  ", "Q", "
 ]) assert.equal((await request(body)).status, 400);
 assert.equal((await request("x".repeat(10000))).status, 413);
 for (const natural of [
+  ["Mostly preschoolers", "", "", ""],
+  ["Mainly toddlers.", "Parents ask how to start.", "", ""],
+  ["mostly kindergarteners", "How do we practice?", "R", ""],
+  ["Elementary schoolers", "", "", ""],
   ["Preschool", "How do we practice?", "TH", "A little boy used his new word."],
   ["Early Elementary", "Where to start?", "SH", ""],
   ["4-6", "How do I help my child say R?", "Vocalic R", "A little girl said I was funny."],
@@ -120,6 +124,16 @@ for (const name of [
 }
 assert.equal((await request({ answers: ["4", "Nina", "", "Jones"] })).status, 400);
 assert.equal((await request({ answers: ["4", "nina", "", "jones"] })).status, 400);
+for (const test of [
+  ["Mostly Nina", "", "", ""],
+  ["mostly smith", "", "", ""],
+  ["Mostly preschoolers, including Ava Jones", "", "", ""],
+  ["Mostly preschoolers. Child named nina", "", "", ""],
+  ["Mostly preschoolers 208-555-0144", "", "", ""],
+  ["Mostly preschoolers", "nina", "", "jones"],
+  ["Mostly preschoolers", "", "", "student@example.test"],
+  ["nina", "jones", "", ""],
+]) assert.equal((await request({ answers: test })).status, 400);
 delete env.ANTHROPIC_API_KEY;
 assert.equal((await request()).status, 503);
 assert.equal(commands.length, 0);
@@ -148,6 +162,9 @@ session = { ...creator, email: "second@example.test" };
 const optional = ["Preschool", "", "", ""];
 assert.equal((await request({ answers: optional })).remaining, limit - 1);
 assert.equal(calls.at(-1).messages[0].content, JSON.stringify(optional));
+const ageOnly = ["Mostly preschoolers", "", "", ""];
+assert.equal((await request({ answers: ageOnly })).status, 200);
+assert.equal(calls.at(-1).messages[0].content, JSON.stringify(ageOnly));
 for (const sendBad of [
   () => { throw Error("Private input"); },
   () => ({ ...reply(), stop_reason: "max_tokens" }),

@@ -57,15 +57,20 @@ function privateText(text: string): boolean {
   return false;
 }
 
+// Only a complete age-group answer is unambiguous. Keep individual words
+// like “mostly” out of the shared exceptions for names and generated text.
+const ageGroup = /^(?:(?:mostly|mainly|primarily) )?(?:toddlers|pre-?schoolers|kindergartners|kindergarteners|(?:elementary|middle|high) schoolers)\.?$/i;
+
 export function readCreatorAnswers(value: unknown): { answers: string[] } | { error: string } {
   if (!value || typeof value !== "object" || Object.keys(value).length !== 1) return { error: shapeError };
   const raw = (value as Record<string, unknown>).answers;
   if (!Array.isArray(raw) || raw.length !== 4 || raw.some(a => typeof a !== "string" || a.length > 300)) return { error: shapeError };
   const answers: string[] = raw.map(a => a.normalize("NFKC").replace(/[\p{Cf}\p{Cs}]/gu, "").replace(/[\s\p{Cc}]+/gu, " ").trim());
   if (!answers[0] || answers.some(a => a.length > 300)) return { error: shapeError };
-  if (answers.some(privateText)) return { error: privateError };
+  const freeText = ageGroup.test(answers[0]) ? answers.slice(1) : answers;
+  if (freeText.some(privateText)) return { error: privateError };
   let previous = "";
-  for (const answer of answers) {
+  for (const answer of freeText) {
     if (!answer) continue;
     const words = answer.split(" ");
     if (candidate(previous) && candidate(words[0]) && /^\p{L}+$/u.test(previous) && /^\p{L}+$/u.test(words[0])) {
