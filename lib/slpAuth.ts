@@ -435,6 +435,29 @@ export function clearCookie(): string {
   return `${COOKIE}=; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=0`;
 }
 
+// Instant session games are anonymous. The cookie signs only an expiry,
+// with its own purpose. It can never become a clinician or family identity,
+// even if copied into another cookie. No address or account lookup is needed.
+const QUICK_SECONDS = 4 * 60 * 60;
+const quickSignature = (exp: string) =>
+  crypto.createHmac("sha256", SECRET()).update("slp-quick:" + exp).digest("base64url");
+
+export function quickCookie(): string {
+  requireAuthSecret();
+  const exp = String(Date.now() + QUICK_SECONDS * 1000);
+  return `slp_quick=${exp}.${quickSignature(exp)}; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=${QUICK_SECONDS}`;
+}
+
+export function quickExpiry(req: Request): number {
+  if (!authSecretOk()) return 0;
+  const m = (req.headers.get("cookie") || "").match(/(?:^|;\s*)slp_quick=(\d{13})\.([\w-]{43})(?:;|$)/);
+  return m && Number(m[1]) > Date.now() && safeEqualStr(m[2], quickSignature(m[1])) ? Number(m[1]) : 0;
+}
+
+export function clearQuickCookie(): string {
+  return "slp_quick=; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=0";
+}
+
 /**
  * Send the sign-in link (lib/mail: GoHighLevel, else Resend). Until a sender is set, return the link
  * directly so it can be tested on preview — but never leak it on production.

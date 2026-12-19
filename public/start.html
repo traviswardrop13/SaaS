@@ -67,7 +67,7 @@
     <input id="oEmail" type="email" inputmode="email" autocomplete="email" autocapitalize="none" spellcheck="false" maxlength="120" placeholder="you@yourclinic.org" aria-describedby="oErr" required>
     <div class="error" id="oErr" role="alert"></div>
     <button class="btn" id="oGo" type="submit">Get my free dashboard</button>
-    <p class="note">We’ll email your sign-in link, a setup tip and a Creator Program invite. Unsubscribe anytime.</p>
+    <p class="note">Play session games right away. We’ll email a secure link for family tools, a setup tip and a Creator Program invite. Unsubscribe anytime.</p>
     <noscript>Turn on JavaScript to get your dashboard link.</noscript>
   </form>
 
@@ -123,7 +123,7 @@
     }
     function busy(on) {
       $("oEmail").readOnly = $("oGo").disabled = on;
-      $("oGo").textContent = on ? "Sending…" : "Get my free dashboard";
+      $("oGo").textContent = on ? "Opening…" : "Get my free dashboard";
     }
 
     function go() {
@@ -135,17 +135,25 @@
       }
       busy(true);
       // The server forwards this signup to /api/lead, including the ad tags.
-      post("/api/slp/auth/request", {
-        email: email, flow: "free-dashboard", wantCode: true, source: src, attrib: attrib
+      post(dashboardOrigin + "/api/slp/auth/request", {
+        email: email, flow: "free-dashboard", wantCode: true, instant: true, source: src, attrib: attrib
       }).then(function (res) {
         var j = res.j;
         if (res.ok && j && j.ok === true && j.sent === true) {
           try { if (window.sonaTrack) sonaTrack("Lead"); } catch (e) {}
+          if (j.quick === true) { location.replace(dashboardOrigin + "/slps"); return; }
+          // A server still on the previous release can only send the link and code.
           sentTo = email;
           $("optin").hidden = true;
           $("confirmation").hidden = false;
           $("sent").focus();
           return;
+        }
+        if (res.status === 409) {
+          busy(false); err("Another account is signed in. ");
+          var link = document.createElement("a");
+          link.href = dashboardOrigin + "/slp-login?switch=1"; link.textContent = "Switch accounts";
+          $("oErr").appendChild(link); return;
         }
         if (res.status === 400) { busy(false); err((j && j.error) || "Enter a valid email."); return; }
         busy(false);

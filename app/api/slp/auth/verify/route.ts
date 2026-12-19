@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { kvCmd, hashToken } from "@/lib/slpAuth";
+import { kvCmd, hashToken, clearQuickCookie } from "@/lib/slpAuth";
 import { finishSignIn, signInCodeKey } from "@/lib/slpSignIn";
 
 export const runtime = "nodejs";
@@ -85,5 +85,6 @@ export async function POST(req: NextRequest) {
   await kvCmd(["DEL", signInCodeKey(done.email)]);
   const res = NextResponse.redirect(url.origin + "/slp.html", 303);
   res.headers.set("Set-Cookie", done.cookie);
+  res.headers.append("Set-Cookie", clearQuickCookie());
   return res;
 }

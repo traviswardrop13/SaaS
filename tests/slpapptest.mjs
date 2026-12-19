@@ -586,13 +586,13 @@ try {
   await section("the sign-in screen on the web", async () => {
     const { context, page, errors } = await open("/slp-login.html", { app: false, native: false });
     await page.waitForSelector("#send");
-    ok("web sign-in still sends a link and explains free access", (await page.locator("#send").textContent()) === "Send my sign-in link" &&
+    ok("web sign-in offers immediate practice and explains free access", (await page.locator("#send").textContent()) === "Open my dashboard" &&
       (await visibleText(page)).includes(FREE) && !SELLING.test(await visibleText(page)) && !await page.locator('a[href^="/plans"]').count());
     await page.locator("#email").fill("rachel@example.com");
     await page.locator("#send").click();
     await page.waitForSelector("#sentCard", { state: "visible" });
     const req = posts.find((p) => p.path === "/api/slp/auth/request");
-    ok("…and the same email carries a code, which the web may type too (the sign-in page's own door)", !!req && req.body.wantCode === true && req.body.flow === undefined && /link and a 6-digit code/.test(await page.locator("#sentMsg").textContent()), req);
+    ok("…and the same email carries a code, which the web may type too (the sign-in page's own door)", !!req && req.body.wantCode === true && req.body.instant === true && req.body.flow === undefined && /link and a 6-digit code/.test(await page.locator("#sentMsg").textContent()), req);
     ok("…with no page errors", errors.length === 0, errors);
     await context.close();
     const del = await open("/slp-login.html?deleted=1", { app: false, native: false });

@@ -604,7 +604,7 @@ if (A) {
     !/Check your email|We sent a sign-in link|We emailed you/.test(slps));
   ok("the sign-in page confirms a send only after a successful response",
     login.includes('fetch("/api/slp/auth/request"') &&
-    login.indexOf("if(!j.sent)") > 0 && login.indexOf("SENT_TO=email") > login.indexOf("if(!j.sent)") &&
+    login.indexOf("if(!j.sent)") > 0 && login.indexOf("showCode(email,APP?") > login.indexOf("if(!j.sent)") && login.includes("SENT_TO=email") &&
     login.indexOf('$("sentCard").style.display="block"') > login.indexOf("SENT_TO=email"));
 }
 

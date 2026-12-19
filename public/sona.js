@@ -5,12 +5,10 @@
   // (17 Nov 2026, Travis: "I want it built into their app so that it's
   // accessible on the SLPs ... loaded into their app. Or just suggesting what
   // game or activity to go and play inside of Sona speech".) The dashboard's
-  // Session games has a "Play now" on each pick: it asks the server
-  // (/api/slp/play verifies the signed-in clinician's account), and only
-  // once the server says yes writes
-  // this TAB's record, sessionStorage "sona.sessplay.v1" = { sound, pos, age,
-  // exp, game }, then opens the game. While that record is valid, in this tab
-  // only:
+  // server validates the pick at /api/slp/play for a verified account or
+  // /api/slp/quick for temporary games. Only then does this tab write
+  // sessionStorage "sona.sessplay.v1" = { sound, pos, age, exp, game }.
+  // While the record is valid, in this tab only:
   //  - the device's family storage is never touched: every localStorage read
   //    and write on the page goes to a box in this tab's sessionStorage
   //    ("sona.sp:<key>"), seeded with a temporary profile (no name, the
@@ -117,11 +115,9 @@
   //    (Capacitor), which stays here until it updates: whether its native
   //    mic and purchases work on another address is unproven. Not inside the
   //    clinicians' app either: its shell only allows www.
-  //  - On the app's address, once per device: /moving.html first. It reads
-  //    this same phone's www storage through a hidden www page (same site,
-  //    so the browser shares it) and copies it here verbatim, free-era marks
-  //    included: it is the device's own record, not a pasted backup, and only
-  //    our www page can answer (moving.html checks who sent it).
+  //  - Once per device, the family app opens /moving.html to copy this
+  //    phone's www storage verbatim, including free-era marks. It checks
+  //    the source and accepts only its own hidden same-site www page.
   // A sessionStorage flag stops a loop if the mark can't be written.
   // Nothing below runs while we leave; the page is hidden so nothing flashes.
   // DOMAIN_MOVE.md has the whole plan; domaintest plays both steps.
@@ -144,6 +140,10 @@
         return true;
       }
       if (H === "app.speaksona.com") {
+        // A clinician workspace and its tab-only games do not use a family's
+        // storage. Defer that transfer until the actual family app opens.
+        // Do not set either migration flag or copy profiles into a game.
+        if (_sess || /^\/slp(s|\.html)$/i.test(L.pathname)) return false;
         if (global.localStorage.getItem("sona.moved.v1")) return false;
         if (global.sessionStorage.getItem("sona.moving")) return false;
         // If the join link cannot be copied, stay on this page without
