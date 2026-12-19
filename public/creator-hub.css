@@ -1,0 +1,197 @@
+/* Creator Hub inherits the clinician dashboard's palette, display font,
+   button treatments, focus rings and safe area. */
+.ch-root {
+  max-width:690px; margin:0 auto; padding-bottom:40px;
+  color:var(--ink); font-size:15px; line-height:1.5; overflow-wrap:anywhere;
+  --ch-pad:22px;
+}
+.ch-root h1, .ch-root h2 {
+  font:700 30px/1.16 var(--display); letter-spacing:-.015em;
+}
+.ch-root h1 { margin-bottom:16px; }
+.ch-root h2 { font-size:28px; }
+.ch-root h3 { font-size:18px; font-weight:650; line-height:1.3; letter-spacing:-.015em; }
+.ch-root b { font-weight:650; }
+.ch-heading { margin:0 0 17px; }
+.ch-heading p { color:var(--muted); margin-top:6px; text-wrap:pretty; }
+.ch-root .ch-subhead { margin:26px 0 8px; }
+.ch-root .ch-note, .ch-root small { font-size:13px; line-height:1.45; color:var(--muted); font-weight:400; }
+.ch-root small { margin-left:6px; }
+.ch-center { text-align:center; }
+.ch-root .ch-error { font-size:14px; color:var(--danger); scroll-margin-top:100px; }
+.ch-root .ch-error:focus, #chScriptTitle:focus { outline:0; }
+.ch-root .btn {
+  min-height:48px; padding:10px 15px; font-size:15px; line-height:1.25;
+  border-radius:10px; font-weight:600; white-space:normal;
+}
+.ch-root .btn.ghost { color:var(--accent-d); }
+.ch-root .ch-link {
+  min-height:44px; padding:6px 0; cursor:pointer; color:var(--accent-d);
+  text-align:left; background:none; border:none; font-weight:600; font-size:14px;
+}
+.ch-root .ch-link:hover { text-decoration:underline; }
+.ch-root .ch-link:disabled { opacity:.5; cursor:default; }
+.ch-root .btn:focus-visible, .ch-root .ch-link:focus-visible { outline-offset:1px; }
+.ch-root input:not([type=checkbox]), .ch-root select, .ch-root textarea {
+  display:block; font-size:16px; font-weight:400; min-height:46px;
+  min-width:0; max-width:100%; width:100%; margin:6px 0 0;
+  color:var(--ink); padding:10px; border-radius:10px; scroll-margin-top:96px;
+}
+.ch-root input[type=file] { font-size:14px; }
+.ch-root input[type=datetime-local] { appearance:none; -webkit-appearance:none; }
+.ch-root input::-webkit-date-and-time-value { min-height:22px; text-align:left; }
+.ch-root input:disabled, .ch-root select:disabled { background:var(--subtle); color:var(--muted); opacity:1; }
+.ch-root label { display:block; font-size:14px; font-weight:600; min-width:0; }
+.ch-root label.ch-check {
+  display:flex; gap:11px; align-items:center; min-height:44px; font-weight:450; cursor:pointer;
+}
+.ch-root input[type=checkbox] { width:20px; height:20px; flex-shrink:0; }
+.ch-panel, .ch-list {
+  background:#fff; border:1px solid var(--line); border-radius:16px;
+  box-shadow:0 2px 4px rgba(60,50,30,.045); padding:var(--ch-pad);
+}
+.ch-stack, .ch-grid { display:grid; grid-template-columns:minmax(0, 1fr); gap:15px; }
+.ch-grid { grid-template-columns:repeat(2, minmax(0,1fr)); }
+.ch-between, .ch-actions, .ch-filter, .ch-bonus, .ch-welcome {
+  display:flex; align-items:center; justify-content:space-between; gap:12px;
+}
+.ch-actions > .btn { flex:1; }
+.ch-actions .btn.ghost { flex:0 1 auto; }
+#chSection {
+  display:flex; align-items:stretch; margin-bottom:28px;
+  border-bottom:1px solid var(--line); gap:4px;
+}
+#chSection a {
+  display:flex; flex:1; min-width:0; gap:7px; align-items:center; justify-content:center;
+  padding:10px 0 12px; position:relative; color:var(--muted); min-height:46px;
+  text-decoration:none; font-size:14px; font-weight:550;
+}
+#chSection a:hover, #chSection [aria-current] { color:var(--accent-d); }
+#chSection [aria-current] { font-weight:650; }
+#chSection [aria-current]::after {
+  content:""; position:absolute; bottom:-1px; left:2px; right:2px;
+  height:3px; border-radius:3px; background:var(--accent);
+}
+
+/* Join & make */
+.ch-welcome { gap:10px; margin:26px 0 18px; }
+.ch-welcome .ch-heading { margin:0; }
+.ch-welcome img { width:88px; height:88px; flex-shrink:0; object-fit:contain; }
+.ch-bonus, .ch-deal {
+  background:var(--butter-soft); border:1px solid var(--butter-line); border-radius:12px;
+  color:var(--butter-ink); padding:12px 16px; margin-bottom:16px; font-size:14px;
+}
+.ch-deal { margin-bottom:10px; }
+.ch-deal b { display:block; font-size:16px; }
+.ch-deal p { margin-top:2px; }
+.ch-bonus { gap:8px; flex-wrap:wrap; }
+#chCountdown { margin-left:auto; font-weight:600; font-variant-numeric:tabular-nums; white-space:nowrap; }
+#chApply { margin-top:22px; }
+#chApply .ch-check, #chApply .ch-center { margin-top:-8px; }
+.ch-progress { display:flex; align-items:center; gap:15px; color:var(--accent-d); font-size:13px; font-weight:600; }
+.ch-progress > div { display:flex; gap:4px; flex:1; }
+.ch-progress i { flex:1; height:5px; border-radius:5px; background:var(--line); }
+.ch-progress .on { background:var(--accent); }
+.ch-root .ch-prompt { margin-top:5px; font-size:21px; font-weight:650; letter-spacing:-.015em; line-height:1.33; text-wrap:pretty; }
+.ch-root #chAnswer { margin:0; min-height:110px; padding:12px; }
+#chPrivacy { margin-top:-6px; }
+#chQBack { padding-right:4px; }
+.ch-part { margin:13px 0 18px; }
+.ch-part label { color:var(--accent-d); margin-bottom:3px; }
+.ch-part p { white-space:pre-line; }
+.ch-checklist { margin-top:10px; border-top:1px solid var(--line); padding-top:20px; }
+.ch-checklist h3 { margin-bottom:6px; }
+.ch-checklist .btn { width:100%; margin-top:12px; }
+
+/* Inspiration, earnings & help */
+.ch-filter { margin:0 0 14px; }
+.ch-filter #chType { flex:1; max-width:300px; margin:0; }
+.ch-list { padding:0 var(--ch-pad); }
+.ch-line { display:flex; align-items:center; justify-content:space-between; gap:16px; padding:17px 0; }
+.ch-line + .ch-line, .ch-trends article + article { border-top:1px solid var(--line); }
+.ch-line p { line-height:1.45; }
+.ch-category { display:block; color:var(--accent-d); font-size:12px; font-weight:600; margin-bottom:5px; }
+.ch-line .btn { min-height:44px; font-size:14px; padding:9px 11px; gap:6px; flex-shrink:0; }
+.ch-line .ui-icon { width:16px; height:16px; }
+.ch-trends > .ch-between { margin-bottom:6px; font-size:14px; }
+.ch-trends article { display:flex; align-items:flex-start; gap:11px; padding:15px 0; }
+.ch-trends article:last-child { padding-bottom:0; }
+.ch-trends article > span {
+  display:grid; place-items:center; min-width:24px; height:24px; border-radius:50%;
+  color:var(--butter-ink); background:var(--butter-bg); font-size:13px; font-weight:600;
+}
+.ch-trends h3 { font-size:16px; line-height:1.5; }
+.ch-trends p { font-size:14px; margin-top:4px; color:var(--ink-2); }
+.ch-trends b { color:var(--accent-d); }
+#chPrompts { margin-top:14px; }
+.ch-totals { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto; gap:8px; margin-bottom:6px; }
+.ch-totals p { font-size:14px; color:var(--muted); }
+.ch-totals p + p { border-left:1px solid var(--line); padding-left:20px; }
+.ch-totals b { display:block; color:var(--ink); font-size:26px; line-height:1.25; font-variant-numeric:tabular-nums; }
+#chForm { margin-top:20px; scroll-margin-top:76px; }
+#chNewVideo { margin-top:16px; width:100%; }
+#chRefresh { text-align:right; }
+#chForm h3 + p, #chForm label + p { margin-top:-9px; }
+.ch-link-row .ch-grid { grid-template-columns:minmax(0,1.4fr) minmax(0,1fr); margin-bottom:13px; }
+.ch-link-row + .ch-link-row { border-top:1px solid var(--line); margin-top:16px; padding-top:16px; }
+.ch-link-row .ch-link { color:var(--muted); }
+#chAdd { margin:-10px 0; }
+.ch-video { padding:15px 0; font-size:14px; border-top:1px solid var(--line); }
+.ch-video p { margin:6px 0 3px; color:var(--muted); }
+.ch-update { margin-top:10px; border-left:3px solid var(--accent); padding-left:12px; }
+.ch-rules { list-style:none; }
+.ch-rules li { position:relative; padding-left:20px; }
+.ch-rules li + li { margin-top:11px; }
+.ch-rules li::before {
+  content:""; position:absolute; left:1px; top:.58em; width:6px; height:6px;
+  background:var(--accent); border-radius:50%;
+}
+.ch-root details { border-bottom:1px solid var(--line); }
+.ch-root summary { display:flex; justify-content:space-between; align-items:center; gap:10px; padding:14px 0; min-height:48px; font-weight:550; cursor:pointer; list-style:none; }
+.ch-root summary::-webkit-details-marker { display:none; }
+.ch-root summary::after { content:"+"; color:var(--accent-d); font-size:21px; line-height:1; }
+.ch-root details[open] summary::after { content:"−"; }
+.ch-root details > p, .ch-root details > ul { padding:0 0 16px; color:var(--ink-2); font-size:14px; }
+#chMessage { margin-top:22px; width:100%; }
+
+@media (max-width:650px) {
+  .ch-root { --ch-pad:16px; }
+  .ch-root h1 { font-size:25px; margin-bottom:7px; }
+  .ch-root h2 { font-size:25px; }
+  #chSection { margin:0 -3px 20px; gap:0; }
+  #chSection a { flex-direction:column; gap:4px; font-size:12px; padding:9px 0 10px; }
+  #chSection .ui-icon { width:20px; height:20px; }
+  .ch-bonus { padding:11px 12px; font-size:13px; gap:6px; }
+  .ch-actions { gap:9px; }
+  .ch-grid { gap:12px; }
+  .ch-welcome { margin:14px 0; }
+  .ch-welcome img { width:68px; height:68px; }
+  .ch-line { gap:12px; }
+  .ch-root .btn { padding:10px 12px; }
+  .ch-line .btn { padding:8px 10px; }
+  #chApply { margin-top:16px; gap:12px; }
+  #chApply summary { padding:8px 0; }
+}
+@media (max-width:370px) {
+  .ch-root { --ch-pad:13px; }
+  .ch-bonus { padding:10px; font-size:12px; }
+  .ch-bonus .ui-icon, .ch-line .ui-icon, .ch-actions .ui-icon { display:none; }
+  .ch-root .btn { font-size:14px; padding:10px; }
+  .ch-actions .btn.ghost { padding:10px; }
+  .ch-grid { gap:9px; }
+  .ch-totals p + p { padding-left:8px; }
+  .ch-totals b { font-size:22px; }
+  .ch-root input:not([type=checkbox]), .ch-root select { padding:8px; }
+}
+
+/* Keep support within reach without covering a phone's form or Copy button. */
+.creator-open #chatFab {
+  position:absolute; top:27px; bottom:auto; right:24px; width:44px; height:44px;
+  background:var(--accent-bg); color:var(--accent-d); box-shadow:none;
+}
+.creator-open #chatFab .ui-icon { stroke:currentColor; width:23px; height:23px; }
+.creator-open #chatFab:hover { background:var(--teal-line); }
+@media (max-width:768px) {
+  .creator-open #chatFab { top:60px; right:12px; }
+  .creator-open.creator-embedded #chatFab { top:4px; }
+}

@@ -477,17 +477,15 @@ charterReply = null;
     await page.evaluate(() => document.querySelector('link[rel="canonical"]')?.href === "https://www.speaksona.com/creators" &&
       !document.querySelector('meta[name="robots"][content*="noindex"]') && document.documentElement.scrollWidth <= innerWidth &&
       document.body.innerText.includes("Creator Program") && !window.fbq));
-  const application = "https://docs.google.com/forms/d/e/1FAIpQLSdsarxdJ-h3kwr5xb7pLTH_HYlXoCL4hBs8SaTdByfAhoWPIA/viewform";
-  ok("the page quotes the form and links to the correct application", await page.evaluate(url => {
-    const link = document.querySelector("#apply");
-    return document.querySelector(".lede").textContent.trim() === "Get paid $2 for every 1,000 views on your Sona videos. Takes 2 minutes to apply. We'll reply within a week." &&
-      link.textContent.trim() === "Apply" && link.target === "_blank" && link.relList.contains("noopener") && link.relList.contains("noreferrer") && link.href === url;
-  }, application));
-  await context.route(application, route => route.fulfill({ contentType: "text/html", body: "<title>Application</title>" }));
-  const [form] = await Promise.all([context.waitForEvent("page", { timeout: 5000 }), page.click("#apply")]);
-  await form.waitForURL(application);
-  ok("Apply opens the form in a new tab without passing the dashboard session", new URL(page.url()).pathname === "/creators" &&
-    await form.evaluate(() => !window.opener && !document.referrer));
+  const dashboard = "https://app.speaksona.com/slps";
+  ok("the page and both previews point to instant approval without quoting stale rates", await page.evaluate(() =>
+    [document.querySelector(".lede").textContent, document.querySelector('meta[name="description"]').content,
+      document.querySelector('meta[property="og:description"]').content].every(text =>
+      /Creator Hub/.test(text) && /instant/i.test(text) && !/\$\d|within a week/.test(text))));
+  await context.route(dashboard, route => route.fulfill({ contentType: "text/html", body: "<title>Dashboard</title>" }));
+  await page.click("#apply");
+  ok("the button opens Creator Hub on the dashboard host with no tracking parameters",
+    page.url() === dashboard + "#creator" && await page.title() === "Dashboard", page.url());
   ok("/creators: no page errors", errors.length === 0, errors);
   await context.close();
 }

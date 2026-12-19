@@ -29,8 +29,12 @@ function message(step: Login | Followup) {
   };
   if (step === 4) return {
     subject: "Get paid to post about Sona",
-    paragraphs: ["Hi there,", "Get paid $2 for every 1,000 views on your Sona videos.", "It takes 2 minutes to apply to the Sona Creator Program."],
-    button: "See how to apply", url: "https://speaksona.com/creators",
+    paragraphs: [
+      "Hi there,",
+      "You can get paid to make short videos about Sona.",
+      "Sign in to your free SLP dashboard and choose Creator Hub to see the rates and apply. Approval is instant.",
+    ],
+    button: "Open Creator Hub", url: APP_ORIGIN + "/slps#creator",
   };
   return {
     subject: "Your free Sona dashboard is ready",

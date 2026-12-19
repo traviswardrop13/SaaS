@@ -110,6 +110,24 @@ function kvExec(cmd) {
       if (/^-- rl:incr\n/.test(script) || /local n = redis.call\('INCR', KEYS\[1\]\)/.test(script)) {
         const k = keys[0], v = Number(KV.K.get(k) || 0) + 1; KV.K.set(k, String(v)); if (!KV.TTL.has(k)) KV.TTL.set(k, Number(argv[0] || 60)); return v;
       }
+      if (script.startsWith("-- slpdelete:finish")) {
+        const [ledger, index, proof, account, session, members, approval, removed] = keys;
+        const [email, from, previous] = argv;
+        if ((KV.K.get(account) ?? "") !== previous) return 0;
+        if (kvExec(["HEXISTS", members, email])) {
+          // These fixtures have only pending posts. creatorledgertest covers paid records.
+          for (const [id, raw] of KV.H.get(index) || []) {
+            if (["approved", "paid"].includes(JSON.parse(raw).status)) throw new Error("expected a pending post");
+            del(proof + id);
+            kvExec(["HDEL", ledger, id]);
+          }
+          del(index);
+          kvExec(["HDEL", members, email]);
+        }
+        kvExec(["SET", session, from]);
+        kvExec(["DEL", account, approval, removed]);
+        return 1;
+      }
       if (script.startsWith("-- slpdelete:community")) return scrubCommunity(keys, argv[0]);
       if (/ZREVRANGEBYSCORE/.test(script)) {
         const z = [...(KV.Z.get(keys[0]) || new Map())].sort((a, b) => b[1] - a[1]).slice(0, Number(argv[1]));
@@ -123,13 +141,14 @@ function kvExec(cmd) {
 }
 const realFetch = globalThis.fetch;
 const RESEND = [];
-let unavailableRosterCommand;
+let unavailableRosterCommand, unavailableVideoIndex;
 globalThis.fetch = async (url, init) => {
   const u = String(url);
   if (u === KV_URL) {
     const cmd = JSON.parse(init.body);
     KV.log.push(cmd.map(String));
     if (cmd[0] === unavailableRosterCommand && cmd[1] === "slp:rachel-k4") return new Response("", { status: 503 });
+    if (unavailableVideoIndex && cmd[0] === "EVAL" && cmd.includes(unavailableVideoIndex)) return new Response("", { status: 503 });
     return Response.json({ result: kvExec(cmd) });
   }
   if (u.startsWith("https://api.resend.com/emails")) { RESEND.push(JSON.parse(init.body)); return Response.json({ id: "em_1" }); }
@@ -366,6 +385,30 @@ if (A && SI && R.request && R.code) {
     delivered.status === 200 && JSON.parse(hash("slp:" + code).get("kid1")).sessions === 3);
 
   const oldIat = Date.now() - 1000;
+  {
+    const email = "retry@clinic.example", index = "{creator-videos}:by:" + email;
+    const request = { cookie: cookieFor(email, oldIat), body: { confirm: email } };
+    KV.K.set("slpacct:" + email, JSON.stringify({ email }));
+    KV.K.set("slpsessfrom:" + email, String(oldIat));
+    KV.K.set("creator:approved:" + email, iso());
+    hash("creator:members").set(email, "{}");
+    const pending = JSON.stringify({ email, status: "pending" });
+    hash(index).set("retry", pending);
+    hash("{creator-videos}:all").set("retry", pending);
+    KV.K.set("{creator-videos}:proof:retry", "image");
+    unavailableVideoIndex = index;
+    const interrupted = await call(R.account, "DELETE", "/api/slp/account", request);
+    unavailableVideoIndex = undefined;
+    ok("a video cleanup outage leaves the account and its session available for retry",
+      interrupted.status === 503 && !interrupted.cookie && !!acctOf(email) &&
+      KV.K.get("slpsessfrom:" + email) === String(oldIat) && KV.K.has("creator:approved:" + email) &&
+      hash(index).has("retry") && KV.K.has("{creator-videos}:proof:retry"), interrupted);
+    const retried = await call(R.account, "DELETE", "/api/slp/account", request);
+    ok("the exact same cookie can retry deletion, clearing the pending video and proof before sign-out",
+      retried.status === 200 && retried.json.deleted && !acctOf(email) && !KV.K.has("creator:approved:" + email) &&
+      !hash("creator:members").has(email) && !KV.H.has(index) && !hash("{creator-videos}:all").has("retry") &&
+      !KV.K.has("{creator-videos}:proof:retry") && !(await A.liveSession({ email, iat: oldIat, exp: Date.now() + 9e5 })), retried);
+  }
   r = await call(R.account, "DELETE", "/api/slp/account", { body: { confirm: RACH } });
   ok("deleting needs the clinician signed in", r.status === 401, r);
   r = await call(R.account, "DELETE", "/api/slp/account", { as: RACH, iat: oldIat, body: { confirm: "someone@else.example" } });
@@ -382,10 +425,15 @@ if (A && SI && R.request && R.code) {
   RENEWS.add(RACH);
   r = await call(R.account, "DELETE", "/api/slp/account", { as: RACH, iat: oldIat, body: { confirm: RACH } });
   ok("a paid plan that still renews blocks it, says how to cancel, and deletes nothing", r.status === 409 && r.json.renews === true && /Contact hello@speaksona\.com to cancel it/.test(r.json.error) && !!acctOf(RACH) && KV.H.get("slp:" + code)?.has("kid1") && KV.K.get("slpcode:" + code) === RACH, r);
+  KV.K.set("creator:approved:" + RACH, new Date().toISOString());
+  hash("creator:members").set(RACH, "{}");
+  hash("{creator-videos}:by:" + RACH).set("pending", "{}");
   RENEWS.delete(RACH); CANCELLED.add(RACH);
   r = await call(R.account, "DELETE", "/api/slp/account", { as: RACH, iat: oldIat, body: { confirm: " " + RACH.toUpperCase() + " " } });
   CANCELLED.delete(RACH);
   ok("a plan already cancelled (running out its paid month) does not; the typed email forgives case and spaces", r.status === 200 && r.json.deleted === true, r);
+  ok("deletion removes creator access, application and personal video index",
+    !KV.K.has("creator:approved:" + RACH) && !hash("creator:members").has(RACH) && !hash("{creator-videos}:by:" + RACH).size);
   ok("…the answer signs this screen out", /slp_session=;[^]*Max-Age=0/.test(r.cookie), r.cookie);
   const gone = ["slpacct:" + RACH, "slp:" + code, "slp:RACHEL-K4", "hw:" + code, "slpmeta:" + code, "slpgone:" + code, "inv:" + code, "inv:" + code + ":TOKENAAAAAA2",
     "invclaim:" + code + ":TOKENAAAAAA2", "famlogins:" + code, "famlogin:comet1234", "famloginfail:comet1234", "slpredeem:" + code, "slpredeem-owner:" + RACH,

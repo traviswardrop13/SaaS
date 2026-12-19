@@ -6,10 +6,10 @@ This one shouldn't be nearly as intensive as the kids app." Asked, he chose
 **Sign in, Today, Caseload (and a child's page), Add a family, Settings and
 the chat.** Session games stay on the web dashboard for now.
 
-It is a real SwiftUI app (iOS 17+, iPhone and iPad), not a web page in a
-frame. It talks to the same server as the web dashboard (app.speaksona.com),
-with the same routes, so nothing new on the server holds data. It replaces the
-Capacitor shell in `native/slp-ios` (same bundle id, `com.speaksona.slp`).
+This SwiftUI app (iOS 17+, iPhone and iPad) uses the same server as the
+web dashboard (app.speaksona.com). Creator Hub runs in its own private
+WebKit view. The other tabs are native. It replaces the Capacitor shell
+in `native/slp-ios` (same bundle id, `com.speaksona.slp`).
 
 ## Build it on the Mac (one time)
 
@@ -58,13 +58,29 @@ add `SONA_API_BASE` = the preview's address (debug builds only).
 - **Settings**: who is signed in, Message the Sona team, Privacy, Terms, Sign
   out, **Delete my account** (Apple requires it; `/api/slp/account` DELETE,
   the email typed back).
-- **The chat** (the speech bubble, top left on every tab): Help / Idea /
+- **Creator Hub** opens from the tab bar, the invitation on Today, or the
+  Welcome screen before clinic setup. It uses the current clinician's
+  sign-in and keeps the dashboard's script editor, screenshot picker and
+  team chat together. Hiding the invitation keeps the tab available.
+- **The chat** (the speech bubble on the native tabs): Help / Idea /
   Problem and a text box. The mic is the keyboard's own dictation key; the app
   never listens itself, so it asks for no microphone.
 - **Free access** for every signed-in clinician and every family who joins
   through their link. Existing subscriptions stay unchanged. A clinician
   with a renewing subscription can contact hello@speaksona.com to cancel
   it before deleting their account.
+
+## Check Creator Hub
+
+Run `node tests/creatorswifttest.mjs` at the repo root. On a Mac this also
+tests real Foundation cookies and URL checks with synthetic data.
+
+For a device check, use a debug build and a trusted HTTPS Vercel preview
+that includes the Hub. Open Creator Hub after signing in. Switch between
+all five sections, copy a script, choose a screenshot and open the team
+chat. Switch to Today and back while editing to check the draft remains.
+Sign out and sign in with a different test account to check that prior
+messages, drafts and earnings are gone.
 
 ## Not in version one
 
