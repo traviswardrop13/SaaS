@@ -99,7 +99,18 @@ export async function POST(req:NextRequest) {
 export async function PUT(req:NextRequest) {
   if (!authorize(req,controlVerifier)) return unavailable();
   const grant=req.headers.get("x-operator-test-limit");
-  if (!grant || !["0","2","5"].includes(grant) || req.body) return invalid();
+  if (!grant || !["0","2","5"].includes(grant) || Number(req.headers.get("content-length"))>0) return invalid();
+  // The hosted adapter supplies an empty stream even for a bodyless PUT.
+  if (req.body) {
+    const reader=req.body.getReader();
+    try {
+      for(;;) {
+        const {done,value}=await reader.read();
+        if (done) break;
+        if (value.byteLength) { void reader.cancel().catch(()=>{}); return invalid(); }
+      }
+    } catch { return invalid(); }
+  }
   try {
     const stored=await kvCmd(["SET",grantKey,grant,"EX",604800]);
     if (stored==="OK" && await kvCmd(["GET",grantKey])===grant)

@@ -76,6 +76,11 @@ assert.equal((await grant("100")).status,400);
 assert.equal(cmds.length,0);
 assert.equal((await call("GET")).status,503);
 assert.equal((await call("POST",sample,game)).status,503);
+const emptyPut=async body=>api.PUT(new NextRequest("https://example.invalid/api/studio-operator",{
+  method:"PUT",headers:{authorization:"Bearer "+admin,"x-operator-test-limit":"0"},body
+}));
+assert.equal((await emptyPut("unexpected payload")).status,400);
+assert.equal((await emptyPut(new Uint8Array(0))).status,200);
 assert.equal((await grant("2")).status,200);
 assert.equal((await call("GET")).status,200);
 assert.equal((await call("POST",sample,{...game,transaction:"private"})).status,400);
