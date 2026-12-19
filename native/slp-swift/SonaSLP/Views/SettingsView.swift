@@ -15,6 +15,7 @@ struct SettingsView: View {
                     Text(model.me?.email ?? "").foregroundStyle(Color.sonaMuted)
                     if let c = model.me?.clinic, !c.isEmpty { LabeledContent("Clinic", value: c) }
                     if let c = model.me?.code, !c.isEmpty { LabeledContent("Your code", value: c) }
+                    MyAppLoginButton()
                 }
                 Section {
                     Button { chatOpen = true } label: { Label("Message the Sona team", systemImage: "bubble.left.and.text.bubble.right") }

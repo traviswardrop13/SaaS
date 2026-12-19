@@ -28,10 +28,6 @@ open SonaSLP.xcodeproj
 In Xcode: target **SonaSLP** › **Signing & Capabilities** › pick your team.
 Then pick an iPhone simulator (or your phone) and press **Run** (⌘R).
 
-If Xcode shows a red error, copy its text to Claude. That is the normal loop:
-this code was written on a computer with no Xcode, so it has never been
-compiled.
-
 To try it against a Vercel preview instead of the live site, in Xcode:
 **Product › Scheme › Edit Scheme › Run › Arguments › Environment Variables**,
 add `SONA_API_BASE` = the preview's address (debug builds only).
@@ -42,6 +38,12 @@ add `SONA_API_BASE` = the preview's address (debug builds only).
   with `wantCode`, then `/api/slp/auth/code`). The session cookie lives in the
   app's cookie store, so it stays signed in.
 - **A new account** picks its name, clinic and code once (`/api/slp/account`).
+- **My app login** opens automatically on the first verified sign-in, even
+  before clinic setup. It shows the clinician's own Sona username, a
+  one-time password display and Download Sona. Reopen it on Welcome or
+  in Settings to see the username or confirm a password reset. Copy
+  stays on the device and expires after two minutes or when the sheet
+  closes. Family invitations stay separate.
 - **Today**: how many children practiced in the last 7 days, then Gone quiet,
   Homework ending soon or missed, Practiced in the last 7 days, and invites
   not joined yet. The same rules as the web (`Derive.swift` mirrors
@@ -70,6 +72,15 @@ add `SONA_API_BASE` = the preview's address (debug builds only).
   through their link. Existing subscriptions stay unchanged. A clinician
   with a renewing subscription can contact hello@speaksona.com to cancel
   it before deleting their account.
+
+## Check personal app login
+
+Run `node tests/slppersonalswifttest.mjs` from the repository root. On a
+Mac it uses synthetic session responses to check the app's requests,
+password display, account changes and sign-out. For a device check, use
+a new verified test account on a trusted preview. Check that Download
+Sona opens the correct App Store listing, then return and close the sheet.
+Check that Settings shows only the username until a reset is confirmed.
 
 ## Check Creator Program
 

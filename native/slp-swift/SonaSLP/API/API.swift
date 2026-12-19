@@ -3,7 +3,7 @@ import Foundation
 /// Talks to the same server the web dashboard uses (app.speaksona.com).
 /// Sign-in sets an HttpOnly session cookie; URLSession keeps it in the shared
 /// cookie store, so every later call is signed in, just like the browser.
-/// No Origin header is sent, which the server's same-site checks allow.
+/// The personal login route requires an explicit same-origin POST.
 struct APIError: Error, LocalizedError {
     let message: String
     let status: Int
@@ -11,7 +11,15 @@ struct APIError: Error, LocalizedError {
 }
 
 final class API {
-    static let shared = API()
+    static let shared: API = {
+        let c = URLSessionConfiguration.default
+        c.httpCookieStorage = .shared
+        c.httpCookieAcceptPolicy = .always
+        c.httpShouldSetCookies = true
+        c.timeoutIntervalForRequest = 20
+        c.httpAdditionalHeaders = ["User-Agent": "SonaSLPApp/2 (iOS; native)"]
+        return API(session: URLSession(configuration: c))
+    }()
     #if DEBUG
     /// Point a debug build at a preview with SONA_API_BASE in the scheme's environment.
     let base = URL(string: ProcessInfo.processInfo.environment["SONA_API_BASE"] ?? "https://app.speaksona.com")!
@@ -19,15 +27,8 @@ final class API {
     let base = URL(string: "https://app.speaksona.com")!
     #endif
 
-    private let session: URLSession = {
-        let c = URLSessionConfiguration.default
-        c.httpCookieStorage = .shared
-        c.httpCookieAcceptPolicy = .always
-        c.httpShouldSetCookies = true
-        c.timeoutIntervalForRequest = 20
-        c.httpAdditionalHeaders = ["User-Agent": "SonaSLPApp/2 (iOS; native)"]
-        return URLSession(configuration: c)
-    }()
+    private let session: URLSession
+    init(session: URLSession) { self.session = session }
 
     /// Every response is JSON with `ok`. A non-ok answer becomes an APIError
     /// carrying the server's own words (they are written for people).
@@ -35,6 +36,15 @@ final class API {
         var req = URLRequest(url: base.appendingPathComponent(path))
         req.httpMethod = method
         req.setValue("application/json", forHTTPHeaderField: "Accept")
+        if path == "api/slp/personal-login" {
+            guard method == "POST", base.scheme == "https", let host = base.host else {
+                throw APIError(message: "Can’t open your app login here.", status: 403)
+            }
+            let port = base.port.flatMap { $0 == 443 ? nil : ":\($0)" } ?? ""
+            req.setValue("https://\(host)\(port)", forHTTPHeaderField: "Origin")
+            req.setValue("no-store", forHTTPHeaderField: "Cache-Control")
+            req.cachePolicy = .reloadIgnoringLocalCacheData
+        }
         if let body {
             req.setValue("application/json", forHTTPHeaderField: "Content-Type")
             req.httpBody = try JSONSerialization.data(withJSONObject: body)
@@ -59,6 +69,7 @@ final class API {
     }
 
     func clearCookies() {
-        for c in HTTPCookieStorage.shared.cookies(for: base) ?? [] { HTTPCookieStorage.shared.deleteCookie(c) }
+        guard let storage = session.configuration.httpCookieStorage else { return }
+        for c in storage.cookies(for: base) ?? [] { storage.deleteCookie(c) }
     }
 }

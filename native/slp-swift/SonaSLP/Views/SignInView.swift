@@ -130,6 +130,7 @@ struct ProfileSetupView: View {
                 }
                 if let error { Text(error).foregroundStyle(.red) }
                 Button(busy ? "Saving…" : "Continue") { save() }.disabled(busy).fontWeight(.semibold)
+                MyAppLoginButton().disabled(busy)
                 NavigationLink {
                     CreatorHubView()
                 } label: {

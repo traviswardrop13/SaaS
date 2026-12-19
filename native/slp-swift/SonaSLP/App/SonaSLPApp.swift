@@ -28,16 +28,20 @@ struct RootView: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        switch model.phase {
-        case .starting:
-            ProgressView().controlSize(.large)
-        case .signedOut:
-            SignInView()
-        case .needsProfile:
-            ProfileSetupView().id(model.me?.email)
-        case .ready:
-            MainTabs().id(model.me?.email)
+        @Bindable var model = model
+        Group {
+            switch model.phase {
+            case .starting:
+                ProgressView().controlSize(.large)
+            case .signedOut:
+                SignInView()
+            case .needsProfile:
+                ProfileSetupView().id(model.me?.email)
+            case .ready:
+                MainTabs().id(model.me?.email)
+            }
         }
+        .sheet(item: $model.personalLogin) { login in PersonalLoginView(login: login) }
     }
 }
 
