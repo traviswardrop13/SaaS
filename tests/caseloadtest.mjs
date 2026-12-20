@@ -807,7 +807,7 @@ const count = (pred) => S.calls.filter(pred).length;
   KV.down = false;
   ok("…and a 503 hands out no ticket", r.status === 503 && !("ticket" in r.json));
   ok("the route reads tickets with ignoreExpiry (the date only) and mints with signTicket(t.code, 400, cid, { self })",
-    /readTicket\(String\(body\.ticket \|\| ""\), code, \{ ignoreExpiry: true \}\)/.test(read("app/api/slp/covered/route.ts")) &&
+    /readTicket\(String\(body\.ticket \|\| ""\), code, \{ ignoreExpiry: true, allowPersonal: true \}\)/.test(read("app/api/slp/covered/route.ts")) &&
     /signTicket\(t\.code, TICKET_DAYS, t\.cid \|\| "", \{ self: t\.self === 1 \}\)/.test(read("app/api/slp/covered/route.ts")) &&
     /const TICKET_DAYS = 400;/.test(read("app/api/slp/covered/route.ts")));
   ok("…and every route that WRITES still refuses an expired ticket (strict readTicket)",

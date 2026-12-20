@@ -462,11 +462,10 @@ charterReply = null;
     page.url() === origin + "/slp-login.html" && posts.length === 1 &&
     posts[0].path === "/api/slp/auth/request" && posts[0].body.email === "sam@clinic.org" &&
     posts[0].body.wantCode === true && !posts[0].body.flow, posts);
-  // Stub the dashboard itself. The sign-in code response is for a new account.
-  await page.route(origin + "/slp.html*", route => route.fulfill({ contentType: "text/html", body: "<title>Dashboard</title>" }));
+  // Both code forms now go straight to the same clean dashboard address.
   await page.fill("#code", "123456");
   ok("a fresh code sign-in opens the dashboard directly without a trial or other query",
-    await page.waitForURL(origin + "/slp.html", { timeout: 5000 }).then(() => true, () => false) &&
+    await page.waitForURL(origin + "/slps", { timeout: 5000 }).then(() => true, () => false) &&
     posts.length === 2 && posts[1].path === "/api/slp/auth/code", { url: page.url(), posts });
   ok("/: no page errors", errors.length === 0, errors);
   await context.close();
@@ -478,9 +477,11 @@ charterReply = null;
       !document.querySelector('meta[name="robots"][content*="noindex"]') && document.documentElement.scrollWidth <= innerWidth &&
       document.body.innerText.includes("Creator Program") && !window.fbq));
   const application = "https://docs.google.com/forms/d/e/1FAIpQLSdsarxdJ-h3kwr5xb7pLTH_HYlXoCL4hBs8SaTdByfAhoWPIA/viewform";
-  ok("the page quotes the form and links to the correct application", await page.evaluate(url => {
+  ok("the page links to the correct application and does not promise instant approval", await page.evaluate(url => {
     const link = document.querySelector("#apply");
-    return document.querySelector(".lede").textContent.trim() === "Get paid $2 for every 1,000 views on your Sona videos. Takes 2 minutes to apply. We'll reply within a week." &&
+    return [document.querySelector(".lede").textContent, document.querySelector('meta[name="description"]').content,
+      document.querySelector('meta[property="og:description"]').content].every(text =>
+      /apply/i.test(text) && !/instant|\$\d|within a week/i.test(text)) &&
       link.textContent.trim() === "Apply" && link.target === "_blank" && link.relList.contains("noopener") && link.relList.contains("noreferrer") && link.href === url;
   }, application));
   await context.route(application, route => route.fulfill({ contentType: "text/html", body: "<title>Application</title>" }));
@@ -501,11 +502,11 @@ charterReply = null;
   await context.route("**/*", route => {
     const req = route.request(), url = new URL(req.url());
     if (req.url() === www + "/") return route.fulfill({ path: ROOT + "/start.html" });
-    if (req.url() === www + "/api/slp/auth/request") return route.fulfill({ json: { ok: true, sent: true, code: true } });
-    if (url.pathname === "/api/slp/auth/code") {
+    if (url.origin === app && ["/api/slp/auth/request", "/api/slp/auth/code"].includes(url.pathname)) {
       const headers = { "Access-Control-Allow-Origin": www, "Access-Control-Allow-Credentials": "true",
         "Access-Control-Allow-Methods": "POST", "Access-Control-Allow-Headers": "Content-Type" };
       if (req.method() === "OPTIONS") return route.fulfill({ status: 204, headers });
+      if (url.pathname === "/api/slp/auth/request") return route.fulfill({ headers, json: { ok: true, sent: true, code: true } });
       host = url.origin;
       return route.fulfill({ headers: { ...headers, "Set-Cookie": "slp_session=example; Secure; HttpOnly; SameSite=Lax; Path=/" }, json: { ok: true } });
     }

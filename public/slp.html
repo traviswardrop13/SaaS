@@ -221,11 +221,6 @@
     .chips { display:flex; flex-wrap:wrap; gap:6px; margin-top:7px; }
 
     /* ── Today ───────────────────────────────────── */
-    #creatorCard { display:flex; align-items:center; gap:12px; padding:7px 12px 7px 16px; border-color:var(--teal-line); }
-    #creatorLink { flex:1; min-width:0; padding:5px 0; color:var(--ink-2); font-size:14px; text-decoration:none; line-height:1.5; }
-    #creatorLink strong { display:inline-block; color:var(--accent-d); font-weight:600; }
-    #creatorLink:hover strong, #creatorHide:hover { text-decoration:underline; }
-    #creatorHide { flex:none; min-height:44px; min-width:44px; border:none; background:transparent; color:var(--muted); font:inherit; font-size:13px; text-decoration:underline; cursor:pointer; }
     #todayBody { display:grid; grid-template-columns:minmax(0,1.35fr) minmax(0,1fr); gap:16px; align-items:start; }
     #todayBody > .card { margin:0; min-width:0; }
     .week-summary { grid-column:1/-1; display:flex; align-items:center; gap:20px; flex-wrap:wrap; }
@@ -448,6 +443,40 @@
     .acts-head { display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin:24px 0 12px; }
     .acts-head h2 { font-size:16px; font-weight:600; }
     .acts-head .spacer { flex:1; }
+
+    /* A personal sign-in belongs to the therapist, separate from Add a family. */
+    #appLoginDialog { width:min(424px,calc(100% - 24px)); max-height:calc(100% - 24px); border-radius:22px; }
+    #appLoginDialog::backdrop { background:rgba(22,30,44,.5); }
+    #appLoginDialog .fam-body { padding:0 24px 20px; }
+    .personal-head { display:flex; align-items:center; gap:12px; padding:22px 20px 16px; }
+    .personal-head h2 { flex:1; font:700 25px/1.08 var(--display); letter-spacing:-.015em; }
+    .personal-head img { width:56px; height:56px; object-fit:contain; }
+    #appLoginDialog p { margin:0; font-size:15px; line-height:1.42; color:var(--muted); }
+    .personal-credentials { margin:16px 0 10px; padding:0 14px; border-radius:15px; background:var(--accent-bg); }
+    .personal-field { display:flex; align-items:center; gap:8px; padding:12px 0; }
+    .personal-field + .personal-field { border-top:1px solid var(--teal-line); }
+    .personal-field div { flex:1; min-width:0; }
+    .personal-field small { display:block; color:var(--accent-d); font-size:13px; font-weight:600; }
+    .personal-field b { display:block; font:600 18px/1.45 ui-monospace,Menlo,monospace; overflow-wrap:anywhere; user-select:all; }
+    .personal-field button, #myAppReset, #myAppDone { padding:8px; cursor:pointer; border:0; background:none; color:var(--accent-d); font:600 14px var(--font); min-height:42px; }
+    #appLoginDialog #myAppTip { font-size:13px; }
+    #appLoginDialog #myAppHow { margin:16px 0; color:var(--ink); }
+    #appLoginDialog #myAppError { color:var(--danger); }
+    #myAppDownload, #myAppDone { width:100%; min-height:46px; }
+    #myAppDownload { text-decoration:none; }
+    #myAppReset { text-decoration:underline; padding-left:0; }
+    @media (max-width:768px) { .app-actions #myAppOpen { flex:1 1 0; min-width:0; } }
+    @media (max-width:370px), (max-height:670px) {
+      .personal-head { padding:12px 12px 10px; gap:8px; }
+      .personal-head h2 { font-size:21px; }
+      .personal-head img { width:42px; height:42px; }
+      #appLoginDialog .fam-body { padding:0 16px 8px; }
+      #appLoginDialog p { font-size:14px; }
+      .personal-field { padding:7px 0; }
+      .personal-field b { font-size:16px; }
+      #appLoginDialog #myAppHow { margin:12px 0; }
+    }
+    @media print { #appLoginDialog { display:none !important; } }
 
     /* ── Add a family (SLPCLEAN1) ────────────────── */
     .fam-dialog { border:0; border-radius:14px; padding:0; width:min(520px, calc(100% - 32px)); max-height:calc(100% - 32px); color:var(--ink); box-shadow:0 20px 50px rgba(17,24,39,.18); margin:auto; }
@@ -702,6 +731,38 @@
     .family-handout { margin-top:14px; border-top:1px solid var(--line); padding-top:10px; }
     .family-handout summary { width:fit-content; padding:4px 0; color:var(--accent-d); font-weight:600; cursor:pointer; }
     .family-handout textarea { margin:8px 0; line-height:1.5; }
+    /* The instant workspace uses the same real game controls. None of
+       the private dashboard, including the chooser for a child, is active. */
+    body:has(#loadingState:not([hidden])) .sidebar, body:has(#loadingState:not([hidden])) .workspace-bar,
+    body:has(#loadingState:not([hidden])) #menuBtn,
+    .slp-quick .sidebar, .slp-quick .workspace-bar, .slp-quick #menuBtn,
+    .slp-quick #playIdle, .slp-quick #page-play .idea-card, .slp-quick .play-fields > :last-child,
+    .slp-quick #page-play .plan-meta, .slp-quick #page-play .plan-go,
+    .slp-quick label[for=playLoves], .slp-quick #playLoves { display:none; }
+    .slp-quick .main { margin-left:0; padding-top:56px; }
+    .slp-quick .main-inner { max-width:1000px; }
+    .slp-quick .mobile-bar { display:flex; }
+    #quickExit { background:none; border:0; color:var(--accent-d); font:inherit; font-weight:600; padding:10px; cursor:pointer; }
+    .slp-quick .play-fields { grid-template-columns:repeat(3,minmax(0,1fr)); }
+    .slp-quick .play-fields .fl { margin-top:0; }
+    .slp-quick #playErr:has(#playErrText:empty) { margin:0; }
+    #quickFamily { padding:12px 16px; border-radius:14px; background:var(--accent-bg); margin-bottom:18px; }
+    #quickFamily summary { font-weight:650; cursor:pointer; color:var(--accent-d); }
+    #quickFamily p { font-size:15px; margin:8px 0 4px; }
+    #quickFamily a { font-size:15px; font-weight:600; color:var(--accent-d); text-decoration:underline; }
+    #quickGames { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(172px,100%),1fr)); gap:16px; margin-top:20px; }
+    #quickGames button { color:var(--ink); background:white; font:inherit; font-weight:650; border-radius:18px;
+      padding:0 0 12px; overflow:hidden; border:1px solid var(--line); cursor:pointer; text-align:left; box-shadow:0 2px 0 var(--line); }
+    #quickGames img { display:block; width:100%; aspect-ratio:1.55; object-fit:cover; background:var(--butter-soft); margin-bottom:10px; }
+    #quickGames span { display:flex; align-items:center; justify-content:space-between; gap:4px; padding:0 12px; }
+    #quickGames span:after { content:""; border:6px solid transparent; border-right:0; border-left:9px solid var(--accent); }
+    #quickGames button:hover, #quickGames button:focus-visible { border-color:var(--accent); box-shadow:0 2px 0 var(--accent); }
+    @media (max-width:560px) {
+      .slp-quick .play-fields { grid-template-columns:3fr 2fr; gap:12px; }
+      .slp-quick .play-fields > :nth-child(2) { grid-column:1/-1; grid-row:2; }
+      #quickGames { grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }
+      #quickGames button { font-size:14px; }
+    }
     @media print {
       .sidebar, .mobile-bar, .overlay, .noprint, .btn, .warn, .pill.missed, #composer, .danger { display:none !important; }
       .workspace-bar, .toast, .chat-fab, .chat-panel, .load-notice, .skip-link, .child-tabs, .child-nav, .feedback-shortcut, #quickHomework, #childSaved { display:none !important; }
@@ -710,12 +771,20 @@
       #todayBody { display:block; } #todayBody > .card { margin-bottom:16px; } .card { break-inside:avoid; }
     }
   </style>
+  <link rel="stylesheet" href="/creator-hub.css"/>
+  <style>
+    .creator-open .workspace-bar, .creator-embedded .mobile-bar, .creator-embedded .sidebar, .creator-embedded .skip-link { display:none; }
+    .creator-embedded .main { padding-top:0; margin-left:0; }
+    .creator-open .main-inner { max-width:860px; }
+    @media (max-width:768px) { .creator-open .main-inner { padding-top:14px; } }
+  </style>
 </head>
 <body>
   <a class="skip-link" href="#mainContent">Skip to content</a>
   <!-- Mobile bar -->
   <div class="mobile-bar">
     <div class="brand"><img src="/assets/brand/echo-logo.webp" alt="" width="34" height="35"/> Sona</div>
+    <button type="button" id="quickExit" hidden>Sign out</button>
     <button class="hamburger" id="menuBtn" aria-label="Open navigation" aria-expanded="false" aria-controls="sidebar">☰</button>
   </div>
   <div class="overlay" id="overlay"></div>
@@ -726,13 +795,14 @@
        too; account deletion still scrubs its stored posts, lib/slpDelete);
        Talk to Rachel is a link in Settings. Your plan left on 18 Nov 2026
        (Travis: "they dont purcahse in the dashboard. just on the site"):
-       four places, Session games, Today, Caseload, Settings. -->
+       Session games, Today, Caseload, Creator Program and Settings. -->
   <aside class="sidebar" id="sidebar">
     <div class="brand"><img src="/assets/brand/echo-logo.webp" alt="" width="38" height="39"/> Sona <small>for SLPs</small></div>
     <nav aria-label="Main navigation">
       <a class="nav-item active" data-page="play" href="#play"><span class="icon"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="7" width="19" height="11" rx="5.5"/><path d="M7.5 10.5v4M5.5 12.5h4"/><circle cx="15.5" cy="11.5" r="1" fill="currentColor"/><circle cx="17.5" cy="13.5" r="1" fill="currentColor"/></svg></span> Session games</a>
       <a class="nav-item" data-page="today" href="#today"><span class="icon"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M16 3v4M8 3v4M3 11h18m-12 5 2 2 4-4"/></svg></span> Today <span class="badge warn" id="attnCount" style="display:none;">0</span></a>
       <a class="nav-item" data-page="caseload" href="#caseload"><span class="icon"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2m20 0v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/><circle cx="9" cy="7" r="4"/></svg></span> Caseload <span class="badge" id="familyCount" style="display:none;">0</span></a>
+      <a class="nav-item" id="creatorMenu" data-page="creator" href="#creator"><span class="icon"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="6" width="14" height="12" rx="3"/><path d="m16 10 6-3v10l-6-3"/></svg></span> Creator Program</a>
       <!-- Sona Clinic's owner only (the plan's answer shows it). -->
       <a class="nav-item" data-page="team" href="#team" hidden><span class="icon"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 21h18"/><path d="M5 21V7l7-4 7 4v14"/><path d="M9 21v-5h6v5"/></svg></span> Your clinic</a>
       <a class="nav-item nav-bottom" data-page="settings" href="#settings"><span class="icon"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 17h16"/><circle cx="9" cy="7" r="3" fill="white"/><circle cx="15" cy="17" r="3" fill="white"/></svg></span> Settings</a>
@@ -748,6 +818,7 @@
     <div class="workspace-bar">
       <div class="crumb">Workspace <span aria-hidden="true">/</span> <b id="pageCrumb">Session games</b></div>
       <div class="app-actions">
+        <button class="btn ghost app-download" id="myAppOpen" type="button" aria-haspopup="dialog" hidden><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="2" width="12" height="20" rx="3"/><path d="M10 18h4"/></svg><span>My app login<small>iPhone &amp; iPad</small></span></button>
         <a class="btn ghost app-download" id="downloadApp" href="https://apps.apple.com/us/app/sona-speech/id6785755867" target="_blank" rel="noopener noreferrer"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="2" width="12" height="20" rx="3"/><path d="M10 18h4M12 6v8m-3-3 3 3 3-3"/></svg><span>Download the app<small>iPhone &amp; iPad</small></span></a>
         <button class="btn" id="addFamilyTop" type="button" aria-haspopup="dialog"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span>Add a family</span></button>
       </div>
@@ -775,6 +846,7 @@
       </div>
 
       <!-- ════════ TODAY ════════ -->
+      <div class="page noprint" id="page-creator"></div>
       <div class="page" id="page-today">
         <div class="page-header">
           <div class="hi"><img class="hi-echo" src="/assets/crafted/echo-wave.webp" alt="" width="76" height="76"/><div><h1 id="todayHi">Today</h1><p id="todaySub">Who practiced, who went quiet, what ends soon.</p></div></div>
@@ -785,10 +857,6 @@
           <h2 id="followDueTitle">Follow-ups due</h2>
           <div id="followDueList"></div>
         </section>
-        <aside class="card noprint" id="creatorCard" hidden>
-          <a id="creatorLink" href="/creators" target="_blank" rel="noopener noreferrer">Want to get paid to post about Sona? <strong>Join the Creator Program →</strong></a>
-          <button type="button" id="creatorHide" aria-label="Hide Creator Program invitation">Hide</button>
-        </aside>
         <div id="todayBody"></div>
       </div>
 
@@ -966,7 +1034,7 @@
           <div class="workflow-layout">
             <div>
               <div class="workflow-field"><div class="workflow-step"><span class="step-number">1</span> Keep their current targets</div><div id="quickTarget"></div><p class="sub" id="quickSource"></p></div>
-              <div class="workflow-field"><div class="workflow-step"><span class="step-number">2</span> Set the rhythm, if you want</div><div class="row"><div class="grow"><label class="fl" for="quickDays">Practice window</label><select id="quickDays"><option value="7">7 days</option><option value="14" selected>14 days</option><option value="28">28 days</option></select></div><div class="grow"><label class="fl" for="quickReps">Words a day</label><select id="quickReps"></select></div></div></div>
+              <div class="workflow-field"><div class="workflow-step"><span class="step-number">2</span> Set the rhythm, if you want</div><div class="row"><div class="grow"><label class="fl" for="quickDays">Practice window</label><select id="quickDays"><option value="7">7 days</option><option value="14" selected>14 days</option><option value="28">28 days</option></select></div><div class="grow"><label class="fl" for="quickReps">Reps a day</label><select id="quickReps"></select></div></div></div>
               <label class="fl" for="quickNote">A little note for the family (optional)</label><textarea id="quickNote" maxlength="240" placeholder="Your practice instructions for home…"></textarea>
               <p class="sub">Practice instructions only — nothing from the plan, nothing you wouldn't write on a fridge note.</p>
               <div class="warn" id="quickNorm" style="display:none;"></div>
@@ -1047,6 +1115,11 @@
            activities (SLPCLEAN1), which replaced Plan sessions (PLANDAY1). -->
       <div class="page" id="page-play">
         <div class="page-header"><div><h1>Session games</h1><p>Choose a sound and age for three matching session games.</p></div></div>
+        <details id="quickFamily" hidden>
+          <summary>Add a family or view your caseload</summary>
+          <p>Tap the link we emailed you to open your private dashboard. You can play games here while you wait.</p>
+          <a href="/slp-login?verify=1">Use a code or get a new link</a>
+        </details>
         <div class="card plan-form">
           <div class="plan-from" id="playFromRow" hidden>
             <div><label class="fl" for="playFrom" style="margin-top:0;">Start from your caseload <span class="opt-note">(optional)</span></label>
@@ -1064,6 +1137,7 @@
           <div class="row plan-go"><button class="btn" id="playGo" type="button">Find Sona games</button></div>
           <div class="err" id="playErr" role="alert"><span id="playErrText"></span> <button class="feedback-shortcut" id="playRetry" type="button" hidden>Try again</button></div>
         </div>
+        <div id="quickGames" hidden></div>
         <!-- Before the first picks: Echo and a few examples that fill the
              form (ages, interests and sounds, never a name). While the AI
              works, Echo bobs (still under Reduce Motion) and says so; the
@@ -1223,7 +1297,8 @@
         <div class="gp-mode" role="radiogroup" aria-labelledby="famGamesLabel"><label><input type="radio" name="famGamesMode" id="famGamesAll" value="all" checked /> All games</label><label><input type="radio" name="famGamesMode" id="famGamesPick" value="pick" /> Pick games</label></div>
         <div class="gp" id="famGameGrid" hidden></div>
         <details id="famPractice" class="practice-options"><summary>Daily goal and interests</summary>
-          <label class="fl" for="famReps">Daily practice goal</label><select id="famReps"></select>
+          <label class="fl" for="famReps">Daily practice goal</label><select id="famReps" aria-describedby="famRepsHelp"></select>
+          <p class="sub" id="famRepsHelp">One rep is one spoken try. A rep goal you set takes priority over the family’s time goal while this plan is active.</p>
           <div class="fl" id="famInterestsLabel">Interests <span class="opt-note">(optional)</span></div>
           <div class="sndpick" id="famInterests" role="group" aria-labelledby="famInterestsLabel"></div>
         </details>
@@ -1238,6 +1313,34 @@
         <textarea class="fam-msg" id="famMsg" readonly></textarea>
         <div class="fam-actions"><button class="btn" id="famCopy" type="button">Copy message</button><a class="btn ghost" id="famText" hidden>Text it</a><button class="btn ghost" id="famAnother" type="button">Add another family</button></div>
       </div>
+    </div>
+  </dialog>
+
+  <dialog class="fam-dialog ph-no-capture" id="appLoginDialog" aria-labelledby="myAppTitle" aria-describedby="myAppIntro">
+    <div class="personal-head">
+      <img src="/assets/crafted/echo-wave.webp" alt="" width="56" height="56"/>
+      <h2 id="myAppTitle">Your app login</h2>
+      <button class="fam-close" type="button" id="myAppClose" aria-label="Close app login">×</button>
+    </div>
+    <div class="fam-body">
+      <p id="myAppIntro">Use this login on your own iPhone or iPad. Families get separate logins.</p>
+      <p id="myAppBusy" role="status" hidden>Getting your login ready…</p>
+      <p id="myAppError" role="alert" hidden></p>
+      <a class="btn" id="myAppSignIn" href="/slp-login?verify=1" hidden>Sign in again</a>
+      <button id="myAppRetry" type="button" class="btn ghost" hidden>Try again</button>
+      <div id="myAppDetails" hidden>
+        <div class="personal-credentials">
+          <div class="personal-field"><div><small>Username</small><b id="myAppUser"></b></div>
+            <button type="button" id="myAppCopyUser" aria-label="Copy username">Copy</button></div>
+          <div class="personal-field" id="myAppPassRow"><div><small>Password</small><b id="myAppPass"></b></div>
+            <button type="button" id="myAppCopyPass" aria-label="Copy password">Copy</button></div>
+        </div>
+        <p id="myAppTip"></p>
+        <button id="myAppReset" type="button" hidden>Get a new password</button>
+        <p id="myAppHow">Open Sona and tap <strong>Log in</strong>. Enter your details. If asked to share progress, choose <strong>No thanks — just use Sona</strong>.</p>
+        <a class="btn" id="myAppDownload" target="_blank" rel="noopener noreferrer">Download Sona</a>
+      </div>
+      <button type="button" id="myAppDone">Go to dashboard</button>
     </div>
   </dialog>
 
@@ -1267,11 +1370,14 @@
   </div>
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
   <script src="/sona.js"></script>
+  <script src="/creator-hub.js"></script>
   <script>
     // Only the local fixture server opts in. Deployed pages default closed.
     // The clinicians' own iPhone app (SLPAPP1): set in the page's first
     // script from the app's user agent.
     var SLP_APP=window.__sonaSlpApp===true;
+    var CREATOR_EMBEDDED=SLP_APP&&/\bSonaCreatorHub\/\d/.test(navigator.userAgent||"");
+    if(CREATOR_EMBEDDED)document.body.classList.add("creator-embedded");
     var PREVIEW_FEATURES=window.SLP_PREVIEW_FEATURES===true&&/^(localhost|127\.0\.0\.1|\[?::1\]?)$/.test(location.hostname);
     document.querySelectorAll("[data-preview-only]").forEach(function(el){el.hidden=!PREVIEW_FEATURES;});
     // No page is preview-only right now. The switch stays for the next
@@ -1331,11 +1437,13 @@
         paint();host.appendChild(button);
       });
     }
+    function dailyRepsLabel(n){return n+" reps a day";}
+    function defaultGoalLabel(soundCount){return soundCount?dailyRepsLabel(20)+" (default)":"Family’s goal";}
     function goalOptions(id,selected,defaultLabel){
       var values=[10,15,20,30,40,60], goal=Number(selected)||0;
       if(goal&&values.indexOf(goal)<0)values.push(goal);
       values.sort(function(a,b){return a-b;});
-      $(id).innerHTML='<option value="0">'+esc(defaultLabel)+'</option>'+values.map(function(n){return '<option value="'+n+'">'+n+' a day</option>';}).join("");
+      $(id).innerHTML='<option value="0">'+esc(defaultLabel)+'</option>'+values.map(function(n){return '<option value="'+n+'">'+dailyRepsLabel(n)+'</option>';}).join("");
       $(id).value=String(goal);
     }
     function practiceFields(body,sounds,interests,goal){
@@ -1347,7 +1455,7 @@
     function planSummary(hw){
       var sounds=hw.sounds||[], parts=[sounds.length?sounds.map(sLabel).join(", "):"Family’s sounds"];
       if(sounds.length&&hw.pos)parts.push(posName(hw.pos));
-      parts.push(hw.repsPerDay?hw.repsPerDay+" a day":"Family’s goal");
+      parts.push(hw.repsPerDay?dailyRepsLabel(hw.repsPerDay):"Family’s goal");
       var names=interestNames(hw.interests);if(names)parts.push(names);
       return parts.join(" · ");
     }
@@ -1454,15 +1562,23 @@
        Hash routes so the back button and a bookmarked child page both work
        ("#child/abc123"). Family tools need a caseload code first. */
     function switchPage(name,arg){
+      if(CREATOR_EMBEDDED&&name!=="creator"){name="creator";arg=null;}
+      document.body.classList.toggle("creator-open",name==="creator");
+      if(name!=="creator"&&window.CreatorHub)window.CreatorHub.unmount();
       if(!PREVIEW_FEATURES&&previewOnlyPage(name))name="today";
       if(name==="invite"){name="caseload";}
       document.querySelectorAll(".page").forEach(function(p){p.classList.remove("active");});
       var el=$("page-"+name); if(el)el.classList.add("active");
       document.querySelectorAll(".nav-item").forEach(function(n){var active=n.dataset.page===name||(name==="child"&&n.dataset.page==="caseload")||(name==="feedback"&&n.dataset.page==="settings");n.classList.toggle("active",active);if(active)n.setAttribute("aria-current","page");else n.removeAttribute("aria-current");});
-      $("pageCrumb").textContent={play:"Session games",today:"Today",caseload:"Caseload",child:"Child overview",team:"Your clinic",settings:"Settings",feedback:"Talk to Rachel",onboarding:"Welcome"}[name]||"Session games";
+      $("pageCrumb").textContent={play:"Session games",today:"Today",caseload:"Caseload",child:"Child overview",team:"Your clinic",creator:"Creator Program",settings:"Settings",feedback:"Talk to Rachel",onboarding:"Welcome"}[name]||"Session games";
       document.title="Sona · "+$("pageCrumb").textContent;
       setMenu(false);
       window.scrollTo(0,0);
+      if(name==="creator"){
+        var host=$("page-creator");
+        if(!window.CreatorHub){host.textContent="Couldn’t load the Creator Program. Please refresh.";return;}
+        window.CreatorHub.mount(host,{notify:notify,message:function(){if($("chatPanel").hidden)$("chatFab").click();}},arg);
+      }
       if(name==="today")renderToday();
       if(name==="caseload")renderCaseload();
       if(name==="child")renderChild(arg);
@@ -1475,6 +1591,7 @@
     function route(){
       if(!account)return;
       var h=(location.hash||"#play").slice(1).split("/"); var name=h[0]||"play", arg=h[1]?decodeURIComponent(h[1]):null;
+      if(CREATOR_EMBEDDED){switchPage("creator",name==="creator"?arg:null);return;}
       // Pages that left the dashboard never dead-end. SLPCLEAN1 (17 Nov
       // 2026): Community and Affiliate partnerships open Today. SLPPRO1 (the
       // same evening): Plan activities, and the two planners before it, open
@@ -1484,7 +1601,7 @@
       if(MOVED[name]){name=MOVED[name];arg=null;h=[name];history.replaceState(null,"","#"+name);}
       if(name==="child"&&(h[2]==="plan"||h[2]==="play")){var seedKid=kidById(arg);if(seedKid)PLAY_SEED=seedKid.childId;name="play";arg=null;h=[name];history.replaceState(null,"","#play");}
       // Settings (including account deletion) and games work before a family code exists.
-      if(!code&&["feedback","play","settings","team"].indexOf(name)<0){switchPage("onboarding");return;}
+      if(!code&&["feedback","play","settings","team","creator"].indexOf(name)<0){switchPage("onboarding");return;}
       if(!PREVIEW_FEATURES&&previewOnlyPage(name)){name="today";history.replaceState(null,"","#today");}
       if(name==="invite"){switchPage("caseload");openInvite();return;}
       if(!$("page-"+name))name="play";
@@ -1548,29 +1665,7 @@
       if(due.length>3)$("followDueList").innerHTML+='<details><summary>Show '+(due.length-3)+' more</summary>'+rows(due.slice(3))+'</details>';
     }
 
-    if(SLP_APP)$("creatorLink").href="https://www.speaksona.com/creators";
-    $("creatorHide").onclick=function(){
-      if(!code||this.disabled)return;
-      var owner=code, button=this;
-      button.disabled=true;
-      function failed(){
-        button.disabled=false;
-        notify("Couldn’t hide the invitation. Please try again.");
-      }
-      fetch("/api/slp/account",{
-        method:"PATCH",headers:{"Content-Type":"application/json"},
-        body:JSON.stringify({hideCreatorCard:true,code:owner})
-      }).then(function(r){return r.json();}).then(function(j){
-        if(code!==owner||!j||!j.ok||j.creatorCardHidden!==true){failed();return;}
-        account.creatorCardHidden=true;
-        $("creatorCard").hidden=true;
-        button.disabled=false;
-        if($("page-today").classList.contains("active"))$("todayRefresh").focus();
-      }).catch(failed);
-    };
-
     function renderToday(){
-      $("creatorCard").hidden=!account||!code||account.creatorCardHidden===true;
       var live=KIDS.filter(function(k){return !k.d.archived;}), t=isoToday();
       showDueFollowUps(LOADED?live:[],t);
       $("todayHi").textContent=greeting();
@@ -1855,7 +1950,7 @@
           return label+" "+(cell.rate==null?"too few to read":cell.rate+"%")+" (n="+cell.attempts+")";
         }).join(" · ")+".");
       });
-      if(hw&&hw.repsPerDay&&(d.hwst==="completed"||d.hwst==="missed")){var progress=homeworkProgress(k);lines.push("Home practice target ("+hw.repsPerDay+" a day) was met on "+progress.hit+" of "+progress.span+" days.");}
+      if(hw&&hw.repsPerDay&&(d.hwst==="completed"||d.hwst==="missed")){var progress=homeworkProgress(k);lines.push("Home practice target ("+dailyRepsLabel(hw.repsPerDay)+") was met on "+progress.hit+" of "+progress.span+" days.");}
       lines.push("A practice snapshot from at-home listening on the family's device; not an evaluation.");
       return lines.join(" ");
     }
@@ -2137,7 +2232,7 @@
       $("pvTitle").textContent=$("hwTitle").value.trim()||"Practice at home";
       var note=$("hwNote").value.trim(); $("pvNote").textContent=note; $("pvNote").style.display=note?"":"none";
       $("hwPos").disabled=!sounds.length;$("hwWords").disabled=!sounds.length;
-      $("hwReps").options[0].text=sounds.length?"20 a day (default)":"Family’s goal";
+      $("hwReps").options[0].text=defaultGoalLabel(sounds.length);
       $("pvMeta").textContent=planSummary({sounds:sounds,pos:$("hwPos").value,repsPerDay:Number($("hwReps").value)||(sounds.length?20:0),interests:$("hwInterests").selectedInterests});
       // developmental norms: FLAG, never block. An SLP assigning above the norm
       // may be exactly right in a way a parent picking it off a menu is not.
@@ -2247,6 +2342,84 @@
       });
     }
     var APP_STORE_URL="https://apps.apple.com/us/app/sona-speech/id6785755867";
+    // Only a verified dashboard can reach this flow. The server supplies
+    // the password once. Never put it in account, browser storage or a URL.
+    var appLoginBusy=false;
+    var appLoginDialog=$("appLoginDialog");
+    $("myAppDownload").href=APP_STORE_URL;
+    if(SLP_APP)$("myAppSignIn").href="/slp-login.html";
+    else if(/^#creator(?:\/|$)/.test(location.hash))$("myAppSignIn").href="/slp-login?to=creator";
+    function clearAppPassword(){
+      $("myAppPass").textContent="";
+      $("myAppPassRow").hidden=true;
+    }
+    function closeAppLogin(){
+      clearAppPassword();
+      appLoginDialog.close();
+    }
+    appLoginDialog.addEventListener("close",clearAppPassword);
+    window.addEventListener("pagehide",function(){if(appLoginDialog.open)closeAppLogin();});
+    $("myAppClose").onclick=$("myAppDone").onclick=closeAppLogin;
+    function showAppLogin(password){
+      clearAppPassword();
+      $("myAppUser").textContent=account.appLogin;
+      $("myAppPass").textContent=password||"";
+      $("myAppPassRow").hidden=!password;
+      $("myAppReset").hidden=!!password;
+      $("myAppTip").textContent=password?"Save this password now. It’s shown only once.":"Use the password you saved, or get a new one here.";
+      $("myAppDetails").hidden=false;
+      $("myAppCopyUser").textContent=$("myAppCopyPass").textContent="Copy";
+    }
+    function requestAppLogin(reset){
+      if(!account||appLoginBusy)return;
+      var payload={action:reset?"reset":"ensure",email:account.email};
+      if(reset)payload.user=account.appLogin;
+      appLoginBusy=true;
+      $("myAppSignIn").hidden=$("myAppRetry").hidden=$("myAppDetails").hidden=$("myAppError").hidden=true;
+      $("myAppBusy").hidden=false;
+      accountPost("/api/slp/personal-login",payload).then(function(res){
+        var j=res.j;
+        if(res.status===401||res.status===409){
+          appLoginBusy=false;
+          $("myAppBusy").hidden=true;
+          $("myAppError").textContent=res.status===401?"Sign in again to get your app login.":"Your account changed. Refresh your dashboard.";
+          $("myAppError").hidden=false;
+          $("myAppSignIn").hidden=res.status!==401;
+          return;
+        }
+        if(!j.ok||!j.user)throw new Error();
+        appLoginBusy=false;
+        $("myAppBusy").hidden=true;
+        account.appLogin=j.user;
+        if(appLoginDialog.open)showAppLogin(j.password);
+      }).catch(function(){
+        appLoginBusy=false;
+        $("myAppBusy").hidden=true;
+        $("myAppError").textContent="We couldn’t load your app login. Try again or reopen My app login from the dashboard.";
+        $("myAppRetry").hidden=$("myAppError").hidden=false;
+      });
+    }
+    function openAppLogin(){
+      if(!account||appLoginDialog.open)return;
+      $("myAppSignIn").hidden=$("myAppError").hidden=$("myAppDetails").hidden=$("myAppRetry").hidden=true;
+      appLoginDialog.showModal();
+      if(appLoginBusy)return;
+      if(account.appLogin)showAppLogin("");
+      else requestAppLogin(false);
+    }
+    function setupAppLogin(){
+      if(!account||!account.email||account.appLogin===undefined)return;
+      $("downloadApp").hidden=true;
+      $("myAppOpen").hidden=false;
+      if(!account.appLogin)openAppLogin();
+    }
+    $("myAppOpen").onclick=openAppLogin;
+    $("myAppRetry").onclick=function(){requestAppLogin(false);};
+    $("myAppReset").onclick=function(){
+      if(confirm("Replace your Sona app password? Your current password will stop working."))requestAppLogin(true);
+    };
+    $("myAppCopyUser").onclick=function(){copy($("myAppUser").textContent,this);};
+    $("myAppCopyPass").onclick=function(){copy($("myAppPass").textContent,this);};
     function familyOffer(){ return "It's free for your family, and Premium is included through me, so your child gets every game."; }
     function inviteMsg(child,link){ return "Hi! Here's your child's Sona link — the speech-practice app I mentioned. "+familyOffer()+" Open it on the phone your child will use, say yes to sharing practice with me, and they can start today. It listens and gives feedback as they play, and I'll see the practice add up on my end.\n\nYour family invite (start here):\n"+link+"\n\nDownload for iPhone or iPad:\n"+APP_STORE_URL; }
     /* ── Family logins (14 Nov 2026) ──────────────── */
@@ -2294,7 +2467,7 @@
       goalOptions("invReps",0,"Family’s goal");
       $("invAge").onchange=invNorm;
     }
-    function invNorm(){ $("invReps").options[0].text=Object.keys(INV_SEL).length?"20 a day (default)":"Family’s goal"; var age=parseInt($("invAge").value,10)||0, over=age?Object.keys(INV_SEL).filter(function(x){return NORM[x]>age;}):[]; if(over.length){$("invNorm").style.display="block";$("invNorm").innerHTML="Heads up: "+esc(over.map(sLabel).join(", "))+(over.length>1?" are":" is")+" typically acquired later than age "+age+". Sona will assign it because you did — noting it, not blocking it.";} else $("invNorm").style.display="none"; }
+    function invNorm(){ $("invReps").options[0].text=defaultGoalLabel(Object.keys(INV_SEL).length); var age=parseInt($("invAge").value,10)||0, over=age?Object.keys(INV_SEL).filter(function(x){return NORM[x]>age;}):[]; if(over.length){$("invNorm").style.display="block";$("invNorm").innerHTML="Heads up: "+esc(over.map(sLabel).join(", "))+(over.length>1?" are":" is")+" typically acquired later than age "+age+". Sona will assign it because you did — noting it, not blocking it.";} else $("invNorm").style.display="none"; }
     // Both family link paths live in Add a child; the same words are used
     // wherever the link is shown
     function paintLinkCard(){
@@ -2425,7 +2598,7 @@
     function renderQuick(k){
       var b=quickBase(k),draft=QUICK_DRAFTS[k.childId];
       if(!draft)draft=QUICK_DRAFTS[k.childId]={days:14,reps:b.reps,note:b.note};
-      goalOptions("quickReps",draft.reps,b.sounds.length?"20 a day (default)":"Family’s goal");
+      goalOptions("quickReps",draft.reps,defaultGoalLabel(b.sounds.length));
       $("quickDays").value=String(draft.days);$("quickReps").value=String(draft.reps);$("quickNote").value=draft.note;
       $("quickErr").textContent="";paintQuick();
     }
@@ -2441,7 +2614,7 @@
       var age=parseInt(k.d.age,10)||0,over=age?b.sounds.filter(function(x){return NORM[x]>age;}):[];
       $("quickNorm").style.display=over.length?"":"none";
       $("quickNorm").textContent=over.length?"Heads up: "+over.map(sLabel).join(", ")+" is typically acquired later than age "+age+". Review these targets before assigning.":"";
-      $("quickPreview").innerHTML='<h3>'+esc(hw.title)+'</h3><p>'+esc(b.sounds.length?b.sounds.map(sLabel).join(", ")+" · "+posName(b.pos):"Family’s sounds")+'</p><dl class="workflow-meta"><div><dt>Daily practice</dt><dd>'+(hw.repsPerDay?hw.repsPerDay+' words':'Family’s goal')+'</dd></div><div><dt>Starts today</dt><dd>'+esc(niceDate(hw.start))+" – "+esc(niceDate(hw.due))+'</dd></div></dl><p><strong>Words:</strong> '+esc(hw.words.length?hw.words.join(", "):"Sona's word bank for these targets")+'</p>'+(hw.interests&&hw.interests.length?'<p><strong>Interests:</strong> '+esc(interestNames(hw.interests))+'</p>':'')+(hw.note?'<p><strong>Your note:</strong> '+esc(hw.note)+'</p>':'')+(k.d.hwst==="active"?'<p><strong>This replaces the current homework from today.</strong> Sona holds one assignment at a time.</p>':'');
+      $("quickPreview").innerHTML='<h3>'+esc(hw.title)+'</h3><p>'+esc(b.sounds.length?b.sounds.map(sLabel).join(", ")+" · "+posName(b.pos):"Family’s sounds")+'</p><dl class="workflow-meta"><div><dt>Daily practice</dt><dd>'+(hw.repsPerDay?hw.repsPerDay+' reps':'Family’s goal')+'</dd></div><div><dt>Starts today</dt><dd>'+esc(niceDate(hw.start))+" – "+esc(niceDate(hw.due))+'</dd></div></dl><p><strong>Words:</strong> '+esc(hw.words.length?hw.words.join(", "):"Sona's word bank for these targets")+'</p>'+(hw.interests&&hw.interests.length?'<p><strong>Interests:</strong> '+esc(interestNames(hw.interests))+'</p>':'')+(hw.note?'<p><strong>Your note:</strong> '+esc(hw.note)+'</p>':'')+(k.d.hwst==="active"?'<p><strong>This replaces the current homework from today.</strong> Sona holds one assignment at a time.</p>':'');
       $("quickAssign").disabled=(!b.sounds.length&&!hw.useFamilySounds)||busy;
       ["quickDays","quickReps","quickNote","quickCustomize"].forEach(function(id){$(id).disabled=busy;});
       $("quickAssign").textContent=busy?"Assigning…":"Assign to their app →";
@@ -2500,7 +2673,8 @@
     }
     function paintSelf(){
       var on=PLAN&&PLAN.self&&PLAN.self.active;
-      $("premiumSelf").hidden=!on;
+      // The older email link is unnecessary once the dashboard issues a login.
+      $("premiumSelf").hidden=!on||!!(account&&account.appLogin!==undefined);
       if(!on)return;
       $("selfEmail").textContent=(account&&account.email)||"your account email";
       $("selfNeedLink").hidden=!!code;
@@ -2807,11 +2981,60 @@
     $("playAgain").onclick=function(){if(PLAY_LAST)playAsk(PLAY_LAST);};
     // PLAY NOW (SESSPLAY1): the server's yes first, then this tab's record,
     // a fresh box for the temporary child, and the game.
+    // An unverified email never sets account or calls a private API. Each
+    // game runs in the same isolated tab used for a signed-in session.
+    var quickAccess=false;
+    function openQuickGames(games){
+      quickAccess=true;
+      document.documentElement.classList.add("slp-quick");
+      $("loadingState").hidden=$("loadError").hidden=true;
+      $("quickExit").hidden=$("quickGames").hidden=$("quickFamily").hidden=false;
+      $("quickExit").onclick=$("logout").onclick;
+      document.querySelector("#page-play .page-header p").textContent="Choose a sound and tap a game to start practicing.";
+      switchPage("play");
+      $("playAge").value="5-6";
+      function draw(){
+        var younger=$("playAge").value==="3-4";
+        function fits(g){return (g.ages==="3-4")===younger;}
+        var sorted=games.filter(fits).concat(games.filter(function(g){return !fits(g);}));
+        $("quickGames").innerHTML=sorted.map(function(g){
+          return '<button type="button" data-key="'+esc(g.key)+'"><img alt="" loading="lazy" src="'+esc(g.pic)+'"><span>'+esc(g.name)+'</span></button>';
+        }).join("");
+      }
+      $("playAge").onchange=draw;
+      draw();
+      $("quickGames").onclick=function(e){
+        var btn=e.target.closest("button[data-key]");
+        if(!btn||PLAY_GOING)return;
+        PLAY_LAST=playChoice();
+        if(!PLAY_LAST.age){playError("Choose an age to start.",false);$("playAge").focus();return;}
+        playNow(btn.dataset.key,btn);
+      };
+      // Back may restore the frozen “Opening…” button from the previous
+      // game. Confirm access again, including after signing out elsewhere.
+      window.addEventListener("pageshow",function(e){if(e.persisted)location.reload();});
+      // The link may open in a separate tab. Recheck the server before
+      // switching this one to a private dashboard, never trust a URL flag.
+      window.addEventListener("focus",function(){
+        if(PLAY_GOING)return;
+        fetch("/api/slp/auth/me",{cache:"no-store"}).then(function(r){return r.json();}).then(function(j){
+          if(j.ok||!j.quick)location.reload();
+        }).catch(function(){});
+      });
+    }
     function playNow(key,btn){
       if(PLAY_GOING||!PLAY_LAST)return;
-      var c=PLAY_LAST,gen=PLAY_GEN;PLAY_GOING=true;btn.disabled=true;btn.textContent="Opening…";playError("",false);
-      function back(msg){if(gen!==PLAY_GEN)return;PLAY_GOING=false;btn.disabled=false;btn.textContent="Play now";if(msg)playError(msg,false);}
-      fetch("/api/slp/play",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({key:key,sound:c.sound,pos:c.pos,age:c.age})}).then(answer).then(function(res){
+      var c=PLAY_LAST,gen=PLAY_GEN,label=btn.querySelector("span")||btn,original=label.textContent;
+      PLAY_GOING=true;btn.disabled=true;label.textContent="Opening…";playError("",false);
+      function back(msg){
+        if(gen!==PLAY_GEN)return;
+        PLAY_GOING=false;btn.disabled=false;label.textContent=original;
+        if(msg){playError(msg,false);if(quickAccess)$("playErr").scrollIntoView({block:"nearest"});}
+      }
+      var options={method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({key:key,sound:c.sound,pos:c.pos,age:c.age})};
+      var request=quickAccess?fetch("/api/slp/quick",options):fetch("/api/slp/play",options);
+      request.then(answer).then(function(res){
+        if(quickAccess&&res.status===401){location.replace("/slp-login");return;}
         if(gen!==PLAY_GEN)return;
         var j=res.j;
         if(!j.ok||typeof j.go!=="string"||j.go.charAt(0)!=="/"||j.go.charAt(1)==="/"||!(j.exp>Date.now())){back(j.error||"Couldn't open the game. Try again.");return;}
@@ -2886,7 +3109,7 @@
         else if(Object.keys(FAM_SEL).length>=3){$("famErr").textContent="Three sounds is the most one child can start with.";return;}
         else{FAM_SEL[x]=1;b.classList.add("on");b.setAttribute("aria-pressed","true");}
         $("famErr").textContent="";
-        $("famReps").options[0].text=Object.keys(FAM_SEL).length?"20 a day (default)":"Family’s goal";
+        $("famReps").options[0].text=defaultGoalLabel(Object.keys(FAM_SEL).length);
       };wrap.appendChild(b);});
       $("famPos").innerHTML=POSLIST.map(function(p){return'<option value="'+p.id+'"'+(p.id==="mix"?" selected":"")+'>'+esc(p.name)+'</option>';}).join("");
       $("famGamesAll").onchange=$("famGamesPick").onchange=function(){var pick=$("famGamesPick").checked;$("famGameGrid").hidden=!pick;if(pick&&!$("famGameGrid").firstChild)gamePicker($("famGameGrid"),FAM_GAMES);$("famErr").textContent="";};
@@ -2984,22 +3207,33 @@
       }).catch(function(){$("deleteGo").disabled=false;$("deleteGo").textContent="Delete for good";$("deleteErr").textContent="Network error — try again.";});
     };
     if(SLP_APP)$("exportCsv").textContent="Share CSV";
-    $("logout").onclick=function(e){e.preventDefault();fetch("/api/slp/auth/logout",{method:"POST"}).then(function(){location.replace("/slp-login.html");}).catch(function(){location.replace("/slp-login.html");});};
+    var loginPage=SLP_APP?"/slp-login.html":"/slp-login";
+    $("logout").onclick=function(e){
+      e.preventDefault();
+      fetch("/api/slp/auth/logout",{method:"POST"}).then(function(r){
+        if(!r.ok)throw new Error();
+        location.replace(loginPage);
+      }).catch(function(){notify("Couldn't sign out. Check your connection and try again.");});
+    };
     function boot(){
-      if(window.__sonaFamilyRedirect)return;
-      fetch("/api/slp/auth/me").then(function(r){return r.json();}).then(function(j){
-        if(!j||!j.ok){location.replace("/slp-login.html");return;}
+      if(window.__sonaFamilyRedirect||document.documentElement.style.visibility==="hidden")return;
+      fetch("/api/slp/auth/me",{cache:"no-store"}).then(function(r){return r.json();}).then(function(j){
+        var creatorReturn=/^#creator(?:\/|$)/.test(location.hash);
+        if(!creatorReturn&&!SLP_APP&&j&&!j.ok&&j.quick&&Array.isArray(j.games)){openQuickGames(j.games);return;}
+        if(!j||!j.ok){location.replace(loginPage+(creatorReturn?"?to=creator":""));return;}
         account=j;code=j.code||"";
         $("chatFab").hidden=false;
+        if(CREATOR_EMBEDDED){$("loadingState").hidden=true;$("loadError").hidden=true;route();return;}
         if(JOINED_TEAM)notify("You've joined your clinic.");
         loadPlan();
         $("sidebarName").textContent=(account&&account.name)||code||"";
         $("accountAvatar").textContent=((account.name||"S").split(/\s+/).map(function(n){return n.charAt(0);}).slice(0,2).join("")).toUpperCase();
+        setupAppLogin();
         if(!code){$("loadingState").hidden=true;$("loadError").hidden=true;route();return;}
         loadAll(function(){route();});
       }).catch(function(){$("loadingState").hidden=true;$("loadError").hidden=false;$("loadErrorText").textContent="Couldn't connect to your workspace. Try again.";});
     }
-    $("loadRetry").onclick=function(){if(!account){boot();}else{loadAll(function(){route();});}};
+    $("loadRetry").onclick=function(){if(!account||CREATOR_EMBEDDED){boot();}else{loadAll(function(){route();});}};
     boot();
   </script>
 </body>

@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { AGE_BANDS, catalogItem, positionFits, soundOk } from "@/lib/sonaCatalog";
+import { launchSessionGame } from "@/lib/slpPlay";
 import { rateLimit } from "@/lib/rateLimit";
 import { kvCmd, readSession, liveSession } from "@/lib/slpAuth";
 
@@ -39,15 +39,5 @@ export async function POST(req: NextRequest) {
   if (account === undefined) return error("Couldn't load your account. Try again shortly.", 503);
   if (!account) return error("Sign in to play.", 401);
 
-  const b = await req.json().catch(() => null) as Record<string, unknown> | null;
-  if (!b || typeof b !== "object" || Array.isArray(b)) return error("Choose a game.", 400);
-  const sound = typeof b.sound === "string" ? b.sound : "";
-  if (!soundOk(sound)) return error("Choose a sound.", 400);
-  const pos = typeof b.pos === "string" ? b.pos : "";
-  if (!positionFits(sound, pos)) return error("That word position doesn't fit " + sound + ".", 400);
-  const age = typeof b.age === "string" ? b.age : "";
-  if ((AGE_BANDS as readonly string[]).indexOf(age) < 0) return error("Choose the child's age.", 400);
-  const item = catalogItem(b.key, sound);
-  if (!item) return error("That game isn't in Sona.", 400);
-  return NextResponse.json({ ok: true, exp: Date.now() + SESSION_MS, go: item.go, key: item.key });
+  return launchSessionGame(req, Date.now() + SESSION_MS, "dashboard");
 }

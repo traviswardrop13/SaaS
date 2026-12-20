@@ -71,6 +71,7 @@ function boot(opts = {}) {
     addEventListener: noop, removeEventListener: noop, history: { replaceState: noop }, matchMedia: () => ({ matches: false, addEventListener: noop }),
     fetch: () => Promise.reject(new Error("offline")),
   };
+  if (opts.url) ctx.location = new URL(opts.url);
   ctx.window = ctx; ctx.self = ctx; ctx.globalThis = ctx;
   vm.createContext(ctx);
   ctx.__clock = clock;
@@ -998,6 +999,25 @@ const POST = { "sona.buddyset.v1": "post" };
 const prof = (p, slot) => JSON.parse(p.local[slot ? "sona.profile.v1@" + slot : "sona.profile.v1"] || "null");
 const wallet = (p, n) => { const g = p.S.getProgress(); g.totals.coins = n; p.local[p.S.kkey("sona.progress.v1")] = JSON.stringify(g); };
 const ownsAll = (S, set) => KINDS.every((k) => set[k].every((id) => S.owns(k, id)));
+sec("a dashboard visit before a family's first move", () => {
+  const app = "https://app.speaksona.com";
+  for (const path of ["/slps", "/slp.html"]) {
+    const local = {};
+    const dashboard = boot({ local, url: app + path });
+    ok(path + " still has the sound and game catalogs", dashboard.S.ALL_SOUNDS.length && dashboard.S.GAME_ACTS.slice);
+    ok(path + " leaves the one-time family checks for the family app", !Object.keys(local).some(k =>
+      /^sona\.(freeera\d*|freever|buddyset|moved)\.v1$/.test(k)), Object.keys(local));
+    // moving.html copies just the keys that exist on www. An older profile
+    // predates the checks, so the move won't replace any premature marks.
+    local["sona.profile.v1"] = JSON.stringify({ onboarded: true });
+    local["sona.moved.v1"] = JSON.stringify({ how: "copied" });
+    const family = boot({ local, url: app + "/today.html" });
+    ok(path + " first still preserves free access after the move",
+      prof(family).earlyAdopter && local["sona.freever.v1"] === "kept");
+    ok(path + " first still preserves all original buddies, hats and places",
+      local["sona.buddyset.v1"] === "kept" && ownsAll(family.S, LEGACY));
+  }
+});
 sec("19a the catalog: how a new family gets each item, and its price", () => {
   const { S } = boot();
   const want = { characters: { fox: null, bunny: null, panda: null, cat: 100, bee: 100, dino: 120, dragon: 150, octopus: 150 },

@@ -93,6 +93,8 @@ const nextConfig = {
       { source: "/for-parents", headers: noStore },
       { source: "/for-slps.css", headers: noStore },
       { source: "/try", headers: noStore },
+      { source: "/slp", headers: noStore },
+      { source: "/slp-login", headers: noStore },
       { source: "/slps", headers: noStore },
       { source: "/subscribe", headers: noStore },
       { source: "/subscribe/success", headers: noStore },
@@ -104,6 +106,7 @@ const nextConfig = {
     return [
       // Existing ads, invites and saved campaign URLs now lead to free therapist sign-up.
       { source: "/", destination: "/start.html" },
+      { source: "/slp", destination: "/start.html" },
       { source: "/creators", destination: "/creators.html" },
       { source: "/plans", destination: "/for-slps.html" },
       { source: "/checkout", destination: "/for-slps.html" },
@@ -120,7 +123,6 @@ const nextConfig = {
   async redirects() {
     return [
       { source: "/for-slps", destination: "/", permanent: true },
-      { source: "/slp", destination: "/slps", permanent: true },
       { source: "/slp.html", destination: "/slps", permanent: true },
     ];
   },

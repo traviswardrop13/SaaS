@@ -89,12 +89,7 @@ const server = createServer((req,res) => {
     if(u.pathname==="/api/slp/plan"&&req.method==="GET"){planReads.push(u.search);return failPlan?json({ok:false,error:"Temporary plan failure"},503):json(PLAN);}
     if(u.pathname==="/api/charter"&&req.method==="GET"){charterReads.push(1);return json({ok:false},404);}
     if(u.pathname==="/api/slp/team"&&req.method==="GET"){teamReads.push(u.search);return json(TEAM);}
-    if(u.pathname==="/api/slp/account"&&req.method==="PATCH"){
-      writes.push({method:req.method,path:u.pathname,body:b});
-      if(b.hideCreatorCard!==true||b.code!==ACCT.code)return json({ok:false},409);
-      ACCT={...ACCT,creatorCardHidden:true};
-      return json({ok:true,creatorCardHidden:true});
-    }
+    if(u.pathname==="/api/slp/creator"&&req.method==="GET")return json({ok:true,approved:false,removed:true,now:new Date().toISOString()});
     if(u.pathname.startsWith("/api/")&&req.method==="POST"){
       if(u.pathname==="/api/slp/self"){writes.push({method:req.method,path:u.pathname,body:b});return json({ok:true,sent:true});}
       if(u.pathname==="/api/slp/team"){writes.push({method:req.method,path:u.pathname,body:b});if(teamReply)return json(teamReply.body,teamReply.status);return json(b.action==="add"?{ok:true,sent:true,resent:b.email==="new@brightsteps.example"}:b.action==="remove"?{ok:true,removed:true}:{ok:true,left:true});}
@@ -133,51 +128,36 @@ async function open(hash="#today",width=1440,rejectClipboard=false,previewFeatur
 const names=pg=>pg.locator("#clTable tbody .name").allTextContents();
 async function run(name,fn){try{await fn();}catch(e){ok(name+" did not throw",false,String(e.message).slice(0,200));}}
 try {
-  await run("Today Creator Program",async()=>{
-    const ctx=await browser.newContext({viewport:{width:390,height:844},deviceScaleFactor:2});
+  for(const width of [1280,390,320])await run("Creator Program navigation at "+width,async()=>{
+    const mobile=width<769;
+    const ctx=await browser.newContext({viewport:{width,height:width===320?568:840},...(width===390?{userAgent:"Mobile SonaSLPApp/1"}:{})});
     const pg=await ctx.newPage();
-    const url="http://127.0.0.1:"+PORT+"/slp.html#today";
-    const ready=async()=>{await pg.goto(url);await pg.waitForSelector("#todayBody .week-summary");};
     try {
-      await ready();
-      const link=pg.locator("#page-today #creatorLink");
-      ok("one small invitation appears on Today",await link.count()===1&&await link.isVisible());
-      if(!await link.count())return;
-      ok("the Creator Program link has the requested copy and never sends a referral or account identifier",
-        (await link.textContent()).replace(/\s+/g," ").trim()==="Want to get paid to post about Sona? Join the Creator Program →"&&
-        await link.getAttribute("href")==="/creators"&&await link.getAttribute("target")==="_blank"&&
-        /noreferrer/.test(await link.getAttribute("rel")));
-      if(process.env.SLP_CREATOR_SHOT){
-        await pg.evaluate(()=>document.fonts.ready);
-        await pg.screenshot({path:process.env.SLP_CREATOR_SHOT,animations:"disabled"});
-      }
+      ACCT={...acct,appLogin:"slporca1234",creatorCardHidden:mobile};
+      if(mobile)DATA={kids:[],invites:[]};
+      await pg.goto("http://127.0.0.1:"+PORT+"/slp.html#today");
+      await pg.waitForSelector(mobile?"#todayBody .empty":"#todayBody .week-summary");
+      await pg.evaluate(()=>document.fonts.ready);
+      ok("Today has no creator banner or Hide control at "+width,
+        !await pg.locator("#creatorCard,#creatorHide,#page-today a[href*='creator']").count());
+      ok("a returning therapist has My app login without a second popup at "+width,await visible(pg,"#myAppOpen")&&!await visible(pg,"#appLoginDialog"));
+      if(mobile)await pg.click("#menuBtn");
+      const link=pg.locator('#sidebar [data-page="caseload"] + #creatorMenu');
+      ok("one Creator Program link directly below Caseload at "+width,
+        await pg.locator('nav a[href="#creator"]').count()===1&&await link.isVisible()&&
+        (await link.textContent()).trim()==="Creator Program"&&await link.getAttribute("href")==="#creator"&&
+        await link.evaluate(a=>a.scrollWidth<=a.clientWidth&&a.clientHeight===a.previousElementSibling.clientHeight));
+      if(!mobile&&process.env.SLP_CREATOR_SHOT)await pg.screenshot({path:process.env.SLP_CREATOR_SHOT,animations:"disabled"});
       await pg.emulateMedia({media:"print"});
-      ok("no promotion in printed caseload material",!await link.isVisible());
+      ok("creator navigation stays out of printed caseload material at "+width,!await link.isVisible());
       await pg.emulateMedia({media:"screen"});
-      await pg.evaluate(()=>location.hash="#caseload");
-      await pg.waitForSelector("#page-caseload.active");
-      ok("the invitation remains on Today only",!await link.isVisible());
-      await pg.evaluate(()=>location.hash="#today");
-      await link.waitFor();
-      const hide=pg.locator("#creatorHide");
-      await pg.route("**/api/slp/account",route=>route.fulfill({status:503,json:{ok:false}}),{times:1});
-      await hide.click();
-      await pg.waitForSelector("#toast.visible");
-      ok("a failed save permits retry",await hide.isEnabled()&&await link.isVisible());
-      await hide.click();
-      await link.waitFor({state:"hidden"});
-      ok("Hide changes one preference for the active account",ACCT.creatorCardHidden&&
-        writes.filter(w=>w.method==="PATCH"&&w.body.hideCreatorCard===true).length===1);
-      await pg.reload();
-      await pg.waitForSelector("#todayBody .week-summary");
-      ok("Hide survives reloading",!await link.isVisible());
-      ACCT={...acct,email:"other@example.com",code:"different-clinic"};
-      DATA={kids:[],invites:[]};
-      await pg.addInitScript(()=>Object.defineProperty(navigator,"userAgent",{value:"Mobile SonaSLPApp/1"}));
-      await pg.reload();
-      await pg.waitForSelector("#todayBody .empty");
-      ok("another clinician with an empty roster sees it in the app and opens the public site",
-        await link.isVisible()&&await link.getAttribute("href")==="https://www.speaksona.com/creators");
+      const opening=pg.waitForRequest(r=>new URL(r.url()).pathname==="/api/slp/creator"&&r.method()==="GET",{timeout:5000});
+      await Promise.all([opening,link.click({timeout:5000})]);
+      ok("Creator Program opens in the same dashboard and closes mobile navigation at "+width,
+        new URL(pg.url()).hash==="#creator"&&await visible(pg,"#page-creator.active")&&
+        await link.getAttribute("aria-current")==="page"&&await pg.textContent("#pageCrumb")==="Creator Program"&&
+        await pg.title()==="Sona · Creator Program"&&await pg.getAttribute("#menuBtn","aria-expanded")==="false");
+      ok("opening the program never applies or saves a preference at "+width,!writes.length);
     } finally {
       ACCT=acct;DATA=fixture();writes.length=0;await ctx.close();
     }
@@ -254,7 +234,7 @@ try {
     const {ctx,pg,errors}=await open("#premium");
     await pg.waitForTimeout(150);
     const nav=await pg.locator(".sidebar nav").evaluate(n=>[...n.children].filter(c=>!c.hidden).map(c=>c.dataset.page||c.textContent.trim()));
-    ok("the menu is Session games, Today, Caseload and Settings: no Your plan",JSON.stringify(nav)===JSON.stringify(["play","today","caseload","settings"])&&!(await pg.locator('[data-page="premium"]').count()),nav.join(","));
+    ok("the menu shows Session games, Today, Caseload, Creator Program and Settings",JSON.stringify(nav)===JSON.stringify(["play","today","caseload","creator","settings"])&&!(await pg.locator('[data-page="premium"]').count()),nav.join(","));
     ok("…and no plan page: its old address (#premium) opens Settings",!(await pg.locator("#page-premium").count())&&await visible(pg,"#page-settings")&&(await pg.locator("#pageCrumb").textContent())==="Settings"&&(await pg.evaluate(()=>location.hash))==="#settings");
     ok("…and Your clinic stays out of the menu for anyone but a Sona Clinic owner",!await visible(pg,'[data-page="team"]'));
     // Even while the server offers both plans, with prices, the page shows none.
@@ -282,7 +262,7 @@ try {
   await run("Sona Clinic, owned or joined",async()=>{
     PLAN=plan("clinic");writes.length=0;
     let {ctx,pg,errors}=await open("#settings");await pg.waitForTimeout(150);
-    ok("owner: Your clinic in the menu, before Settings",JSON.stringify(await pg.locator(".sidebar nav").evaluate(n=>[...n.children].filter(c=>!c.hidden).map(c=>c.dataset.page)))===JSON.stringify(["play","today","caseload","team","settings"]));
+    ok("owner: Your clinic in the menu, before Settings",JSON.stringify(await pg.locator(".sidebar nav").evaluate(n=>[...n.children].filter(c=>!c.hidden).map(c=>c.dataset.page)))===JSON.stringify(["play","today","caseload","creator","team","settings"]));
     ok("…and the delete card says the team goes too",await visible(pg,"#deleteClinic")&&!await visible(pg,"#setTeam"));
     ok("no runtime errors",errors.length===0,errors.join("; "));
     await ctx.close();
@@ -408,6 +388,13 @@ try {
     PLAN=plan("none");ACCT={...acct,code:"",familyKey:""};writes.length=0;
     let {ctx,pg}=await open("#play");await pg.waitForTimeout(150);
     ok("open, no code: Session games works before the clinician has picked a code",await visible(pg,"#page-play")&&!await visible(pg,"#page-onboarding"));
+    for(const width of [1440,390]){
+      await pg.setViewportSize({width,height:900});
+      const text=(await pg.locator("#mainContent").innerText()).split("Target sound")[0];
+      ok("Session games has no stray numeric line above the game controls at "+width,
+        text.includes("Session games")&&!text.split("\n").some(line=>/^[\d?\s]+$/.test(line.trim())),text);
+    }
+    await pg.setViewportSize({width:1440,height:900});
     await pg.evaluate(()=>location.hash="#caseload");await pg.waitForTimeout(80);
     ok("…while the caseload starts at the one form",await visible(pg,"#page-onboarding"));
     await pg.evaluate(()=>location.hash="#premium");await pg.waitForTimeout(80);
@@ -459,11 +446,20 @@ try {
     DATA={kids:[],invites:fixture().invites};failRoster=false;
     const {ctx,pg}=await open("#caseload");
     ok("pending invites render with zero joined children",/M.K./.test(await pg.locator("#invList").textContent()),await pg.locator("#invList").textContent());
+    ok("the pending invite states its daily goal in reps",/20 reps a day/.test(await pg.locator("#invList").innerText()));
     const button=pg.locator("#clTable button").filter({hasText:/Add a family/});
     ok("empty caseload offers Add a family",await button.count()>0);
     if(await button.count()){
       await button.first().click();await pg.waitForTimeout(150);
       ok("empty caseload Add a family opens the login dialog",await visible(pg,"#famDialog"),await pg.evaluate(()=>location.hash));
+      await pg.locator("#famPractice summary").click();
+      const selected=pg.locator("#famReps option:checked");
+      ok("without a target, the family's goal stays selected",(await selected.textContent())==="Family’s goal");
+      await pg.locator("#famSounds").getByRole("button",{name:"S",exact:true}).click();
+      ok("a sound defaults to 20 reps, with an explanation that the assignment takes priority",
+        (await selected.textContent())==="20 reps a day (default)"&&await visible(pg,"#famRepsHelp"));
+      await pg.selectOption("#famReps","30");
+      ok("chosen targets also show reps, not minutes",(await selected.textContent())==="30 reps a day");
     }
     await ctx.close();
   });

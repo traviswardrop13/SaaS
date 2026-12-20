@@ -62,7 +62,7 @@ function kv([op,key,...a]) {
 globalThis.fetch = async (url,init) => {
   const u = new URL(url);
   if (u.origin === "https://store.invalid") return Response.json({result:kv(JSON.parse(init.body))});
-  if (u.origin === "https://speaksona.com" && u.pathname === "/api/lead") {
+  if (["https://speaksona.com", "https://app.speaksona.com"].includes(u.origin) && u.pathname === "/api/lead") {
     leads.push(JSON.parse(init.body)); return Response.json({ok:true,captured:true});
   }
   if (u.origin === "https://api.resend.com" && u.pathname.startsWith("/contacts/") && init.method === "GET") {
@@ -122,7 +122,7 @@ await advance(3);
 assert.equal(sent.length,2);
 await advance(4);
 assert.equal(sent.at(-1).subject,creators);
-assert.match(sent.at(-1).text,/https:\/\/(?:www\.)?speaksona\.com\/creators/);
+const creatorHub = load("lib/site.ts").APP_ORIGIN + "/slps#creator";
 await advance(9);
 assert.equal(sent.length,3);
 assert.equal(due.size,0);
@@ -136,8 +136,12 @@ for (const m of sent) {
   for (const part of [m.text,m.html]) {
     assert.ok(part.includes(process.env.EMAIL_POSTAL) && part.includes("Rachel, MS, CF-SLP") && part.includes(url));
     assert.doesNotMatch(part,/NEVER|Black Friday|Sona Pro|trial|checkout/i);
-    if (m.subject === creators) assert.ok(part.includes("Get paid $2 for every 1,000 views on your Sona videos."));
-    else assert.doesNotMatch(part,/\$\d/);
+    assert.doesNotMatch(part,/\$\d/);
+    if (m.subject === creators) {
+      assert.ok(part.includes(creatorHub) && part.includes("Creator Program"));
+      assert.match(part,/apply/i);
+      assert.doesNotMatch(part,/instant|docs\.google\.com|within a week/i);
+    }
   }
 }
 assert.equal(new Set(sent.map(m => m.key)).size,3);
@@ -259,3 +263,139 @@ for (const origin of ["https://www.speaksona.com.example.org", "http://www.speak
   }
 }
 console.log("PASS only the exact Sona homepage origins can redeem codes on the dashboard host");
+
+// Link sign-in may finish on another device, with no access to the original tab.
+for (const to of ["creator", "https://example.org", undefined]) {
+  const result = await auth.POST(request("/api/slp/auth/request", { email: "apply@clinic.org", wantCode:true, to }));
+  assert.equal((await result.json()).sent, true);
+  const href = linkOf(sent.at(-1));
+  const form = await verify.GET(new NextRequest(href));
+  assert.ok((await form.text()).includes(new URL(href).search));
+  const done = await verify.POST(new NextRequest(href, {method:"POST"}));
+  assert.match(done.headers.get("set-cookie"), /^slp_session=/);
+  assert.equal(done.headers.get("location"), "https://app.speaksona.com" + (to === "creator" ? "/slps#creator" : "/slp.html"));
+  const again = await verify.POST(new NextRequest(href, {method:"POST"}));
+  assert.ok(!again.headers.has("set-cookie"));
+}
+console.log("PASS single-use links return applicants to Creator Hub and ignore other destinations");
+
+// An address, even an existing clinician's, is never proof of identity.
+// This browser can try real session games while the private dashboard waits.
+const app = "https://app.speaksona.com";
+const instantBody = {email:"games@clinic.org", instant:true, wantCode:true, flow:"free-dashboard"};
+function web(path, body, cookie = "", origin = app) {
+  const headers = {cookie, origin, "content-type":"application/json"};
+  return new NextRequest(app + "/api/slp" + path, body === undefined
+    ? { headers } : { method:"POST", headers, body:JSON.stringify(body) });
+}
+const me = load("app/api/slp/auth/me/route.ts");
+const who = async cookie => (await me.GET(web("/auth/me", undefined, cookie))).json();
+const quickCookie = async (body, origin) => {
+  const r = await auth.POST(web("/auth/request", body, "", origin));
+  assert.equal(r.status, 200);
+  assert.match(r.headers.get("cache-control"),/no-store/);
+  if (origin && origin !== app) {
+    assert.equal(r.headers.get("access-control-allow-origin"), origin);
+    assert.equal(r.headers.get("access-control-allow-credentials"), "true");
+  }
+  assert.deepEqual(await r.json(), {ok:true, sent:true, signedIn:false, devLink:null, code:true, quick:true});
+  const cookie = r.headers.get("set-cookie");
+  for (const re of [/^slp_quick=.+;/, /HttpOnly/, /Secure/, /SameSite=Lax/, /Path=\//, /Max-Age=[1-9]\d*/]) {
+    assert.match(cookie,re);
+  }
+  assert.doesNotMatch(cookie,/slp_session|Domain=|clinic\.org/i);
+  return cookie.split(";")[0];
+};
+for (const origin of ["https://www.speaksona.com", "https://speaksona.com"]) {
+  const r = await auth.OPTIONS(new NextRequest(app + "/api/slp/auth/request", {method:"OPTIONS", headers:{origin}}));
+  assert.equal(r.status,204);
+  assert.equal(r.headers.get("access-control-allow-origin"),origin);
+  assert.equal(r.headers.get("access-control-allow-credentials"),"true");
+  assert.equal(r.headers.get("access-control-allow-methods"),"POST");
+  assert.equal(r.headers.get("access-control-allow-headers"),"Content-Type");
+}
+const mailCount = sent.length;
+for (const origin of ["https://www.speaksona.com.example.org", "http://www.speaksona.com", "https://random.speaksona.com", "null"]) {
+  const r = await auth.POST(web("/auth/request", instantBody, "", origin));
+  assert.equal(r.status,403);
+  assert.ok(!r.headers.has("access-control-allow-origin") && !r.headers.has("set-cookie"));
+}
+assert.equal(sent.length,mailCount);
+const bad = await auth.POST(web("/auth/request", {...instantBody, email:"oops"}, "", "https://speaksona.com"));
+assert.equal(bad.status,400);
+assert.equal(bad.headers.get("access-control-allow-origin"),"https://speaksona.com");
+assert.ok(!bad.headers.has("set-cookie"));
+failSend = 503;
+const refused = await auth.POST(web("/auth/request", {...instantBody, email:"retry-games@clinic.org"}));
+assert.equal((await refused.json()).sent,false);
+assert.ok(!refused.headers.has("set-cookie"));
+failSend = 0;
+const oldClient = await auth.POST(web("/auth/request", {email:"native@clinic.org",wantCode:true}));
+assert.ok(!(await oldClient.json()).quick && !oldClient.headers.has("set-cookie"));
+const guest = await quickCookie(instantBody, "https://www.speaksona.com");
+const mail = sent.at(-1);
+assert.ok(mail.text.includes(linkOf(mail)) && mail.text.includes(codeOf(mail)));
+assert.ok(!data.has("slpacct:" + instantBody.email) && !due.has("2:" + instantBody.email));
+assert.equal(leads.at(-1).role,"slp");
+const existing = "private@clinic.org";
+data.set("slpacct:" + existing,JSON.stringify({email:existing,name:"Private",code:"clinic-slps",familyKey:"private",crmAt:now}));
+const known = await quickCookie({...instantBody, email:existing}, "https://speaksona.com");
+const login = await quickCookie({email:existing, instant:true, wantCode:true});
+const loginMail = sent.at(-1);
+const games = load("lib/sonaCatalog.ts").GAMES;
+const expected = {ok:false,quick:true,games:games.map(({key,name,ages,pic}) => ({key,name,ages,pic}))};
+for (const cookie of [guest, known, login]) assert.deepEqual(await who(cookie), expected);
+for (const cookie of ["",guest]) {
+  assert.match((await me.GET(web("/auth/me",undefined,cookie))).headers.get("cache-control"),/no-store/);
+}
+const quick = load("app/api/slp/quick/route.ts");
+const game = {sound:"R", pos:"v", age:"5-6", key:"hoops"};
+const launch = (cookie, body = game, origin) => quick.POST(web("/quick", body, cookie, origin));
+const ttl = 4 * 60 * 60 * 1000;
+for (const item of games) {
+  const r = await launch(guest, {...game,key:item.key});
+  assert.equal(r.status,200);
+  assert.match(r.headers.get("cache-control"),/no-store/);
+  assert.deepEqual(await r.json(), {ok:true, key:item.key, go:item.go, exp:now + ttl});
+}
+for (const invalid of [{sound:"X"}, {sound:"S",pos:"v"}, {age:""}, {key:"books"}, {key:"robo"}, {key:"/slps"}]) {
+  assert.equal((await launch(guest, {...game,...invalid})).status,400);
+}
+assert.equal((await launch(guest,game,"https://www.speaksona.com")).status,403);
+const swapped = guest.replace("slp_quick=", "slp_session=");
+for (const cookie of ["", guest + "x", swapped, "slp_quick=fake"]) {
+  assert.deepEqual(await who(cookie), {ok:false});
+  assert.equal((await launch(cookie)).status,401);
+}
+for (const cookie of [guest, known, swapped]) {
+  for (const [path, method] of [["","GET"], ["/account","GET"], ["/family","POST"], ["/games/pick","POST"], ["/play","POST"]]) {
+    const r = await load("app/api/slp" + path + "/route.ts")[method](web(path, method === "GET" ? undefined : game, cookie));
+    assert.equal(r.status,401, path);
+  }
+}
+console.log("PASS immediate access to all real session games, no private account data, invites or paid picks");
+const signIn = await verify.POST(new NextRequest(linkOf(mail), {method:"POST",headers:{cookie:guest,origin:app}}));
+assert.equal(signIn.status,303);
+assert.match(signIn.headers.get("set-cookie"), /slp_quick=;[^,]*Max-Age=0/);
+const signed = signIn.headers.get("set-cookie").match(/slp_session=[^;]+/)[0];
+assert.equal((await who(guest + "; " + signed)).email, instantBody.email);
+assert.ok(due.has("2:" + instantBody.email));
+const beforeSwitch = sent.length;
+const otherSession = await auth.POST(web("/auth/request",{...instantBody,email},signed,"https://speaksona.com"));
+assert.equal(otherSession.status,409);
+assert.deepEqual(await otherSession.json(),{ok:false,error:"Sign out of the open dashboard first."});
+assert.ok(!otherSession.headers.has("set-cookie") && sent.length === beforeSwitch);
+assert.equal((await who(signed)).email,instantBody.email);
+const redeem = await code.POST(web("/auth/code", {email:existing,code:codeOf(loginMail)}, login));
+assert.equal(redeem.status,200);
+assert.match(redeem.headers.get("set-cookie"), /slp_quick=;[^,]*Max-Age=0/);
+assert.match(redeem.headers.get("set-cookie"), /slp_session=[^;]+;/);
+const leave = await load("app/api/slp/auth/logout/route.ts").POST(web("/auth/logout", {}, guest));
+for (const key of ["slp_quick","slp_session"]) assert.match(leave.headers.get("set-cookie"), new RegExp(key + "=;[^,]*Max-Age=0"));
+now += ttl - 1000;
+assert.equal((await (await launch(guest)).json()).exp,now + 1000);
+now += 1000;
+assert.deepEqual(await who(guest), {ok:false});
+assert.equal((await launch(guest)).status,401);
+assert.deepEqual(unknown, []);
+console.log("PASS inbox proof still required for private tools, verified session wins, sign-out and expiry clear quick access");

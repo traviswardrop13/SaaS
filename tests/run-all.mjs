@@ -20,6 +20,17 @@ const SUITES = [
   "shiptest.mjs",      // SHIP1: what reaches the phone — the header that makes a deploy visible, without re-downloading the app every page
   "landingtest.mjs", // LANDING1: speaksona.com's Start free pop-up: who they are, the lead, then the App Store
   "bfmailtest.mjs", // Retired therapist campaigns cannot email a paid offer.
+  "creatorjointest.mjs",
+  "creatorlogintest.mjs",
+  "creatorscripttest.mjs",
+  "creatorlibrarytest.mjs",
+  "creatortrendstest.mjs",
+  "creatorledgertest.mjs",
+  "creatorhubtest.mjs",
+  "creatoradmintest.mjs",
+  "creatorswifttest.mjs",
+
+  "slpinstanttest.mjs", // Clean SLP links and immediate session games across real browser origins
   "slpwelcome.mjs", // Free clinician signup and the two follow-ups
   "nurturetest.mjs", // NURTURE1: a new sign-up gets the welcome now and the 5-minute email tomorrow, once each, with a real unsubscribe
   "mailtest.mjs", // MAIL1: every email goes through lib/mail: GoHighLevel (upsert, then send; a 429 once more; email DND on unsubscribe) when set, else Resend as before
@@ -36,6 +47,9 @@ const SUITES = [
   "slpcode.mjs",   // CODES1: SLP family credential — verified redemption, honest gate
   "slpapi.mjs",    // SLPAPI1: the clinician's roster — invites ahead of the family, removal, meta the device can't overwrite
   "referraltest.mjs", // Historical links, no billing rewards and the feedback form.
+  "slppersonallogin.mjs", // Provisioning the verified clinician’s own app login
+  "slppersonaluittest.mjs", // First-visit login, copy and reset
+  "slppersonalswifttest.mjs", // Native clinician login, signout and recovery
   "familylogintest.mjs", // FAMLOGIN1: a login the clinician makes, typed into the app: the link's access and walls, never consent, the password once and only hashed, the family's own password, Log in on the first screen
   "childgamestest.mjs", // CHILDGAMES1: the games a therapist picks for a child: hidden on Home, never sold, never access, gone with a grown-up's no
   "slpapptest.mjs", // SLPAPP1: the clinicians' own app: sign-in by the emailed code, the dashboard there selling nothing, Delete my account (code kept closed, syncs dropped, old community posts scrubbed), the /slps loop

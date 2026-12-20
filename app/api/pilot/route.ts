@@ -41,6 +41,13 @@ export async function POST(req: NextRequest) {
   const ticket = typeof body.ticket === "string" ? body.ticket : (req.headers.get("x-sona-ticket") || "");
   const t = code ? readTicket(ticket, code) : null;
   if (!t) {
+    // Current iPhone builds ask everyone the family sharing question.
+    // Give personal users a way back without ever accepting a report.
+    if (code && readTicket(ticket, code, { allowPersonal: true })?.personal === 1) {
+      return NextResponse.json({
+        ok: false, error: "This login is for private practice. Choose No thanks — just use Sona.",
+      }, { status: 403 });
+    }
     return NextResponse.json({ ok: false, error: "enrolment not verified" }, { status: 401 });
   }
 

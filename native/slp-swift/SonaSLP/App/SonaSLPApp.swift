@@ -28,16 +28,20 @@ struct RootView: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        switch model.phase {
-        case .starting:
-            ProgressView().controlSize(.large)
-        case .signedOut:
-            SignInView()
-        case .needsProfile:
-            ProfileSetupView()
-        case .ready:
-            MainTabs()
+        @Bindable var model = model
+        Group {
+            switch model.phase {
+            case .starting:
+                ProgressView().controlSize(.large)
+            case .signedOut:
+                SignInView()
+            case .needsProfile:
+                ProfileSetupView().id(model.me?.email)
+            case .ready:
+                MainTabs().id(model.me?.email)
+            }
         }
+        .sheet(item: $model.personalLogin) { login in PersonalLoginView(login: login) }
     }
 }
 
@@ -50,6 +54,8 @@ struct MainTabs: View {
                 .tabItem { Label("Today", systemImage: "calendar") }
             CaseloadView(chatOpen: $chatOpen)
                 .tabItem { Label("Caseload", systemImage: "person.2") }
+            CreatorHubView()
+                .tabItem { Label("Creator Program", systemImage: "video") }
             SettingsView(chatOpen: $chatOpen)
                 .tabItem { Label("Settings", systemImage: "gearshape") }
         }
@@ -57,7 +63,7 @@ struct MainTabs: View {
     }
 }
 
-/// The message-us button every screen carries in its top bar.
+/// The native tabs share this button. Creator Program uses the dashboard chat.
 struct ChatButton: View {
     @Binding var open: Bool
     var body: some View {

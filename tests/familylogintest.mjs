@@ -73,7 +73,7 @@ function kvExec(cmd) {
       }
       if (c[1].startsWith("-- famlogin:update\n")) {
         if (KV.K.get(c[3]) !== c[4]) return 0;
-        kvExec(["SET", c[3], c[5], "EX", c[6]]);
+        kvExec(c[6] === "0" ? ["SET", c[3], c[5]] : ["SET", c[3], c[5], "EX", c[6]]);
         return 1;
       }
       if (c[1].startsWith("-- slpacct:update\n")) return KV.K.get(c[3]) === c[4] ? kvExec(["SET", c[3], c[5]]) : null;
@@ -184,6 +184,55 @@ if (A && F && SU && R.login) {
   const RACHEL = "rachel@brightsteps.org", SAM = "sam@riverside-schools.org";
   seedAcct(RACHEL, "rachel-k4", { clinic: "Bright Steps" });                  // no terms: grandfathered, covered
   seedAcct(SAM, "sam-p2", { name: "Sam P", terms: C.CASELOAD_TERMS });        // the dashboard is open, the caseload is not covered
+
+  // A clinician's own login is valid before setting up a caseload, and
+  // remains completely separate after they invite their first family.
+  {
+    const email = "personal@example.org", user = "slpotter2784", password = "yhx26zw3";
+    const code = "sp01234567890123456789", childId = "ownphone1";
+    const acct = { email, createdAt: iso(), code: "", name: "", clinic: "" };
+    const login = { v:1, personal:true, owner:email, code, user, cid:"", inv:"", own:false,
+      ...F.hashPassword(password), createdAt:iso(), changedAt:"", usedAt:"" };
+    const me = L("app/api/slp/auth/me/route.ts");
+    const covered = L("app/api/slp/covered/route.ts");
+    const accountKey = "slpacct:" + email;
+    KV.K.set(accountKey, JSON.stringify(acct));
+    const status = () => call(me, "GET", "/api/slp/auth/me", { as:email });
+    ok("the initial verified dashboard requests a personal login even before profile setup", (await status()).json?.appLogin === null);
+    KV.K.set(F.loginKey(user), JSON.stringify(login));
+    KV.K.set("slppersonal:" + email, user);
+    KV.K.set("slppersonalcode:" + code, user);
+    const after = await status();
+    ok("next visit receives the username without a password", after.json.appLogin === user && !JSON.stringify(after.json).includes(password));
+    const phone = (pw) => call(R.login, "POST", "/api/family/login", { body:{username:user,password:pw,childId} });
+    const coverage = ticket => call(covered, "POST", "/api/slp/covered", { body:{code:code.toUpperCase(),ticket} });
+    const start = KV.log.length;
+    const result = await phone(password);
+    ok("verified clinician with no caseload can use the iPhone login", result.status===200 && result.json?.valid===true &&
+      result.json.user===user && result.json.code===code.toUpperCase() && result.json.inv==="" && !!result.json.ticket);
+    if (result.json?.ticket) {
+      const ticket = result.json.ticket;
+      const decoded = A.readTicket(ticket, code, {allowPersonal:true});
+      ok("personal ticket is limited to coverage on that device", decoded?.personal===1 && decoded.self===1 && decoded.cid===childId &&
+        !A.readTicket(ticket,code) && !A.verifyTicket(ticket,code));
+      ok("personal access covers the app without a family or practice sharing", (await coverage(ticket)).json?.covered===true);
+      ok("signing in counts no family, creates no invite and looks up no patient",
+        !KV.log.slice(start).some(cmd => /^(slp:|slpcode:|slpinv:|slpredeem:|slphw:|famlogins:)/.test(String(cmd[1]))));
+      const report = await call(L("app/api/pilot/route.ts"),"POST","/api/pilot",{body:{code,slp:code,childId,ticket,consent:true}});
+      ok("even a client choosing to share cannot add the therapist to a caseload",
+        report.status===403 && /No thanks/.test(report.json?.error) && !KV.H.get("slp:"+code)?.size);
+      const renewal = await coverage(A.signTicket(code,-1,childId,{self:true,personal:true}));
+      const refreshed = A.readTicket(renewal.json.ticket,code,{allowPersonal:true});
+      ok("renewal preserves personal scope with no roster access", refreshed?.personal===1 && refreshed.cid===childId &&
+        !A.readTicket(renewal.json.ticket,code) && (await coverage(renewal.json.ticket)).json.covered===true);
+      const next = "Maple Forest 4";
+      const changed = await call(R.password, "POST", "/api/family/password", {body:{username:user,password,newPassword:next}});
+      ok("personal credentials support in-app password changes", changed.json.ok && !(await phone(password)).json.valid && (await phone(next)).json.valid);
+      KV.K.delete(accountKey);
+      ok("a removed clinician loses both sign-in and coverage", !(await phone(next)).json.valid && (await coverage(ticket)).json.covered===false);
+    }
+    for (const key of [accountKey,F.loginKey(user),F.failKey(user),"slppersonal:"+email,"slppersonalcode:"+code]) KV.K.delete(key);
+  }
 
   // ── the credentials themselves ──
   const users = Array.from({ length: 300 }, () => F.makeUsername());

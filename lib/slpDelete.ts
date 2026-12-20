@@ -6,6 +6,9 @@ import { gamesKey } from "@/lib/childGames";
 import { loginKey, loginIndexKey, failKey, readLoginIndex } from "@/lib/familyLogin";
 import { currentPlan, recordActive, planKey, accessKey, teamKey, teamOfKey, parseTeamRow, StoreUnavailable, type PlanKind } from "@/lib/caseload";
 import { signInCodeKey, signInTryKey } from "@/lib/slpSignIn";
+import { approvalKey, membersKey, removedKey } from "@/lib/creatorAccess";
+import { creatorVideoCleanup } from "@/lib/creatorVideos";
+import { personalLoginSnapshot } from "@/lib/slpPersonalLogin";
 import { markUnsubscribed } from "@/lib/contacts";
 
 /**
@@ -16,7 +19,7 @@ import { markUnsubscribed } from "@/lib/contacts";
  * What goes, for good: the account; every child on the caseload (the roster
  * row, the clinician's notes on it, every homework, the "removed" marks);
  * every invite and every family login made for one; the clinician's own
- * Premium links, plan notes and sign-up counters; their messages to Sona;
+ * app login, Premium links, plan notes and sign-up counters; their messages to Sona;
  * their community posts and replies (and reports that quote them), and their
  * block list (Community was removed on 17 Nov 2026; what it stored is still
  * someone's words, and still goes); their sign-in code. Their Sona Clinic
@@ -29,6 +32,8 @@ import { markUnsubscribed } from "@/lib/contacts";
  *    holds a ticket for that code and syncs after every practice; a freed
  *    code claimed by someone else would receive those children's practice.
  *    /api/pilot drops a sync to a deleted code, so nothing comes back.
+ *  - Approved and paid creator records for bookkeeping and hashed first-post
+ *    and video IDs to prevent duplicate payments. No links or screenshots.
  *  - Stripe's own records (receipts and tax). Sona keeps no card.
  *  - The families' own phones, untouched: their Sona keeps working, and the
  *    Premium a clinician's plan gave them ends with the account.
@@ -84,6 +89,25 @@ for _, raw in ipairs(reports) do
 end
 redis.call('DEL', KEYS[5], KEYS[6])
 return gone`;
+
+// Approval, app login and submission also run as Redis scripts. They either finish before this
+// cleanup or see the missing account and grant. Do the fallible video work
+// before ending any session so an interrupted delete can still be retried.
+const FINISH_DELETE = `-- slpdelete:finish
+if (redis.call('GET', KEYS[4]) or '') ~= ARGV[3] then return 0 end
+if (redis.call('GET', KEYS[9]) or '') ~= ARGV[4] then return 0 end
+if KEYS[10] and redis.call('GET', KEYS[10]) ~= ARGV[5] then return 0 end
+if redis.call('HEXISTS', KEYS[6], ARGV[1]) == 1 then
+${creatorVideoCleanup.lua}
+  redis.call('HDEL', KEYS[6], ARGV[1])
+end
+redis.call('SET', KEYS[5], ARGV[2])
+if KEYS[10] then
+  if redis.call('GET', KEYS[11]) == ARGV[4] then redis.call('DEL', KEYS[11]) end
+  redis.call('DEL', KEYS[10], KEYS[12])
+end
+redis.call('DEL', KEYS[4], KEYS[7], KEYS[8], KEYS[9])
+return 1`;
 
 async function scanDel(pattern: string, kv: Kv): Promise<void> {
   let cursor = "0";
@@ -173,12 +197,23 @@ export async function deleteClinicianAccount(
     "slpredeem-owner:" + email, "slp-feedback:" + email, "slprl:" + email,
     signInCodeKey(email), signInTryKey(email),
   ]);
-  // The account last: anything above that failed can be tried again.
-  if (typeof (await kv(["DEL", "slpacct:" + email])) !== "number") return { ok: false, why: "store" };
-  // Every session issued until now is over (lib/slpAuth liveSession). A new
-  // sign-in later makes a new account, under a new code.
-  await kv(["SET", "slpsessfrom:" + email, String(now + 1)]);
+  if (!await finishAccountDeletion(email, raw, kv, opts.now)) return { ok: false, why: "store" };
   try { await kv(["SADD", "email:unsub", email]); } catch { /* best effort */ }
   try { await (opts.unsubscribe || markUnsubscribed)(email); } catch { /* the daily run reconciles */ }
   return { ok: true };
+}
+
+
+// Retire the verified session, app login and creator grant together. A
+// racing profile update, phone sign-in or new password requires a retry.
+export async function finishAccountDeletion(email: string, account: unknown, kv: Kv, now?: number): Promise<boolean> {
+  try {
+    const login = await personalLoginSnapshot(email, kv);
+    const keys = [...creatorVideoCleanup.keys(email), "slpacct:" + email, "slpsessfrom:" + email,
+      membersKey, approvalKey(email), removedKey(email), ...login.keys];
+    return await kv(["EVAL", FINISH_DELETE, keys.length, ...keys, email,
+      String((now ?? Date.now()) + 1), String(account ?? ""), login.user, login.raw]) === 1;
+  } catch {
+    return false;
+  }
 }

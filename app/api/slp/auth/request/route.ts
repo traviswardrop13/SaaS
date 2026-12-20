@@ -2,7 +2,7 @@ import { cleanRef } from "@/lib/referral";
 import { NextRequest, NextResponse } from "next/server";
 import crypto from "node:crypto";
 import {
-  kvCmd, kvConfigured, randomToken, hashToken, sendMagicEmail,
+  kvCmd, kvConfigured, randomToken, hashToken, sendMagicEmail, quickCookie, readSession, liveSession,
   authSecretOk, clinicianRole, clinicianWorkSetting, signFreeDashboardSignup, replaceSlpAccount,
 } from "@/lib/slpAuth";
 import { contactsConfigured } from "@/lib/contacts";
@@ -12,6 +12,7 @@ import { rateLimit } from "@/lib/rateLimit";
 import { makeSignInCode, storeSignInCode, reviewEmail } from "@/lib/slpSignIn";
 import { sendDashboardInvite } from "@/lib/slpWelcome";
 import { linkOrigin } from "@/lib/site";
+import { signInOptions, signInPost } from "@/lib/slpSignInOrigin";
 
 export const runtime = "nodejs";
 
@@ -52,7 +53,7 @@ function safeEqual(a: string, b: string): boolean {
   return crypto.timingSafeEqual(ba, bb);
 }
 
-// POST { email, adminKey?, source?, clinicianRole?, workSetting?, flow?, wantCode? } → email a single-use magic sign-in link.
+// POST { email, adminKey?, source?, clinicianRole?, workSetting?, flow?, wantCode?, instant? } → email a single-use magic sign-in link.
 // flow: undefined (the sign-in page), "trial" or "free-dashboard" (a sign-up form; the same thing now).
 // Nobody is signed in here: only opening the emailed link signs in (13 Nov 2026),
 // or typing the six-digit code it carries when the sign-in page asked for one
@@ -69,7 +70,7 @@ function safeEqual(a: string, b: string): boolean {
  * the CRM only once its emailed link was opened, so a clinician who typed
  * their email and never clicked was never a lead. Now the lead goes as soon
  * as the sign-in email is actually sent (a refused send is no lead), still
- * with no account and no cookie: the inbox is proved, and the account made,
+ * with no account and no authenticated cookie: the inbox is proved, and the account made,
  * by the verify route as before. The address is not proved yet, so it may be
  * a typo or someone else's; that is the cost Travis chose. A mark
  * (`slpcrm:<email>`, a year) tells the verify route the CRM already has it,
@@ -82,10 +83,18 @@ async function tellCrmEarly(origin: string, email: string, source: string, attri
   } catch { /* never blocks the sign-in email */ }
 }
 
+export async function OPTIONS(req: NextRequest) {
+  return signInOptions(req);
+}
+
 export async function POST(req: NextRequest) {
+  return signInPost(req, requestLink);
+}
+
+async function requestLink(req: NextRequest) {
   let body: {
     email?: string; adminKey?: string; source?: string; attrib?: unknown;
-    clinicianRole?: unknown; workSetting?: unknown; flow?: unknown; wantCode?: unknown; ref?: unknown;
+    clinicianRole?: unknown; workSetting?: unknown; flow?: unknown; wantCode?: unknown; instant?: unknown; ref?: unknown; to?: unknown;
   };
   try {
     body = await req.json();
@@ -147,11 +156,20 @@ export async function POST(req: NextRequest) {
     safeEqual(body.adminKey, adminSecret);
 
   const wantCode = body.wantCode === true;
+  const instant = body.instant === true;
+  if (instant) {
+    // On a shared computer a different clinician may have left an account
+    // open. Do not send the next person into that dashboard after signup.
+    const current = await liveSession(readSession(req));
+    if (current && current.email.toLowerCase() !== email) {
+      return NextResponse.json({ ok: false, error: "Sign out of the open dashboard first." }, { status: 409 });
+    }
+  }
 
   // App Review's account (lib/slpSignIn reviewEmail): nothing is emailed or
   // stored; its fixed code, set in Vercel, is what signs it in.
   if (wantCode && reviewEmail() && email === reviewEmail()) {
-    return NextResponse.json({ ok: true, sent: true, signedIn: false, devLink: null, code: true });
+    return requested(true, null, true, instant);
   }
 
   // Every call emails someone, so one address (an IPv6 /64) may ask for at
@@ -203,7 +221,7 @@ export async function POST(req: NextRequest) {
     const devLink = isAdmin ? link : res.devLink;
     if (!res.sent && !devLink) await kvCmd(["DEL", key]);
     if (res.sent) await tellCrmEarly(origin, email, String(body.source || "for-slps").slice(0, 40), safeAttrib(body.attrib));
-    return NextResponse.json({ ok: true, sent: res.sent, signedIn: false, devLink, ...(code ? { code: true, devCode: devLink ? code : undefined } : {}) });
+    return requested(res.sent, devLink, code, instant);
   }
 
   /**
@@ -212,7 +230,7 @@ export async function POST(req: NextRequest) {
    * traffic would not leak at the inbox step. But that let anyone sit in a
    * real clinician's future account under her address, with a cookie nothing
    * could take back (audit B3). Now this route only emails the link: no
-   * account, no cookie (the CRM hears of a new address once its email is
+   * account, no login cookie (the CRM hears of a new address once its email is
    * sent: tellCrmEarly, 16 Nov 2026). The verify route makes the account
    * and ends every session issued
    * before that first inbox-proved sign-in.
@@ -231,7 +249,9 @@ export async function POST(req: NextRequest) {
   // <their words>," (audit B2).
   const name = acct ? String(acct.name || "").trim().slice(0, 60) : "";
 
-  const token = randomToken();
+  // Bind one fixed return destination to the single-use token so the
+  // email can be opened on a different device. Never accept a return URL.
+  const token = (body.to === "creator" ? "creator_" : "") + randomToken();
   if (await kvCmd(["SET", "slptok:" + hashToken(token), email, "EX", 900]) !== "OK") {
     return NextResponse.json({ ok: false, error: "Couldn't make your sign-in link. Try again." }, { status: 503 });
   }
@@ -271,5 +291,16 @@ export async function POST(req: NextRequest) {
     }
   }
   const devLink = isAdmin ? link : res.devLink;
-  return NextResponse.json({ ok: true, sent: res.sent, signedIn: false, devLink, ...(code ? { code: true, devCode: devLink ? code : undefined } : {}) });
+  return requested(res.sent, devLink, code, instant);
+}
+
+// A successful send can offer anonymous games. It cannot sign anyone in,
+// and existing native or cached pages that didn't ask get no new cookie.
+function requested(sent: boolean, devLink: string | null, code: string | true, instant: boolean) {
+  const quick = instant && sent;
+  return NextResponse.json({
+    ok: true, sent, signedIn: false, devLink,
+    ...(code ? { code: true, devCode: devLink ? code : undefined } : {}),
+    ...(quick ? { quick: true } : {}),
+  }, quick ? { headers: { "Set-Cookie": quickCookie() } } : undefined);
 }

@@ -19,7 +19,27 @@ struct Me: Decodable {
     var code: String?
     var name: String?
     var clinic: String?
-    var creatorCardHidden: Bool?
+    // An older server, quick access or an unavailable account omits this
+    // key. Only an explicit null requests first-time personal credentials.
+    enum AppLogin: Equatable { case needed, issued(String) }
+    var appLogin: AppLogin?
+
+    private enum CodingKeys: String, CodingKey { case ok, email, code, name, clinic, appLogin }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        ok = try c.decode(Bool.self, forKey: .ok)
+        email = try c.decodeIfPresent(String.self, forKey: .email)
+        code = try c.decodeIfPresent(String.self, forKey: .code)
+        name = try c.decodeIfPresent(String.self, forKey: .name)
+        clinic = try c.decodeIfPresent(String.self, forKey: .clinic)
+        guard ok, email?.isEmpty == false, c.contains(.appLogin) else { return }
+        if try c.decodeNil(forKey: .appLogin) {
+            appLogin = .needed
+        } else if let user = try? c.decode(String.self, forKey: .appLogin), !user.isEmpty {
+            appLogin = .issued(user)
+        }
+    }
 }
 
 struct DayStat: Decodable { var a: Int?; var p: Int? }

@@ -5,12 +5,10 @@
   // (17 Nov 2026, Travis: "I want it built into their app so that it's
   // accessible on the SLPs ... loaded into their app. Or just suggesting what
   // game or activity to go and play inside of Sona speech".) The dashboard's
-  // Session games has a "Play now" on each pick: it asks the server
-  // (/api/slp/play verifies the signed-in clinician's account), and only
-  // once the server says yes writes
-  // this TAB's record, sessionStorage "sona.sessplay.v1" = { sound, pos, age,
-  // exp, game }, then opens the game. While that record is valid, in this tab
-  // only:
+  // server validates the pick at /api/slp/play for a verified account or
+  // /api/slp/quick for temporary games. Only then does this tab write
+  // sessionStorage "sona.sessplay.v1" = { sound, pos, age, exp, game }.
+  // While the record is valid, in this tab only:
   //  - the device's family storage is never touched: every localStorage read
   //    and write on the page goes to a box in this tab's sessionStorage
   //    ("sona.sp:<key>"), seeded with a temporary profile (no name, the
@@ -117,14 +115,12 @@
   //    (Capacitor), which stays here until it updates: whether its native
   //    mic and purchases work on another address is unproven. Not inside the
   //    clinicians' app either: its shell only allows www.
-  //  - On the app's address, once per device: /moving.html first. It reads
-  //    this same phone's www storage through a hidden www page (same site,
-  //    so the browser shares it) and copies it here verbatim, free-era marks
-  //    included: it is the device's own record, not a pasted backup, and only
-  //    our www page can answer (moving.html checks who sent it).
+  //  - Once per device, the family app opens /moving.html to copy this
+  //    phone's www storage verbatim, including free-era marks. It checks
+  //    the source and accepts only its own hidden same-site www page.
   // A sessionStorage flag stops a loop if the mark can't be written.
-  // Nothing below runs while we leave; the page is hidden so nothing flashes.
-  // DOMAIN_MOVE.md has the whole plan; domaintest plays both steps.
+  // Hide the page and stop while moving. See DOMAIN_MOVE.md and domaintest.
+  const _slpDashboard = global.location && /^\/slp(s|\.html)$/i.test(global.location.pathname);
   const _hostMove = (function () {
     try {
       const L = global.location, H = L.hostname;
@@ -144,6 +140,10 @@
         return true;
       }
       if (H === "app.speaksona.com") {
+        // A clinician workspace and its tab-only games do not use a family's
+        // storage. Defer that transfer until the actual family app opens.
+        // Do not set either migration flag or copy profiles into a game.
+        if (_sess || _slpDashboard) return false;
         if (global.localStorage.getItem("sona.moved.v1")) return false;
         if (global.sessionStorage.getItem("sona.moving")) return false;
         // If the join link cannot be copied, stay on this page without
@@ -11275,30 +11275,35 @@
     };
     try { if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", debugBox); else debugBox(); } catch (e) {}
   }
-  try { _grandfatherFreeEra(); } catch (e) {}
-  // order matters: era one is judged first, so the era-two sweep can trust
-  // that a device still stamped "post" is not an era-one family
-  try { _grandfatherFreeEra2(); } catch (e) {}
-  // era three runs last and independently: it does not read the earlier
-  // stamps, because a family who first opened Sona during the third free
-  // window carries both of them and belongs to neither earlier cohort.
-  try { _grandfatherFreeEra3(); } catch (e) {}
-  // era four, likewise independent of every earlier stamp. It must run
-  // BEFORE anything on this load can redeem a credential or finish setup —
-  // both are asynchronous or user-driven, so a device whose first load is
-  // this build is always judged as it arrived, never as it will be.
-  try { _grandfatherFreeEra4(); } catch (e) {}
-  // era five, likewise independent of every earlier stamp, and for the same
-  // reason run before anything on this load can finish setup.
-  try { _grandfatherFreeEra5(); } catch (e) {}
-  try { _keepFreeVersion(); } catch (e) {}
-  // the kept buddies (OWN1), likewise one-shot and independent of every other stamp
-  try { _keepBuddies(); } catch (e) {}
-  // each set-up child's story calendar (CAL1): written once per child
-  try { _questAnchors(); } catch (e) {}
-  try { installDebug(); } catch (e) {}
-  // A web restore of an App Store plan expires on its own, and is rechecked.
-  try { subRefresh(); } catch (e) {}
+  // The dashboard needs the catalogs below, but opens before moving.html
+  // has copied this family's profile. Judging an empty store here would
+  // permanently mark older families as new when they later open the app.
+  if (!_slpDashboard) {
+    try { _grandfatherFreeEra(); } catch (e) {}
+    // order matters: era one is judged first, so the era-two sweep can trust
+    // that a device still stamped "post" is not an era-one family
+    try { _grandfatherFreeEra2(); } catch (e) {}
+    // era three runs last and independently: it does not read the earlier
+    // stamps, because a family who first opened Sona during the third free
+    // window carries both of them and belongs to neither earlier cohort.
+    try { _grandfatherFreeEra3(); } catch (e) {}
+    // era four, likewise independent of every earlier stamp. It must run
+    // BEFORE anything on this load can redeem a credential or finish setup —
+    // both are asynchronous or user-driven, so a device whose first load is
+    // this build is always judged as it arrived, never as it will be.
+    try { _grandfatherFreeEra4(); } catch (e) {}
+    // era five, likewise independent of every earlier stamp, and for the same
+    // reason run before anything on this load can finish setup.
+    try { _grandfatherFreeEra5(); } catch (e) {}
+    try { _keepFreeVersion(); } catch (e) {}
+    // the kept buddies (OWN1), likewise one-shot and independent of every other stamp
+    try { _keepBuddies(); } catch (e) {}
+    // each set-up child's story calendar (CAL1): written once per child
+    try { _questAnchors(); } catch (e) {}
+    try { installDebug(); } catch (e) {}
+    // A web restore of an App Store plan expires on its own, and is rechecked.
+    try { subRefresh(); } catch (e) {}
+  }
 
   global.Sona = { sessionPlay, firstPracticeDone, questToday, questEnd, QUEST_DAYS, QUEST_LEN, STORY_DAYS, STORY_TALK_MORE, storyOpen, storyShown, storyEnding, storySeen, storyPlace, storyFound, storyReplay, STORY_SAY_TIMES, STORY_TALK, storyDay, day1For, pcmWave, mediaPCM, voiceAsMedia, libraryPreview, previewPlan, setPreviewPlan, gameKey, gameAccess, gameBounce, finishGameTurn, catalogRun, simpleAdventure, MIC_PROMISE, playStyle, pic, ICONS, icon, heartRow, WORD_STICKERS, COVER_FACES, momWeek, weeklyGoalDays, goalDays, dayReps, dayGoal, weekWins, ALL_SOUNDS, PLAY_ORDER, playMode, soundLabel, SOUND_NORM, soundNorm, STAGES, CHARACTERS, OUTFITS, BACKDROPS, VOICE_PITCH, TTS_CACHE_VERSION, voiceDiagnostic, voiceStatus, HOUSE_PALETTE, goClip, GO_WAIT_MS, WORDS, wordsFor, GAME_WORDS, gameWords, POSITIONS, FAMILY_POSITIONS, posInfo, posPhrase, posHas, soundPos, sylPos, playWords, playPool, hasSound, GAMES_FOLLOW_POS, THEMES, houseArt, dayNum, dayTheme, dailyPick, characterById, outfitById, backdropById, buddyMarkup, kids, activeKid, addKid, switchKid, removeKid, kkey, saveFor, getProfile, saveProfile, getProgress, recordSession, resetProgress, exportData, exportString, importData, undoImport, tickets, addTickets, spendTicket, chargeState, chargeAdd, chargeReset, dailyInfo, dailyFinish, micDenied, stageOf, completeStage, LADDER, LADDER_LABEL, rungOf, rungName, rungLabel, recordRung, rungWin, ladderKey, ladderContent, PRACTICE_TOP, ladderSteps, ladderTop, ladderStart, stepDown, stepLabel, ladderWhere, ladderPlan, GAME_LEVELS, gameTop, gameAsk, gameHold, FREE_MODE, isFree, WEB_SALES, webSales, HUMAN_CLIPS, humanClipsOn, onBackground, ROT_LEN, rotSounds, rotState, rotSound, targetSound, targetSoundOptions, setTargetSound, rotRound, rotAdvance, todayRing, track, EPISODES, episode, episodeNum, episodeBeat, episodeHook, episodeAdvance, dailyStory, dailyChapterNum, chapterScene, chapterPose, storyRead, markStoryRead, dailyGames, adventureGames, DAILY_GAMES, GAME_ACTS, GAME_KEYS, gameAct, activityLibrary, homePicks, bumpReps, repsToday, repGoal, goalState, mintCoins, mintStoryBonus, mysteryCost, mysteryGame, canBuyMystery, buyMystery, pathState, localDay: () => _localDay(), soundFamily, frameShape, soundStory, chestClaimed, claimChest, getMissed: () => getProgress().missed, getCoins, addCoins, spendCoins, owns, addOwned, getSub, saveSub, isSubscribed, subRefresh, premium, caseCovered, caseRefresh, gated, freeVersion, trialFirst, offerOnLock, FREE_BOOKS, freeBooksOnShelf, bookFree, booksOpen, bookLocked, seasonPick, gateVerify, gateOk, requireGate, gateDest, slpCode, slpRedeem, slpChildTicket, familyLogin, loginUser, changeLoginPassword, slpVerified, slpJoinCaseload, slpSharing, slpStopSharing, isFounder, founderUnlock, offerCode, homework, homeworkSounds, homeworkGames, syncHomework, slpGames, practicePos, planMoment, planEligible, planShown, firstGameKey, firstGameStart, firstGameEnd, FREE_PLAY_ON, freePlayOn, freePlayDue, freePlayStart, freePlayActive, freePlayEnd, CRAFTED_CARDS, speak, speakNow, speakUnlock, speechAvailable, speechPerm, speechStart, speechStop, speechTurn, hasSpeechBridge, micNative, micOpen, micProbe, micSource, micDeaf, micRecorder, micQuiet, micStats, micFifo: nmFifo, NATIVE_MIC_GAIN, hearVerdict, stickerSheet, stickerBox, paintSticker, gameSticker, STICKER_FIELDS, isNativeApp, iapAvailable, iapProduct, iapPurchase, iapRestore, iapRefresh, getTrial, startTrial, ensureTrial, demoState, demoDone, demoStart, demoFinish, runActive, gateBounce, trialActive, trialExpired, trialDaysLeft, restore, saveRecording, listRecordings, sfx, music, confetti, pop, GAME_META, gameMeta, session, diff, markLevelDone, levelDone, sessionButtons, utm, startPilot, isPilot, pilotInfo, unlockedThru, logAttempt, outcomes, fid, isoWeek, weekReps, repWeeks, gameRep, repsBeacon, gameBest, gameBestOffer, hasNativeAudio, captureClip, sendProgress, sendFeedback, reportError, debugOn, STICKERS, stickersEarned, hasSticker, awardSticker, awardNextSticker, awardRandomSticker, cue, CUES, coachLine, soundSay, SOUND_SAY, actionCue, repeatCue, praiseLine, PRAISES, trophyState, trophies, coinsNow, PLAY_LEVEL_AT, PLAY_LEVEL_LINES, playLevelsOpen, playLevel, playLevelAsk, setPlayLevel, playLevelInfo, playBest, playBestOffer, buddyId, buddySprite, chestState, chestOpen, ROAD_LANDS, ROAD_STOPS, MONTH_STEPS, roadStop, roadState, roadOpen, monthOpen, roadSettle, roadRolledSeen, buddiesKept, shopItem, buyItem, undoBuy, equip, BOARD_LIVE, boardLive, boardAllowed, boardState, boardStart, boardClaim, boardFlush, boardView, boardNick, boardLeave, boardAsk, boardCancel, parentEmail, reportEmail, reportSync, reportStatus, reportSet, reportOff, reportFlush, homeOfferDue, offerSeen, notifyAvailable, notifyState, notifyRefresh, notifyAsk, trialReminderOn, trialReminderArm, trialReminderSync, trialReminderSold, nudgeConsent, nudgeState, soundMark, clipsSettled, storePlan, buyPlan, planWords, planSay, planBillDate, setupWall, setupAfterMark, setupAfter, setupAfterClear, setupAsks, setupAsksSave, SETUP_THERAPY };
 })(window);

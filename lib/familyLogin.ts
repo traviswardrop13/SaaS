@@ -82,7 +82,8 @@ export function refField(ref: LoginRef): string {
 export type LoginRecord = {
   v: 1;
   user: string;
-  code: string;        // the clinician's code, lowercase
+  personal?: true;     // clinician's own app login, never a child or invite
+  code: string;        // clinician code for a family, unrelated opaque ID for personal access
   owner: string;       // the clinician's account email
   inv: string;         // the invite it was made for, until claimed
   cid: string;         // the child it became, once claimed
@@ -174,10 +175,14 @@ export async function readLogin(user: string, kv: Kv = kvCmd): Promise<LoginReco
 // reset, family password change or deletion must win over a stale writer.
 const CHANGE_LOGIN = `-- famlogin:update
 if redis.call("GET", KEYS[1]) ~= ARGV[1] then return 0 end
-redis.call("SET", KEYS[1], ARGV[2], "EX", ARGV[3])
+if ARGV[3] == "0" then
+  redis.call("SET", KEYS[1], ARGV[2])
+else
+  redis.call("SET", KEYS[1], ARGV[2], "EX", ARGV[3])
+end
 return 1`;
 async function writeLogin(previous: LoginRecord, next: LoginRecord, ttl: number, kv: Kv): Promise<boolean> {
-  return await kv(["EVAL", CHANGE_LOGIN, 1, loginKey(next.user), JSON.stringify(previous), JSON.stringify(next), Math.max(60, Math.floor(ttl))]) === 1;
+  return await kv(["EVAL", CHANGE_LOGIN, 1, loginKey(next.user), JSON.stringify(previous), JSON.stringify(next), next.personal ? 0 : Math.max(60, Math.floor(ttl))]) === 1;
 }
 
 async function touchIndex(code: string, kv: Kv): Promise<void> {
