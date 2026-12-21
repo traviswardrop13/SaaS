@@ -205,6 +205,13 @@ struct SonaNativePreviewApp: App {
         records.summary?.sound ?? player.targetSound
     }
 
+    private var assignedBookPosition: String? {
+        let sound = records.summary?.bookSound ?? selectedSound
+        guard let homework = assignedHomework, !homework.pos.isEmpty,
+              homework.sounds.contains(where: { $0.uppercased() == sound.uppercased() }) else { return nil }
+        return homework.pos
+    }
+
     private var didOnboard: Bool {
         if let owner = records.activeID, setupRewalkOwner == owner { return false }
         if records.isPreview { return hasSeenWelcome }
@@ -855,6 +862,8 @@ struct SonaNativePreviewApp: App {
                 .tabItem { Label("Games", systemImage: "gamecontroller.fill") }
 
             BookShelfView(targetSound: records.summary?.bookSound ?? selectedSound, access: family.libraryAccess,
+                          preferredPosition: records.activeChild.map(NativeFamilyState.profile(of:))?["wordPosition"] as? String,
+                          assignedPosition: assignedBookPosition,
                           readTitles: records.summary?.booksRead ?? [],
                           oldReadSounds: records.summary?.oldReadSounds ?? [],
                           onFinished: { [owner = records.activeID] title in recordBook(title, owner: owner) },
@@ -1423,7 +1432,7 @@ struct SonaNativePreviewApp: App {
         return NativeReadingAccess(selection: { input in
             guard records.activeID == owner, isCurrent() else { throw NativeFamilyRuleError.playerChanged }
             return try await records.read(book ? .bookWord : .storyWord,
-                input: .init(sound: input.sound.uppercased(), word: input.word, title: input.title,
+                input: .init(sound: input.sound.uppercased(), word: input.word, pos: input.position, title: input.title,
                              captions: input.captions, caption: input.caption))
         }, isCurrent: { !reminderExiting && records.activeID == owner && isCurrent() }, consent: {
             readerMicrophoneAllowed || records.document?.primaryFamily?.storage["sona.micok"] == "1" ? .allowed : .ask

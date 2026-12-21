@@ -4,6 +4,9 @@ PRODUCT_BUNDLE_IDENTIFIER = com.speaksona.app
 INFOPLIST_KEY_CFBundleDisplayName = Sona
 MARKETING_VERSION = 1.0.19
 CURRENT_PROJECT_VERSION = 20
+// Keep draft manuscripts out of the distribution bundle until clinical review.
+SONA_BOOK_DRAFTS = PositionBooks.json
+EXCLUDED_SOURCE_FILE_NAMES = $(inherited) $(SONA_BOOK_DRAFTS)
 SWIFT_ACTIVE_COMPILATION_CONDITIONS = $(inherited) SONA_STUDIO SONA_STUDIO_SALES SONA_STUDIO_JOURNEYS
 CODE_SIGNING_ALLOWED = YES
 CODE_SIGN_STYLE = Automatic

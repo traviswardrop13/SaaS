@@ -16,6 +16,8 @@ struct BookBookmark: Codable, Equatable {
 struct BookShelfView: View {
     let targetSound: String
     let access: FamilyLibraryAccess
+    var preferredPosition: String?
+    var assignedPosition: String?
     var readTitles: [String] = []
     var oldReadSounds: [String] = []
     var onFinished: (String) -> Void = { _ in }
@@ -28,6 +30,7 @@ struct BookShelfView: View {
     @State private var catalog: NativeBookCatalog?
     @State private var catalogFailed = false
     @State private var selectedBook: NativeBook?
+    @State private var position: BookPosition?
     @State private var today = Date()
 
     private var sound: String {
@@ -35,15 +38,20 @@ struct BookShelfView: View {
     }
 
     private var visibleBooks: [NativeBook] {
-        let day = BookCalendar.day(today)
-        return (catalog?.books ?? []).filter {
-            (sound.isEmpty || $0.sound.uppercased() == sound) && $0.inSeason(on: day)
-        }.sorted { first, second in
-            let firstOpen = first.isOpen(on: day), secondOpen = second.isOpen(on: day)
-            if firstOpen != secondOpen { return firstOpen }
-            if !firstOpen { return (first.opens ?? "") < (second.opens ?? "") }
-            return false // Stable source order for all currently open books.
-        }
+        catalog?.filtered(sound: sound, position: position, day: BookCalendar.day(today)) ?? []
+    }
+
+    private var hasPositions: Bool {
+        catalog?.books.contains { $0.position != nil && (sound.isEmpty || $0.sound == sound) } == true
+    }
+
+    private var homeworkPosition: BookPosition? {
+        hasPositions ? assignedPosition.flatMap(BookPosition.init(rawValue:)) : nil
+    }
+
+    private func resetPosition() {
+        selectedBook = nil
+        position = hasPositions ? (assignedPosition ?? preferredPosition).flatMap(BookPosition.init(rawValue:)) : nil
     }
 
     private var continuingBook: NativeBook? {
@@ -61,7 +69,7 @@ struct BookShelfView: View {
                     shelfHeading
 
                     #if DEBUG || SONA_STUDIO
-                    StudioShelf(kind: "book", quietOnly: false)
+                    if position == nil { StudioShelf(kind: "book", quietOnly: false) }
                     #endif
 
                     if catalogFailed {
@@ -117,8 +125,10 @@ struct BookShelfView: View {
         }
         .tint(BookPalette.teal)
         .preferredColorScheme(.light)
-        .task { loadCatalog() }
-        .onChange(of: targetSound) { _ in selectedBook = nil }
+        .task { if catalog == nil { loadCatalog() } }
+        .onChange(of: targetSound) { _ in resetPosition() }
+        .onChange(of: preferredPosition) { _ in resetPosition() }
+        .onChange(of: assignedPosition) { _ in resetPosition() }
         .onChange(of: scenePhase) { phase in
             if phase == .active { today = Date() }
         }
@@ -140,7 +150,7 @@ struct BookShelfView: View {
 
     private var shelfHeading: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Choose a story to read.")
+            Text(hasPositions && homeworkPosition == nil ? "Where do you hear the sound?" : "Choose a story to read.")
                 .font(.system(.title3, design: .rounded).weight(.medium))
                 .foregroundStyle(BookPalette.secondary)
 
@@ -155,7 +165,50 @@ struct BookShelfView: View {
             .background(BookPalette.mint, in: Capsule())
             .accessibilityIdentifier("books-current-sound")
             .accessibilityHint("Your current sound. Changes belong in Grown-ups.")
+
+            if let homeworkPosition {
+                Label("Homework · " + homeworkPosition.label + " of a word", systemImage: "lock.fill")
+                    .font(.system(.subheadline, design: .rounded).weight(.semibold))
+                    .foregroundStyle(BookPalette.ink)
+            } else if hasPositions {
+                let count = typeSize.isAccessibilitySize ? 1 : (typeSize > .large ? 2 : 4)
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: count), spacing: 8) {
+                    positionButton(nil)
+                    ForEach(BookPosition.allCases, id: \.self) { positionButton($0) }
+                }
+            }
         }
+    }
+
+    private func positionButton(_ choice: BookPosition?) -> some View {
+        let active = choice == position
+        let label = choice?.label ?? "All"
+        return Button { position = choice } label: {
+            VStack(spacing: 6) {
+                HStack(spacing: 3) {
+                    ForEach(BookPosition.allCases, id: \.self) { part in
+                        Capsule()
+                            .fill(active ? Color.white : BookPalette.teal)
+                            .opacity(choice == nil || choice == part ? 1 : 0.23)
+                            .frame(width: 11, height: 5)
+                    }
+                }
+                .accessibilityHidden(true)
+                Text(label)
+                    .font(.system(.footnote, design: .rounded).weight(.bold))
+                    .minimumScaleFactor(0.8)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .foregroundStyle(active ? .white : BookPalette.ink)
+            .padding(.vertical, 10)
+            .frame(maxWidth: .infinity, minHeight: 48)
+            .background(active ? BookPalette.ink : Color.white, in: RoundedRectangle(cornerRadius: 14))
+            .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(BookPalette.line))
+        }
+        .buttonStyle(BookPressStyle())
+        .accessibilityLabel(choice == nil ? "All word positions" : label + " of a word")
+        .accessibilityAddTraits(active ? .isSelected : [])
+        .accessibilityIdentifier("books-position-" + (choice?.rawValue ?? "all"))
     }
 
     private func continueCard(_ book: NativeBook) -> some View {
@@ -223,7 +276,7 @@ struct BookShelfView: View {
                     .foregroundStyle(BookPalette.ink)
                     .fixedSize(horizontal: false, vertical: true)
 
-                Text(open ? "\(book.pages.count) pages" : status)
+                Text(book.positionSummary + (open ? "\(book.pages.count) pages" : status))
                     .font(.system(.caption, design: .rounded).weight(.medium))
                     .foregroundStyle(BookPalette.secondary)
             }
@@ -235,7 +288,7 @@ struct BookShelfView: View {
         .disabled(!open && (!released || !access.offersLockedContent))
         .accessibilityElement(children: .ignore)
         .accessibilityAddTraits(.isButton)
-        .accessibilityLabel(book.title + (finished ? ", finished" : "") + ", \(book.pages.count) pages")
+        .accessibilityLabel(book.title + (finished ? ", finished" : "") + ", " + book.positionSummary + "\(book.pages.count) pages")
         .accessibilityHint(open ? (finished ? "Read again" : "Open story") : status)
         .accessibilityIdentifier("book-" + book.id)
     }
@@ -253,6 +306,7 @@ struct BookShelfView: View {
     private func loadCatalog() {
         do {
             catalog = try NativeBookCatalog.bundled.get()
+            resetPosition()
             catalogFailed = false
         } catch {
             catalogFailed = true
@@ -271,6 +325,18 @@ private struct NativeBookCatalog: Decodable {
         !(nativeAdditions ?? []).contains { $0.bookIDs.contains(id) }
     }
 
+    func filtered(sound: String, position: BookPosition?, day: String) -> [NativeBook] {
+        books.filter {
+            (sound.isEmpty || $0.sound.uppercased() == sound) && $0.inSeason(on: day)
+                && (position == nil || $0.position == position)
+        }.sorted { first, second in
+            let firstOpen = first.isOpen(on: day), secondOpen = second.isOpen(on: day)
+            if firstOpen != secondOpen { return firstOpen }
+            if !firstOpen { return (first.opens ?? "") < (second.opens ?? "") }
+            return false
+        }
+    }
+
     static let bundled = Result {
         let url = Bundle.main.url(forResource: "Books", withExtension: "json", subdirectory: "Content")
             ?? Bundle.main.url(forResource: "Books", withExtension: "json")
@@ -279,9 +345,83 @@ private struct NativeBookCatalog: Decodable {
         guard catalog.version == 1, !catalog.books.isEmpty,
               Set(catalog.books.map(\.id)).count == catalog.books.count,
               catalog.books.allSatisfy({ !$0.pages.isEmpty }) else { throw BookArtworkError.unavailable }
+        #if DEBUG || SONA_POSITION_BOOKS
+        // Keep the original shelf usable even if a review bundle is missing or malformed.
+        let supplement = Bundle.main.url(forResource: "PositionBooks", withExtension: "json", subdirectory: "Content")
+            ?? Bundle.main.url(forResource: "PositionBooks", withExtension: "json")
+        guard let supplement,
+              let stories = try? JSONDecoder().decode(PositionStories.self, from: Data(contentsOf: supplement))
+        else { return catalog }
+        return stories.adding(to: catalog) ?? catalog
+        #else
         return catalog
+        #endif
     }
+}
 
+private enum BookPosition: String, Decodable, CaseIterable {
+    case initial = "i", medial = "m", final = "f"
+    var label: String {
+        switch self {
+        case .initial: return "Beginning"
+        case .medial: return "Middle"
+        case .final: return "End"
+        }
+    }
+}
+
+// Reuse the original accessible illustrations, never their audio or reading history.
+private struct PositionStories: Decodable {
+    struct Story: Decodable {
+        struct Line: Decodable {
+            let scene: Int
+            let text, key: String
+        }
+        let id, title, sound, source: String
+        let position: BookPosition
+        let coverPage: Int
+        let pages: [Line]
+    }
+    let version: Int
+    let initialIDs: Set<String>
+    let descriptions: [String: [String]]
+    let books: [Story]
+
+    func adding(to catalog: NativeBookCatalog) -> NativeBookCatalog? {
+        let art = Dictionary(uniqueKeysWithValues: catalog.books.map { ($0.id, $0) })
+        let sounds = Set(catalog.books.map(\.sound))
+        var ids = Set(art.keys)
+        var titles = Set(catalog.books.map { $0.title.lowercased() })
+        guard version == 1, !books.isEmpty, initialIDs.isSubset(of: ids) else { return nil }
+        var result = catalog.books
+        for index in result.indices where initialIDs.contains(result[index].id) {
+            result[index].position = .initial
+        }
+        for story in books {
+            guard let source = art[story.source], source.season == nil, source.opens == nil,
+                  sounds.contains(story.sound), ids.insert(story.id).inserted,
+                  titles.insert(story.title.lowercased()).inserted else { return nil }
+            let descriptions = descriptions[story.source]
+            guard descriptions == nil || descriptions?.count == source.pages.count else { return nil }
+            var pages: [NativeBookPage] = []
+            for line in story.pages {
+                guard line.scene > 0, line.scene <= source.pages.count,
+                      !line.text.isEmpty, !line.key.isEmpty else { return nil }
+                let scene = source.pages[line.scene - 1]
+                let alt = scene.alt.isEmpty ? descriptions?[line.scene - 1] : scene.alt
+                guard let alt, !alt.isEmpty else { return nil }
+                pages.append(NativeBookPage(text: line.text, art: scene.art, alt: alt,
+                                            emoji: scene.emoji, crop: scene.crop, key: line.key))
+            }
+            guard let index = story.pages.firstIndex(where: { $0.scene == story.coverPage }) else { return nil }
+            let cover = pages[index]
+            result.append(NativeBook(id: story.id, title: story.title, sound: story.sound,
+                                     emoji: cover.emoji, cover: cover.art, coverAlt: cover.alt,
+                                     pages: pages, opens: nil, season: nil, position: story.position))
+        }
+        let additions = (catalog.nativeAdditions ?? []) + [.init(bookIDs: books.map(\.id))]
+        return NativeBookCatalog(version: catalog.version, books: result, nativeAdditions: additions)
+    }
 }
 
 private struct NativeBook: Decodable, Identifiable {
@@ -294,6 +434,8 @@ private struct NativeBook: Decodable, Identifiable {
     let pages: [NativeBookPage]
     let opens: String?
     let season: NativeBookSeason?
+    var position: BookPosition?
+    var positionSummary: String { position.map { $0.label + " · " } ?? "" }
 
     func inSeason(on day: String) -> Bool {
         guard let season else { return true }
@@ -446,7 +588,8 @@ private struct NativeBookReader: View {
         let current = page
         let line = currentPage
         let input = NativeReadingPageInput(title: book.title, sound: book.sound, caption: line.text,
-                                           word: line.key, captions: book.pages.map(\.text))
+                                           word: line.key, captions: book.pages.map(\.text),
+                                           position: book.position?.rawValue)
         if isCover {
             if scenePhase == .active { await playback.prepareCover(input, using: spokenReading) }
             return
