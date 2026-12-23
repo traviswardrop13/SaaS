@@ -8,6 +8,10 @@ import SonaSpeechCore
     enum Phase { case idle, starting, listening, feedback, unavailable, interrupted }
     @Published private(set) var phase = Phase.idle
     @Published private(set) var title = ""
+    /// The mic can hear a voice right now, so the bar can show it.
+    @Published private(set) var hearing = false
+    /// Heard a clear different word. The bar asks again; nothing is taken away.
+    @Published private(set) var askAgain = false
 
     private let isCurrent: () -> Bool
     // True only on transition into a newly earned boost. Repeated practice
@@ -30,6 +34,8 @@ import SonaSpeechCore
     private var previousFrame: Double?
     private var quietSince: Double?
     private var armed = false
+    private var held = HeldSoundMeter()
+    private var askAgainUntil = -Double.infinity
     private var speakerUntil = -Double.infinity
     private var overlapUntil = -Double.infinity
 
@@ -112,6 +118,8 @@ import SonaSpeechCore
         inputGeneration += 1
         previousFrame = nil
         quietSince = nil
+        hearing = false
+        held.reset()
         _ = await driver.closeMicrophone()
         guard current(id) else { return }
         try? await driver.playPrompt(.init(text: "", encodedAudio: PianoSound.boostChime, volume: volume * 0.6))
@@ -157,6 +165,9 @@ import SonaSpeechCore
 
     private func stop(_ next: Phase) {
         if phase != next { phase = next }
+        if hearing { hearing = false }
+        if askAgain { askAgain = false }
+        held.reset()
         guard capture != nil else { return }
         capture = nil
         driver.setInterruptionHandler(nil)
@@ -181,7 +192,10 @@ import SonaSpeechCore
         let started = await driver.startRecognition(words: [selection.bare.text], maxMilliseconds: 15_000)
         guard current(id) else { return }
         recognitionStarted = started
-        refreshAt = now() + 12_000
+        // Start a fresh check every few quiet seconds. The word check reads
+        // everything since it began, so a grown-up's "Go, go!" from ten seconds
+        // ago used to turn down the child's own good sound.
+        refreshAt = now() + 4_000
     }
 
     private func receive(_ frame: PracticeAcousticFrame, from id: UUID) {
@@ -191,9 +205,10 @@ import SonaSpeechCore
         guard time.isFinite, previousFrame.map({ time > $0 }) ?? true else { return }
         let gap = previousFrame.map { time - $0 > 100 } ?? false
         previousFrame = time
-        let threshold = max(0.05, (detector.roomFloor ?? 0) * 3.5)
+        let threshold = ArcadeCheckpointDetector.bar(roomFloor: detector.roomFloor ?? 0, timing: .livePower)
         guard let quiet = frame.quietObservation(threshold: threshold) else {
             quietSince = nil
+            held.reset()
             _ = detector.ingest(frame)
             return
         }
@@ -212,10 +227,15 @@ import SonaSpeechCore
         } else {
             quietSince = nil
         }
-        guard recognizing == nil else { return }
+        let voice = quietSince.map { time - $0 < 120 } ?? true
+        if hearing != voice { hearing = voice }
+        if askAgain, now() >= askAgainUntil { askAgain = false }
         // An entire held sound earns just one credit. In particular, elapsed
         // time without frames and our own speaker cannot count as a breath.
+        // A breath while the last try is still being checked does count, or a
+        // child who says it again quickly is missed.
         if !armed, let quietSince, time - quietSince >= 120 { armed = true }
+        guard recognizing == nil else { return }
         if now() >= refreshAt, !detector.hasBurst, quiet {
             recognizing = Task { [weak self] in
                 guard let self, self.current(id) else { return }
@@ -223,14 +243,21 @@ import SonaSpeechCore
                 if self.current(id) { self.recognizing = nil }
             }
         }
-        guard armed, detector.ingest(frame) != nil else { return }
+        guard armed else { held.reset(); return }
+        let burst = detector.ingest(frame) != nil
+        // A held "rrrr" or "sss" is its own proof. Slow the game at once: no
+        // wait for Apple, which has no way to write a bare sound down.
+        let steady = HeldSoundMeter.sounds.contains(selection.sound)
+            && held.ingest(frame, threshold: threshold) && detector.allowsFamily
+        guard burst || steady else { return }
+        held.reset()
         armed = quietSince.map { time - $0 >= 120 } ?? false
         detector = .init(family: selection.family, requiresWord: false,
                          roomFloor: detector.roomFloor, timing: .livePower)
         let occurrence = occurrenceNow()
         recognizing = Task { [weak self] in
             guard let self, self.current(id) else { return }
-            let result = self.recognitionStarted ? await self.driver.finishRecognition() : .unavailable
+            let result = self.recognitionStarted && !steady ? await self.driver.finishRecognition() : .unavailable
             guard self.current(id) else { return }
             let rejected: Bool
             if case .onDevice(let transcript) = result {
@@ -242,7 +269,11 @@ import SonaSpeechCore
                 rejected = false
             }
             var playCue = false
-            if !rejected {
+            if rejected {
+                self.askAgainUntil = self.now() + 2_000
+                self.askAgain = true
+            } else {
+                self.askAgain = false
                 self.sequence += 1
                 let event = GameSayingCredit(gateID: id, sequence: self.sequence,
                                              gameID: selection.gameID, sound: selection.sound,
@@ -265,6 +296,7 @@ import SonaSpeechCore
     // one continuous sound. Preserve a complete burst pending its verdict.
     private func breakPartialBurst(_ selection: NativeArcadeCheckpointSelection) {
         quietSince = nil
+        held.reset()
         guard !detector.hasBurst else { return }
         detector = .init(family: selection.family, requiresWord: false,
                          roomFloor: detector.roomFloor, timing: .livePower)

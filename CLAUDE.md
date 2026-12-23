@@ -41,6 +41,21 @@ So:
   just a failure with fewer words.
 
 ## Project
+**The Swift app after 1.0.19 went live (Travis, 23 Dec 2026; `native/family-ios`).**
+- **The AI builder (Studio) is out of the app.** Release leaves its three
+  build flags out and `studioContext` answers nil in Debug. The code stays;
+  adding the flags back in `Release.xcconfig` brings it back.
+- **Saying the sound slows the game with the voice that charged it.** In play
+  the loudness bar is the charge screen's (0.035, or 3x the room; it was 0.05),
+  and a held sound (`HeldSoundMeter`: R S L TH THV SH F V Z M N, steady for
+  250 ms) counts at once without Apple's word check, which wrote "Go" or
+  "Well" for a good "rrrr". Words still never count ("wow", "taco"), short
+  sounds (K, G, P...) still ask Apple, and the check forgets old talk after
+  4 seconds. **For Rachel:** what counts as held, and "One more time!" when a
+  different word is heard.
+- **The charge-up is the website's again:** big Echo over five places that
+  fill (fruit counter, keys, road, balloon, dig).
+
 **The grown-ups' pages, simplified (Travis, 5 Nov 2026: "simplify drastically
 the settings").** This supersedes every older note below that puts a goal
 picker, a rep line, Saved tries, a summary box, "How scoring works", the review

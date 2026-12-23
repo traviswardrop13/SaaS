@@ -98,7 +98,7 @@ bash tests/check-mac-week.sh /tmp/week-exports/sample-*.json
 
 The dashboard, authoring service, access rules and sharing routes live in this repository. Run the commands below from `native/family-ios` and use `../..` for the web project. See [Studio](../../STUDIO.md), [weekly plans](../../STUDIO-COPILOT.md) and [the adult review app](../studio-review/README.md). Use a staging environment with fictional logins for signed-in reviews. The production hosts remain unchanged.
 
-Family playback of clinician activities is free. Sona Premium includes the parent creator. Release includes `SONA_STUDIO`, `SONA_STUDIO_SALES` and `SONA_STUDIO_JOURNEYS`. The sales flag enables StoreKit verification. The family Premium paywall handles purchases and restores. The server checks writer readiness and independently verifies Apple transactions before hosted generation. Clinician access is managed separately. Use fictional information and test accounts when checking the system.
+Family playback of clinician activities is free. Sona Premium includes the parent creator. Since 1.0.20 Release leaves `SONA_STUDIO`, `SONA_STUDIO_SALES` and `SONA_STUDIO_JOURNEYS` out, so the app has no creator; with them: The sales flag enables StoreKit verification. The family Premium paywall handles purchases and restores. The server checks writer readiness and independently verifies Apple transactions before hosted generation. Clinician access is managed separately. Use fictional information and test accounts when checking the system.
 
 ## Repeatable checks
 

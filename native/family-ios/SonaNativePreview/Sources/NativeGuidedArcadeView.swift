@@ -368,6 +368,7 @@ extension EnvironmentValues {
         if run.state == .storyWon { return "Mission complete!" }
         if run.state == .ready { return mission == nil ? "Charged up! Make your first move." : "Make your first move!" }
         if ear.title.isEmpty || ear.phase != .listening { return "Getting ready…" }
+        if ear.askAgain { return "One more time! Say \(ear.title)" }
         return dino ? "Say \(ear.title) to brush more" : "Say \(ear.title) to slow down"
     }
     var body: some View {
@@ -411,7 +412,7 @@ extension EnvironmentValues {
     private var microphone: some View {
         ArcadeVoiceStrip(
             remaining: run.state == .playing ? run.pace.remaining : 0, dino: dino,
-            listening: ear.phase == .listening, reps: run.repCount(for: mission),
+            listening: ear.phase == .listening, hearing: ear.hearing, reps: run.repCount(for: mission),
             instruction: text, pause: run.pause,
             retry: run.loadFailed || ear.phase == .unavailable ? {
                 if run.loadFailed { retry() } else { ear.retry() }
@@ -425,6 +426,8 @@ private struct ArcadeVoiceStrip: View {
     let remaining: Double
     let dino: Bool
     let listening: Bool
+    // The mic glows while a voice is loud enough, so a child can see they are heard.
+    let hearing: Bool
     let reps: Int
     let instruction: String
     let pause: () -> Void
@@ -443,6 +446,10 @@ private struct ArcadeVoiceStrip: View {
                 }
             } else {
                 Image(systemName: listening ? "mic.fill" : "mic")
+                    .frame(width: 34, height: 34)
+                    .background(Color(red: 0.07, green: 0.68, blue: 0.67).opacity(listening && hearing ? 1 : 0), in: Circle())
+                    .scaleEffect(listening && hearing && !reduceMotion ? 1.15 : 1)
+                    .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: hearing)
                     .accessibilityLabel(listening ? "Listening" : "Microphone idle")
                 Group {
                     if remaining > 0 {

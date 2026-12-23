@@ -437,6 +437,30 @@ private struct Fixture: Decodable {
         await power.interrupt()
     }
 
+    /// The bug families met in 1.0.19: an ordinary voice charged a game up and
+    /// then could not slow it down, and any other word nearby spoiled a good try.
+    static func ordinaryVoice(_ f: Fixture) async {
+        let a = Input()
+        let power = NativeArcadePowerController(isCurrent: { a.current }, credit: { a.credits.append($0); return false },
+            driver: a, nowMilliseconds: { a.now })
+        power.install(f.cards[0])
+        power.poll(playing: true)
+        guard await wait("ordinary voice opens", { power.phase == .listening }) else { return }
+        a.emit(45)
+        let level = 0.042 / sqrt(Input.signal.reduce(0.0) { $0 + Double($1) * Double($1) } / Double(Input.signal.count))
+        for (n, heard) in ["", "Go", "Well", "Your turn"].enumerated() {
+            a.transcript = heard
+            for i in 0..<45 {
+                let k = (i % 4) * 800
+                a.emit(1, extra: Input.signal[k..<(k + 800)].map { Float(Double($0) * level) })
+            }
+            a.emit(40)
+            await wait("a held \(f.cards[0].bare.text) at speaking volume while Apple writes '\(heard)'") { a.credits.count == n + 1 }
+        }
+        check(a.checked == 0, "a held sound never waits for the word check")
+        await power.interrupt()
+    }
+
     static func boostAudio(_ selection: NativeArcadeCheckpointSelection) async {
         let a = Input()
         let power = NativeArcadePowerController(isCurrent: { a.current }, credit: {
@@ -526,6 +550,7 @@ private struct Fixture: Decodable {
         for task in tasks { await task.value }
         await recovery(fixtures[0])
         await continuousListening(fixtures[0])
+        await ordinaryVoice(fixtures[0])
         await overlappingMusic(fixtures.first { $0.game == "tiles" }!)
         await boostAudio(fixtures[0].cards[0])
         let data = try Data(contentsOf: URL(fileURLWithPath: CommandLine.arguments[1]))

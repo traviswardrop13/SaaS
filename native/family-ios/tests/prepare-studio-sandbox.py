@@ -26,7 +26,7 @@ def sandbox_files():
         SRC / "StudioSandbox.swift": guards.read_text(),
         Path("Release.xcconfig"): edited("Release.xcconfig", [
             ("INFOPLIST_KEY_CFBundleDisplayName = Sona\n", "INFOPLIST_KEY_CFBundleDisplayName = Sona Sandbox\n"),
-            ("SONA_STUDIO_JOURNEYS\n", "SONA_STUDIO_JOURNEYS SONA_STUDIO_SANDBOX $(STUDIO_ACTION_$(ACTION))\n"),
+            ("SWIFT_ACTIVE_COMPILATION_CONDITIONS = $(inherited)\n", "SWIFT_ACTIVE_COMPILATION_CONDITIONS = $(inherited) SONA_STUDIO SONA_STUDIO_SALES SONA_STUDIO_JOURNEYS SONA_STUDIO_SANDBOX $(STUDIO_ACTION_$(ACTION))\n"),
         ]) + "\nSTUDIO_ACTION_install = SONA_STUDIO_ARCHIVE\nSKIP_INSTALL = YES\nCODE_SIGN_IDENTITY = Apple Development\n",
         SCHEME: edited(SCHEME, [
             ('buildForArchiving="YES"', 'buildForArchiving="NO"'),

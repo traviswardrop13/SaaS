@@ -599,9 +599,15 @@ struct SonaNativePreviewApp: App {
         let tab: Destination
     }
 
+    // Every way into the AI builder needs this. A Debug build compiles Studio
+    // for its own checks but, like the released app, never shows it.
     private var studioContext: StudioContext? {
+        #if SONA_STUDIO
         guard didOnboard, let child = records.activeID, let owner = records.studioOwner else { return nil }
         return StudioContext(owner: owner, connection: family.studioConnection(for: child, preview: records.isPreview))
+        #else
+        return nil
+        #endif
     }
 
     private var studioRefresh: StudioRefresh {
