@@ -36,9 +36,11 @@ struct NativePracticeSummary: Decodable, Equatable {
         let seen: Bool?
     }
     let sound: String
+    let sessionFocus: String
     let bookSound: String
     let pinnedSound: String
     let soundChoices: [String]
+    let preferredGameIDs: [String]?
     let homework: FamilyHomework?
     let playStyle: String
     let buddy: String
@@ -51,6 +53,7 @@ struct NativePracticeSummary: Decodable, Equatable {
     let found: [Quest.Story]
     let quest: Quest
     var home: NativeHomePresentation? = nil
+    var practiceDates: [String]? = nil
 }
 
 struct NativePracticeSelection: Decodable {
@@ -135,6 +138,15 @@ struct NativeRuleFields: Encodable, Sendable {
 
 @MainActor
 final class NativeFamilyState: ObservableObject {
+    lazy var parentPremium: NativeParentPremiumStore = {
+        let store = NativeParentPremiumStore()
+        store.accessChanged = { [weak self] in
+            self?.objectWillChange.send()
+            Task { [weak self] in try? await self?.refresh() }
+        }
+        return store
+    }()
+
     weak var trialReminders: NativeTrialReminderStore?
     enum Stage: Equatable { case loading, ready, chooseOrigin, needsSetup, unavailable }
 
@@ -151,15 +163,19 @@ final class NativeFamilyState: ObservableObject {
     var activeChild: NativeFamilyChild? { document?.activeChild }
     var activeID: NativeFamilyChildID? { activeChild?.id }
     var scope: String? { activeID.map(Self.scope(of:)) }
-    var isPreview: Bool { Bundle.main.bundleIdentifier == "com.speaksona.family.native-preview" && ProcessInfo.processInfo.arguments.contains("--demo-roster") }
+    var isPreview: Bool { NativeFamilyRepository.isPreviewContainer && ProcessInfo.processInfo.arguments.contains("--demo-roster") }
     var entitlement: FamilyEntitlementState {
         guard let origin = document?.primaryOrigin else { return FamilyEntitlementState() }
         return entitlement(for: origin)
     }
 
     func entitlement(for originID: LegacyOrigin) -> FamilyEntitlementState {
+        access(for: originID, in: document) ?? FamilyEntitlementState()
+    }
+
+    private func access(for originID: LegacyOrigin, in document: NativeFamilyDocument?) -> FamilyEntitlementState? {
         guard let origin = document?.origins[originID.rawValue], let config = try? FamilyAccessConfiguration.bundled() else {
-            return FamilyEntitlementState()
+            return nil
         }
         var result = FamilyEntitlementState.legacy(origin.accessEvidence(), configuration: config)
         if let promises = document?.householdPromises {
@@ -168,6 +184,7 @@ final class NativeFamilyState: ObservableObject {
             if promises.grandfathered { result.grants.insert(.freeEra) }
             result.keepsFreeVersion = result.keepsFreeVersion || promises.keptFreeVersion
         }
+        if parentPremium.status(for: originID) == .premium { result.grants.insert(.parentLifetime) }
         if let website = document?.websiteAccess?[origin.origin.rawValue] { result.applyWebsiteAccess(website) }
         if let apple = document?.appleAccess?[origin.origin.rawValue] {
             if apple.active { result.grants.insert(.apple) } else { result.grants.remove(.apple) }
@@ -216,7 +233,7 @@ final class NativeFamilyState: ObservableObject {
             }
             if isPreview {
                 try await publish(repository.seedPreview(sounds: sounds, preferredSound: preferredSound))
-            } else if Bundle.main.bundleIdentifier == "com.speaksona.family.native-preview" {
+            } else if NativeFamilyRepository.isPreviewContainer {
                 try await publish(repository.seedEmptyPreview())
             } else {
                 let archiveStore = LocalMigrationArchiveStore(directory: base.appendingPathComponent("Upgrade"))
@@ -246,7 +263,7 @@ final class NativeFamilyState: ObservableObject {
 
     func retireOldRecordings() async {
         if document?.previewBootstrapProvenance == .emptyNativePreviewWithoutLegacy,
-           Bundle.main.bundleIdentifier == "com.speaksona.family.native-preview" { return }
+           NativeFamilyRepository.isPreviewContainer { return }
 
         guard !isPreview, !retiringAudio, let repository, let host = legacyHost else { return }
         retiringAudio = true
@@ -286,7 +303,7 @@ final class NativeFamilyState: ObservableObject {
 
     func removeObsoletePlayerCopies(_ id: NativeFamilyChildID) async throws {
         if document?.previewBootstrapProvenance == .emptyNativePreviewWithoutLegacy,
-           Bundle.main.bundleIdentifier == "com.speaksona.family.native-preview" {
+           NativeFamilyRepository.isPreviewContainer {
             guard let repository else { throw NativeFamilyRuleError.playerChanged }
             try await repository.acknowledgePreviewPlayerRemoval(id)
             try await refresh()
@@ -368,6 +385,12 @@ final class NativeFamilyState: ObservableObject {
         try await publish(value)
     }
 
+    func rememberGame(_ game: NativeGame, owner: NativeFamilyChildID) async throws {
+        guard let repository, activeID == owner, document?.lastPlayedGame(for: owner) != game.id else { return }
+        try await repository.recordGameOpened(game.id, for: owner)
+        try await refresh()
+    }
+
     func recordReadingPlace(_ bookmark: BookBookmark, bookID: String, owner: NativeFamilyChildID) async throws {
         guard let repository else { throw NativeFamilyRuleError.playerChanged }
         let place = NativeFamilyReadingPlace(page: bookmark.page, finished: bookmark.finished)
@@ -404,8 +427,10 @@ final class NativeFamilyState: ObservableObject {
     }
 
     func refreshAppleAccess() async {
-        guard let origin = document?.primaryOrigin, let client = NativeStorefrontHost.makeClient(),
-              !checkingApple.contains(origin) else { return }
+        // New households check Apple at setup preflight. Checking before
+        // the first child publishes can supersede that initial publication.
+        guard document?.activeChild != nil, let origin = document?.primaryOrigin,
+              let client = NativeStorefrontHost.makeClient(), !checkingApple.contains(origin) else { return }
         checkingApple.insert(origin)
         defer { checkingApple.remove(origin) }
         let revision: UUID?
@@ -425,14 +450,10 @@ final class NativeFamilyState: ObservableObject {
     static func scope(of id: NativeFamilyChildID) -> String { id.origin.rawValue + "|" + id.slot }
 
     private func rulesAccess(for origin: LegacyOrigin, in document: NativeFamilyDocument?) -> NativeFamilyRules.AccessProjection? {
-        guard let document, let family = document.origins[origin.rawValue], let config = try? FamilyAccessConfiguration.bundled() else { return nil }
-        var legacy = FamilyEntitlementState.legacy(family.accessEvidence(), configuration: config)
-        if let website = document.websiteAccess?[origin.rawValue] { legacy.applyWebsiteAccess(website) }
+        guard let document, let state = access(for: origin, in: document) else { return nil }
         let promises = document.householdPromises
-        let apple = document.appleAccess?[origin.rawValue]?.active
-        let premium = !legacy.grants.subtracting([.apple]).isEmpty || (apple ?? legacy.grants.contains(.apple)) ||
-            promises.founder || promises.founding || promises.grandfathered
-        return .init(premium: premium, appleActive: apple, legacyBuddies: promises.keptLegacyBuddies,
+        return .init(premium: state.premium, appleActive: document.appleAccess?[origin.rawValue]?.active,
+                     legacyBuddies: promises.keptLegacyBuddies,
                      keptFreeVersion: promises.keptFreeVersion)
     }
 
@@ -517,6 +538,7 @@ final class NativeFamilyState: ObservableObject {
     private func publish(_ new: NativeFamilyDocument) async throws {
         publishGeneration &+= 1
         let generation = publishGeneration
+        parentPremium.bind(origin: new.primaryOrigin, fingerprint: new.primaryFamily?.sourceFingerprint)
         guard let owner = new.activeChild?.id, let repository else {
             document = new
             summary = nil

@@ -26,6 +26,7 @@ import SonaSpeechCore
     private var detector: ArcadeCheckpointDetector
     private var generation: UInt64 = 0
     private var work: Task<Void, Never>?
+    private var interruptedSave: Task<Void, Never>?
     private var clock: Task<Void, Never>?
     private var closing: Task<Void, Never>?
     private var permissionOperation: Task<Bool, Never>?
@@ -97,6 +98,7 @@ import SonaSpeechCore
 
     func pause() {
         guard ![.unavailable, .closed, .earned, .paused].contains(phase) else { return }
+        if phase == .saving { interruptedSave = work }
         invalidate(); phase = .paused; status = "Paused"
         work = Task { [weak self] in await self?.closeInput() }
     }
@@ -142,7 +144,11 @@ import SonaSpeechCore
         work = Task { [weak self] in
             guard let self else { return }
             await self.closeInput()
+            // An interrupted save can still commit. Let it claim the
+            // receipt before deciding whether this same saying needs a retry.
+            await self.interruptedSave?.value
             guard self.live(token) else { return }
+            self.interruptedSave = nil
             if self.credited { await self.finishEarned(token); return }
             if self.pendingCredit != nil { await self.savePending(token); return }
             if !self.permissionGranted {

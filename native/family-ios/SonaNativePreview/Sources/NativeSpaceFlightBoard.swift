@@ -35,16 +35,22 @@ struct NativeSpaceFlightBoard: View {
         _flight = State(initialValue: .init(stage: turn, little: little, trip: trip))
     }
 
-    private var enabled: Bool { scenePhase == .active && speechGameProgress?.isMoveActive != false }
+    private var enabled: Bool {
+        scenePhase == .active && speechGameProgress?.isMoveActive != false && (speechGameProgress?.wordIndex ?? turn) == turn
+    }
     private var controllable: Bool { enabled && (flight.phase == .ready || flight.phase == .flying) }
+    private var starCushion: Bool { controllable && speechGameProgress?.hasVoicePower == true }
 
     var body: some View {
         VStack(spacing: 8) {
             NativeSpacePlanets(trip: trip, landed: turn + (flight.phase == .celebrating ? 1 : 0))
+                .padding(.vertical, 5).padding(.horizontal, 12)
+                .background(SonaPalette.ink.opacity(0.85), in: Capsule())
             Text(flight.message)
                 .font(.system(.headline, design: .rounded).weight(.bold))
                 .multilineTextAlignment(.center)
-                .frame(minHeight: 46)
+                .padding(.horizontal, 7).frame(maxWidth: .infinity, minHeight: 46)
+                .background(.white.opacity(0.96), in: RoundedRectangle(cornerRadius: 16))
                 .accessibilityIdentifier("space-status")
             GeometryReader { geo in
                 scene(in: geo.size)
@@ -63,7 +69,7 @@ struct NativeSpaceFlightBoard: View {
             if let help = speechGameProgress?.requestHelp {
                 Button("Easy flight") { _ = help { if $0 { flight.easyFlight() } } }
                     .buttonStyle(.bordered)
-                    .frame(minHeight: 44)
+                    .frame(minHeight: 44).padding(.horizontal, 6).background(.white, in: RoundedRectangle(cornerRadius: 14))
                     .disabled(!controllable || left || right || engine || accessiblePulse != nil)
                     .accessibilityIdentifier("space-help")
             }
@@ -109,6 +115,10 @@ struct NativeSpaceFlightBoard: View {
                     .frame(width: padWidth, height: ground * 0.86)
                     .position(x: padX, y: ground * 0.57)
             }
+            if starCushion {
+                landingField(width: flight.tolerance * 2 * size.width, height: size.height * 0.24)
+                    .position(x: padX, y: ground - size.height * 0.12)
+            }
             Ellipse().fill(.mint.opacity(stage >= 2 ? 0.6 : 0.3))
                 .frame(width: padWidth + 26, height: 27).position(x: padX, y: ground + 2)
             Capsule().fill(.yellow)
@@ -151,6 +161,24 @@ struct NativeSpaceFlightBoard: View {
         .background(SonaPalette.ink)
     }
 
+    private func landingField(width: CGFloat, height: CGFloat) -> some View {
+        let color = flight.cushions ? Color.mint : .cyan
+        let lift = reduceMotion ? 0 : min(0.07, max(0, flight.vy * 0.2))
+        return ZStack {
+            LinearGradient(colors: [.clear, color.opacity(0.36), color.opacity(0.68)],
+                           startPoint: .top, endPoint: .bottom)
+            ForEach(0..<3, id: \.self) { index in
+                let y = height * (0.9 - Double(index) * 0.24 - lift)
+                Ellipse().stroke(Color.white.opacity(0.9 - Double(index) * 0.18), lineWidth: 2)
+                    .frame(width: width, height: min(14, height * 0.13))
+                    .position(x: width / 2, y: y)
+            }
+            Image(systemName: "sparkles").font(.title3.bold()).foregroundStyle(.yellow)
+                .position(x: width / 2, y: height * 0.17)
+        }
+        .frame(width: width, height: height)
+    }
+
     @ViewBuilder private func picture(_ name: String, fallback: String, fill: Bool = false) -> some View {
         if let image = pictures[name] {
             Image(uiImage: image).resizable().aspectRatio(contentMode: fill ? .fill : .fit)
@@ -160,12 +188,17 @@ struct NativeSpaceFlightBoard: View {
     }
 
     private func control(_ label: String, icon: String, kind: Control) -> some View {
-        Label(label, systemImage: icon)
+        let pressed = kind == .engine ? engine : kind == .left ? left : right
+        let tint = kind == .engine ? Color(red: 0.80, green: 0.27, blue: 0.08) : SonaPalette.teal
+        return Label(label, systemImage: icon)
             .font(.system(.subheadline, design: .rounded).weight(.heavy))
             .lineLimit(1).minimumScaleFactor(0.7)
             .foregroundStyle(.white)
             .frame(maxWidth: .infinity, minHeight: 52)
-            .background(SonaPalette.teal.opacity(controllable ? 1 : 0.5), in: Capsule())
+            .background(tint.opacity(controllable ? 1 : 0.5), in: Capsule())
+            .overlay(Capsule().strokeBorder(.white.opacity(pressed ? 0.95 : 0.3), lineWidth: pressed ? 3 : 1))
+            .shadow(color: pressed ? .yellow : .clear, radius: 5)
+            .scaleEffect(pressed && !reduceMotion ? 0.96 : 1)
             .contentShape(Rectangle())
             .modifier(SpaceHeldControl(change: { distance in
                 guard controllable else { return }
@@ -216,7 +249,8 @@ struct NativeSpaceFlightBoard: View {
         let rightHeld = right || accessiblePulse?.control == .right
         let steer = Double((rightHeld ? 1 : 0) - (leftHeld ? 1 : 0)) + thumbSteering
         switch flight.step(seconds: elapsed, steering: steer,
-                           thrust: engine || accessiblePulse?.control == .engine, active: enabled) {
+                           thrust: engine || accessiblePulse?.control == .engine, active: enabled,
+                           starCushion: starCushion) {
         case .none: break
         case .retry: stopInputs()
         case .touchdown: stopInputs(); chime.playCorrect(volume: speechGameProgress?.effectsVolume)
@@ -253,7 +287,12 @@ struct NativeSpacePlanets: View {
                     ? AnyShapeStyle(LinearGradient(colors: [.pink, .yellow, .mint, .blue, .purple], startPoint: .topLeading, endPoint: .bottomTrailing))
                     : AnyShapeStyle(RadialGradient(colors: [.white, color, color.opacity(0.6)], center: .topLeading, startRadius: 1, endRadius: finale ? 30 : 14)))
                     .frame(width: finale ? 27 : 15, height: finale ? 27 : 15)
-                    .opacity(index < landed && (!finale || visible || reduceMotion) ? 1 : finale ? 0 : 0.25)
+                    .overlay {
+                        if !finale && index == landed {
+                            Circle().stroke(.yellow, lineWidth: 2).padding(-2)
+                        }
+                    }
+                    .opacity(index < landed && (!finale || visible || reduceMotion) ? 1 : finale ? 0 : index == landed ? 1 : 0.55)
                     .animation(finale && !reduceMotion ? .easeOut(duration: 0.3).delay(Double(index) * 0.18) : nil, value: visible)
             }
         }

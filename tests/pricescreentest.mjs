@@ -1543,6 +1543,29 @@ try {
     } catch (e) { ok("the web card has no harness/page exception", false, e.stack); }
     await context.close();
   }
+  await scenario("no email yet: buy asks for a receipt address first", async () => {
+    await load(...at(SETUP, { store: STORES.monthlyFree, noEmail: true }));
+    await until("free"); await calm(page);
+    await page.locator("#iapBuy").click();
+    await page.waitForFunction(() => { const e = document.getElementById("iapReceipt"); return e && !e.hidden; });
+    const asked = await page.evaluate(() => ({
+      title: document.getElementById("iapReceiptTitle").innerText.replace(/\s+/g, " ").trim(),
+      tips: document.getElementById("iapReceipt").innerText,
+      bought: window.__phone.bought.length,
+      buyHidden: document.getElementById("iapBuy").hidden,
+    }));
+    ok("tapping buy with no email asks where the receipt goes, and Apple's sheet stays closed",
+      asked.title === "What email should we use for your purchase?" && /occasional tips from Rachel/.test(asked.tips) && /Unsubscribe anytime/.test(asked.tips) && asked.bought === 0 && asked.buyHidden === true, asked);
+    await page.locator("#iapReceiptEmail").fill("not-an-email");
+    await page.locator("#iapReceiptGo").click();
+    ok("a bad address stays on that step", /doesn't look right/.test(await page.locator("#iapReceiptErr").innerText()) && (await page.evaluate(() => window.__phone.bought.length)) === 0);
+    await page.locator("#iapReceiptEmail").fill("buyer@example.com");
+    await page.locator("#iapReceiptGo").click();
+    await until("done");
+    const after = await page.evaluate(() => ({ bought: window.__phone.bought.slice(), emails: window.__phone.emails.map((e) => e && e.email), parent: Sona.parentEmail() }));
+    ok("a real address is kept, handed to RevenueCat, and the purchase goes through",
+      after.bought.length === 1 && after.parent === "buyer@example.com" && after.emails.indexOf("buyer@example.com") !== -1, after);
+  });
 } finally { await browser.close(); await close(); }
 console.log(failures ? failures + " FAILURES / " + assertions + " assertions" : "ALL GREEN — " + assertions + " assertions");
 process.exit(failures ? 1 : 0);

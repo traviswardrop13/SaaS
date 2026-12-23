@@ -7,6 +7,27 @@ import path from "path";
 
 const dir = path.dirname(fileURLToPath(import.meta.url));
 const SUITES = [
+  "studiotest.mjs", // Topic matching, authoring, moderation and guided content
+  "studioWorldGuidedtest.mjs", // Personalized game routes and creation controls
+  "studioBlueprinttest.mjs",
+  "studioCopilottest.mjs",
+  "studioAccesstest.mjs", // Separate parent & SLP creation rights
+  "studioSharingtest.mjs", // Signed drafts, family login binding and removal
+  "studioDashboardtest.mjs", // Scoped creation, review and publication
+  "studioMotiontest.mjs", // Programmed trajectories and tones
+  "studioScripttest.mjs", // Bounded game language, solver, art and coloring
+  "studioOriginalApitest.mjs", // Model, review, usage limits and signed delivery
+  "studioImagineParitytest.mjs", // Deterministic private scene generation
+  "studioImagineApitest.mjs", // Signed Studio drafts from strict design choices
+  "studioImagineDashboardtest.mjs", // Clinician edits and family handoff
+  "studioOriginalDashboardtest.mjs", // Per-family authorship and revisions
+  "studioPlaytesttest.mjs", // Author-side diagnostics, reachability and visual reuse
+  "studioAuthortest.mjs", // Private staging writer and export
+  "studioJobstest.mjs", // Durable generation worker, rights and retries
+  "studioReadinesstest.mjs",
+  "studioRetryGuidancetest.mjs",
+  "studioBenchmarktest.mjs", // Capped, resumable staging trials
+  "studioCoststest.mjs", // Aggregate ledger and interactive cost estimates
   "syntaxtest.mjs",// SYNTAX1: every inline script parses — a broken block kills its whole page
   "domaintest.mjs", // APPHOST1: the app moves to app.speaksona.com and each phone's Sona moves with it, once, from www (never overwriting, never from another site)
   "freetest.mjs",  // FREE1: Sona is free — the two switches agree and no door takes money
@@ -29,7 +50,11 @@ const SUITES = [
   "kidtest.mjs",   // KIDS1: per-child progress, switching, family-wide entitlement
   "slpcode.mjs",   // CODES1: SLP family credential — verified redemption, honest gate
   "slpapi.mjs",    // SLPAPI1: the clinician's roster — invites ahead of the family, removal, meta the device can't overwrite
-  "referraltest.mjs", // REFER1/CHAT1: share & earn ($8 a month per paying therapist, never a family, only a new account takes a code) and the dashboard chat button (keyboard dictation, no speech API)
+  "referraltest.mjs", // REFER1/CHAT1: refer 3 paying SLPs and your own Sona Pro is free (never a family, only a new account takes a code) and the dashboard chat button (keyboard dictation, no speech API)
+  "partnerguardtest.mjs", // Family links disable public checkout in either order
+  "partnerinvoicetest.mjs", // Paid parent invoices, including renewals
+  "partnerdashboardtest.mjs", // Separate links in the browser, never in the app
+  "partnerparenttest.mjs", // Public-content checkout and client exclusions
   "familylogintest.mjs", // FAMLOGIN1: a login the clinician makes, typed into the app: the link's access and walls, never consent, the password once and only hashed, the family's own password, Log in on the first screen
   "childgamestest.mjs", // CHILDGAMES1: the games a therapist picks for a child: hidden on Home, never sold, never access, gone with a grown-up's no
   "slpapptest.mjs", // SLPAPP1: the clinicians' own app: sign-in by the emailed code, the dashboard there selling nothing, Delete my account (code kept closed, syncs dropped, old community posts scrubbed), the /slps loop
@@ -190,6 +215,9 @@ const SUITES = [
   "sessiongamestest.mjs", // SLPPRO1: Session games: the AI picks Sona's own games (the catalog held to sona.js), read strictly, never a caseload name; Play now's server yes; game ideas
   "sessplaytest.mjs",      // SESSPLAY1: a game played in a clinician's session: set to the child's sound, every game open in the tab, the family's storage untouched, nothing sent, back to Session games
   "slpworkflowtest.mjs", // quick homework, child navigation, feedback/call UI and failure recovery
+  "slpreviewlisttest.mjs",
+  "slpfamilyhandouttest.mjs",
+  "slparchiveworkflowtest.mjs",
   // slpcommunityapi.mjs and slpcommunitytest.mjs went with the clinician
   // community (Travis, 17 Nov 2026: removed from the dashboard); the delete
   // of an account still scrubs its old posts, pinned in slpapptest.

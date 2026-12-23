@@ -178,6 +178,30 @@ final class NativeCountedRepReportBoundaryTests: XCTestCase {
         }
     }
 
+    func testAssignmentProjectsOnlyItsSelectedSettingsAndPracticeTotal() async throws {
+        let (disk, _) = try await seeded()
+        var storage = try XCTUnwrap(disk.value?.primaryFamily).storage
+        storage["sona.homework.v1"] = #"{"hw":{"id":"plan","sounds":[],"pos":"","words":null,"repsPerDay":27,"interests":["dinosaurs"],"start":"2000-01-01","due":"2999-12-31"}}"#
+        let before = try NativeFamilyRules.evaluate(.summary, input: [String:String](), storage: storage, access: access)
+        let summary = try object(before.value)
+        XCTAssertEqual(summary["preferredGameIDs"] as? [String], ["dino"])
+        XCTAssertEqual((summary["goal"] as? [String:Any])?["goal"] as? Int, 27)
+        let preferences = try NativeFamilyRules.evaluate(.preferences, input: [String:String](), storage: storage, access: access)
+        XCTAssertTrue(try object(preferences.value)["assignmentPosition"] is NSNull)
+        let play = try NativeFamilyRules.evaluate(.gameRep, input: ["sound":"S"], storage: storage, access: access)
+        storage.merge(play.changes) { _, new in new }
+        let read: () throws -> [String:Any] = {
+            let snapshot = try NativeFamilyRules.evaluate(.enrollmentSnapshot, input: [String:String](), storage: storage, access: self.access)
+            return try self.object(snapshot.value)
+        }
+        XCTAssertNil(try read()["homeworkProgress"])
+        let practice = try NativeFamilyRules.evaluate(.attempt, input: Attempt(), storage: storage, access: access)
+        storage.merge(practice.changes) { _, new in new }
+        let progress = try XCTUnwrap(try read()["homeworkProgress"] as? [String:Any])
+        XCTAssertEqual(progress["forId"] as? String, "plan")
+        XCTAssertEqual(progress["reps"] as? Int, 3)
+    }
+
     func testEachConsentedSpeechEntryPointCommitsIndependently() async throws {
         let access = self.access
         for (label, operation) in [("practice", NativeFamilyRules.Operation.attempt),

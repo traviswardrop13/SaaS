@@ -22,7 +22,7 @@
 })();
   </script>
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <title>Sona for speech therapists — speech homework kids ask for</title>
+  <title>Sona for speech therapists — give families speech homework they’ll actually use</title>
   <meta name="description" content="Sona Pro for speech therapists: play Sona games in your sessions, share the app with clients, and see who practiced at home. Built with Rachel, MS, CF-SLP." />
   <!-- THE CLINICIANS' PLANS PAGE (17 Nov 2026, the free packet left out on
        20 Nov 2026). Served at /plans and /checkout (next.config.js); since
@@ -39,14 +39,14 @@
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="Sona" />
   <meta property="og:url" content="https://www.speaksona.com/plans" />
-  <meta property="og:title" content="Speech homework kids ask for." />
+  <meta property="og:title" content="Give families speech homework they’ll actually use." />
   <meta property="og:description" content="Sona Pro for speech therapists: play Sona games in your sessions, share the app with clients, and see who practiced at home." />
   <meta property="og:image" content="https://speaksona.com/og-slp.png?v=6" />
   <meta property="og:image:width" content="1200" />
   <meta property="og:image:height" content="630" />
   <meta property="og:image:alt" content="Sona for speech therapists." />
   <meta name="twitter:card" content="summary_large_image" />
-  <meta name="twitter:title" content="Speech homework kids ask for." />
+  <meta name="twitter:title" content="Give families speech homework they’ll actually use." />
   <meta name="twitter:description" content="Sona Pro for speech therapists: play Sona games in your sessions, share the app with clients, and see who practiced at home." />
   <meta name="twitter:image" content="https://speaksona.com/og-slp.png?v=6" />
 
@@ -95,22 +95,23 @@
 <div class="bf-bar" id="bfBar" hidden>
   <div class="wrap in"><span><b>Black Friday:</b> Sona Pro is $9.99 a month for your first 3 months.</span></div>
 </div>
-<section class="hero-band">
+<section class="hero-band plans-hero">
   <div class="wrap hero hero-q">
   <div class="hero-intro">
     <p class="eyebrow" id="heroEye">Sona for speech therapists</p>
     <!-- A HEADLINE THAT NAMES THE PROBLEM (Travis, 25 Nov 2026: "a more
          compelling headline", with GoHighLevel's Black Friday page to draw
-         on; then "speech homework kids ask for"). The lede under it is
-         unchanged ("sub headline is great"). -->
-    <h1 id="heroH">Speech homework kids <span>ask for.</span></h1>
+         on; then "speech homework kids ask for"; then, 26 Nov 2026, "give
+         families speech homework they'll actually use" — headline only, the
+         lede under it is unchanged). -->
+    <h1 id="heroH">Give families <span class="speech-homework">speech homework</span> <span>they’ll actually use.</span></h1>
     <p class="lede" id="heroLede">Play Sona games in your sessions, share the app with clients, and see who practiced at home.</p>
     <!-- THE OPT-IN'S TOP, WORD FOR WORD, THIS WEEK (Travis, 25 Nov 2026: "i
          want this same vibe and copy on the checkout page too"): while the
-         Black Friday mode is on, the script at the foot turns this band navy
-         and gives it /blackfriday's tag, headline, line, countdown and end
+         Black Friday mode is on, the script at the foot gives this band
+         /blackfriday's colors, tag, headline, line, countdown and end
          (bf.html), then puts the words above back at the end. -->
-    <p class="bf-sub" id="bfSub" hidden>Send it home free to every family on your caseload.</p>
+    <p class="bf-sub" id="bfSub" hidden>Kids say their sound to play. Free for every family on your caseload.</p>
     <div class="countdown" id="cd" role="timer" aria-label="Time left in the Black Friday deal" hidden>
       <div><b id="cdD">0</b><span>days</span></div>
       <div><b id="cdH">00</b><span>hours</span></div>
@@ -142,8 +143,8 @@
            PRO_PRICE, PRO_PER and PRO_TRIAL_DAYS (tests/shiptest pins them):
            the email proves the inbox, then the dashboard opens on Sona Pro's
            page with the trial's button, card up front at Stripe. -->
-      <button class="btn" id="fGo" type="submit" aria-describedby="fTerms fNext">Start your free trial</button>
-      <p class="next-step trial-terms" id="fTerms">14 days free, then $19.99 a month. Cancel anytime.</p>
+      <button class="btn" id="fGo" type="submit" aria-describedby="fTerms fNext">Start Your 14-Day Free Trial!</button>
+      <p class="next-step trial-terms" id="fTerms" hidden></p>
       <p class="next-step" id="fNext">Secure checkout with Stripe.</p>
       <div class="serr" id="fErr" role="alert"></div>
     </form>
@@ -343,7 +344,7 @@
         <li>Everything in Sona Lite</li>
         <li>Unlimited accounts for clients</li>
         <li>SLP dashboard to track at-home practice</li>
-        <li class="gift">Share &amp; earn <a href="#earn">$8 a month</a> for each SLP you bring</li>
+        <li class="gift"><a href="#earn">Refer 3 SLPs, get Sona Pro free</a></li>
       </ul>
       <button class="btn" type="button" data-plan="pro" id="proGo">Try Sona Pro free</button>
       <p class="terms" id="proTerms">Cancel anytime.</p>
@@ -368,26 +369,22 @@
   </template>
 </section>
 
-<!-- SHARE & EARN on the page (REFER1, 20 Nov 2026; here since GHLEXIT1,
-     Travis, 24 Nov 2026: "they can refer to other SLPs and make $8 a month
-     per referral. So if they refer 3, they get it free, or essentially $24
-     a month"). The figures are lib/referral.ts's REFERRAL_PAY and three of
-     it (tests/shiptest.mjs pins both). Its rule, said plainly: a NEW
-     account made through your link, another clinician's, on Sona Pro and
-     past its free trial. Real money, paid by hand each month (he chose cash
-     over a bill credit). -->
+<!-- REFER 3 SLPs (10 Dec 2026). The cash program is gone: three paying
+     Sona Pros make the referrer's own Sona Pro free.
+     lib/referral.ts REFERRAL_FREE_AT is the 3. A new account through the
+     link, another clinician's, on Sona Pro and past its free trial. -->
 <section class="earn" id="earn" aria-labelledby="earnH">
   <div class="wrap in">
     <div class="txt">
-      <p class="eyebrow">Share &amp; earn, with Sona Pro</p>
-      <h2 id="earnH">Bring 3 SLPs. Sona Pro pays for itself.</h2>
-      <p>Your dashboard gives you a link to share with other SLPs and SLPAs. When someone new signs up through it and pays for Sona Pro, you earn $8 a month for as long as they keep paying.</p>
+      <p class="eyebrow">With Sona Pro</p>
+      <h2 id="earnH">Refer 3 SLPs, get Sona Pro free.</h2>
+      <p>Your dashboard gives you a link to share with other speech therapists. When 3 of them are paying for Sona Pro, your own Sona Pro is free, for as long as those 3 keep paying.</p>
     </div>
     <div class="earn-tiles">
-      <div class="tile"><b>$8</b><span>a month for each SLP who pays</span></div>
-      <div class="tile big"><b>$24</b><span>a month with 3. That&rsquo;s more than Sona Pro costs.</span></div>
+      <div class="tile"><b>3</b><span>paying SLPs</span></div>
+      <div class="tile big"><b>Free</b><span>your Sona Pro, while they keep paying</span></div>
     </div>
-    <p class="fine">Real money, paid to you each month, not a discount. It starts once their free trial ends and they pay. Speech therapists only: families never count.</p>
+    <p class="fine">It starts once their free trial ends and they pay. Speech therapists only: the families on your caseload never count.</p>
   </div>
 </section>
 
@@ -464,8 +461,8 @@
       <p class="a" id="a7" hidden>Sona Pro: in your dashboard's Settings, under Manage billing. Cancel during the free trial and you pay nothing. Sona Lite: Apple bills it, so you cancel it in your iPhone's settings, under Subscriptions.</p>
     </div>
     <div class="q">
-      <button type="button" aria-expanded="false" aria-controls="a8" id="q8">How does Share &amp; earn pay?<span>+</span></button>
-      <p class="a" id="a8" hidden>Your dashboard's Share &amp; earn page gives you a link. When a speech therapist starts Sona Pro with your link and keeps paying, we pay you $8 every month. They count once their free trial ends and they pay. Only speech therapists count, not the families on your caseload. We'll email you to set up payment once you're earning.</p>
+      <button type="button" aria-expanded="false" aria-controls="a8" id="q8">How does Refer 3 SLPs work?<span>+</span></button>
+      <p class="a" id="a8" hidden>Your dashboard gives you a link. When 3 speech therapists start Sona Pro with your link and keep paying, your own Sona Pro is free for as long as those 3 keep paying. They count once their free trial ends and they pay. Only speech therapists count, not the families on your caseload.</p>
     </div>
   </div>
 </section>
@@ -535,7 +532,7 @@
       }
     } catch (e) {}
 
-    var LABEL = "Start your free trial";
+    var LABEL = $("fGo").textContent;
 
     // CAME THROUGH THE OPT-IN (GHLEXIT1, 24 Nov 2026): / took this visitor's
     // email in this tab and counted it as the Lead, so a trial sign-up here
@@ -580,7 +577,7 @@
       heroBand.classList.toggle("bf-band", on);
       $("heroEye").className = on ? "bf-tag" : heroWas.eye;
       $("heroEye").textContent = on ? "Black Friday \u00b7 for SLPs and SLPAs" : "Sona for speech therapists";
-      if (on) $("heroH").textContent = "Speech practice kids actually want to do."; else $("heroH").innerHTML = heroWas.h;
+      if (on) $("heroH").textContent = "Give families speech homework they’ll actually use."; else $("heroH").innerHTML = heroWas.h;
       $("heroLede").hidden = on; $("bfSub").hidden = !on; $("cd").hidden = !on; $("bfEnds").hidden = !on;
     }
     // The page's own words, kept to put back at the end.
@@ -589,11 +586,12 @@
       if (bfTimer) { clearInterval(bfTimer); bfTimer = 0; }
       BF = false;
       bfHero(false);
-      $("bfBar").hidden = true; $("bfDeal").hidden = true; $("proWas").hidden = true; $("fTerms").hidden = false;
+      $("bfBar").hidden = true; $("bfDeal").hidden = true; $("proWas").hidden = true;
       proPrice.textContent = "$19.99";
       if (bfWas) {
         LABEL = bfWas.label; if (!$("fGo").disabled) $("fGo").textContent = LABEL;
-        $("fTerms").textContent = bfWas.f; $("proGo").textContent = bfWas.pro; $("finalGo").textContent = bfWas.fin;
+        $("fTerms").textContent = bfWas.f; $("fTerms").hidden = !bfWas.f;
+        $("proGo").textContent = bfWas.pro; $("finalGo").textContent = bfWas.fin;
         bfWas = null;
       }
     }
@@ -723,7 +721,8 @@
       // these are what its end puts back.
       if (BF && bfWas) { bfWas = { label: "Get Sona Pro", f: charged, pro: "Get Sona Pro", fin: "Get Sona Pro" }; return; }
       LABEL = "Get Sona Pro";
-      $("fGo").textContent = LABEL; $("fTerms").textContent = charged;
+      $("fGo").textContent = LABEL;
+      $("fTerms").textContent = charged; $("fTerms").hidden = false;
       $("proGo").textContent = LABEL;
       $("finalGo").textContent = LABEL;
     }
@@ -806,6 +805,10 @@
           body: JSON.stringify({ session: m[1] }),
         }).then(function (r) { return r.json().then(function (j) { return { status: r.status, j: j }; }); }).then(function (x) {
           var j = x.j || {};
+          if (j.ended) {
+            say("This checkout has ended.", "Sign in to see your current Sona Pro plan.", false, true);
+            return;
+          }
           if (j.ok && j.activated) told(j);
           if (j.ok && j.activated && j.sent) {
             try { history.replaceState(null, "", location.pathname + location.hash); } catch (e) {}
@@ -813,6 +816,10 @@
             return;
           }
           if ((j.retry || x.status >= 500 || x.status === 409) && left > 0) { setTimeout(function () { done(left - 1); }, 3000); return; }
+          if (j.pending) {
+            say("Still checking your annual plan.", "Your payment or plan is still being confirmed. You can check here again.", "Check again", true);
+            return;
+          }
           if (j.ok && j.activated) {
             if (j.retry) say("Sona Pro is on.", "We couldn't send your sign-in email just now.", "Send my link again", true);
             else say("Sona Pro is on.", "Sign in with the email you paid with to open your dashboard.", false, true);

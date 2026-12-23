@@ -170,6 +170,16 @@ public final class ApplePracticeAudioDriver: NSObject, PracticeAudioDriver {
     /// The recognizer shares the existing input tap; it cannot open another mic.
     /// Refusing on-device support is final—there is no server fallback.
     public func startRecognition(words: [String], maxMilliseconds: Double) async -> Bool {
+        openRecognition(words: words, maxMilliseconds: maxMilliseconds, onUnavailable: nil)
+    }
+
+    public func startWordRecognition(onUnavailable: @escaping @MainActor () -> Void) async -> Bool {
+        guard recognizer?.isAvailable == true else { return false }
+        return openRecognition(words: [], maxMilliseconds: 15_000, onUnavailable: onUnavailable)
+    }
+
+    private func openRecognition(words: [String], maxMilliseconds: Double,
+                                 onUnavailable: (@MainActor () -> Void)?) -> Bool {
         guard micLive, !Task.isCancelled, !recognitionStopping,
               let recognizer, recognizer.supportsOnDeviceRecognition,
               SFSpeechRecognizer.authorizationStatus() == .authorized,
@@ -197,6 +207,9 @@ public final class ApplePracticeAudioDriver: NSObject, PracticeAudioDriver {
                     self.recognitionTask = nil
                     self.recognitionRequest = nil
                     if self.recognitionStopping { self.settleRecognition() }
+                    if let error = error as NSError?, Self.wordCheckServiceFailed(error) {
+                        onUnavailable?()
+                    }
                 }
             }
         }
@@ -209,6 +222,17 @@ public final class ApplePracticeAudioDriver: NSObject, PracticeAudioDriver {
         }
         if let recognitionDeadline { RunLoop.main.add(recognitionDeadline, forMode: .common) }
         return true
+    }
+
+    /// Apple distinguishes device/service failures from no speech (1110) and
+    /// a cancelled request (301). The latter keep their normal owner paths.
+    /// https://developer.apple.com/documentation/speech/sfspeechrecognitiontask/error
+    private static func wordCheckServiceFailed(_ error: NSError) -> Bool {
+        switch error.domain {
+        case "kLSRErrorDomain": return [102, 201, 300].contains(error.code)
+        case "kAFAssistantErrorDomain": return [203, 1100, 1101, 1107, 1700].contains(error.code)
+        default: return false
+        }
     }
 
     /// The per-saying word check finishes recognition without interrupting the

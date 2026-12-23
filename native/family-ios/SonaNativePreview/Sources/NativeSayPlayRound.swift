@@ -32,6 +32,7 @@ struct NativeSpeechGameSelection: Decodable {
     let onExit: @MainActor () -> Void
     @ViewBuilder let board: () -> Board
 
+    @Environment(\.scenePhase) private var scenePhase
     private struct Help {
         let id = UUID()
         let step: Int
@@ -44,6 +45,7 @@ struct NativeSpeechGameSelection: Decodable {
     @State private var step = 0
     @State private var gateID = UUID()
     @State private var moveEarned = false
+    @State private var voiceSuspended = false
     private var finished: Bool { step >= selection.targets.count }
     private var boardEnabled: Bool { finished || (moveEarned && help == nil) }
     // Current shipping boards which implement G.play.onHelp. Hoops/Soccer
@@ -60,24 +62,32 @@ struct NativeSpeechGameSelection: Decodable {
     }
 
     private var boardProgress: NativeSpeechGameProgress {
+        let turn = gateID
+        let valid = { self.gateID == turn && self.moveEarned && self.help == nil && !self.finished && self.isCurrent() }
         let requester: ((@escaping (Bool) -> Void) -> Bool)?
-        if supportsHelp { requester = { callback in requestHelp(callback) } }
+        if supportsHelp { requester = { callback in valid() && self.requestHelp(callback) } }
         else { requester = nil }
-        return NativeSpeechGameProgress(count: selection.targets.count, advance: advance,
+        return NativeSpeechGameProgress(count: selection.targets.count, advance: {
+            if valid() { self.advance() }
+        },
             isHelpActive: help != nil, isMoveActive: boardEnabled && !finished, wordIndex: step,
             isSimple: selection.isSimple == true, effectsVolume: selection.soundOn == true ? selection.volume : nil,
-            requestHelp: requester)
+            voicePower: { !self.voiceSuspended }, stillCurrent: valid, requestHelp: requester)
     }
 
     var body: some View {
         ZStack {
             board()
                 .environment(\.speechGameProgress, boardProgress)
+                .environment(\.discoveryTarget, selection.targets.indices.contains(step) ? selection.targets[step] : nil)
                 .environment(\.guidedReplay, onReplay)
                 .allowsHitTesting(boardEnabled)
                 .accessibilityHidden(!boardEnabled)
             speechOverlay
         }
+        .onAppear { voiceSuspended = scenePhase != .active }
+        .onChange(of: scenePhase) { voiceSuspended = $0 != .active }
+        .onDisappear { voiceSuspended = true }
         .accessibilityElement(children: .contain)
     }
 

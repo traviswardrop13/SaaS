@@ -3,8 +3,8 @@ import SonaFamilyAccess
 import SonaFamilyMigration
 import SonaFamilyStorefront
 
-/// Apple pricing is shared with setup and locked content. Only the existing
-/// Grown-ups Settings route enables website subscription Restore.
+/// Apple pricing is shared with setup and locked content. Only routes behind
+/// the grown-ups check enable website subscription Restore.
 struct NativeStorefrontHost: View {
     @StateObject private var store: FamilyStorefrontStore
     @StateObject private var websiteRestore: FamilyEmailRestoreStore
@@ -13,12 +13,21 @@ struct NativeStorefrontHost: View {
     private let allowsWebsiteRestore: Bool
     private let reminders: NativeTrialReminderStore?
     private let headline: String
+    private let setupCopy: FamilyStorefrontSetupCopy?
 
     @MainActor
-    init(records: NativeFamilyState, configuration: FamilyAccessConfiguration, origin: LegacyOrigin, allowsWebsiteRestore: Bool = false, reminders: NativeTrialReminderStore? = nil, childName: String? = nil) {
+    init(records: NativeFamilyState, configuration: FamilyAccessConfiguration, origin: LegacyOrigin,
+         allowsWebsiteRestore: Bool = false, reminders: NativeTrialReminderStore? = nil,
+         childName: String? = nil, setupPlan: NativeSetupPlanSummary? = nil) {
         // The offer names the child when the family gave a name; never "Player 2".
         let name = childName?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         self.headline = name.isEmpty ? "Unlock every game" : "Unlock every game for \(name)"
+        self.setupCopy = setupPlan.map { plan in
+            let game = NativeGame.featured.first { $0.shippingID == plan.firstGameID }
+            let covers = game.map { [Image($0.cover)] } ?? []
+            return .init(headline: plan.paywallTitle, subtitle: plan.paywallSubtitle,
+                         covers: covers, gameCover: game?.cover)
+        }
         self.records = records
         self.reminders = reminders
         self.origin = origin
@@ -39,9 +48,11 @@ struct NativeStorefrontHost: View {
     var body: some View {
         Group {
             if let reminders {
-                NativeReminderStorefrontContent(store: store, websiteRestore: allowsWebsiteRestore ? websiteRestore : nil, headline: headline, reminders: reminders)
+                NativeReminderStorefrontContent(store: store, websiteRestore: allowsWebsiteRestore ? websiteRestore : nil,
+                    headline: headline, setupCopy: setupCopy, reminders: reminders)
             } else {
-                FamilyStorefrontView(store: store, websiteRestore: allowsWebsiteRestore ? websiteRestore : nil, headline: headline)
+                FamilyStorefrontView(store: store, websiteRestore: allowsWebsiteRestore ? websiteRestore : nil,
+                    headline: headline, mascot: setupCopy == nil ? "echo-cheer" : "toy-box-echo", setupCopy: setupCopy)
             }
         }.onChange(of: records.entitlement(for: origin)) { state in store.updateAccess(state) }
     }
@@ -73,9 +84,11 @@ private struct NativeReminderStorefrontContent: View {
     let store: FamilyStorefrontStore
     let websiteRestore: FamilyEmailRestoreStore?
     let headline: String
+    let setupCopy: FamilyStorefrontSetupCopy?
     @ObservedObject var reminders: NativeTrialReminderStore
     var body: some View {
         FamilyStorefrontView(store: store, websiteRestore: websiteRestore, headline: headline,
+            mascot: setupCopy == nil ? "echo-cheer" : "toy-box-echo", setupCopy: setupCopy,
             reminderOn: { reminders.canPromiseTrialReminder(for: $0) })
             .task {
                 _ = await reminders.refreshAuthorization()

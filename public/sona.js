@@ -128,6 +128,8 @@
   const _hostMove = (function () {
     try {
       const L = global.location, H = L.hostname;
+      const next = (changeHost) => L.pathname === "/join.html" && typeof global.__sonaJoinNext === "function"
+        ? global.__sonaJoinNext(changeHost) : L.pathname + L.search + L.hash;
       if (/\bSonaSLPApp\/\d/.test(global.navigator.userAgent || "")) return false;
       if (H === "www.speaksona.com" || H === "speaksona.com") {
         const C = global.Capacitor;
@@ -136,16 +138,20 @@
         // the app's address may not share: it stays put rather than risk
         // arriving empty (DOMAIN_MOVE.md says what those families do).
         if (global.navigator.standalone === true || (global.matchMedia && global.matchMedia("(display-mode: standalone)").matches)) return false;
+        const destination = next(true);
         global.document.documentElement.style.visibility = "hidden";
-        L.replace("https://app.speaksona.com" + L.pathname + L.search + L.hash);
+        L.replace("https://app.speaksona.com" + destination);
         return true;
       }
       if (H === "app.speaksona.com") {
         if (global.localStorage.getItem("sona.moved.v1")) return false;
         if (global.sessionStorage.getItem("sona.moving")) return false;
+        // If the join link cannot be copied, stay on this page without
+        // attempting the same move again later in the current tab.
         global.sessionStorage.setItem("sona.moving", "1");
+        const destination = next(false);
         global.document.documentElement.style.visibility = "hidden";
-        L.replace("/moving.html?next=" + encodeURIComponent(L.pathname + L.search + L.hash));
+        L.replace("/moving.html?next=" + encodeURIComponent(destination));
         return true;
       }
     } catch (e) {}
@@ -424,6 +430,7 @@
   // permissions are FAMILY-wide and must never be namespaced: a family pays
   // once, and a second child must not land behind a paywall or re-trigger the
   // OS mic prompt.
+  const PILOTKEY = "sona.pilot.v1";
   const KIDSKEY = "sona.kids.v1";
   const PER_KID = new Set([
     PKEY, GKEY,
@@ -473,7 +480,7 @@
     // saw one child's name against the other's outcomes — and homework
     // assigned to one arrived on the other's profile. Consent was also
     // inherited silently, which is the part that is not just a bug.
-    "sona.pilot.v1",
+    "sona.pilot.v1", "sona.childtickets.v1",
   ]);
   function _kids() {
     let v = null;
@@ -885,6 +892,9 @@
     if (target) next.targetSound = target; else delete next.targetSound;
     save(PKEY, next);
     if (setUpNow) { try { _questAnchor(null, true); } catch (e) {} }
+    // A parent email just saved (setup, the plan screen's receipt step, Settings):
+    // hand it to RevenueCat if this phone can buy. Never waits, never throws.
+    if (patch && typeof patch.email === "string" && patch.email) { try { _rcPrepare(); } catch (e) {} }
     // …and pay it: today's reps already said earn against the lowered goal
     // now (30 once it is met, like any goal day), not at a next rep that may
     // never come that day (the ledger never goes back to an earlier day).
@@ -1122,10 +1132,30 @@
   // in the path of a child starting a round: a phone in a car with no signal
   // practices yesterday's assignment rather than nothing.
   const HWKEY = "sona.homework.v1";
+  // Match only the seven interests offered at setup. Games keep their existing
+  // catalog order within the matching group and their normal access checks.
+  const INTEREST_GAMES = {
+    sports: ["hoops", "soccer", "racecar"], music: ["tiles"], dinosaurs: ["dino"],
+    animals: ["run", "feed", "puppy", "fishtank"], space: ["rise", "glide", "bubbles", "space", "rocket", "stars"],
+    building: ["stack", "castle", "robot", "snowman"], food: ["slice", "feed", "pizza", "cake"]
+  };
+  function assignmentGames(hw) {
+    const games = [];
+    if (hw && Array.isArray(hw.interests)) hw.interests.forEach(function (interest) {
+      if (typeof interest !== "string" || !Object.prototype.hasOwnProperty.call(INTEREST_GAMES, interest)) return;
+      INTEREST_GAMES[interest].forEach(function (game) { if (games.indexOf(game) < 0) games.push(game); });
+    });
+    return games;
+  }
+  function homeworkGames() {
+    const selected = slpGames();
+    return assignmentGames(homework()).filter((key) => !selected || selected.indexOf(key) >= 0);
+  }
   function homework() {
     try {
       const hw = (load(HWKEY, {}) || {}).hw;
-      if (!hw || !hw.sounds || !hw.sounds.length) return null;
+      if (!hw || !Array.isArray(hw.sounds) ||
+          (!hw.sounds.length && !(hw.repsPerDay > 0) && !assignmentGames(hw).length)) return null;
       // a child whose grown-up said "No thanks" or stopped sharing has no
       // homework: one cached before it would otherwise lock their sounds in
       // Settings for good, since nothing syncs to clear it (read only: Home
@@ -1150,8 +1180,14 @@
   // child synced, a sibling switched to within the hour was refused their own
   // fetch entirely — so a second child on the same iPad could go an hour
   // without ever seeing the assignment their SLP had just written.
-  const _hwAt = {};
+  const _hwAt = {}, _hwRequest = {};
   function syncHomework(force) {
+    if (!isPilot() || getProfile().slpShare === false) return Promise.resolve(null);
+    const slot = _slot(), renewal = _renewPracticeTicket(force);
+    if (renewal) return renewal.then(() => _slot() === slot ? _syncHomework(force) : homework());
+    return _syncHomework(force);
+  }
+  function _syncHomework(force) {
     try {
       // a grown-up's "No thanks" or Stop sharing: nothing leaves for this child
       if (!isPilot() || getProfile().slpShare === false) return Promise.resolve(null);
@@ -1166,11 +1202,12 @@
       // the asynchronous half of it.
       const slot = _slot();
       if (!force && now - (_hwAt[slot] || 0) < 3600000) return Promise.resolve(homework());
-      _hwAt[slot] = now;
       const pi = pilotInfo(), code = pi.code || "", childId = pi.childId || "";
-      let ticket = ""; try { ticket = localStorage.getItem("sona.slpticket") || ""; } catch (e) {}
+      const ticket = slpChildTicket(code);
       if (!code || !childId || !ticket) return Promise.resolve(null);
-      const body = { code: code, childId: childId, ticket: ticket };
+      const request = (_hwRequest[slot] || 0) + 1;
+      _hwRequest[slot] = request;
+      const body = { code: code, childId: childId, ticket: ticket, day: _localDay(now) };
       // TODAY'S TOTAL, never a delta — a retried request cannot inflate it,
       // the same reason the trophy ledger (TROPHY1) pays only the difference
       // from the day's count. Reps only; no audio, no name, nothing else.
@@ -1179,8 +1216,12 @@
       return fetch("/api/homework", {
         method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
       }).then((r) => r.json()).then((j) => {
-        // CHILDGAMES1: the games the therapist picked ride along (null: every game)
-        if (j && j.ok) saveFor(slot, HWKEY, { hw: j.hw || null, games: Array.isArray(j.games) ? j.games : null, at: Date.now() });
+        const still = _loadFor(slot, PILOTKEY, {});
+        if (j && j.ok && request === _hwRequest[slot] && still.consent && still.childId === childId &&
+            still.code === code && still.consentAt === pi.consentAt && _loadFor(slot, PKEY, {}).slpShare !== false) {
+          saveFor(slot, HWKEY, { hw: j.hw || null, games: Array.isArray(j.games) ? j.games : null, at: Date.now() });
+          _hwAt[slot] = Date.now();
+        }
         // homework() reads whoever is active NOW, which is the honest answer
         // for a caller that is still on this child and correctly reads the
         // other child's assignment for a caller that has switched.
@@ -2830,7 +2871,7 @@
   // "sona.nativemic" is set by hand on Travis's test phone, and it changes
   // whose mic listens and how loud it hears; on another family's phone it
   // would change what counts as heard. It is refused by importData too.
-  const NO_EXPORT = ["sona.moved.v1", "sona.moved.tries", "sona.setupasks.v1", "sona.obdraft.v1", "sona.board.v1", "sona.boardcache.v1", "sona.boardpend.v1", "sona.boardleave.v1", "sona.boardask.v1", "sona.nativemic",
+  const NO_EXPORT = ["sona.moved.v1", "sona.moved.tries", "sona.childtickets.v1", "sona.setupasks.v1", "sona.obdraft.v1", "sona.board.v1", "sona.boardcache.v1", "sona.boardpend.v1", "sona.boardleave.v1", "sona.boardask.v1", "sona.nativemic",
     // FREEPLAY1: the household's one free round was had on this phone
     "sona.freeplay.v1",
     // the trial reminder (NOTIFY1): this phone's iOS answer and what iOS holds for it
@@ -2887,7 +2928,7 @@
   // SETUP'S TWO ANSWERS AND ITS DRAFT, and the Practice Board's five keys, are
   // on NO_EXPORT above too: a backup made by this build never holds them, and
   // one that does (hand-made, or from a build that slips) is not let in either.
-  const NO_IMPORT = ["sona.moved.v1", "sona.moved.tries", "sona.sub.v1", "sona.slpunlock", "sona.caseplan.v1", "sona.founder", "sona.founding.v1", "sona.paidui", "sona.websalesui", "sona.pilot.v1", "sona.trial.v1",
+  const NO_IMPORT = ["sona.moved.v1", "sona.moved.tries", "sona.childtickets.v1", "sona.sub.v1", "sona.slpunlock", "sona.caseplan.v1", "sona.founder", "sona.founding.v1", "sona.paidui", "sona.websalesui", "sona.pilot.v1", "sona.trial.v1",
     "sona.freeera.v1", "sona.freeera2.v1", "sona.freeera3.v1", "sona.freeera4.v1", "sona.freeera5.v1", "sona.freever.v1",
     "sona.setupasks.v1", "sona.obdraft.v1", "sona.freeplay.v1",
     // the kept-buddies stamp (OWN1) is true of this device, like freever; what
@@ -3148,7 +3189,17 @@
   const SKEY = "sona.sub.v1";
   function getSub() { return load(SKEY, { active: false, email: "", since: 0 }); }
   function saveSub(patch) { save(SKEY, Object.assign(getSub(), patch || {})); }
-  function isSubscribed() { return !!getSub().active; }
+  function isSubscribed() {
+    const s = getSub();
+    if (!s.active) return false;
+    // A web restore of an App Store plan keeps the period end. Past that
+    // moment the grant is over, without waiting for another Restore tap.
+    if (s.source === "revenuecat" && Number(s.exp) > 0 && Date.now() > Number(s.exp)) {
+      try { saveSub({ active: false, since: 0, exp: 0 }); } catch (e) {}
+      return false;
+    }
+    return true;
+  }
 
   // --- free trial (no card): email-gated 7-day window, then the paywall ---
   // Stored on this phone only. Nothing starts one any more (no page calls
@@ -3457,6 +3508,10 @@
   }
   function caseCovered() { const c = _casePlan(); return !!(c && c.active === true); }
   function caseRefresh(force) {
+    const renewal = _renewPracticeTicket(force), coverage = _refreshHouseholdCoverage(force);
+    return renewal ? Promise.all([coverage, renewal]).then(values => values[0]) : coverage;
+  }
+  function _refreshHouseholdCoverage(force) {
     let code = "", ticket = "";
     try {
       // the VERIFIED code first: the ticket was minted for it, and sona.slp can
@@ -3477,6 +3532,7 @@
       body: JSON.stringify({ code: code, ticket: ticket }),
     }).then((r) => r.json()).then((j) => {
       if (j && j.ok === true && typeof j.covered === "boolean") {
+        if (localStorage.getItem("sona.slpticket") !== ticket) return caseCovered();
         try { localStorage.setItem(CASEKEY, JSON.stringify({ active: j.covered, code: code.toUpperCase(), checked: Date.now() })); } catch (e) {}
         // A RENEWED TICKET rides every authoritative answer (24 Sep 2026).
         // Tickets expire (400 days) and only a redeem used to mint one, so a
@@ -3484,7 +3540,12 @@
         // last answer — Premium kept after a clinician stopped paying, or
         // never granted after they started. Storing the fresh one here means
         // a device that keeps asking never runs out of proof.
-        try { if (typeof j.ticket === "string" && j.ticket && j.ticket.length < 4096) localStorage.setItem("sona.slpticket", j.ticket); } catch (e) {}
+        try {
+          if (typeof j.ticket === "string" && j.ticket && j.ticket.length < 4096) {
+            _keepHouseholdChildTicket(ticket, j.ticket);
+            localStorage.setItem("sona.slpticket", j.ticket);
+          }
+        } catch (e) {}
         return j.covered;
       }
       return caseCovered();                      // not an answer: change nothing
@@ -3517,9 +3578,21 @@
     if (!/^\S+@\S+\.\S+$/.test(email)) return { ok: false, error: "Enter a valid email." };
     try {
       const r = await fetch("/api/subscription?email=" + encodeURIComponent(email));
-      const j = await r.json();
+      // A response that is not JSON (an HTML error page, an empty body) used
+      // to fall through to the network message below, so a 401 or a 500 was
+      // told to the parent as "check your connection".
+      let j = null;
+      try { j = await r.json(); } catch (e) {
+        return { ok: false, error: "Sona couldn't check family access (" + (r.status || "error") + ")." };
+      }
       if (j && j.ok && j.active) {
-        saveSub({ active: true, email: email, source: "stripe", since: Date.now(), checked: Date.now() });
+        // "apple": the server recognized an App Store purchase by this address
+        // (RevenueCat's webhook). Kept as its own source, so a later "nothing
+        // in Stripe" can end it, while Apple's own check only ever clears
+        // source "apple" (a purchase this phone's Apple ID holds).
+        const source = j.kind === "apple" ? "revenuecat" : "stripe";
+        const exp = source === "revenuecat" && Number(j.exp) > 0 ? Number(j.exp) : 0;
+        saveSub({ active: true, email: email, source: source, since: Date.now(), checked: Date.now(), exp: exp });
         return { ok: true, active: true };
       }
       if (j && j.ok) {
@@ -3530,8 +3603,35 @@
         } catch (e) {}
         return { ok: true, active: false };
       }
-      return { ok: false, error: (j && j.error) || "Couldn’t check right now." };
-    } catch (e) { return { ok: false, error: "Network error. Try again." }; }
+      return { ok: false, error: (j && j.error) || ("Sona couldn't check family access (" + (r.status || "error") + ").") };
+    } catch (e) { return { ok: false, error: "Couldn't reach Sona. Check your connection and try again." }; }
+  }
+  // A web restore of an App Store plan (source "revenuecat") is not Apple's
+  // own check, so iapRefresh never clears it. Ask the server again on the
+  // same six-hour cadence, and only an authoritative answer changes it.
+  // A network failure leaves the grant. One payment has no end (exp 0).
+  let _subFlight = null;
+  function subRefresh(force) {
+    let s; try { s = getSub(); } catch (e) { return Promise.resolve(false); }
+    if (!s || s.source !== "revenuecat" || !s.email) return Promise.resolve(!!(s && s.active && isSubscribed()));
+    if (!isSubscribed()) return Promise.resolve(false);
+    const last = Number(s.checked) || 0;
+    if (!force && Date.now() - last < 6 * 60 * 60 * 1000) return Promise.resolve(true);
+    if (_subFlight) return _subFlight;
+    const email = s.email;
+    _subFlight = fetch("/api/subscription?email=" + encodeURIComponent(email)).then((r) => r.json()).then((j) => {
+      _subFlight = null;
+      if (!(j && j.ok === true)) return isSubscribed();
+      const cur = getSub();
+      if (!(cur.email && cur.email.toLowerCase() === email.toLowerCase() && cur.source === "revenuecat")) return isSubscribed();
+      if (j.active) {
+        saveSub({ active: true, checked: Date.now(), exp: Number(j.exp) > 0 ? Number(j.exp) : 0 });
+        return true;
+      }
+      saveSub({ active: false, since: 0, exp: 0, checked: Date.now() });
+      return false;
+    }).catch(() => { _subFlight = null; return isSubscribed(); });
+    return _subFlight;
   }
 
 
@@ -3570,8 +3670,90 @@
     }
     return cid;
   }
+  // The household ticket still checks coverage. Each child's own signed
+  // credential reads their plan, reports practice and withdraws their sharing.
+  const CHILD_TICKETS = "sona.childtickets.v1";
+  function _ticketHint(ticket) {
+    try {
+      const encoded = String(ticket).split(".")[0].replace(/-/g, "+").replace(/_/g, "/");
+      const hint = JSON.parse(atob(encoded));
+      return hint && hint.t === "enrol" ? hint : null;
+    } catch (e) { return null; }
+  }
+  function _saveChildTicket(slot, childId, code, ticket, username) {
+    const pi = _loadFor(slot, PILOTKEY, {});
+    if (!childId || pi.childId !== childId || !code || !ticket) return;
+    // A link from a second clinician can be declined: retain the consented
+    // clinician's proof until the family explicitly changes sharing.
+    const keep = String(pi.code || "").toUpperCase(), key = String(code).toUpperCase();
+    const old = _loadFor(slot, CHILD_TICKETS, {}), tickets = {}, users = {};
+    if (keep && old.childId === childId && old.tickets && typeof old.tickets[keep] === "string") tickets[keep] = old.tickets[keep];
+    if (old.childId === childId && old.users) [keep, key].forEach(function(k) {
+      if (k && typeof old.users[k] === "string") users[k] = old.users[k];
+    });
+    if (typeof username === "string" && username) users[key] = username;
+    tickets[key] = ticket;
+    saveFor(slot, CHILD_TICKETS, { childId: childId, latest: key, tickets: tickets, users: users });
+  }
+  function slpChildTicket(code) {
+    const pi = pilotInfo(), key = String(code || pi.code || "").toUpperCase();
+    const scoped = load(CHILD_TICKETS, {});
+    if (scoped.childId === pi.childId && scoped.tickets && typeof scoped.tickets[key] === "string") return scoped.tickets[key];
+    try {
+      const legacy = localStorage.getItem("sona.slpticket") || "", hint = _ticketHint(legacy);
+      // The hint only rules OUT a different child. Verification stays server-side.
+      if (hint && (String(hint.code || "").toUpperCase() !== key || (hint.cid && hint.cid !== pi.childId))) return "";
+      return legacy;
+    } catch (e) { return ""; }
+  }
+  // A sibling can practice under a different ticket from the one that pays
+  // for this device. Renew only the active child's consented connection;
+  // its coverage answer must never change the household's Premium.
+  const _practiceRenewals = Object.create(null);
+  function _renewPracticeTicket(force) {
+    const slot = _slot(), pi = pilotInfo(), code = String(pi.code || "").toUpperCase();
+    if (!pi.consent || !pi.childId || !code || getProfile().slpShare === false) return null;
+    const record = _loadFor(slot, CHILD_TICKETS, {});
+    const ticket = record.childId === pi.childId && record.tickets && record.tickets[code];
+    const hint = _ticketHint(ticket);
+    // /covered reissues after half of a 400-day ticket's lifetime and
+    // accepts expired signed tickets when a family comes back after a break.
+    if (!hint || hint.cid !== pi.childId || String(hint.code).toUpperCase() !== code ||
+        !Number.isFinite(hint.exp) || hint.exp - Date.now() >= 200 * 86400000) return null;
+    try { if (localStorage.getItem("sona.slpticket") === ticket) return null; } catch (e) { return null; }
+    const previous = _practiceRenewals[slot];
+    if (previous && previous.ticket === ticket) {
+      if (previous.pending) return previous.pending;
+      if (!force && Date.now() - previous.at < 60000) return null;
+    }
+    const check = { ticket: ticket, at: Date.now(), pending: null };
+    _practiceRenewals[slot] = check;
+    check.pending = fetch("/api/slp/covered", {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code: code, ticket: ticket })
+    }).then(r => r.json()).then(j => {
+      const fresh = j && typeof j.ticket === "string" && j.ticket.length < 4096 && _ticketHint(j.ticket);
+      if (!j || j.ok !== true || typeof j.covered !== "boolean" || !fresh ||
+          fresh.cid !== pi.childId || String(fresh.code).toUpperCase() !== code || !(fresh.exp > hint.exp)) return;
+      const current = _loadFor(slot, CHILD_TICKETS, {});
+      if (current.childId !== pi.childId || !current.tickets || current.tickets[code] !== ticket) return;
+      current.tickets[code] = j.ticket;
+      saveFor(slot, CHILD_TICKETS, current);
+    }).catch(() => {}).then(() => { check.pending = null; });
+    return check.pending;
+  }
+  function _keepHouseholdChildTicket(ticket, replacement) {
+    // Keep an older child's bound credential when a sibling logs in or
+    // coverage renews it. Unbound legacy tickets retain the household path.
+    const hint = _ticketHint(ticket);
+    if (!hint || !hint.cid || !hint.code) return;
+    _kids().list.forEach(function(k) {
+      if (_loadFor(k.slot, PILOTKEY, {}).childId === hint.cid) {
+        _saveChildTicket(k.slot, hint.cid, hint.code, replacement || ticket, localStorage.getItem("sona.login"));
+      }
+    });
+  }
   function _slpVerify(code, key, me) {
-    const cid = _mintChildId();
+    const slot = _slot(), cid = _mintChildId();
     const body = { code, key, childId: cid };
     if (me && /^[A-Za-z0-9_-]{8,128}$/.test(String(me))) body.me = String(me);
     return fetch("/api/slp/redeem", {
@@ -3579,6 +3761,7 @@
       body: JSON.stringify(body),
     }).then((r) => r.json()).then((j) => {
       if (j && j.ok && j.valid) {
+        if (_slot() !== slot || pilotInfo().childId !== cid) return { valid: false, error: "Child changed. Please reconnect." };
         _slpVouched(code, j);
         // the funnel event means A REAL FAMILY UNLOCKED — only the valid
         // branch may fire it, or the SLP ranking counts garbage
@@ -3602,7 +3785,13 @@
     // anyone who merely knows the code from inventing children on a real
     // clinician's dashboard — and /api/slp/covered refuses to say whether
     // a caseload is covered to anyone who cannot show one.
-    try { if (j.ticket) localStorage.setItem("sona.slpticket", String(j.ticket)); } catch (e) {}
+    try {
+      if (typeof j.ticket === "string" && j.ticket && j.ticket.length < 4096) {
+        _keepHouseholdChildTicket(localStorage.getItem("sona.slpticket"));
+        _saveChildTicket(_slot(), pilotInfo().childId, code, j.ticket, j.user);
+        localStorage.setItem("sona.slpticket", j.ticket);
+      }
+    } catch (e) {}
     // a family that already finished onboarding is tagged in place — the
     // link can arrive after setup (e.g. re-sent by the SLP). The tag is a
     // label for the roster, NOT a grant: earlyAdopter is no longer
@@ -3629,15 +3818,23 @@
   // sees is still asked on join.html ("Yes, share progress"). `inv` is the
   // invite the login was made for, while it is still waiting: a yes claims it.
   const LOGINKEY = "sona.login";
-  function loginUser() { try { return localStorage.getItem(LOGINKEY) || ""; } catch (e) { return ""; } }
+  function loginUser() {
+    try {
+      const pi = pilotInfo(), scoped = load(CHILD_TICKETS, {});
+      if (scoped.childId === pi.childId && scoped.tickets) return (scoped.users || {})[scoped.latest] || "";
+      const hint = _ticketHint(localStorage.getItem("sona.slpticket"));
+      return hint && hint.cid && hint.cid !== pi.childId ? "" : (localStorage.getItem(LOGINKEY) || "");
+    } catch (e) { return ""; }
+  }
   function familyLogin(username, password) {
-    const cid = _mintChildId();
+    const slot = _slot(), cid = _mintChildId();
     return fetch("/api/family/login", {
       method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ username: String(username || ""), password: String(password || ""), childId: cid }),
     }).then((r) => r.json()).then((j) => {
       if (j && j.ok && j.valid && j.code) {
         const code = String(j.code).toUpperCase();
+        if (_slot() !== slot || pilotInfo().childId !== cid) return { valid: false, error: "Child changed. Please reconnect." };
         _slpVouched(code, j);
         try { localStorage.setItem("sona.slp", code); } catch (e) {}
         try { if (j.user) localStorage.setItem(LOGINKEY, String(j.user)); } catch (e) {}
@@ -3726,7 +3923,7 @@
       const pi = pilotInfo();
       if (!pi.consent || !pi.childId || String(pi.code || "").indexOf("ff-") === 0) return false;
       if (getProfile().slpShare === false) return false;
-      return !!localStorage.getItem("sona.slpticket");
+      return !!slpChildTicket(pi.code);
     } catch (e) { return false; }
   }
   // Asks the clinician's dashboard to forget the active child: the server
@@ -3742,7 +3939,7 @@
       const slot = _slot();
       const pi = _loadFor(slot, PILOTKEY, {});
       const code = String(pi.code || ""), childId = String(pi.childId || "");
-      let ticket = ""; try { ticket = localStorage.getItem("sona.slpticket") || ""; } catch (e) {}
+      const ticket = slpChildTicket(code);
       if (!pi.consent || !code || !childId || !ticket) return Promise.resolve({ ok: false, error: "not-enrolled" });
       return fetch("/api/pilot/forget", {
         method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code: code, childId: childId, ticket: ticket }),
@@ -4494,14 +4691,18 @@
       var x = GAME_ACTS[a].comingOn || "9999", y = GAME_ACTS[b].comingOn || "9999";
       return x < y ? -1 : x > y ? 1 : 0;
     }
+    var preferred = homeworkGames();
     var groups = ACTIVITY_GROUPS.map(function (group) {
       var keys = ACTIVITY_KEYS.filter(function (key) {
         return GAME_ACTS[key].group === group.id && GAME_ACTS[key].available !== false && !_slpHidden(key);
       });
+      var playable = keys.filter(function (key) { return !GAME_ACTS[key].comingSoon; });
+      if (preferred.length) playable = playable.filter(function (key) { return preferred.indexOf(key) >= 0; })
+        .concat(playable.filter(function (key) { return preferred.indexOf(key) < 0; }));
       return {
         id: group.id, name: group.name, ageLabel: group.ageLabel,
         description: group.description, recommended: group.id === recommended,
-        games: keys.filter(function (key) { return !GAME_ACTS[key].comingSoon; })
+        games: playable
           .concat(keys.filter(function (key) { return GAME_ACTS[key].comingSoon; }).sort(parkedOrder)).map(entry),
       };
     });
@@ -5002,7 +5203,6 @@
   try { captureUTM(); } catch (e) {}
 
   // ── SLP/parent pilot: free full access + (consented) outcome capture ──
-  const PILOTKEY = "sona.pilot.v1";
   function pilotInfo() { return load(PILOTKEY, { consent: false }); }
   function isPilot() { return !!pilotInfo().consent; }
   // The one writer of the pilot code — so the one place a founding "ff-" code
@@ -9134,37 +9334,130 @@
     const P = iapPlugin(); if (!P) return Promise.reject(new Error("no-iap"));
     if (!_iapReady) {
       _iapReady = Promise.resolve(P.configure({ apiKey: IAP_KEY })).catch(() => {}); // configure is idempotent enough; never block on it twice
-      _iapReady.then(() => _rcEmail(P));
+      _iapReady.then(() => { try { _rcPrepare(); } catch (e) {} });
     }
     return _iapReady.then(() => P);
   }
   // THE PARENT'S EMAIL, TO REVENUECAT (RCHOOK1, Travis, 16 Oct 2026: "Yes,
-  // show emails", over keeping RevenueCat's customers ANONYMOUS). Once the
-  // store is set up on a page, the household's parent email (parentEmail():
-  // the address the parent typed on setup's email step) is handed to
-  // RevenueCat as this customer's email. RevenueCat shows it beside each
-  // trial, payment and cancellation, and puts it in every message it sends
-  // Sona's server (/api/revenuecat): that is how the welcome emails stop for
-  // a family who bought, and how "Your free days end soon" finds the right
-  // parent. That address only, never a child's name or anything about their
-  // practice, and nothing when no email was given. Optional like every new
-  // native call: a build without setEmail, or one that throws or refuses,
-  // changes nothing, and nothing waits on it (RevenueCat keeps the address
-  // on the phone and sends it with the next purchase, restore or sync).
+  // show emails", over keeping RevenueCat's customers ANONYMOUS). Whenever
+  // this phone knows the household's parent email (parentEmail(): setup's
+  // email step, Settings' weekly report, or the plan screen's receipt step),
+  // it is handed to RevenueCat as this customer's $email. RevenueCat shows
+  // it beside each trial, payment and cancellation, and puts it in every
+  // message it sends Sona's server (/api/revenuecat). That address only,
+  // never a child's name or anything about their practice, and nothing when
+  // no email was given.
+  //
+  // ALSO A STABLE CUSTOMER, WHEN IT CANNOT STRAND A PURCHASE. RevenueCat's
+  // logIn aliases an anonymous app user id onto a new one and merges that
+  // customer's purchases (their docs, "Logging in after configuration":
+  // anonymous → an id that does not already have an anonymous alias merges;
+  // a non-anonymous id is switched away from, and nothing merges). So logIn
+  // runs only while the customer is still anonymous, onto one id chosen from
+  // the first email on this phone (sona.rcid.v1, a hash, never the address
+  // itself: RevenueCat asks apps not to use an email as the id). An already
+  // identified customer is left alone. If logIn comes back without Premium
+  // this phone already held, one syncPurchases sends the receipt across,
+  // which is the case their table does not merge. Optional like setEmail:
+  // missing, throwing or refusing changes nothing.
+  const RCID_KEY = "sona.rcid.v1";
+  // An id that already belonged to a RevenueCat customer. This phone must
+  // not log into it: that would be someone else's purchases.
+  const RCSKIP_KEY = "sona.rcskip.v1";
+  let _rcSent = "", _rcFlight = null, _rcFlightEmail = null;
+  function _rcWait(p, ms) {
+    return new Promise((resolve) => {
+      let done = false;
+      const t = setTimeout(() => { if (!done) { done = true; resolve(); } }, ms);
+      Promise.resolve(p).then(() => { if (!done) { done = true; clearTimeout(t); resolve(); } }, () => { if (!done) { done = true; clearTimeout(t); resolve(); } });
+    });
+  }
+  function _rcId(email) {
+    let stored = "";
+    try { stored = localStorage.getItem(RCID_KEY) || ""; } catch (e) {}
+    if (/^sona:[a-f0-9]{32}$/.test(stored)) return Promise.resolve(stored);
+    const norm = String(email || "").trim().toLowerCase();
+    try {
+      if (!norm || !global.crypto || !crypto.subtle || typeof TextEncoder !== "function") return Promise.resolve("");
+      return crypto.subtle.digest("SHA-256", new TextEncoder().encode("sona-rc-v1:" + norm)).then((buf) => {
+        let hex = "";
+        const b = new Uint8Array(buf);
+        for (let i = 0; i < 16; i++) hex += (b[i] < 16 ? "0" : "") + b[i].toString(16);
+        const id = "sona:" + hex;
+        try { localStorage.setItem(RCID_KEY, id); } catch (e) {}
+        return id;
+      }, () => "");
+    } catch (e) { return Promise.resolve(""); }
+  }
+  // One hand-off per address at a time. A finished hand-off that did not
+  // stick (setEmail refused) is forgotten, so the purchase tries once more.
+  function _rcPrepare() {
+    const email = parentEmail() || "";
+    if (_rcFlight && _rcFlightEmail === email) return _rcFlight;
+    if (!iapPlugin()) return Promise.resolve();
+    _rcFlightEmail = email;
+    _rcFlight = iapConfigure().then((P) => _rcEmail(P).then(() => email ? _rcLogin(P) : null)).then(() => {
+      if (email && _rcSent !== email) _rcFlight = null;
+    }, () => { _rcFlight = null; });
+    return _rcFlight;
+  }
   function _rcEmail(P) {
+    const jobs = [];
     try {
       // TRIAL1: the anonymous family id every usage beacon already carries
       // (fid(): random, minted on this phone, never a name), so RevenueCat's
-      // own message about a free trial (it became paid, was cancelled, ended)
-      // reaches the free-week report even when the family never opens Sona
-      // again. Optional like setEmail: missing or refusing changes nothing.
+      // own message about a free trial reaches the free-week report even
+      // when the family never opens Sona again. Not waited on: a missing
+      // call changes nothing.
       if (P && typeof P.setAttributes === "function") { const id = fid(); if (id) _soon(() => P.setAttributes({ sona_fid: id })).catch(() => {}); }
     } catch (e) {}
     try {
-      if (!P || typeof P.setEmail !== "function") return;
       const email = parentEmail();
-      if (email) _soon(() => P.setEmail({ email: email })).catch(() => {});
+      if (email && email !== _rcSent) {
+        if (P && typeof P.setEmail === "function") {
+          _rcSent = email;
+          jobs.push(_soon(() => P.setEmail({ email: email })).catch(() => { if (_rcSent === email) _rcSent = ""; }));
+        } else if (P && typeof P.setAttributes === "function") {
+          _rcSent = email;
+          jobs.push(_soon(() => P.setAttributes({ $email: email })).catch(() => { if (_rcSent === email) _rcSent = ""; }));
+        }
+      }
     } catch (e) {}
+    return Promise.all(jobs);
+  }
+  function _rcLogin(P) {
+    if (!P || typeof P.logIn !== "function" || typeof P.getAppUserID !== "function") return Promise.resolve();
+    const email = parentEmail();
+    if (!email) return Promise.resolve();
+    return _rcId(email).then((id) => {
+      if (!id) return null;
+      let skip = ""; try { skip = localStorage.getItem(RCSKIP_KEY) || ""; } catch (e) {}
+      if (skip === id) return null;
+      return _soon(() => P.getAppUserID()).then((r) => {
+        const cur = String(r && (r.appUserID || r.appUserId) || (typeof r === "string" ? r : ""));
+        if (!cur || cur === id) return null;
+        // Already some other identified customer: logIn would switch away
+        // and leave this phone's purchases behind.
+        if (cur.indexOf("$RCAnonymousID:") !== 0) return null;
+        const had = () => _soon(() => P.getCustomerInfo()).then((info) => _iapActive(info), () => false);
+        return had().then((held) => _soon(() => P.logIn({ appUserID: id })).then((res) => {
+          // created: the id did not exist, so any Premium in the answer was
+          // this phone's anonymous customer, merged across. An id that
+          // already existed belongs to whoever saved that email first.
+          // Taking their entitlement, or staying on their customer, would
+          // unlock this phone for an address it has not proved it owns.
+          const created = !!(res && (res.created === true || res.created === "true"));
+          if (!created) {
+            try { localStorage.setItem(RCSKIP_KEY, id); localStorage.removeItem(RCID_KEY); } catch (e) {}
+            const back = (typeof P.logOut === "function") ? _soon(() => P.logOut()).catch(() => {}) : Promise.resolve();
+            return back.then(() => { _rcSent = ""; return _rcEmail(P); });
+          }
+          if (_iapActive(res)) { _iapUnlock(); return null; }
+          if (!held || typeof P.syncPurchases !== "function") return null;
+          return _soon(() => P.syncPurchases()).then((info) => { if (_iapActive(info)) _iapUnlock(); });
+        }));
+      });
+    }).catch(() => {});
   }
   function _iapActive(info) {
     try { const e = info && (info.customerInfo || info); return !!(e && e.entitlements && e.entitlements.active && e.entitlements.active[IAP_ENTITLEMENT]); } catch (e2) { return false; }
@@ -9245,7 +9538,7 @@
     });
   }
   function iapRestore() {
-    return iapConfigure().then((P) => P.restorePurchases()).then((info) => {
+    return iapConfigure().then((P) => _rcWait(_rcPrepare(), 2500).then(() => P.restorePurchases())).then((info) => {
       const active = _iapActive(info);
       if (active) _iapUnlock();
       return active;
@@ -9701,13 +9994,13 @@
   // purchase here has gone through, the list is told which kind it was
   // through /api/lead, the one door every grown-up's email uses: "trial"
   // when Apple started the free days, "paid" when it charged at once. The
-  // server files them under Started Premium in Resend's contacts and stops
-  // the welcome series at once, before RevenueCat's own message arrives
+  // server saves that word on the Resend contact (the plan property) and
+  // stops the welcome series at once, before RevenueCat's own message arrives
   // (RCHOOK1; Kit, which this used to tag, is gone since 16 Oct 2026).
   // What goes: that email and that one word.
   // Never a child's name or anything about their practice. Never without an
-  // email (nobody is asked for one here), and once per kind and address on
-  // this phone.
+  // email (the plan screen asks for one before buyPlan, when the household
+  // has none), and once per kind and address on this phone.
   const PLANTOLD = "sona.plantold.v1";
   function parentEmail() {
     const good = (v) => { const t = typeof v === "string" ? v.trim() : ""; return t.length <= 254 && /^\S+@\S+\.\S+$/.test(t) ? t : ""; };
@@ -9974,6 +10267,7 @@
       fetch("/api/lead", { method: "POST", headers: { "Content-Type": "application/json" }, keepalive: true,
         body: JSON.stringify(Object.assign({ email: e, role: "parent", source: "app-settings", summary: "Turned on the weekly progress report in Settings" }, has ? { premium: true } : {})) }).catch(() => {});
     } catch (e3) {}
+    try { _rcPrepare(); } catch (e5) {}
     _reportDirty = true; // a post already on its way sends again after it, with this address
     // after any Turn off on its way, so this post (which lifts the server's
     // off mark) lands last
@@ -10057,7 +10351,9 @@
   function buyPlan(plan) {
     let p = null; try { p = plan && (plan.state === "free" || plan.state === "paid") && plan._p; } catch (e) {}
     if (!p) return Promise.reject(_buyError("no-plan"));
-    return _soon(() => iapPurchase(plan.kind, p)).then((r) => { _tellPlan(r && r.period, plan); _trialRemindBought(r, plan); _trialTold(r, plan); return { ok: true }; }, (e) => {
+    // Email and, when it is safe, the stable customer, before Apple's sheet,
+    // so this purchase's own message names the parent. 2.5s at most.
+    return _rcWait(_rcPrepare(), 2500).then(() => _soon(() => iapPurchase(plan.kind, p))).then((r) => { _tellPlan(r && r.period, plan); _trialRemindBought(r, plan); _trialTold(r, plan); return { ok: true }; }, (e) => {
       if (e && !e.cancelled && String(e.code) === "6") {
         // "already purchased": the sale is Apple's news that they own it
         return _soon(() => iapRestore()).then((active) => {
@@ -10791,7 +11087,7 @@
       };
       // No ticket, no write. A device that never passed the credential check
       // has nothing to say about a clinician's caseload.
-      let ticket = ""; try { ticket = localStorage.getItem("sona.slpticket") || ""; } catch (e) {}
+      const ticket = slpChildTicket(payload.code);
       if (!ticket) return;
       payload.ticket = ticket;
       fetch("/api/pilot", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload), keepalive: true }).catch(function () {});
@@ -10933,6 +11229,8 @@
   // each set-up child's story calendar (CAL1): written once per child
   try { _questAnchors(); } catch (e) {}
   try { installDebug(); } catch (e) {}
+  // A web restore of an App Store plan expires on its own, and is rechecked.
+  try { subRefresh(); } catch (e) {}
 
-  global.Sona = { sessionPlay, questToday, questEnd, QUEST_DAYS, QUEST_LEN, STORY_DAYS, storyOpen, storyShown, storyEnding, storySeen, storyPlace, storyFound, storyReplay, STORY_SAY_TIMES, STORY_TALK, STORY_TALK_MORE, storyDay, day1For, pcmWave, mediaPCM, voiceAsMedia, libraryPreview, previewPlan, setPreviewPlan, gameKey, gameAccess, gameBounce, finishGameTurn, catalogRun, simpleAdventure, MIC_PROMISE, playStyle, pic, ICONS, icon, heartRow, WORD_STICKERS, COVER_FACES, momWeek, weeklyGoalDays, goalDays, dayReps, dayGoal, weekWins, ALL_SOUNDS, PLAY_ORDER, playMode, soundLabel, SOUND_NORM, soundNorm, STAGES, CHARACTERS, OUTFITS, BACKDROPS, VOICE_PITCH, TTS_CACHE_VERSION, voiceDiagnostic, voiceStatus, HOUSE_PALETTE, goClip, GO_WAIT_MS, WORDS, wordsFor, GAME_WORDS, gameWords, POSITIONS, FAMILY_POSITIONS, posInfo, posPhrase, posHas, soundPos, sylPos, playWords, playPool, hasSound, GAMES_FOLLOW_POS, THEMES, houseArt, dayNum, dayTheme, dailyPick, characterById, outfitById, backdropById, buddyMarkup, kids, activeKid, addKid, switchKid, removeKid, kkey, saveFor, getProfile, saveProfile, getProgress, recordSession, resetProgress, exportData, exportString, importData, undoImport, tickets, addTickets, spendTicket, chargeState, chargeAdd, chargeReset, dailyInfo, dailyFinish, micDenied, stageOf, completeStage, LADDER, LADDER_LABEL, rungOf, rungName, rungLabel, recordRung, rungWin, ladderKey, ladderContent, PRACTICE_TOP, ladderSteps, ladderTop, ladderStart, stepDown, stepLabel, ladderWhere, ladderPlan, GAME_LEVELS, gameTop, gameAsk, gameHold, FREE_MODE, isFree, WEB_SALES, webSales, HUMAN_CLIPS, humanClipsOn, onBackground, ROT_LEN, rotSounds, rotState, rotSound, targetSound, targetSoundOptions, setTargetSound, rotRound, rotAdvance, todayRing, track, EPISODES, episode, episodeNum, episodeBeat, episodeHook, episodeAdvance, dailyStory, dailyChapterNum, chapterScene, chapterPose, storyRead, markStoryRead, dailyGames, adventureGames, DAILY_GAMES, GAME_ACTS, GAME_KEYS, gameAct, activityLibrary, homePicks, bumpReps, repsToday, repGoal, goalState, mintCoins, mintStoryBonus, mysteryCost, mysteryGame, canBuyMystery, buyMystery, pathState, localDay: () => _localDay(), soundFamily, frameShape, soundStory, chestClaimed, claimChest, getMissed: () => getProgress().missed, getCoins, addCoins, spendCoins, owns, addOwned, getSub, saveSub, isSubscribed, premium, caseCovered, caseRefresh, gated, freeVersion, trialFirst, offerOnLock, FREE_BOOKS, freeBooksOnShelf, bookFree, booksOpen, bookLocked, seasonPick, gateVerify, gateOk, requireGate, gateDest, slpCode, slpRedeem, familyLogin, loginUser, changeLoginPassword, slpVerified, slpJoinCaseload, slpSharing, slpStopSharing, isFounder, founderUnlock, offerCode, homework, homeworkSounds, syncHomework, slpGames, practicePos, planMoment, planEligible, planShown, firstGameKey, firstGameStart, firstGameEnd, FREE_PLAY_ON, freePlayOn, freePlayDue, freePlayStart, freePlayActive, freePlayEnd, CRAFTED_CARDS, speak, speakNow, speakUnlock, speechAvailable, speechPerm, speechStart, speechStop, speechTurn, hasSpeechBridge, micNative, micOpen, micProbe, micSource, micDeaf, micRecorder, micQuiet, micStats, micFifo: nmFifo, NATIVE_MIC_GAIN, hearVerdict, stickerSheet, stickerBox, paintSticker, gameSticker, STICKER_FIELDS, isNativeApp, iapAvailable, iapProduct, iapPurchase, iapRestore, iapRefresh, getTrial, startTrial, ensureTrial, demoState, demoDone, demoStart, demoFinish, runActive, gateBounce, trialActive, trialExpired, trialDaysLeft, restore, saveRecording, listRecordings, sfx, music, confetti, pop, GAME_META, gameMeta, session, diff, markLevelDone, levelDone, sessionButtons, utm, startPilot, isPilot, pilotInfo, unlockedThru, logAttempt, outcomes, fid, isoWeek, weekReps, repWeeks, gameRep, repsBeacon, gameBest, gameBestOffer, hasNativeAudio, captureClip, sendProgress, sendFeedback, reportError, debugOn, STICKERS, stickersEarned, hasSticker, awardSticker, awardNextSticker, awardRandomSticker, cue, CUES, coachLine, soundSay, SOUND_SAY, actionCue, repeatCue, praiseLine, PRAISES, trophyState, trophies, coinsNow, PLAY_LEVEL_AT, PLAY_LEVEL_LINES, playLevelsOpen, playLevel, playLevelAsk, setPlayLevel, playLevelInfo, playBest, playBestOffer, buddyId, buddySprite, chestState, chestOpen, ROAD_LANDS, ROAD_STOPS, MONTH_STEPS, roadStop, roadState, roadOpen, monthOpen, roadSettle, roadRolledSeen, buddiesKept, shopItem, buyItem, undoBuy, equip, BOARD_LIVE, boardLive, boardAllowed, boardState, boardStart, boardClaim, boardFlush, boardView, boardNick, boardLeave, boardAsk, boardCancel, parentEmail, reportEmail, reportSync, reportStatus, reportSet, reportOff, reportFlush, homeOfferDue, offerSeen, notifyAvailable, notifyState, notifyRefresh, notifyAsk, trialReminderOn, trialReminderArm, trialReminderSync, trialReminderSold, nudgeConsent, nudgeState, soundMark, clipsSettled, storePlan, buyPlan, planWords, planSay, planBillDate, setupWall, setupAfterMark, setupAfter, setupAfterClear, setupAsks, setupAsksSave, SETUP_THERAPY };
+  global.Sona = { sessionPlay, questToday, questEnd, QUEST_DAYS, QUEST_LEN, STORY_DAYS, STORY_TALK_MORE, storyOpen, storyShown, storyEnding, storySeen, storyPlace, storyFound, storyReplay, STORY_SAY_TIMES, STORY_TALK, storyDay, day1For, pcmWave, mediaPCM, voiceAsMedia, libraryPreview, previewPlan, setPreviewPlan, gameKey, gameAccess, gameBounce, finishGameTurn, catalogRun, simpleAdventure, MIC_PROMISE, playStyle, pic, ICONS, icon, heartRow, WORD_STICKERS, COVER_FACES, momWeek, weeklyGoalDays, goalDays, dayReps, dayGoal, weekWins, ALL_SOUNDS, PLAY_ORDER, playMode, soundLabel, SOUND_NORM, soundNorm, STAGES, CHARACTERS, OUTFITS, BACKDROPS, VOICE_PITCH, TTS_CACHE_VERSION, voiceDiagnostic, voiceStatus, HOUSE_PALETTE, goClip, GO_WAIT_MS, WORDS, wordsFor, GAME_WORDS, gameWords, POSITIONS, FAMILY_POSITIONS, posInfo, posPhrase, posHas, soundPos, sylPos, playWords, playPool, hasSound, GAMES_FOLLOW_POS, THEMES, houseArt, dayNum, dayTheme, dailyPick, characterById, outfitById, backdropById, buddyMarkup, kids, activeKid, addKid, switchKid, removeKid, kkey, saveFor, getProfile, saveProfile, getProgress, recordSession, resetProgress, exportData, exportString, importData, undoImport, tickets, addTickets, spendTicket, chargeState, chargeAdd, chargeReset, dailyInfo, dailyFinish, micDenied, stageOf, completeStage, LADDER, LADDER_LABEL, rungOf, rungName, rungLabel, recordRung, rungWin, ladderKey, ladderContent, PRACTICE_TOP, ladderSteps, ladderTop, ladderStart, stepDown, stepLabel, ladderWhere, ladderPlan, GAME_LEVELS, gameTop, gameAsk, gameHold, FREE_MODE, isFree, WEB_SALES, webSales, HUMAN_CLIPS, humanClipsOn, onBackground, ROT_LEN, rotSounds, rotState, rotSound, targetSound, targetSoundOptions, setTargetSound, rotRound, rotAdvance, todayRing, track, EPISODES, episode, episodeNum, episodeBeat, episodeHook, episodeAdvance, dailyStory, dailyChapterNum, chapterScene, chapterPose, storyRead, markStoryRead, dailyGames, adventureGames, DAILY_GAMES, GAME_ACTS, GAME_KEYS, gameAct, activityLibrary, homePicks, bumpReps, repsToday, repGoal, goalState, mintCoins, mintStoryBonus, mysteryCost, mysteryGame, canBuyMystery, buyMystery, pathState, localDay: () => _localDay(), soundFamily, frameShape, soundStory, chestClaimed, claimChest, getMissed: () => getProgress().missed, getCoins, addCoins, spendCoins, owns, addOwned, getSub, saveSub, isSubscribed, subRefresh, premium, caseCovered, caseRefresh, gated, freeVersion, trialFirst, offerOnLock, FREE_BOOKS, freeBooksOnShelf, bookFree, booksOpen, bookLocked, seasonPick, gateVerify, gateOk, requireGate, gateDest, slpCode, slpRedeem, slpChildTicket, familyLogin, loginUser, changeLoginPassword, slpVerified, slpJoinCaseload, slpSharing, slpStopSharing, isFounder, founderUnlock, offerCode, homework, homeworkSounds, homeworkGames, syncHomework, slpGames, practicePos, planMoment, planEligible, planShown, firstGameKey, firstGameStart, firstGameEnd, FREE_PLAY_ON, freePlayOn, freePlayDue, freePlayStart, freePlayActive, freePlayEnd, CRAFTED_CARDS, speak, speakNow, speakUnlock, speechAvailable, speechPerm, speechStart, speechStop, speechTurn, hasSpeechBridge, micNative, micOpen, micProbe, micSource, micDeaf, micRecorder, micQuiet, micStats, micFifo: nmFifo, NATIVE_MIC_GAIN, hearVerdict, stickerSheet, stickerBox, paintSticker, gameSticker, STICKER_FIELDS, isNativeApp, iapAvailable, iapProduct, iapPurchase, iapRestore, iapRefresh, getTrial, startTrial, ensureTrial, demoState, demoDone, demoStart, demoFinish, runActive, gateBounce, trialActive, trialExpired, trialDaysLeft, restore, saveRecording, listRecordings, sfx, music, confetti, pop, GAME_META, gameMeta, session, diff, markLevelDone, levelDone, sessionButtons, utm, startPilot, isPilot, pilotInfo, unlockedThru, logAttempt, outcomes, fid, isoWeek, weekReps, repWeeks, gameRep, repsBeacon, gameBest, gameBestOffer, hasNativeAudio, captureClip, sendProgress, sendFeedback, reportError, debugOn, STICKERS, stickersEarned, hasSticker, awardSticker, awardNextSticker, awardRandomSticker, cue, CUES, coachLine, soundSay, SOUND_SAY, actionCue, repeatCue, praiseLine, PRAISES, trophyState, trophies, coinsNow, PLAY_LEVEL_AT, PLAY_LEVEL_LINES, playLevelsOpen, playLevel, playLevelAsk, setPlayLevel, playLevelInfo, playBest, playBestOffer, buddyId, buddySprite, chestState, chestOpen, ROAD_LANDS, ROAD_STOPS, MONTH_STEPS, roadStop, roadState, roadOpen, monthOpen, roadSettle, roadRolledSeen, buddiesKept, shopItem, buyItem, undoBuy, equip, BOARD_LIVE, boardLive, boardAllowed, boardState, boardStart, boardClaim, boardFlush, boardView, boardNick, boardLeave, boardAsk, boardCancel, parentEmail, reportEmail, reportSync, reportStatus, reportSet, reportOff, reportFlush, homeOfferDue, offerSeen, notifyAvailable, notifyState, notifyRefresh, notifyAsk, trialReminderOn, trialReminderArm, trialReminderSync, trialReminderSold, nudgeConsent, nudgeState, soundMark, clipsSettled, storePlan, buyPlan, planWords, planSay, planBillDate, setupWall, setupAfterMark, setupAfter, setupAfterClear, setupAsks, setupAsksSave, SETUP_THERAPY };
 })(window);

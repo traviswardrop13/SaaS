@@ -5,8 +5,9 @@ import SwiftUI
 struct FamilyEmailRestoreView: View {
     @ObservedObject var store: FamilyEmailRestoreStore
     @State private var email = ""
+    @State var expanded = false
     var body: some View {
-        DisclosureGroup("Already paid on speaksona.com?") {
+        DisclosureGroup("Already paid on speaksona.com?", isExpanded: $expanded) {
             VStack(alignment: .leading, spacing: 12) {
                 Text("Restore your website subscription with the email you subscribed with.")
                     .font(.subheadline).foregroundStyle(.secondary)

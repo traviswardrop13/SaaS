@@ -139,7 +139,8 @@ struct NativeSpaceFlight {
     }
 
     /// Only active elapsed time may advance flight, help or the 1.15s win beat.
-    mutating func step(seconds: Double, steering: Double, thrust: Bool, active: Bool) -> Event {
+    mutating func step(seconds: Double, steering: Double, thrust: Bool, active: Bool,
+                       starCushion: Bool = false) -> Event {
         guard active, seconds.isFinite, seconds > 0 else { return .none }
         let dt = min(0.04, seconds)
         if phase == .celebrating {
@@ -162,8 +163,12 @@ struct NativeSpaceFlight {
         vx += ax * dt
         vy += (gravity - (thrust ? 0.34 : 0) - vy * verticalDamping) * dt
         let cap = safeVy * 0.75
-        cushions = lv >= 2 && ground - bottom < 0.2 && abs(x - padX) <= tolerance + 0.04 && vy > 0
+        let inField = starCushion && ground - bottom < 0.24 && abs(x - padX) <= tolerance
+        cushions = vy > 0 && (inField || (lv >= 2 && ground - bottom < 0.2 && abs(x - padX) <= tolerance + 0.04))
         if cushions && vy > cap { vy -= (vy - cap) * min(1, dt * 8) }
+        // A late entry gets a soft landing too. The child still aims,
+        // dodges rocks and controls horizontal drift.
+        if inField && ground - bottom < 0.035 { vy = min(vy, safeVy * 0.95) }
         vx = clamp(vx, -0.45, 0.45)
         vy = clamp(vy, -0.48, 0.55)
         x += vx * dt

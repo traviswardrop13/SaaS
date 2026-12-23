@@ -2,6 +2,21 @@
   "version": 1,
   "source": "public/library.html:STORIES",
   "sourceSHA256": "bc436d183bc3c5483abb30f2940b66609c10543f2013b057e78460482510562e",
+  "sourceBookCount": 55,
+  "nativeAdditions": [
+    {
+      "source": "Sona Family App Review · approved December 9, 2026",
+      "manuscriptSHA256": "cc84ceb22a5cc0ca2b1670bd2d430b093068a8c861dc8aa25e11ac365eff0655",
+      "bookIDs": [
+        "runaway-ribbon",
+        "robot-sleepy-giant",
+        "where-did-the-seed-go",
+        "show-behind-the-sofa",
+        "ladybug-ferry",
+        "ladder-for-the-moon"
+      ]
+    }
+  ],
   "books": [
     {
       "id": "rory-rainbow",
@@ -5140,6 +5155,426 @@
           "alt": "The child proudly gives the butterfly card to Mom.",
           "emoji": "🎨",
           "key": "thumb"
+        }
+      ]
+    },
+    {
+      "id": "runaway-ribbon",
+      "title": "The Runaway Ribbon",
+      "sound": "R",
+      "emoji": "🎀",
+      "colors": [
+        "#f6cf8c",
+        "#b74a47"
+      ],
+      "cover": "/assets/books/runaway-ribbon/cover.webp",
+      "coverAlt": "Jo reaches for a long red ribbon sailing above the picnic.",
+      "pages": [
+        {
+          "text": "Jo tied a red ribbon to the picnic gate. It told Dad which way to go.",
+          "art": "/assets/books/runaway-ribbon/p01.webp",
+          "alt": "Jo ties the red ribbon around a wooden gatepost beside the picnic blanket.",
+          "emoji": "🎀",
+          "key": "red"
+        },
+        {
+          "text": "A gust tugged it loose. The ribbon took off like a kite!",
+          "art": "/assets/books/runaway-ribbon/p02.webp",
+          "alt": "The ribbon flies above Jo’s head as gingham napkins lift off the picnic blanket.",
+          "emoji": "🎀",
+          "key": "ribbon"
+        },
+        {
+          "text": "It caught on a roof. Jo waved up at it, but the ribbon stayed put.",
+          "art": "/assets/books/runaway-ribbon/p03.webp",
+          "alt": "The ribbon hangs from a tile on the blue shed roof.",
+          "emoji": "🎀",
+          "key": "roof"
+        },
+        {
+          "text": "Down came the rain. The wet ribbon slid off the tiles.",
+          "art": "/assets/books/runaway-ribbon/p04.webp",
+          "alt": "Rain and water spill over the roof tiles, carrying the red ribbon toward the edge.",
+          "emoji": "🎀",
+          "key": "rain"
+        },
+        {
+          "text": "Plop! It landed on a raft. Jo skipped along the bank beside it.",
+          "art": "/assets/books/runaway-ribbon/p05.webp",
+          "alt": "Jo runs along the bank beside a little wooden raft carrying the ribbon.",
+          "emoji": "🎀",
+          "key": "raft"
+        },
+        {
+          "text": "The raft bumped a rock and got stuck. Jo had an idea.",
+          "art": "/assets/books/runaway-ribbon/p06.webp",
+          "alt": "Jo spots a coil of rope beside the rock where the raft is stuck.",
+          "emoji": "🎀",
+          "key": "rock"
+        },
+        {
+          "text": "Jo made a loop in a rope and tossed it. The loop caught the raft.",
+          "art": "/assets/books/runaway-ribbon/p07.webp",
+          "alt": "Jo holds the rope from the bank as its loop drops around the raft’s post.",
+          "emoji": "🎀",
+          "key": "rope"
+        },
+        {
+          "text": "Dad came down the road just as Jo tied the ribbon back on. Picnic time!",
+          "art": "/assets/books/runaway-ribbon/p08.webp",
+          "alt": "Dad waves from the path. Jo holds the ribbon by the open picnic basket.",
+          "emoji": "🎀",
+          "key": "road"
+        }
+      ]
+    },
+    {
+      "id": "robot-sleepy-giant",
+      "title": "The Robot and the Sleepy Giant",
+      "sound": "R",
+      "emoji": "🤖",
+      "colors": [
+        "#97c5c9",
+        "#596b93"
+      ],
+      "cover": "/assets/books/robot-sleepy-giant/cover.webp",
+      "coverAlt": "A tiny blue wind-up robot looks up at the sleeping giant’s nose.",
+      "pages": [
+        {
+          "text": "The robot had one job today. It had to wake up a sleepy giant.",
+          "art": "/assets/books/robot-sleepy-giant/p01.webp",
+          "alt": "The robot stands on a patchwork quilt beside the giant’s enormous hand.",
+          "emoji": "🤖",
+          "key": "robot"
+        },
+        {
+          "text": "It tapped a red tin cup. The giant kept snoozing.",
+          "art": "/assets/books/robot-sleepy-giant/p02.webp",
+          "alt": "The robot taps a bright red tin cup. The giant’s eyes are closed.",
+          "emoji": "🤖",
+          "key": "red"
+        },
+        {
+          "text": "A rabbit hopped up. Tap, tap went its feet. Still no luck.",
+          "art": "/assets/books/robot-sleepy-giant/p03.webp",
+          "alt": "A rabbit taps its feet on a wooden box beside the red cup.",
+          "emoji": "🤖",
+          "key": "rabbit"
+        },
+        {
+          "text": "A robin pecked the tin cup. Ting! One giant eye peeked open, then shut.",
+          "art": "/assets/books/robot-sleepy-giant/p04.webp",
+          "alt": "A robin pecks the cup as the giant opens one eye.",
+          "emoji": "🤖",
+          "key": "robin"
+        },
+        {
+          "text": "A raccoon shook a box of beans. The giant began to smile in his sleep.",
+          "art": "/assets/books/robot-sleepy-giant/p05.webp",
+          "alt": "A raccoon shakes a clear box of beans on the quilt.",
+          "emoji": "🤖",
+          "key": "raccoon"
+        },
+        {
+          "text": "A rhino tapped one big toe. The cup did a hop.",
+          "art": "/assets/books/robot-sleepy-giant/p06.webp",
+          "alt": "The rhino taps the floor with one toe, and the red cup bounces up.",
+          "emoji": "🤖",
+          "key": "rhino"
+        },
+        {
+          "text": "The robot waved a rose like a baton. They all played at once.",
+          "art": "/assets/books/robot-sleepy-giant/p07.webp",
+          "alt": "The robot holds a rose high while the rabbit, robin, raccoon and rhino play together.",
+          "emoji": "🤖",
+          "key": "rose"
+        },
+        {
+          "text": "The giant sat up. He tapped a tin lid with his ring. Ting! Now he had a job too.",
+          "art": "/assets/books/robot-sleepy-giant/p08.webp",
+          "alt": "The wide-awake giant grins and taps a tin lid with a gold ring.",
+          "emoji": "🤖",
+          "key": "ring"
+        }
+      ]
+    },
+    {
+      "id": "where-did-the-seed-go",
+      "title": "Where Did the Seed Go?",
+      "sound": "S",
+      "emoji": "🌱",
+      "colors": [
+        "#ecbd74",
+        "#7c9652"
+      ],
+      "cover": "/assets/books/where-did-the-seed-go/cover.webp",
+      "coverAlt": "Sam lies on the garden path watching an ant beside a golden seed.",
+      "pages": [
+        {
+          "text": "Sam tipped a bag of seeds into a bowl. One seed fell out and rolled away.",
+          "art": "/assets/books/where-did-the-seed-go/p01.webp",
+          "alt": "Golden seeds tumble from a cloth bag into a bowl. One bounces over the rim.",
+          "emoji": "🌱",
+          "key": "seeds"
+        },
+        {
+          "text": "He peeked into a sock by the door. A shiny button winked up at him.",
+          "art": "/assets/books/where-did-the-seed-go/p02.webp",
+          "alt": "Sam holds up a striped sock and points to a bright yellow button on its side.",
+          "emoji": "🌱",
+          "key": "sock"
+        },
+        {
+          "text": "He lifted the seat of his toy wagon. Only a marble lay underneath.",
+          "art": "/assets/books/where-did-the-seed-go/p03.webp",
+          "alt": "Under the raised seat of the red toy wagon sits a single blue marble.",
+          "emoji": "🌱",
+          "key": "seat"
+        },
+        {
+          "text": "At the end of the path, a tiny trail led into the sand. Sam bent down to look.",
+          "art": "/assets/books/where-did-the-seed-go/p04.webp",
+          "alt": "Sam bends over a wiggly trail in the sand beside the stone path.",
+          "emoji": "🌱",
+          "key": "sand"
+        },
+        {
+          "text": "The trail led right up to his sandal. Something gold bobbed along on the other side.",
+          "art": "/assets/books/where-did-the-seed-go/p05.webp",
+          "alt": "A bit of gold peeks out beneath the toe of Sam’s green sandal.",
+          "emoji": "🌱",
+          "key": "sandal"
+        },
+        {
+          "text": "An ant had found the seed. Down into a hole it went, seed and all.",
+          "art": "/assets/books/where-did-the-seed-go/p06.webp",
+          "alt": "An ant carries the golden seed toward a small dark hole in the earth.",
+          "emoji": "🌱",
+          "key": "seed"
+        },
+        {
+          "text": "Sam let the ant keep it. He dug a row in the sun for the other seeds.",
+          "art": "/assets/books/where-did-the-seed-go/p07.webp",
+          "alt": "In the sunshine, Sam kneels to plant the remaining seeds in a row.",
+          "emoji": "🌱",
+          "key": "sun"
+        },
+        {
+          "text": "A week later, Sam pointed along the row. Seven! He gave each tiny plant a drink.",
+          "art": "/assets/books/where-did-the-seed-go/p08.webp",
+          "alt": "Sam tips a blue watering can over seven little green seedlings.",
+          "emoji": "🌱",
+          "key": "seven"
+        }
+      ]
+    },
+    {
+      "id": "show-behind-the-sofa",
+      "title": "A Show Behind the Sofa",
+      "sound": "S",
+      "emoji": "🔦",
+      "colors": [
+        "#f5ce88",
+        "#5f6398"
+      ],
+      "cover": "/assets/books/show-behind-the-sofa/cover.webp",
+      "coverAlt": "Behind the green sofa, Mina watches a dragon’s shadow below a round moon. Her dog rests on the rug.",
+      "pages": [
+        {
+          "text": "Mina wanted to put on a show. She hung a white sheet behind the sofa.",
+          "art": "/assets/books/show-behind-the-sofa/p01.webp",
+          "alt": "Mina clips a white sheet between two wooden posts behind the sofa.",
+          "emoji": "🔦",
+          "key": "sofa"
+        },
+        {
+          "text": "She put a lamp on a seat. The sheet began to glow.",
+          "art": "/assets/books/show-behind-the-sofa/p02.webp",
+          "alt": "A blue lamp on a wooden chair shines a patch of light across the white sheet.",
+          "emoji": "🔦",
+          "key": "seat"
+        },
+        {
+          "text": "Up went a silver lid. A giant moon floated on the sheet.",
+          "art": "/assets/books/show-behind-the-sofa/p03.webp",
+          "alt": "Mina holds up a silver pot lid. A circle appears on the glowing sheet.",
+          "emoji": "🔦",
+          "key": "silver"
+        },
+        {
+          "text": "She poked one hand into a sock. A dragon popped up beneath the moon.",
+          "art": "/assets/books/show-behind-the-sofa/p04.webp",
+          "alt": "Mina raises a striped sock puppet. A dragon with an open mouth appears on the sheet.",
+          "emoji": "🔦",
+          "key": "sock"
+        },
+        {
+          "text": "Up went a toy seal. Mina made it clap and bow to the dragon.",
+          "art": "/assets/books/show-behind-the-sofa/p05.webp",
+          "alt": "Mina holds up a toy seal with outstretched flippers. Its shadow faces the dragon.",
+          "emoji": "🔦",
+          "key": "seal"
+        },
+        {
+          "text": "Then the lamp tipped. The moon went dark. Her dog sat on the cord!",
+          "art": "/assets/books/show-behind-the-sofa/p06.webp",
+          "alt": "The dog sits by the lamp cord. The tipped lamp shines on the rug.",
+          "emoji": "🔦",
+          "key": "sat"
+        },
+        {
+          "text": "Dad began a song in the dark. Mina sang along and tipped the lamp back up.",
+          "art": "/assets/books/show-behind-the-sofa/p07.webp",
+          "alt": "Dad kneels and sings as Mina steadies the lamp. The dog walks past them.",
+          "emoji": "🔦",
+          "key": "song"
+        },
+        {
+          "text": "Dad took a turn. He popped a paper sack on the dragon like a hat. Mina made the seal clap.",
+          "art": "/assets/books/show-behind-the-sofa/p08.webp",
+          "alt": "The sock dragon wears a paper sack on its head. Dad and Mina smile as the little seal claps.",
+          "emoji": "🔦",
+          "key": "sack"
+        }
+      ]
+    },
+    {
+      "id": "ladybug-ferry",
+      "title": "The Ladybug Ferry",
+      "sound": "L",
+      "emoji": "🐞",
+      "colors": [
+        "#acd4b4",
+        "#d26c54"
+      ],
+      "cover": "/assets/books/ladybug-ferry/cover.webp",
+      "coverAlt": "Kit the rabbit and a ladybug ride in a yellow jar lid on the pond.",
+      "pages": [
+        {
+          "text": "A ladybug paced up and down a muddy bank. Red berries hung over the far bank.",
+          "art": "/assets/books/ladybug-ferry/p01.webp",
+          "alt": "A spotted ladybug looks across the water at a cluster of bright red berries.",
+          "emoji": "🐞",
+          "key": "ladybug"
+        },
+        {
+          "text": "Kit stepped across in one hop. To the bug, that bit of water was a lake.",
+          "art": "/assets/books/ladybug-ferry/p02.webp",
+          "alt": "Kit hops over the water while the ladybug watches from the muddy bank.",
+          "emoji": "🐞",
+          "key": "lake"
+        },
+        {
+          "text": "Kit put a leaf on the water. The bug stepped on. One soggy edge dipped under its feet.",
+          "art": "/assets/books/ladybug-ferry/p03.webp",
+          "alt": "The ladybug steps onto a leaf with one end dipping into the water.",
+          "emoji": "🐞",
+          "key": "leaf"
+        },
+        {
+          "text": "Kit tried a jar lid instead. It stayed dry on top.",
+          "art": "/assets/books/ladybug-ferry/p04.webp",
+          "alt": "Kit leans down to float a yellow jar lid beside the leaf.",
+          "emoji": "🐞",
+          "key": "lid"
+        },
+        {
+          "text": "A fat log near the bank made a dock. The ladybug hopped aboard the lid.",
+          "art": "/assets/books/ladybug-ferry/p05.webp",
+          "alt": "The ladybug climbs from a log into the yellow lid.",
+          "emoji": "🐞",
+          "key": "log"
+        },
+        {
+          "text": "Kit tied a long string to the lid and hopped across. Tug by tug, the ferry moved.",
+          "art": "/assets/books/ladybug-ferry/p06.webp",
+          "alt": "Kit pulls a long string from the far bank as the ladybug rides in the lid.",
+          "emoji": "🐞",
+          "key": "long"
+        },
+        {
+          "text": "A frog made a leap. Up came a wave! The lid spun, but Kit kept the string tight.",
+          "art": "/assets/books/ladybug-ferry/p07.webp",
+          "alt": "A frog leaps above the string. Ripples circle the little yellow ferry.",
+          "emoji": "🐞",
+          "key": "leap"
+        },
+        {
+          "text": "Dry land! The ladybug stepped off by the berries. Back at the dock, an ant waited for a ride.",
+          "art": "/assets/books/ladybug-ferry/p08.webp",
+          "alt": "The ladybug reaches for a berry on dry land. An ant waits on the log across the pond.",
+          "emoji": "🐞",
+          "key": "land"
+        }
+      ]
+    },
+    {
+      "id": "ladder-for-the-moon",
+      "title": "A Ladder for the Moon",
+      "sound": "L",
+      "emoji": "🌙",
+      "colors": [
+        "#dad1a3",
+        "#656fa3"
+      ],
+      "cover": "/assets/books/ladder-for-the-moon/cover.webp",
+      "coverAlt": "A lamb in blue pajamas looks up at a crescent moon beside a branch. A short ladder leans against the tree.",
+      "pages": [
+        {
+          "text": "At bedtime, a lamb noticed a thin moon caught in a tree.",
+          "art": "/assets/books/ladder-for-the-moon/p01.webp",
+          "alt": "From bed, the lamb looks out of the open window at the crescent and a twig.",
+          "emoji": "🌙",
+          "key": "lamb"
+        },
+        {
+          "text": "The lamb switched on a lamp. Sure enough, a twig seemed to hook the tip of the moon.",
+          "art": "/assets/books/ladder-for-the-moon/p02.webp",
+          "alt": "The lamb holds a glowing lantern and peers up the tree trunk.",
+          "emoji": "🌙",
+          "key": "lamp"
+        },
+        {
+          "text": "Dad set a short ladder against the trunk and kept it steady. Up went the lamb.",
+          "art": "/assets/books/ladder-for-the-moon/p03.webp",
+          "alt": "Dad holds the wooden ladder steady as the lamb climbs a step.",
+          "emoji": "🌙",
+          "key": "ladder"
+        },
+        {
+          "text": "From the top, the lamb nudged one leaf. The moon kept shining far above it.",
+          "art": "/assets/books/ladder-for-the-moon/p04.webp",
+          "alt": "At the top of the ladder, the lamb reaches for a green leaf beneath the moon.",
+          "emoji": "🌙",
+          "key": "leaf"
+        },
+        {
+          "text": "A lizard on the bark tugged the twig aside. Now the moon seemed to move!",
+          "art": "/assets/books/ladder-for-the-moon/p05.webp",
+          "alt": "A green lizard perches where the bent twig meets the trunk. The moon shines above it.",
+          "emoji": "🌙",
+          "key": "lizard"
+        },
+        {
+          "text": "The lamb tipped its head to the left. The moon hid behind the twig again.",
+          "art": "/assets/books/ladder-for-the-moon/p06.webp",
+          "alt": "Over the lamb’s shoulder, the crescent appears to sit on the end of the twig.",
+          "emoji": "🌙",
+          "key": "left"
+        },
+        {
+          "text": "Back on the grass, the lamb took a leap to the right. Out came the moon.",
+          "art": "/assets/books/ladder-for-the-moon/p07.webp",
+          "alt": "The lamb leaps sideways across the grass. The moon is clear of the tree.",
+          "emoji": "🌙",
+          "key": "leap"
+        },
+        {
+          "text": "The lamb gave the moon a wink, then lay down. From its window, the moon winked back.",
+          "art": "/assets/books/ladder-for-the-moon/p08.webp",
+          "alt": "Tucked under a quilt beside a toy rabbit, the lamb winks. The crescent shines through the window.",
+          "emoji": "🌙",
+          "key": "lay"
         }
       ]
     }

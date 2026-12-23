@@ -32,7 +32,7 @@ struct FamilyConnectionOwner: Equatable {
 struct ArchivedFamilyConnection {
     let childID: String?
     let link: FamilyLink?
-    let homework: FamilyHomework?
+    let selection: FamilyHomeworkSelection?
     let sharingDeclined: Bool
     let requiresConsentRepair: Bool
 
@@ -45,12 +45,22 @@ struct ArchivedFamilyConnection {
         let consented = pilot["consent"] == .bool(true) && !sharingDeclined
         let consentDate = Self.date(Self.string(pilot["consentAt"]))
         requiresConsentRepair = consented && consentDate == nil
-        homework = Self.homework(child.keys["sona.homework.v1"])
+        selection = child.keys["sona.homework.v1"].flatMap { try? JSONDecoder().decode(FamilyHomeworkSelection.self, from: Data($0.utf8)) }
 
-        let code = (household.storage["sona.slpok"] ?? "").isEmpty
+        var code = (household.storage["sona.slpok"] ?? "").isEmpty
             ? (household.storage["sona.slpunlock"] == "1" ? household.storage["sona.slp"] ?? "" : "")
             : household.storage["sona.slpok"] ?? ""
-        let ticket = household.storage["sona.slpticket"] ?? ""
+        var ticket = household.storage["sona.slpticket"] ?? ""
+        var user = household.storage["sona.login"] ?? ""
+        let scoped = Self.object(child.keys["sona.childtickets.v1"])
+        let scopedCode = consented ? Self.string(pilot["code"]).uppercased() : Self.string(scoped["latest"]).uppercased()
+        if let childID, Self.string(scoped["childId"]) == childID, !scopedCode.isEmpty,
+           case .object(let tickets) = scoped["tickets"], case .string(let proof) = tickets[scopedCode],
+           Self.ticketCanBelong(proof, code: scopedCode, childID: childID) {
+            code = scopedCode
+            ticket = proof
+            if case .object(let users) = scoped["users"] { user = Self.string(users[scopedCode]) } else { user = "" }
+        }
         guard let childID, !code.isEmpty, code.count <= 24,
               !ticket.isEmpty, ticket.utf8.count < 4096,
               Self.ticketCanBelong(ticket, code: code, childID: childID) else {
@@ -63,7 +73,6 @@ struct ArchivedFamilyConnection {
         if sameCode, case .number(let milliseconds) = coverage["checked"], milliseconds > 0, milliseconds.isFinite {
             checked = Date(timeIntervalSince1970: milliseconds / 1000)
         } else { checked = nil }
-        let user = household.storage["sona.login"] ?? ""
         let validUser = user.count <= 24 && user.unicodeScalars.allSatisfy { CharacterSet.alphanumerics.contains($0) && $0.isASCII }
         link = FamilyLink(user: validUser ? user : "", clinician: "", code: code.uppercased(), ticket: ticket,
                           invite: "", childID: childID,
@@ -78,15 +87,32 @@ struct ArchivedFamilyConnection {
 
     /// Read an unsigned routing hint only to reject an obvious sibling mismatch.
     /// It never proves a signature, grants Premium, or authorizes a server write.
-    static func ticketCanBelong(_ token: String, code: String, childID: String) -> Bool {
+    private static func ticketHint(_ token: String, code: String) -> [String: Any]? {
         let parts = token.split(separator: ".", omittingEmptySubsequences: false)
-        guard parts.count == 2, !parts[1].isEmpty else { return false }
+        guard parts.count == 2, !parts[1].isEmpty else { return nil }
         var body = String(parts[0]).replacingOccurrences(of: "-", with: "+").replacingOccurrences(of: "_", with: "/")
         body += String(repeating: "=", count: (4 - body.count % 4) % 4)
         guard let data = Data(base64Encoded: body),
               let payload = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
               payload["t"] as? String == "enrol",
-              (payload["code"] as? String)?.uppercased() == code.uppercased() else { return false }
+              (payload["code"] as? String)?.uppercased() == code.uppercased() else { return nil }
+        return payload
+    }
+
+    /// A code-only enrolment has no password-bound Studio proof to rotate.
+    /// Check routing only. The server still verifies every signature and proof.
+    static func loginProof(_ link: FamilyLink) -> String? {
+        guard link.ticket.range(of: #"^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]{43}$"#, options: .regularExpression) != nil,
+              let payload = ticketHint(link.ticket, code: link.code),
+              payload["cid"] as? String == link.childID, payload["self"] == nil,
+              let login = payload["login"] as? String,
+              login.range(of: #"^[a-z0-9]{1,24}\.[A-Za-z0-9_-]{43}$"#, options: .regularExpression) != nil,
+              login.hasPrefix(link.user.lowercased() + ".") else { return nil }
+        return login
+    }
+
+    static func ticketCanBelong(_ token: String, code: String, childID: String) -> Bool {
+        guard let payload = ticketHint(token, code: code) else { return false }
         if let bound = payload["cid"] { return bound as? String == childID }
         return true // Legacy code-only tickets still need the server's ownership check.
     }
@@ -102,11 +128,6 @@ struct ArchivedFamilyConnection {
         if let date = formatter.date(from: raw) { return date }
         formatter.formatOptions = [.withInternetDateTime]
         return formatter.date(from: raw)
-    }
-    private static func homework(_ raw: String?) -> FamilyHomework? {
-        struct Wrapper: Decodable { let hw: FamilyHomework? }
-        guard let raw, let data = raw.data(using: .utf8) else { return nil }
-        return (try? JSONDecoder().decode(Wrapper.self, from: data))?.hw
     }
 }
 

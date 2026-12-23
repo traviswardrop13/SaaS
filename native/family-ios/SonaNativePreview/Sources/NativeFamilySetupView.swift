@@ -1,7 +1,7 @@
 import SwiftUI
 import SonaFamilyMigration
 
-/// The current family setup questions and silent previews. The parent owns
+/// The parent’s setup questions. The parent owns
 /// the atomic save, price, microphone and child handoff after these questions.
 @MainActor struct NativeFamilySetupView: View {
     @ObservedObject var records: NativeFamilyState
@@ -28,57 +28,59 @@ import SonaFamilyMigration
     @State private var tapGate = NativeSetupTapGate()
     @State private var transitioning = false
     @State private var transitionToken = UUID()
-    @State private var helloReady = false
-    @State private var helloVisited = false
-    @State private var beatDone = false
-    @State private var building = false
-    @State private var visibleBuildAnswers = 0
     @State private var waitingForPreflight = false
     @State private var reminderBusy = false
     @State private var reminderToken: UUID?
-    @State private var helloTask: Task<Void, Never>?
     @State private var transitionTask: Task<Void, Never>?
-    @State private var buildTask: Task<Void, Never>?
     @State private var reminderDeadline: Task<Void, Never>?
     @State private var saveTask: Task<Void, Never>?
     @State private var reloadTask: Task<Void, Never>?
     @StateObject private var preflight = NativeSetupPreflight()
     @FocusState private var focusedField: Field?
     @Environment(\.dynamicTypeSize) private var typeSize
-    @Environment(\.accessibilityReduceMotion) private var reducedMotion
 
     private enum Field: Hashable { case name, email }
-    private var paper: Color { NativeSetupArtworkStyle.color(0xfff5e9) }
-    private var ink: Color { NativeSetupArtworkStyle.ink }
-    private var coral: Color { NativeSetupArtworkStyle.coral }
+    private var paper: Color { NativeSetupArtworkStyle.color(0xfff9ee) }
+    private var ink: Color { NativeSetupArtworkStyle.color(0x293444) }
+    private var coral: Color { NativeSetupArtworkStyle.color(0xbd450c) }
+    private var line: Color { NativeSetupArtworkStyle.color(0xdfccb7) }
+    private var toyBox: Bool { form?.usesToyBoxQuiz == true }
     // Screen bounds do not shrink with the keyboard. The name step therefore
     // keeps its type, field and age-chip sizes while iOS raises the footer.
     private var compact: Bool { UIScreen.main.bounds.height < 700 }
+    private var welcomeActionsInPage: Bool { draft.step == .welcome && typeSize.isAccessibilitySize }
     private var pageBlocked: Bool {
-        loading || saving || completed || building || transitioning || waitingForPreflight || reminderBusy || draft.submitted
+        loading || saving || completed || waitingForPreflight || reminderBusy || draft.submitted
     }
 
     var body: some View {
         VStack(spacing: 0) {
             header
             if let form, let owner, owner == records.activeID {
-                ScrollView {
-                    VStack(alignment: .leading, spacing: compact ? 14 : 22) {
-                        page(form)
-                        if !message.isEmpty {
-                            Text(message).font(.footnote).foregroundStyle(ink)
-                                .accessibilityAddTraits(.updatesFrequently)
-                                .accessibilityIdentifier("setup-status")
+                GeometryReader { available in
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: compact ? 14 : 22) {
+                            page(form)
+                            if !message.isEmpty {
+                                Text(message).font(.footnote).foregroundStyle(ink)
+                                    .accessibilityAddTraits(.updatesFrequently)
+                                    .accessibilityIdentifier("setup-status")
+                            }
                         }
+                        .frame(maxWidth: 500)
+                        .frame(maxWidth: .infinity, alignment: .top)
+                        .padding(.horizontal, compact ? 22 : 24)
+                        .padding(.top, draft.step == .name ? 8 : 16)
+                        .padding(.bottom, 12)
+                        .frame(minHeight: draft.step == .welcome || draft.step == .rachel ? available.size.height : 0)
                     }
-                    .frame(maxWidth: 500)
-                    .frame(maxWidth: .infinity, alignment: .top)
-                    .padding(.horizontal, compact ? 22 : 24)
-                    .padding(.top, draft.step == .name ? 8 : 16)
-                    .padding(.bottom, 12)
                 }
+                .id(draft.step)
                 .disabled(pageBlocked)
-                if showsFooter(form) { footer(form) }
+                if showsFooter(form), !welcomeActionsInPage {
+                    footer(form).frame(maxWidth: 500)
+                        .padding(.horizontal, 24).padding(.top, 10).padding(.bottom, 12)
+                }
             } else if message.isEmpty || loading {
                 Spacer(); ProgressView("Opening Sona"); Spacer()
             } else {
@@ -89,10 +91,12 @@ import SonaFamilyMigration
                 Spacer()
             }
         }
+        // Navigation ignores an extra Continue tap while fields and choices
+        // on the next question stay immediately interactive.
         .background(paper.ignoresSafeArea())
+        .preferredColorScheme(.light)
         .foregroundStyle(ink)
-        .tint(coral)
-        .overlay { if building { buildOverlay } }
+        .tint(EchoAction.accent)
         .onAppear { visible = true }
         .task { visible = true; await load() }
         .onDisappear { leaveView() }
@@ -112,17 +116,32 @@ import SonaFamilyMigration
             waitingForPreflight = false
             leaveReady(form)
         }
-        .onChange(of: reducedMotion) { reduced in
-            if reduced {
-                helloTask?.cancel(); helloReady = true
-                if building { visibleBuildAnswers = readyAnswers.count }
-            }
+    }
+
+    private var questionProgress: (current: Int, total: Int)? {
+        guard let form else { return nil }
+        let questions = form.order.filter(\.isQuestion)
+        if toyBox && draft.step == .demo {
+            return (form.order.prefix { $0 != .demo }.filter(\.isQuestion).count, questions.count)
+        }
+        if toyBox && draft.step == .ready { return (questions.count, questions.count) }
+        guard let index = questions.firstIndex(of: draft.step) else { return nil }
+        return (index + 1, questions.count)
+    }
+
+    private var skipIdentifier: String? {
+        switch draft.step {
+        case .therapy: "setup-therapy-skip"
+        case .moment: "setup-time-skip"
+        case .minutes: "setup-minutes-skip"
+        case .updates: "setup-email-skip"
+        default: nil
         }
     }
 
     private var header: some View {
         VStack(spacing: 8) {
-            HStack {
+            HStack(spacing: 8) {
                 if owner != nil, draft.step != .welcome, !draft.submitted, !completed {
                     Button(action: back) {
                         Image(systemName: "chevron.left").frame(width: 44, height: 44)
@@ -130,30 +149,29 @@ import SonaFamilyMigration
                     .accessibilityLabel("Back").accessibilityIdentifier("setup-back")
                     .disabled(pageBlocked)
                 }
-                if draft.step != .name || !compact {
+                if questionProgress == nil && draft.step != .rachel {
                     Text("Sona").font(.system(.title, design: .rounded).weight(.heavy))
+                        .tracking(-0.6)
                 }
                 Spacer(minLength: 0)
-                if let form, draft.step == .welcome, form.showTherapistLogin {
-                    Button("Log in") {
-                        guard !pageBlocked, currentOwner != nil else { return }
-                        focusedField = nil; onTherapistLogin()
-                    }
-                    .font(.subheadline.weight(.semibold)).frame(minWidth: 44, minHeight: 44)
-                    .accessibilityIdentifier("onboarding-therapist-login")
+                if let progress = questionProgress {
+                    Text(draft.step == .demo ? "Preview · \(progress.current) of \(progress.total)"
+                         : draft.step == .ready ? "Your plan" : "Question \(progress.current) of \(progress.total)")
+                        .font(.subheadline.weight(.semibold)).monospacedDigit()
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier("setup-progress")
                 }
-                if draft.step == .updates, !draft.submitted {
+                if let skipIdentifier, !draft.submitted {
                     Button("Skip") { skipCurrent() }
                         .font(.subheadline).foregroundStyle(NativeSetupArtworkStyle.muted)
                         .frame(minWidth: 44, minHeight: 44)
-                        .disabled(pageBlocked).accessibilityIdentifier("setup-email-skip")
+                        .disabled(pageBlocked).accessibilityIdentifier(skipIdentifier)
                 }
             }
-            if let form, draft.step.isQuestion {
-                let questions = form.order.filter(\.isQuestion)
+            if let progress = questionProgress, !typeSize.isAccessibilitySize {
                 HStack(spacing: 5) {
-                    ForEach(Array(questions.enumerated()), id: \.offset) { index, step in
-                        Capsule().fill(index <= (questions.firstIndex(of: draft.step) ?? -1) ? coral : NativeSetupArtworkStyle.color(0xead7bf))
+                    ForEach(0..<progress.total, id: \.self) { index in
+                        Capsule().fill(index < progress.current ? EchoAction.accent : line)
                             .frame(height: 3)
                     }
                 }
@@ -167,56 +185,37 @@ import SonaFamilyMigration
     @ViewBuilder private func page(_ form: NativeSetupForm) -> some View {
         switch draft.step {
         case .welcome:
-            VStack(alignment: .leading, spacing: 20) {
-                kicker("Speech practice")
-                heading("Little sounds.\nBig adventures.")
-                ZStack(alignment: .bottom) {
-                    NativeSetupArtworkImage(path: "/assets/crafted/orchard-game.webp", contentMode: .fill)
-                    NativeSetupArtworkImage(path: "/assets/crafted/echo-welcome.webp")
-                        .padding(.top, 20).padding(.bottom, 35)
-                    Text("Hi, I’m Echo!").font(.system(.headline, design: .rounded).weight(.heavy))
-                        .padding(10).background(paper, in: Capsule()).padding(.bottom, 12)
-                }
-                .frame(height: compact ? 220 : 290).clipped()
-                .clipShape(RoundedRectangle(cornerRadius: 30))
-                .overlay(RoundedRectangle(cornerRadius: 30).stroke(NativeSetupArtworkStyle.color(0xffe09a), lineWidth: 6))
-                .rotationEffect(.degrees(3)).padding(.horizontal, 5)
-                .accessibilityHidden(true)
-            }
+            welcomePage(form)
         case .name:
             namePage
-        case .fruitDemo:
-            NativeSetupDemoView(kind: .fruit, compact: compact)
-        case .pianoDemo:
-            NativeSetupDemoView(kind: .piano, compact: compact)
-        case .rachel:
-            NativeSetupRachelView().padding(.top, 6)
         case .interests:
-            heading("What does \(displayName) love?").privacySensitive()
-            LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 9) {
-                ForEach(NativeSetupDraft.interestIDs, id: \.self) { id in
-                    choice(selected: draft.interests.contains(id), id: "setup-interest-" + id) {
-                        guard !pageBlocked else { return }; draft.toggleInterest(id)
-                    } content: {
-                        interestArt(id).frame(width: 44, height: 50).accessibilityHidden(true)
-                        Text(interestLabel(id)).font(.system(size: 14, weight: .heavy, design: .rounded))
-                    }
-                }
-            }
-            skipButton(id: "setup-interests-skip")
+            interestPage
+        case .rachel:
+            NativeSetupRachelView(compact: compact)
         case .therapy:
             heading("Is \(displayName) in speech therapy?").privacySensitive()
             Text("Your answer stays on this phone.").foregroundStyle(NativeSetupArtworkStyle.muted)
             ForEach([("t_yes", "Yes"), ("t_none", "No"), ("t_no", "Not yet")], id: \.0) { id, label in
                 choice(selected: draft.therapy == id, id: "setup-therapy-" + id) {
-                    guard takeTransition() else { return }
-                    _ = draft.answerTherapy(id, in: form)
+                    if toyBox {
+                        draft.therapy = id
+                    } else if takeTransition() {
+                        _ = draft.answerTherapy(id, in: form)
+                    }
                 } content: { Text(label) }
             }
-            skipButton(id: "setup-therapy-skip")
         case .sounds:
             heading("Which sounds?")
             Text("Tap the sounds your child is working on.")
+            choice(selected: draft.mode == "play", id: "setup-all-sounds") {
+                if toyBox {
+                    draft.chooseAllSounds()
+                } else if takeTransition() {
+                    draft.chooseAllSounds(); _ = draft.next(in: form)
+                }
+            } content: {
+                Text("Not sure yet")
+            }
             LazyVGrid(columns: [GridItem(.adaptive(minimum: typeSize.isAccessibilitySize ? 180 : 100))], spacing: 10) {
                 ForEach(form.sounds) { sound in
                     choice(selected: draft.mode == "speech" && draft.focusSounds.contains(sound.id), id: "setup-sound-" + sound.id) {
@@ -225,49 +224,207 @@ import SonaFamilyMigration
                         VStack(spacing: 5) {
                             Text(sound.label).font(.headline)
                             sound.pieces.reduce(Text("")) { text, piece in
-                                text + Text(piece.text).foregroundColor(piece.marked ? .orange : NativeSetupArtworkStyle.muted)
+                                text + Text(piece.text).foregroundColor(piece.marked ? coral : NativeSetupArtworkStyle.muted)
                             }
                         }
                     }.accessibilityLabel(sound.accessibilityLabel)
                 }
             }
-            Button("Not sure? Pick all sounds") {
-                guard takeTransition() else { return }
-                draft.chooseAllSounds(); _ = draft.next(in: form)
-            }
-            .frame(minHeight: 44).accessibilityIdentifier("setup-all-sounds")
             Text("Sona practices — it doesn't test or diagnose.").font(.footnote).foregroundStyle(NativeSetupArtworkStyle.muted)
+        case .demo:
+            NativeSetupDemoView(kind: .fruit, compact: compact, previewTarget: previewTarget)
         case .minutes:
             heading("How long each day?")
             ForEach([3, 5, 10], id: \.self) { minutes in
                 choice(selected: draft.minutes == minutes, id: "setup-minutes-\(minutes)") {
-                    guard takeTransition() else { return }
-                    _ = draft.answerMinutes(minutes, in: form)
+                    if toyBox {
+                        draft.minutes = minutes
+                    } else if takeTransition() {
+                        _ = draft.answerMinutes(minutes, in: form)
+                    }
                 } content: { Text("\(minutes) minutes") }
             }
-            skipButton(id: "setup-minutes-skip")
+        case .moment:
+            question("When does practice fit?", options: NativeSetupDraft.momentOptions,
+                prefix: "moment", selection: $draft.moment)
+        case .companion:
+            question("Who will play along?", options: NativeSetupDraft.companionOptions,
+                prefix: "companion", selection: $draft.companion)
         case .updates:
             updatesPage
         case .ready:
-            NativeSetupArtworkImage(path: "/assets/crafted/echo-cheer.webp")
-                .frame(maxWidth: .infinity).frame(height: compact ? 130 : 185).accessibilityHidden(true)
-            heading(draft.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "Practice is ready!" : "\(displayName)'s practice is ready!")
-                .privacySensitive().accessibilityIdentifier("setup-ready")
-            answerChips
-            if form.showPlanMoment {
-                HStack(spacing: 14) {
-                    NativeSetupArtworkImage(path: "/assets/crafted/home-fruit.webp", contentMode: .fill)
-                        .frame(width: compact ? 100 : 130, height: compact ? 80 : 100).clipped().accessibilityHidden(true)
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text("Day 1").font(.caption.weight(.heavy)).foregroundStyle(coral)
-                        Text("Play a game, then read a book.").font(.headline)
-                    }
-                    Spacer(minLength: 0)
-                }
-                .padding(12).background(.white, in: RoundedRectangle(cornerRadius: 18))
+            if toyBox {
+                toyBoxPlan
+            } else {
+                NativeSetupArtworkImage(path: "/assets/crafted/echo-cheer.webp")
+                    .frame(maxWidth: .infinity).frame(height: compact ? 130 : 185).accessibilityHidden(true)
+                heading(draft.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "Practice is ready!" : "\(displayName)'s practice is ready!")
+                    .privacySensitive().accessibilityIdentifier("setup-ready")
+                answerChips
             }
         case .reminder:
             reminderPage
+        }
+    }
+
+    private func welcomePage(_ form: NativeSetupForm) -> some View {
+        VStack(spacing: compact ? 18 : 24) {
+            ZStack {
+                Circle().fill(NativeSetupArtworkStyle.color(0xffdda5))
+                    .frame(width: compact ? 128 : 164, height: compact ? 128 : 164)
+                Image("toy-box-echo").resizable().scaledToFit()
+            }
+            .frame(height: typeSize.isAccessibilitySize ? 124 : compact ? 160 : 206)
+            .accessibilityHidden(true)
+
+            VStack(spacing: 10) {
+                (Text("Speech practice\n") + Text("kids love.").foregroundColor(EchoAction.accent))
+                    .font(.system(.largeTitle, design: .rounded).weight(.heavy))
+                    .tracking(-0.65)
+                    .accessibilityAddTraits(.isHeader)
+                Text("Pick a sound. Play together.")
+                    .font(.system(.body, design: .rounded).weight(.medium))
+                    .foregroundStyle(NativeSetupArtworkStyle.muted)
+            }
+            .multilineTextAlignment(.center)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: 340)
+            if welcomeActionsInPage { footer(form) }
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, compact ? 10 : 22)
+    }
+
+    private var interestPage: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .center) {
+                heading("What does \(displayName) love?").privacySensitive()
+                if !typeSize.isAccessibilitySize {
+                    Image("toy-box-echo").resizable().scaledToFit()
+                        .frame(width: 62, height: 62).accessibilityHidden(true)
+                }
+            }
+            Text("Pick a favorite to find their first game.")
+                .foregroundStyle(NativeSetupArtworkStyle.muted)
+            let columns = Array(repeating: GridItem(.flexible(), spacing: 8),
+                                count: typeSize.isAccessibilitySize ? 1 : 2)
+            LazyVGrid(columns: columns, spacing: 8) {
+                ForEach(NativeSetupDraft.favorites) { item in
+                    if let game = NativeGame.featured.first(where: { $0.shippingID == item.gameID }) {
+                        let picked = draft.interests.contains(item.id)
+                        Button { draft.interests = [item.id] } label: {
+                            VStack(alignment: .leading, spacing: 7) {
+                                Color.clear.frame(height: compact ? 62 : 90)
+                                    .overlay(Image(game.cover).resizable().scaledToFill())
+                                    .clipShape(RoundedRectangle(cornerRadius: 13))
+                                    .accessibilityHidden(true)
+                                HStack(spacing: 3) {
+                                    Text(item.label)
+                                        .font(.system(.headline, design: .rounded).bold())
+                                    Spacer(minLength: 0)
+                                    Image(systemName: picked ? "checkmark.circle.fill" : "circle")
+                                        .foregroundStyle(picked ? EchoAction.accent : NativeSetupArtworkStyle.muted)
+                                        .accessibilityHidden(true)
+                                }
+                                Text(game.title).font(.subheadline).foregroundStyle(EchoAction.accent)
+                            }
+                            .padding(9).frame(maxWidth: .infinity, alignment: .leading)
+                            .background(picked ? EchoAction.selection : Color.white, in: RoundedRectangle(cornerRadius: 19))
+                            .overlay(RoundedRectangle(cornerRadius: 19)
+                                .strokeBorder(picked ? EchoAction.accent : line, lineWidth: picked ? 2 : 1))
+                        }.buttonStyle(.plain).accessibilityAddTraits(picked ? .isSelected : [])
+                            .accessibilityIdentifier("setup-interest-" + item.id)
+                    }
+                }
+            }
+        }
+    }
+
+    private var previewTarget: String { NativeSetupDemoCopy.target(draft: draft, form: form) }
+
+    private var toyBoxPlan: some View {
+        let summary = draft.planSummary
+        return VStack(alignment: .leading, spacing: compact ? 8 : 14) {
+            heading(summary.title)
+                .privacySensitive().accessibilityIdentifier("setup-ready")
+            Text(summary.bookSoundID == nil ? "Explore different sounds" : "Start with \(previewTarget)")
+                .font(.system(.subheadline, design: .rounded).weight(.bold))
+                .foregroundStyle(EchoAction.accent).padding(.horizontal, 13).padding(.vertical, 8)
+                .background(EchoAction.selection, in: RoundedRectangle(cornerRadius: 16))
+                .fixedSize(horizontal: false, vertical: true)
+                .privacySensitive().accessibilityIdentifier("setup-plan-target")
+
+            if let id = summary.firstGameID, let game = NativeGame.featured.first(where: { $0.shippingID == id }) {
+                let reason = summary.interest.isEmpty ? "First game" : "Favorite · " + summary.interest
+                activityCard(title: game.title, detail: reason) {
+                    Image(game.cover).resizable().scaledToFill()
+                }
+            }
+            DisclosureGroup {
+                VStack(alignment: .leading, spacing: 8) {
+                    Picker("Practice time", selection: $draft.moment) {
+                        Text("No preference").tag("")
+                        ForEach(NativeSetupDraft.momentOptions, id: \.id) { option in
+                            Text(option.label).tag(option.id)
+                        }
+                    }
+                    Picker("Practice partner", selection: $draft.companion) {
+                        Text("No preference").tag("")
+                        ForEach(NativeSetupDraft.companionOptions, id: \.id) { option in
+                            Text(option.label).tag(option.id)
+                        }
+                    }
+                }
+                .pickerStyle(.menu)
+                .padding(.top, 6)
+            } label: {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Practice routine · Optional").font(.headline)
+                    let details = [summary.routine, summary.moment, summary.together].filter { !$0.isEmpty }
+                    Text(details.isEmpty ? "Choose a time or a practice partner" : details.joined(separator: " · "))
+                        .font(.subheadline).foregroundStyle(NativeSetupArtworkStyle.muted)
+                }
+                .padding(.vertical, 6)
+            }
+            .padding(compact ? 9 : 14).background(.white, in: RoundedRectangle(cornerRadius: 20))
+            .accessibilityIdentifier("setup-plan-routine")
+
+            Button {
+                guard takeTransition() else { return }
+                draft.step = .name
+            } label: {
+                Text("Edit answers").font(.subheadline.weight(.semibold))
+                    .foregroundStyle(EchoAction.accent).frame(minHeight: 44)
+            }
+            .buttonStyle(.plain).accessibilityIdentifier("setup-edit-answers")
+        }
+    }
+
+    private func activityCard<Art: View>(title: String, detail: String,
+                                         @ViewBuilder art: () -> Art) -> some View {
+        HStack(spacing: 12) {
+            art().frame(width: compact ? 52 : 68, height: compact ? 46 : 58)
+                .clipShape(RoundedRectangle(cornerRadius: 12))
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(detail).font(.caption.weight(.bold)).foregroundStyle(EchoAction.accent)
+                Text(title).font(.system(.headline, design: .rounded))
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(compact ? 8 : 10)
+        .background(.white, in: RoundedRectangle(cornerRadius: 20))
+    }
+
+    private func question(_ title: String, options: [(id: String, label: String)],
+                          prefix: String, selection: Binding<String>) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            heading(title)
+            ForEach(options, id: \.id) { option in
+                choice(selected: selection.wrappedValue == option.id, id: "setup-\(prefix)-" + option.id) {
+                    selection.wrappedValue = option.id
+                } content: { Text(option.label) }
+            }
         }
     }
 
@@ -282,7 +439,8 @@ import SonaFamilyMigration
                 .padding(12).frame(minHeight: 48).background(.white, in: RoundedRectangle(cornerRadius: 14))
                 .overlay(RoundedRectangle(cornerRadius: 14).stroke(NativeSetupArtworkStyle.color(0xead7bf)))
                 .privacySensitive().accessibilityLabel("First name or nickname").accessibilityIdentifier("setup-name")
-            Text("Age").font(.subheadline.weight(.semibold)).padding(.top, compact ? 16 : 30)
+            (Text("Age").fontWeight(.semibold) + Text(" (optional)"))
+                .font(.subheadline).padding(.top, compact ? 16 : 30)
             HStack(spacing: 8) {
                 ForEach([("4", "2–4"), ("6", "5–6"), ("8", "7+")], id: \.0) { band, label in
                     Button {
@@ -292,8 +450,8 @@ import SonaFamilyMigration
                         if typing { focusedField = .name }
                     } label: {
                         Text(label).font(.headline).frame(maxWidth: .infinity, minHeight: 48)
-                            .background(draft.ageBand == band ? NativeSetupArtworkStyle.color(0xffe4cc) : .white, in: Capsule())
-                            .overlay(Capsule().stroke(draft.ageBand == band ? coral : NativeSetupArtworkStyle.color(0xead7bf)))
+                            .background(draft.ageBand == band ? EchoAction.selection : .white, in: Capsule())
+                            .overlay(Capsule().stroke(draft.ageBand == band ? EchoAction.accent : NativeSetupArtworkStyle.color(0xead7bf)))
                     }
                     .buttonStyle(.plain).accessibilityValue(draft.ageBand == band ? "Selected" : "Not selected")
                     .accessibilityAddTraits(draft.ageBand == band ? .isSelected : [])
@@ -343,13 +501,13 @@ import SonaFamilyMigration
                     Text("Turn on reminders").font(.headline)
                 }.frame(maxWidth: .infinity, minHeight: 54)
             }
-            .buttonStyle(.borderedProminent).disabled(reminderBusy || draft.submitted || transitioning)
+            .buttonStyle(EchoAction.Style()).disabled(reminderBusy || draft.submitted)
             .accessibilityIdentifier("setup-reminders-yes")
             Button("Not now") {
                 guard let form, takeTransition() else { return }; commit(form)
             }
             .frame(maxWidth: .infinity, minHeight: 44).foregroundStyle(NativeSetupArtworkStyle.muted)
-            .disabled(reminderBusy || draft.submitted || transitioning).accessibilityIdentifier("setup-reminders-no")
+            .disabled(reminderBusy || draft.submitted).accessibilityIdentifier("setup-reminders-no")
         }
     }
     private func notification(_ body: String, when: String?) -> some View {
@@ -395,97 +553,93 @@ import SonaFamilyMigration
             }
         }
     }
-    private var buildOverlay: some View {
-        VStack(spacing: 22) {
-            NativeSetupArtworkImage(path: "/assets/crafted/echo-welcome.webp")
-                .frame(height: compact ? 140 : 210).accessibilityHidden(true)
-            heading("Building \(displayName)'s practice…").privacySensitive()
-            VStack(spacing: 10) {
-                ForEach(Array(readyAnswers.enumerated()), id: \.offset) { index, answer in
-                    Text(answer).font(.subheadline.weight(.semibold)).padding(10)
-                        .background(.white, in: Capsule()).opacity(index < visibleBuildAnswers ? 1 : 0)
-                }
-            }
-            .animation(reducedMotion ? nil : .easeOut(duration: 0.2), value: visibleBuildAnswers)
-        }
-        .padding(24).frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(paper.ignoresSafeArea())
-        .accessibilityElement(children: .combine).accessibilityAddTraits(.updatesFrequently)
-        .accessibilityIdentifier("setup-build-beat")
-    }
-
     private func heading(_ text: String) -> some View {
-        Text(text).font(.system(size: compact ? 27 : 34, weight: .heavy, design: .rounded))
+        let font: Font = draft.step == .welcome
+            ? .system(size: compact ? 27 : 34, weight: .heavy, design: .rounded)
+            : .system(compact ? .title : .largeTitle, design: .rounded).weight(.heavy)
+        return Text(text).font(font)
+            .foregroundStyle(toyBox ? EchoAction.accent : ink)
             .fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
     }
-    private func kicker(_ text: String) -> some View {
-        Text(text).tracking(1.5).textCase(.uppercase)
-            .font(.system(size: 11, weight: .heavy, design: .rounded)).foregroundStyle(coral)
-    }
-    private func choice<Content: View>(selected: Bool, id: String, action: @escaping () -> Void,
+    private func choice<Content: View>(selected: Bool, id: String,
+                                      action: @escaping () -> Void,
                                       @ViewBuilder content: () -> Content) -> some View {
         Button(action: action) {
             HStack(spacing: 8) {
                 content()
                 Spacer(minLength: 0)
-                if selected { Image(systemName: "checkmark.circle.fill").accessibilityHidden(true) }
+                if selected {
+                    Image(systemName: "checkmark.circle.fill")
+                        .font(.caption)
+                        .foregroundStyle(EchoAction.accent).accessibilityHidden(true)
+                }
             }
-            .padding(12).frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
-            .background(selected ? NativeSetupArtworkStyle.color(0xffe4cc) : .white, in: RoundedRectangle(cornerRadius: 17))
-            .overlay(RoundedRectangle(cornerRadius: 17).stroke(selected ? coral : NativeSetupArtworkStyle.color(0xead7bf)))
+            .font(.system(.body, design: .rounded).weight(.semibold))
+            .padding(.horizontal, 14).padding(.vertical, 8)
+            .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
+            .background(selected ? EchoAction.selection : .white, in: Capsule())
+            .overlay(Capsule().stroke(selected ? EchoAction.accent : line))
         }
         .buttonStyle(.plain).accessibilityValue(selected ? "Selected" : "Not selected")
         .accessibilityAddTraits(selected ? .isSelected : []).accessibilityIdentifier(id)
     }
-    private func interestLabel(_ id: String) -> String {
-        ["sports": "Sports", "music": "Music", "dinosaurs": "Dinosaurs", "animals": "Animals",
-         "space": "Space", "building": "Building", "food": "Food"][id] ?? ""
-    }
-    @ViewBuilder private func interestArt(_ id: String) -> some View {
-        if id == "building" {
-            ZStack {
-                NativeSetupArtworkImage(path: "/assets/crafted/stack-block-blue-v2.webp").frame(width: 27).offset(x: -8, y: 11)
-                NativeSetupArtworkImage(path: "/assets/crafted/stack-block-orange-v2.webp").frame(width: 27).offset(x: 8, y: 11)
-                NativeSetupArtworkImage(path: "/assets/crafted/stack-block-yellow-v2.webp").frame(width: 27).offset(y: -10)
-            }
-        } else {
-            let paths = ["sports": "/assets/crafted/game/ball.webp", "music": "/assets/crafted/hat-headphones.webp",
-                         "dinosaurs": "/assets/crafted/game/dino-trex.webp", "animals": "/assets/crafted/buddy-bunny-rest.webp",
-                         "space": "/assets/crafted/game/rocket-ship.webp", "food": "/assets/crafted/fruit-strawberry.webp"]
-            NativeSetupArtworkImage(path: paths[id] ?? "")
-        }
-    }
-    private func skipButton(id: String) -> some View {
-        Button("Skip") { skipCurrent() }.frame(minWidth: 44, minHeight: 44)
-            .foregroundStyle(NativeSetupArtworkStyle.muted).accessibilityIdentifier(id)
-    }
     private func showsFooter(_ form: NativeSetupForm) -> Bool {
         if draft.submitted { return true }
         if draft.step == .reminder { return false }
+        if toyBox { return true }
         if draft.step == .therapy { return NativeSetupDraft.therapyIDs.contains(draft.therapy) }
         if draft.step == .minutes { return draft.minutes.map { [3, 5, 10].contains($0) } == true }
         return true
     }
     private func footer(_ form: NativeSetupForm) -> some View {
-        Button(footerTitle) { advance(form) }
-            .font(.system(.headline, design: .rounded).weight(.heavy))
-            .frame(maxWidth: .infinity, minHeight: compact ? 52 : 56)
-            .background(coral, in: Capsule()).foregroundStyle(.white)
+        VStack(spacing: draft.step == .welcome ? 10 : 2) {
+            Button { advance(form) } label: {
+                Text(footerTitle)
+                    .font(.system(.headline, design: .rounded).weight(.heavy))
+                    .frame(maxWidth: .infinity, minHeight: compact ? 52 : 56)
+                    .modifier(EchoAction())
+            }
+            .buttonStyle(.plain)
             .disabled(!footerEnabled(form))
             .accessibilityIdentifier(draft.step == .welcome ? "onboarding-continue" : "setup-continue")
-            .padding(.horizontal, 24).padding(.top, 10).padding(.bottom, 12)
+
+            if draft.step == .welcome, form.showTherapistLogin {
+                Button {
+                    guard takeTransition() else { return }
+                    onTherapistLogin()
+                } label: {
+                    Text("Log in")
+                        .font(.system(.headline, design: .rounded).weight(.heavy))
+                        .frame(maxWidth: .infinity, minHeight: compact ? 52 : 56)
+                        .foregroundStyle(ink)
+                        .background(.white, in: Capsule())
+                        .overlay(Capsule().strokeBorder(line))
+                }
+                .buttonStyle(.plain)
+                .disabled(pageBlocked || currentOwner == nil)
+                .accessibilityHint("Opens your family sign-in")
+                .accessibilityIdentifier("onboarding-therapist-login")
+            }
+
+            if draft.step == .interests {
+                Button("Skip for now") { skipCurrent() }
+                    .font(.subheadline.weight(.semibold)).buttonStyle(.plain)
+                    .frame(minHeight: 44).disabled(pageBlocked)
+                    .accessibilityIdentifier("setup-interests-skip")
+            }
+        }
     }
     private var footerTitle: String {
         if waitingForPreflight { return "One moment…" }
         if draft.submitted { return saving ? "One moment…" : "Try again" }
         if draft.step == .welcome { return "Get started" }
         if draft.step == .updates { return "Get the report" }
+        if draft.step == .ready && toyBox { return priceFollows ? "See Premium plans" : "Get started" }
         return "Continue"
     }
     private func footerEnabled(_ form: NativeSetupForm) -> Bool {
-        guard currentOwner != nil, !loading, !saving, !completed, !building, !transitioning, !waitingForPreflight, !reminderBusy else { return false }
+        guard currentOwner != nil, !loading, !saving, !completed, !waitingForPreflight, !reminderBusy else { return false }
         if draft.submitted { return true }
-        if draft.step == .welcome { return helloReady }
         // A blank report address must be allowed to reach its authored
         // validation/focus message; Skip is its separate way past the ask.
         if draft.step == .updates { return true }
@@ -508,7 +662,7 @@ import SonaFamilyMigration
         catch { message = "Sona couldn’t keep this setup. Try again." }
     }
     private func takeTransition() -> Bool {
-        guard currentOwner != nil, !pageBlocked, tapGate.accept(at: ProcessInfo.processInfo.systemUptime) else { return false }
+        guard currentOwner != nil, !transitioning, !pageBlocked, tapGate.accept(at: ProcessInfo.processInfo.systemUptime) else { return false }
         focusedField = nil; message = ""; settle()
         return true
     }
@@ -533,7 +687,7 @@ import SonaFamilyMigration
         _ = draft.back(in: form, reminderEligible: draft.step == .reminder)
     }
     private func advance(_ form: NativeSetupForm) {
-        guard footerEnabled(form) else { return }
+        guard !transitioning, footerEnabled(form) else { return }
         if draft.submitted { commit(form); return }
         if draft.step == .updates {
             let address = draft.email.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -563,7 +717,7 @@ import SonaFamilyMigration
     private func entered(_ step: NativeSetupDraft.Step, form: NativeSetupForm) {
         guard let captured = currentOwner else { return }
         focusedField = nil
-        if step == .name {
+        if step == .name && !form.usesToyBoxQuiz {
             let token = generation
             Task { @MainActor in
                 await Task.yield()
@@ -571,44 +725,8 @@ import SonaFamilyMigration
                 focusedField = .name
             }
         }
-        if step == .welcome {
-            if helloVisited || reducedMotion || rewalk || !form.showSales { helloReady = true }
-            else {
-                helloVisited = true; helloReady = false
-                let token = generation
-                helloTask?.cancel()
-                helloTask = Task { @MainActor in
-                    try? await Task.sleep(nanoseconds: 1_750_000_000)
-                    guard !Task.isCancelled, live(token, owner: captured), draft.step == .welcome else { return }
-                    helloReady = true
-                }
-            }
-        }
-        if step == .ready {
-            guard !draft.submitted, !building else { return }
-            if form.showPlanMoment && !beatDone { beginBuild(form, owner: captured) }
-            else { startPreflight(form, owner: captured) }
-        }
-    }
-    private func beginBuild(_ form: NativeSetupForm, owner captured: NativeFamilyChildID) {
-        beatDone = true; building = true
-        let still = reducedMotion, count = readyAnswers.count, token = generation
-        visibleBuildAnswers = still ? count : 0
-        let started = ProcessInfo.processInfo.systemUptime
-        buildTask?.cancel()
-        buildTask = Task { @MainActor in
-            if !still {
-                for index in 0..<count {
-                    try? await Task.sleep(nanoseconds: index == 0 ? 350_000_000 : 500_000_000)
-                    guard !Task.isCancelled, live(token, owner: captured), draft.step == .ready else { return }
-                    visibleBuildAnswers = reducedMotion ? count : index + 1
-                }
-            }
-            let total = still ? 1.0 : 2.2
-            let remaining = max(0, total - (ProcessInfo.processInfo.systemUptime - started))
-            try? await Task.sleep(nanoseconds: UInt64(remaining * 1_000_000_000))
-            guard !Task.isCancelled, live(token, owner: captured), draft.step == .ready else { return }
-            building = false; settle(); startPreflight(form, owner: captured)
+        if step == .ready, !draft.submitted {
+            startPreflight(form, owner: captured)
         }
     }
     private func startPreflight(_ form: NativeSetupForm, owner captured: NativeFamilyChildID) {
@@ -682,8 +800,8 @@ import SonaFamilyMigration
         loadToken = token; generation = UUID()
         loading = true; saving = false; completed = false; message = ""
         owner = nil; preparingOwner = nil; form = nil
-        building = false; transitioning = false; beatDone = false
-        helloReady = false; helloVisited = false; tapGate = NativeSetupTapGate()
+        transitioning = false
+        tapGate = NativeSetupTapGate()
         do {
             let captured = try await onPrepare()
             try Task.checkCancellation()
@@ -724,9 +842,7 @@ import SonaFamilyMigration
         }
     }
     private func cancelPresentation() {
-        helloTask?.cancel(); helloTask = nil
         transitionTask?.cancel(); transitionTask = nil
-        buildTask?.cancel(); buildTask = nil
         reminderDeadline?.cancel(); reminderDeadline = nil
         reminderToken = nil; reminderBusy = false; waitingForPreflight = false
         preflight.reset(); focusedField = nil
@@ -735,8 +851,8 @@ import SonaFamilyMigration
         generation = UUID(); loadToken = UUID()
         cancelPresentation(); saveTask?.cancel(); reloadTask?.cancel()
         owner = nil; preparingOwner = nil; form = nil; draft = NativeSetupDraft()
-        loading = false; saving = false; completed = false; building = false; transitioning = false
-        helloReady = false; helloVisited = false; beatDone = false; tapGate = NativeSetupTapGate()
+        loading = false; saving = false; completed = false; transitioning = false
+        tapGate = NativeSetupTapGate()
         message = ""; emailMessage = ""
     }
     private func leaveView() {

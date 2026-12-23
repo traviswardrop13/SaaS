@@ -25,7 +25,7 @@ struct BookShelfView: View {
 
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.scenePhase) private var scenePhase
-    @State private var catalog: [NativeBook] = []
+    @State private var catalog: NativeBookCatalog?
     @State private var catalogFailed = false
     @State private var selectedBook: NativeBook?
     @State private var today = Date()
@@ -36,7 +36,7 @@ struct BookShelfView: View {
 
     private var visibleBooks: [NativeBook] {
         let day = BookCalendar.day(today)
-        return catalog.filter {
+        return (catalog?.books ?? []).filter {
             (sound.isEmpty || $0.sound.uppercased() == sound) && $0.inSeason(on: day)
         }.sorted { first, second in
             let firstOpen = first.isOpen(on: day), secondOpen = second.isOpen(on: day)
@@ -60,6 +60,10 @@ struct BookShelfView: View {
                 VStack(alignment: .leading, spacing: 24) {
                     shelfHeading
 
+                    #if DEBUG || SONA_STUDIO
+                    StudioShelf(kind: "book", quietOnly: false)
+                    #endif
+
                     if catalogFailed {
                         emptyShelf("Stories couldn’t open", message: "Please try again.", symbol: "book.closed")
                         Button("Try again", action: loadCatalog)
@@ -82,6 +86,9 @@ struct BookShelfView: View {
                         ) {
                             ForEach(visibleBooks) { book in
                                 bookCard(book)
+                                    #if DEBUG || SONA_STUDIO
+                                    .modifier(StudioCustomize(source: .book(book.id), title: book.title))
+                                    #endif
                             }
                         }
                     }
@@ -188,7 +195,8 @@ struct BookShelfView: View {
         let released = book.isOpen(on: BookCalendar.day(today))
         let open = released && access.allowsBook(named: book.title)
         let status = released ? "Premium" : "Coming " + BookCalendar.label(book.opens ?? "")
-        let finished = bookmarks[book.id]?.finished == true || readTitles.contains(book.title) || oldReadSounds.contains(book.sound.uppercased())
+        let finished = bookmarks[book.id]?.finished == true || readTitles.contains(book.title)
+            || (oldReadSounds.contains(book.sound.uppercased()) && catalog?.containsLegacyTitle(book.id) == true)
 
         return Button {
             guard open else { if released { onLocked() }; return }
@@ -232,9 +240,19 @@ struct BookShelfView: View {
         .accessibilityIdentifier("book-" + book.id)
     }
 
+    #if DEBUG || SONA_STUDIO
+    // Re-read release and seasonal boundaries when the adult unlocks Studio.
+    static func customizableBook(id: String, on day: String) -> (title: String, sound: String)? {
+        guard let catalog = try? NativeBookCatalog.bundled.get(),
+              let book = catalog.books.first(where: { $0.id == id }),
+              book.inSeason(on: day), book.isOpen(on: day) else { return nil }
+        return (book.title, book.sound)
+    }
+    #endif
+
     private func loadCatalog() {
         do {
-            catalog = try NativeBookCatalog.bundled.get().books
+            catalog = try NativeBookCatalog.bundled.get()
             catalogFailed = false
         } catch {
             catalogFailed = true
@@ -243,8 +261,15 @@ struct BookShelfView: View {
 }
 
 private struct NativeBookCatalog: Decodable {
+    struct Addition: Decodable { let bookIDs: [String] }
     let version: Int
     let books: [NativeBook]
+    let nativeAdditions: [Addition]?
+
+    // A sound-level reading record predates native-only titles and cannot complete them.
+    func containsLegacyTitle(_ id: String) -> Bool {
+        !(nativeAdditions ?? []).contains { $0.bookIDs.contains(id) }
+    }
 
     static let bundled = Result {
         let url = Bundle.main.url(forResource: "Books", withExtension: "json", subdirectory: "Content")
@@ -381,8 +406,14 @@ private struct NativeBookReader: View {
             bookmark = BookBookmark(page: min(value, book.pages.count), finished: bookmark.finished || value >= book.pages.count)
         }
         .task(id: page) { await preparePage() }
-        .nativeReminderAudioOwner(playback) { $0.stop() }
-        .onDisappear { playback.stop() }
+        .task(id: page + 1) {
+            let next = page + 1
+            guard book.pages.indices.contains(next) else { return }
+            let line = book.pages[next]
+            _ = try? await NativeArtworkLoader.shared.image(path: line.art, crop: line.crop)
+        }
+        .nativeReminderAudioOwner(playback) { $0.leaveReader() }
+        .onDisappear { playback.leaveReader() }
         .onChange(of: scenePhase) { if $0 != .active { playback.pauseNarration() } }
     }
 
@@ -396,14 +427,14 @@ private struct NativeBookReader: View {
                 playback.stop(keepCaptionReplay: true)
                 processedPage = page
             }, onExit: { dismiss() }, onMicrophoneAllowed: spokenReading.rememberPermission,
-               onSkip: finishMoment, acousticCarry: playback.acousticCarry,
+               onSkip: finishMoment, acousticCarry: playback.acousticCarry, voice: playback.narration,
                emphasizedWord: NativeSpeechEmphasis.formatted(playback.promptPieces, fallback: moment.word))
             .id(moment.id)
         } else if playback.needsResume {
             Button("Resume reading") { Task { await preparePage() } }
-                .buttonStyle(.borderedProminent).frame(minHeight: 44)
+                .buttonStyle(EchoAction.Style())
         } else if waitingForWord {
-            ProgressView("Opening the page").padding(12)
+            ReadingEchoTurn(speaking: playback.narrating)
         } else {
             readerControls
         }
@@ -411,13 +442,18 @@ private struct NativeBookReader: View {
 
     private func preparePage(asCaptionOnly: Bool = false) async {
         playback.stop()
-        guard let spokenReading, !isCover, !isEnd else { return }
+        guard let spokenReading, !isEnd else { return }
         let current = page
         let line = currentPage
         let input = NativeReadingPageInput(title: book.title, sound: book.sound, caption: line.text,
                                            word: line.key, captions: book.pages.map(\.text))
+        if isCover {
+            if scenePhase == .active { await playback.prepareCover(input, using: spokenReading) }
+            return
+        }
         await playback.prepare(input, using: spokenReading, mode: .book,
-                               readOnly: readOnly || unavailableMicrophonePage == current || asCaptionOnly)
+                               readOnly: readOnly || unavailableMicrophonePage == current || asCaptionOnly,
+                               nextCaption: book.pages.indices.contains(current + 1) ? book.pages[current + 1].text : nil)
         if page == current && !Task.isCancelled { processedPage = current }
     }
 
@@ -463,12 +499,12 @@ private struct NativeBookReader: View {
                 path: isCover ? book.cover : currentPage.art,
                 crop: isCover ? nil : currentPage.crop,
                 emoji: isCover ? book.emoji : currentPage.emoji,
-                mode: .fit
+                mode: .fit,
+                imageDescription: isCover ? book.coverAlt : (isEnd ? "" : currentPage.alt)
             )
             .frame(height: artHeight)
             .frame(maxWidth: .infinity, maxHeight: artHeight == nil ? .infinity : nil)
             .clipShape(RoundedRectangle(cornerRadius: 22))
-            .accessibilityHidden(true)
             .contentShape(Rectangle())
             .gesture(DragGesture(minimumDistance: 40).onEnded { value in
                 guard abs(value.translation.width) > abs(value.translation.height) else { return }
@@ -553,11 +589,10 @@ private struct NativeBookReader: View {
                     Image(systemName: isEnd ? "books.vertical" : "arrow.right")
                 }
                 .font(.system(.body, design: .rounded).weight(.bold))
-                .foregroundStyle(.white)
                 .padding(.horizontal, 18)
                 .padding(.vertical, 14)
                 .frame(maxWidth: .infinity, minHeight: 52)
-                .background(BookPalette.teal, in: RoundedRectangle(cornerRadius: 17))
+                .modifier(EchoAction())
             }
             .accessibilityIdentifier("book-next")
         }
@@ -680,6 +715,7 @@ private struct BookArtwork: View {
     let emoji: String
     let mode: ContentMode
     var retryable = true
+    var imageDescription = ""
 
     @State private var image: UIImage?
     @State private var failed = false
@@ -697,9 +733,12 @@ private struct BookArtwork: View {
                         .aspectRatio(contentMode: mode)
                         .frame(width: geometry.size.width, height: geometry.size.height)
                         .clipped()
+                        .accessibilityLabel(Text(imageDescription))
+                        .accessibilityHidden(imageDescription.isEmpty)
                 } else if failed {
                     VStack(spacing: 8) {
                         Text(emoji).font(.system(size: min(54, max(25, geometry.size.width * 0.25))))
+                            .accessibilityHidden(true)
                         if retryable {
                             Button("Load picture") { retry += 1 }
                                 .font(.system(.caption, design: .rounded).weight(.bold))
@@ -715,7 +754,6 @@ private struct BookArtwork: View {
             }
         }
         .task(id: requestID) {
-            image = nil
             failed = false
             do {
                 let loaded = try await NativeArtworkLoader.shared.image(path: path, crop: crop)
@@ -723,6 +761,7 @@ private struct BookArtwork: View {
                 image = loaded
             } catch {
                 guard !Task.isCancelled else { return }
+                image = nil
                 failed = true
             }
         }

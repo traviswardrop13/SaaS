@@ -926,7 +926,7 @@ try {
   // ── the email list hears which plan began (Travis, 5 Oct 2026: "yeah build
   // it"). Apple never tells Sona who bought, so after a purchase goes through
   // buyPlan tells /api/lead "trial" or "paid" for the parent's own email,
-  // and the list files them under Started Premium. Only with an email, once per kind and address, never
+  // and the list saves trial or paid on the contact. Only with an email, once per kind and address, never
   // anything about the child, and never for a restore or a failure.
   await scenario("the list hears", async () => {
     const leads = () => hits.filter((h) => h.path === "/api/lead").map((h) => { try { return JSON.parse(h.body); } catch (e) { return { raw: h.body }; } });
@@ -1395,9 +1395,9 @@ try {
       const tags = readFileSync(ROOT + "/" + f, "utf8").match(/<script\b[^>]*\bsrc="\/pixel\.js"[^>]*>/g) || [];
       return tags.some((t) => /data-autoconfig="off"/.test(t));
     });
-    ok("only the pages that ask about a child or a clinician carry the switch (the parent landing page and the plan screen keep Meta's automatic events)", tagged.filter((f) => !["bf.html", "check.html", "for-slps.html", "onboarding.html", "start.html"].includes(f)).length === 0, tagged);
+    ok("only the pages that ask about a child or a clinician carry the switch (the parent landing page and the plan screen keep Meta's automatic events)", tagged.filter((f) => !["bf.html", "check.html", "discount.html", "for-slps.html", "onboarding.html", "start.html"].includes(f)).length === 0, tagged);
     // GHLEXIT1/BF1: the clinicians' two opt-ins (/ and /blackfriday) take an email too.
-    ok("setup, the Speech Check (it has a child's-name box) and the clinician pages carry it, exactly those", same(tagged, ["bf.html", "check.html", "for-slps.html", "onboarding.html", "start.html"]), tagged);
+    ok("setup, the Speech Check (it has a child's-name box) and the clinician pages carry it, exactly those", same(tagged, ["bf.html", "check.html", "discount.html", "for-slps.html", "onboarding.html", "start.html"]), tagged);
   });
 
   ok("no page error in the whole run", errors.length === 0, errors.slice(0, 5));

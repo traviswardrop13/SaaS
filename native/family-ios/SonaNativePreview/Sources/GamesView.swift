@@ -6,16 +6,16 @@ enum NativeGame: String, CaseIterable, Identifiable {
     case balloon, flower, rocket, snowman, train, stars, cake
     case robot, castle, pizza
 
+    // Keep historical cases decodable for old saves. Only these titles can be
+    // offered or routed into a new arcade run.
+    static let featured: [NativeGame] = [.glide, .sprint, .tiles, .slice, .rise, .dino]
+
     var id: String { rawValue }
     var shippingID: String { self == .sprint ? "run" : rawValue }
-    var cover: String { self == .slice ? "game-slice-coast" : "game-\(rawValue)" }
+    var cover: String { "game-\(rawValue)" }
 
-    /// These are the six Arcade entries routed through charge.html today.
     var guidedPracticeFile: String? {
-        switch self {
-        case .slice, .tiles, .stack, .glide, .rise, .sprint: return "arcade-\(shippingID).html"
-        default: return nil
-        }
+        Self.featured.contains(self) ? "arcade-\(shippingID).html" : nil
     }
 
     var title: String {
@@ -57,16 +57,16 @@ enum NativeGame: String, CaseIterable, Identifiable {
         case .stack: "Drop the blocks to build a tower."
         case .sprint: "Switch lanes to catch stars."
         case .glide: "Tap to fly through the gaps."
-        case .rise: "Drag the shield to protect your balloon."
+        case .rise: "Tap or drag to protect your balloon."
         case .hoops: "Swipe the ball toward the hoop."
         case .soccer: "Swipe past the keeper to score."
         case .dino: "Brush away the sand to find bones."
-        case .feed: "Find the fruit Echo wants."
+        case .feed: "Find the matching picture."
         case .racecar: "Steer to each glowing gate."
         case .treasure: "Sail through the islands."
         case .space: "Guide your rocket to a landing pad."
         case .balloon: "Pump it up. Pull it into the ring."
-        case .flower: "Hold each sprout to give it a drink."
+        case .flower: "Hold the can over the glowing soil."
         case .rocket: "Pull the rocket back. Let it fly!"
         case .snowman: "Roll and stack snowballs."
         case .train: "Hold to drive. Let go at each station."
@@ -80,7 +80,7 @@ enum NativeGame: String, CaseIterable, Identifiable {
 
     var gentle: Bool {
         switch self {
-        case .bubbles, .peekaboo, .dino, .tiles, .feed, .treasure, .space,
+        case .bubbles, .peekaboo, .dino, .feed, .treasure, .space,
              .balloon, .flower, .rocket, .snowman, .stars, .cake, .robot, .castle, .pizza:
             return true
         default:
@@ -92,61 +92,92 @@ enum NativeGame: String, CaseIterable, Identifiable {
 struct GamesView: View {
     let completed: Set<String>
     let access: FamilyLibraryAccess
+    var preferredGameIDs: Set<String> = []
     var foundStories: [NativeAdventure] = []
     var onReplayStory: (NativeAdventure) -> Void = { _ in }
+    var onWorld: (() -> Void)? = nil
     let onPlay: (NativeGame) -> Void
 
     @Environment(\.arcadeGameCards) private var levelCards
     @State private var quietGames = false
+    @State private var showPowers = false
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.horizontalSizeClass) private var widthClass
+
+    private var heading: some View {
+        Text("Games")
+            .font(.system(.largeTitle, design: .rounded).weight(.heavy))
+            .accessibilityAddTraits(.isHeader)
+    }
+
+    private var canFilter: Bool {
+        access.shows(.dino) && NativeGame.featured.contains { !$0.gentle && access.shows($0) }
+    }
+
+    private var quietOnly: Bool { quietGames && canFilter }
 
     private var games: [NativeGame] {
-        NativeGame.allCases.filter { !quietGames || $0.gentle }
+        let visible = NativeGame.featured.filter { access.shows($0) && (!quietOnly || $0.gentle) }
+        guard !preferredGameIDs.isEmpty else { return visible }
+        return visible.filter { preferredGameIDs.contains($0.shippingID) }
+            + visible.filter { !preferredGameIDs.contains($0.shippingID) }
     }
 
     private var columns: [GridItem] {
-        if typeSize.isAccessibilitySize { return [GridItem(.flexible())] }
-        return [GridItem(.adaptive(minimum: 148, maximum: 280), spacing: 14, alignment: .top)]
+        let count = typeSize.isAccessibilitySize ? 1 : (widthClass == .regular ? 3 : 2)
+        return Array(repeating: GridItem(.flexible(), spacing: 14, alignment: .top), count: count)
     }
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                Text("Games")
-                    .font(.system(.largeTitle, design: .rounded).weight(.heavy))
-                    .accessibilityAddTraits(.isHeader)
-
-                HStack(spacing: 8) {
-                    filterButton("All games", showsGentle: false)
-                    filterButton("No rush", showsGentle: true)
-                }
-
-                if access.allowsStory && !foundStories.isEmpty {
-                    VStack(alignment: .leading, spacing: 9) {
-                        Text("Found adventures").font(.system(.title3, design: .rounded).weight(.heavy))
-                            .accessibilityAddTraits(.isHeader)
-                        ScrollView(.horizontal, showsIndicators: false) {
-                            HStack(spacing: 11) {
-                                ForEach(foundStories) { story in
-                                    Button { onReplayStory(story) } label: {
-                                        VStack(alignment: .leading, spacing: 6) {
-                                            Image("daily-\(story.id)").resizable().scaledToFill().frame(width: 128, height: 70).clipped()
-                                                    .accessibilityHidden(true)
-                                            Text(story.gameName).font(.system(.caption, design: .rounded).weight(.heavy))
-                                                .lineLimit(2).padding(.horizontal, 7).padding(.bottom, 8)
-                                        }
-                                        .frame(width: 128, alignment: .leading)
-                                        .background(.white, in: RoundedRectangle(cornerRadius: 15))
-                                        .clipShape(RoundedRectangle(cornerRadius: 15))
-                                    }
-                                    .buttonStyle(SonaPressStyle())
-                                    .accessibilityIdentifier("replay-story-\(story.id)")
-                                }
-                            }
-                        }
+                if typeSize.isAccessibilitySize {
+                    heading
+                    if !games.isEmpty { VoicePowerToggle(showing: $showPowers) }
+                } else {
+                    HStack(spacing: 6) {
+                        heading
+                        Spacer(minLength: 0)
+                        if !games.isEmpty { VoicePowerToggle(showing: $showPowers) }
                     }
                 }
 
+                if let onWorld {
+                    Button(action: onWorld) {
+                        HStack {
+                            Label("My world", systemImage: "globe.americas.fill")
+                            Spacer()
+                            Image(systemName: "chevron.right").accessibilityHidden(true)
+                        }
+                        .font(.system(.headline, design: .rounded).bold())
+                        .padding(.horizontal).frame(minHeight: 50)
+                        .background(SonaPalette.lavender, in: RoundedRectangle(cornerRadius: 18))
+                    }
+                    .buttonStyle(SonaPressStyle())
+                    .accessibilityIdentifier("games-my-world")
+                }
+                DailyArcadeTile()
+
+                if showPowers && !games.isEmpty {
+                    Text("Say your sound as you play to use your voice power.")
+                        .font(.system(.body, design: .rounded).weight(.semibold))
+                        .foregroundStyle(SonaPalette.teal)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+
+                HStack(spacing: 8) {
+                    if canFilter {
+                        filterButton("All games", showsGentle: false)
+                        filterButton("No rush", showsGentle: true)
+                    }
+                }
+
+                if games.isEmpty {
+                    Text("Your assigned games aren’t available in this version. Ask your speech therapist to choose a new game.")
+                        .font(.body)
+                        .foregroundStyle(SonaPalette.muted)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
                 LazyVGrid(columns: columns, alignment: .leading, spacing: 16) {
                     ForEach(games) { game in
                         let unlocked = access.allows(game)
@@ -154,33 +185,44 @@ struct GamesView: View {
                             onPlay(game)
                         } label: {
                             VStack(alignment: .leading, spacing: 0) {
-                                Image(game.cover)
-                                    .resizable()
-                                    .scaledToFill()
+                                // Size to the grid cell first. A wide cover must not dictate
+                                // the column width or take touches from its neighbor.
+                                Color.clear
                                     .frame(height: 110)
-                                    .frame(maxWidth: .infinity)
+                                    .overlay(Image(game.cover).resizable().scaledToFill())
                                     .clipped()
+                                    .allowsHitTesting(false)
                                     .accessibilityHidden(true)
+                                    .overlay(alignment: .bottomTrailing) {
+                                        if showPowers, unlocked, let power = VoicePower.guide[game.shippingID] {
+                                            VoicePowerSeal(symbol: power.symbol, size: 34).padding(9)
+                                        }
+                                    }
                                 VStack(alignment: .leading, spacing: 5) {
                                     HStack(alignment: .top) {
                                         Text(game.title)
                                             .font(.system(.headline, design: .rounded).weight(.heavy))
                                             .fixedSize(horizontal: false, vertical: true)
-                                        if completed.contains(game.id) {
+                                        if game == .dino && completed.contains(game.id) {
                                             Image(systemName: "star.fill")
                                                 .font(.caption)
                                                 .foregroundStyle(SonaPalette.teal)
                                                 .accessibilityHidden(true)
                                         }
                                     }
+                                    if unlocked { DailyAttemptsLabel(game: game) }
                                     if unlocked, let card = levelCards[game.shippingID], card.allowed {
                                         if card.info.pick > 1 { Text("Level \(card.info.pick)").font(.caption.bold()).foregroundStyle(SonaPalette.teal) }
                                         if card.best > 0 { Label("Best: \(card.best)", systemImage: "trophy.fill").font(.caption.bold()).foregroundStyle(SonaPalette.teal) }
                                     }
-                                    Text(unlocked ? game.instruction : "Premium")
-                                        .font(.system(.footnote, design: .rounded))
-                                        .foregroundStyle(SonaPalette.muted)
-                                        .fixedSize(horizontal: false, vertical: true)
+                                    if showPowers, unlocked, let power = VoicePower.guide[game.shippingID] {
+                                        VoicePowerDetails(power: power)
+                                    } else {
+                                        Text(unlocked ? game.instruction : "Premium")
+                                            .font(.system(.footnote, design: .rounded))
+                                            .foregroundStyle(SonaPalette.muted)
+                                            .fixedSize(horizontal: false, vertical: true)
+                                    }
                                 }
                                 .padding(12)
                                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -194,13 +236,55 @@ struct GamesView: View {
                         .disabled(!unlocked && !access.offersLockedContent)
                         .opacity(unlocked ? 1 : 0.60)
                         .accessibilityElement(children: .combine)
-                        .accessibilityValue(completed.contains(game.id) ? "Finished" : "")
+                        .accessibilityValue(game == .dino && completed.contains(game.id) ? "Finished" : "")
                         .accessibilityIdentifier("play-\(game.id)")
+                        #if DEBUG || SONA_STUDIO
+                        .modifier(StudioCustomize(source: .game(game.shippingID), title: game.title))
+                        #endif
+                    }
+                }
+
+                #if DEBUG || SONA_STUDIO
+                StudioShelf(kind: "game", quietOnly: quietOnly)
+                #endif
+
+                if access.allowsStory && !foundStories.isEmpty {
+                    VStack(alignment: .leading, spacing: 9) {
+                        Text("Found adventures").font(.system(.title3, design: .rounded).weight(.heavy))
+                            .accessibilityAddTraits(.isHeader)
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(alignment: .top, spacing: 11) {
+                                ForEach(foundStories) { story in
+                                    Button { onReplayStory(story) } label: {
+                                        VStack(alignment: .leading, spacing: 6) {
+                                            Image("daily-\(story.id)").resizable().scaledToFill().frame(width: 128, height: 70).clipped().allowsHitTesting(false)
+                                                    .accessibilityHidden(true)
+                                            Text(story.gameName).font(.system(.caption, design: .rounded).weight(.heavy))
+                                                .fixedSize(horizontal: false, vertical: true).padding(.horizontal, 7)
+                                            if showPowers, let power = VoicePower.guide[story.game] {
+                                                VoicePowerDetails(power: power).padding(.horizontal, 7)
+                                            }
+                                        }
+                                        .padding(.bottom, 8)
+                                        .frame(width: 128, alignment: .leading)
+                                        .background(.white, in: RoundedRectangle(cornerRadius: 15))
+                                        .clipShape(RoundedRectangle(cornerRadius: 15))
+                                        .contentShape(RoundedRectangle(cornerRadius: 15))
+                                    }
+                                    .buttonStyle(SonaPressStyle())
+                                    .accessibilityIdentifier("replay-story-\(story.id)")
+                                    #if DEBUG || SONA_STUDIO
+                                    .modifier(StudioCustomize(source: .adventure(story.game), title: story.gameName))
+                                    .frame(width: 128)
+                                    #endif
+                                }
+                            }
+                        }
                     }
                 }
             }
             .frame(maxWidth: 760)
-            .padding(20)
+            .padding(16)
             .frame(maxWidth: .infinity)
         }
         .foregroundStyle(SonaPalette.ink)
@@ -213,9 +297,9 @@ struct GamesView: View {
                 .font(.system(.subheadline, design: .rounded).weight(.bold))
                 .padding(.horizontal, 14)
                 .frame(minHeight: 44)
-                .background(quietGames == showsGentle ? SonaPalette.mint : .white, in: Capsule())
+                .background(quietOnly == showsGentle ? SonaPalette.mint : .white, in: Capsule())
         }
         .buttonStyle(SonaPressStyle())
-        .accessibilityAddTraits(quietGames == showsGentle ? .isSelected : [])
+        .accessibilityAddTraits(quietOnly == showsGentle ? .isSelected : [])
     }
 }

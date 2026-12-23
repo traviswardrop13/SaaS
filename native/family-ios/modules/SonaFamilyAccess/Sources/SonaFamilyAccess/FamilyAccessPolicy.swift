@@ -2,8 +2,8 @@ import Foundation
 import CoreFoundation
 import SonaFamilyMigration
 
-/// Exported from public/sona.js, including the switches. Regenerate with
-/// tools/export-family-access.mjs; never type a price or free-day offer here.
+/// Web access snapshot with Swift-specific storefront switches.
+/// The store supplies localized prices and introductory offers.
 public struct FamilyAccessConfiguration: Codable, Sendable {
     public var version: Int
     public var sourceSHA256: String
@@ -15,17 +15,26 @@ public struct FamilyAccessConfiguration: Codable, Sendable {
     public var products: FamilyStoreProducts
     public var entitlement: String
     public var sellYearly: Bool
+    /// Older exported catalogs omit this native release selector.
+    public var annualOnlyNoTrial: Bool?
+    /// New Swift storefront. Absent in catalogs shipped before weekly was introduced.
+    public var sellWeekly: Bool?
+    public var excludesIntroductoryOffers: Bool { annualOnlyNoTrial == true || sellWeekly == true }
     public var localTrialFallbackDays: Double
     public var demoWindowSeconds: TimeInterval
     public var rotationLength: Int
     public var appleRecheckSeconds: TimeInterval
     public var clinicianRecheckSeconds: TimeInterval
 
-    public static func bundled() throws -> Self {
+    public static func bundled() throws -> Self { try bundledConfiguration.get() }
+
+    // Only the immutable catalog ships in the bundle. Family access is evaluated
+    // against the current child's grants and the current date on every request.
+    private static let bundledConfiguration = Result { () throws -> FamilyAccessConfiguration in
         guard let url = Bundle.module.url(forResource: "FamilyAccessCatalog", withExtension: "json") else {
             throw FamilyAccessError.invalidConfiguration
         }
-        return try decode(Data(contentsOf: url))
+        return try FamilyAccessConfiguration.decode(Data(contentsOf: url))
     }
 
     public static func decode(_ data: Data) throws -> Self {
@@ -51,7 +60,7 @@ public enum FamilyAccessError: Error { case invalidConfiguration }
 /// Independent sources matter: an Apple expiry may never clear a founding
 /// promise, a web subscription or the clinician's separate coverage.
 public enum FamilyPremiumGrant: String, Codable, CaseIterable, Sendable {
-    case founder, freeEra, foundingFamily, apple, stripe, legacySubscription, clinicianCoverage
+    case founder, freeEra, foundingFamily, apple, stripe, legacySubscription, clinicianCoverage, parentLifetime
 }
 
 public struct FamilyEntitlementState: Codable, Equatable, Sendable {

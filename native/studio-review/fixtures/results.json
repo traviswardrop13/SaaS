@@ -1,0 +1,1321 @@
+{
+  "totals": {
+    "projects": 50,
+    "compiled": 43,
+    "passed": 42,
+    "traps": 1,
+    "edits": 40,
+    "final": 50,
+    "scenes": 250,
+    "illustrated": 250,
+    "gameRounds": 174,
+    "bookPaths": 20,
+    "states": 1521,
+    "moves": 4633
+  },
+  "rows": [
+    {
+      "id": "01",
+      "category": "game",
+      "sound": "R",
+      "title": "Nib and the Moon Taco Truck",
+      "first": {
+        "status": "clear",
+        "rounds": 4,
+        "states": 19,
+        "moves": 24
+      },
+      "final": {
+        "status": "clear",
+        "rounds": 4,
+        "states": 19,
+        "moves": 24
+      },
+      "modified": false,
+      "note": "",
+      "scenes": 4,
+      "drawn": 4,
+      "rawBytes": 7244,
+      "rawSHA256": "18fd0eea4219ee32bc6cc6a83a8314705507a3dfca4fa899db00d874dec9bc73",
+      "inputSHA256": "6489bc7f6335f6fd2138ce53b54c26cba6891e6e9c5112f33416c7cd8cd19ce8",
+      "warnings": []
+    },
+    {
+      "id": "02",
+      "category": "game",
+      "sound": "SH",
+      "title": "Crimp and the Bubble Bows",
+      "first": {
+        "status": "clear",
+        "rounds": 4,
+        "states": 20,
+        "moves": 21
+      },
+      "final": {
+        "status": "clear",
+        "rounds": 4,
+        "states": 20,
+        "moves": 21
+      },
+      "modified": false,
+      "note": "",
+      "scenes": 4,
+      "drawn": 4,
+      "rawBytes": 7128,
+      "rawSHA256": "a400182ed5cf06886e52038ec6b491bb9de2782437bfd2db3aa54e5da1346f20",
+      "inputSHA256": "e7b92e2bb63127e4258dece599d36dacd7692579958be9dba2af51c40d011de8",
+      "warnings": []
+    },
+    {
+      "id": "03",
+      "category": "game",
+      "sound": "B",
+      "title": "Bumble Bowl and the Dancing Pin",
+      "first": {
+        "status": "clear",
+        "rounds": 4,
+        "states": 46,
+        "moves": 134
+      },
+      "final": {
+        "status": "clear",
+        "rounds": 4,
+        "states": 46,
+        "moves": 134
+      },
+      "modified": true,
+      "note": "The red lane used to suggest a spin that always missed. It now points to the blue lane.",
+      "scenes": 4,
+      "drawn": 4,
+      "rawBytes": 6541,
+      "rawSHA256": "4e2df6537f1493269ce33545e85cffa2a9a08a1173c6f3912fd3978e2a17c431",
+      "inputSHA256": "599698aae8e7a8e8ecef310f7b0e774f5db3efe86e436e737bf97079f23c796f",
+      "warnings": []
+    },
+    {
+      "id": "04",
+      "category": "game",
+      "sound": "T",
+      "title": "Tangerine at the Peach Pit Skate Park",
+      "first": {
+        "status": "invalid",
+        "reason": "json"
+      },
+      "final": {
+        "status": "clear",
+        "rounds": 6,
+        "states": 37,
+        "moves": 45
+      },
+      "modified": true,
+      "note": "Fixed a missing line break between two swipe rules.",
+      "scenes": 6,
+      "drawn": 6,
+      "rawBytes": 9889,
+      "rawSHA256": "db5b82369423481f2ccfeec83e5c1b22d2ea9b81bc6ff52d2c0dc54830e3e3f7",
+      "inputSHA256": "d353032a9dfc27df6c36f99b43bbe17e226ecb281fbc67eba64fce2726895d2b",
+      "warnings": []
+    },
+    {
+      "id": "05",
+      "category": "game",
+      "sound": "V",
+      "title": "Butterfly Mountain",
+      "first": {
+        "status": "clear",
+        "rounds": 4,
+        "states": 18,
+        "moves": 21
+      },
+      "final": {
+        "status": "clear",
+        "rounds": 4,
+        "states": 18,
+        "moves": 21
+      },
+      "modified": false,
+      "note": "",
+      "scenes": 4,
+      "drawn": 4,
+      "rawBytes": 6696,
+      "rawSHA256": "99aee0bcb9049ff7190d93f67a9ed17e9ff8da2e58f40e36f0614b21f892dd12",
+      "inputSHA256": "8d5219dc6fb23d10417f1593cf2d13894d3c3c03406a55fd90e2fe01e3fa362f",
+      "warnings": []
+    },
+    {
+      "id": "06",
+      "category": "game",
+      "sound": "D",
+      "title": "Which Tooth First, Tumble?",
+      "first": {
+        "status": "clear",
+        "rounds": 4,
+        "states": 22,
+        "moves": 24
+      },
+      "final": {
+        "status": "clear",
+        "rounds": 4,
+        "states": 32,
+        "moves": 44
+      },
+      "modified": true,
+      "note": "The player can now choose any spot first. Each tooth needs a single polish, in any order.",
+      "scenes": 4,
+      "drawn": 4,
+      "rawBytes": 8417,
+      "rawSHA256": "5eebb447fbbd47b0fbc6085c9aee00555af6d68f95d0cdef529c1bd4a100d164",
+      "inputSHA256": "97cbb6ab6ba75857a877207b440088f0e8182f37beadd889552f9fa012200aa3",
+      "warnings": []
+    },
+    {
+      "id": "07",
+      "category": "game",
+      "sound": "S",
+      "title": "Olli and the Bubble Bench",
+      "first": {
+        "status": "clear",
+        "rounds": 4,
+        "states": 38,
+        "moves": 151
+      },
+      "final": {
+        "status": "clear",
+        "rounds": 4,
+        "states": 38,
+        "moves": 151
+      },
+      "modified": true,
+      "note": "Bubble hints now follow the sizes and soap already in play, even after popping and starting over.",
+      "scenes": 4,
+      "drawn": 4,
+      "rawBytes": 6872,
+      "rawSHA256": "0926db42873f34ea15035e657ad6abf6bbd1eaa935f2fe2ef82f6231366f3582",
+      "inputSHA256": "812d38d3558396e1cb4415f7d60315514bbc5951a2df93a8df32e740f3d38a70",
+      "warnings": []
+    },
+    {
+      "id": "08",
+      "category": "game",
+      "sound": "L",
+      "title": "Wink and the Drowsy Fleet",
+      "first": {
+        "status": "clear",
+        "rounds": 4,
+        "states": 17,
+        "moves": 21
+      },
+      "final": {
+        "status": "clear",
+        "rounds": 4,
+        "states": 17,
+        "moves": 21
+      },
+      "modified": false,
+      "note": "",
+      "scenes": 4,
+      "drawn": 4,
+      "rawBytes": 7006,
+      "rawSHA256": "2cdc953762af6721de5a65d6e651f3d2dd4d41ce7043ccd13309e3cc96f99c11",
+      "inputSHA256": "0992ba4f43703093492b5cc9f357cf1217ac4c232970870f645de937979170de",
+      "warnings": []
+    },
+    {
+      "id": "09",
+      "category": "game",
+      "sound": "G",
+      "title": "The Wobble Shop",
+      "first": {
+        "status": "clear",
+        "rounds": 4,
+        "states": 17,
+        "moves": 21
+      },
+      "final": {
+        "status": "clear",
+        "rounds": 4,
+        "states": 17,
+        "moves": 19
+      },
+      "modified": true,
+      "note": "Once the apple is on the scale, dropping it again can no longer turn off the bell.",
+      "scenes": 4,
+      "drawn": 4,
+      "rawBytes": 7013,
+      "rawSHA256": "d8857558f5b1c4b7521840dfc10839ded167bc4219693389504302f459bb1582",
+      "inputSHA256": "7b52389d80b4c990d06a10c4c18254dc6b88992578d53a1ca49f506f301543ea",
+      "warnings": []
+    },
+    {
+      "id": "10",
+      "category": "game",
+      "sound": "K",
+      "title": "Pip and the Hiccup Cups",
+      "first": {
+        "status": "invalid"
+      },
+      "final": {
+        "status": "clear",
+        "rounds": 6,
+        "states": 28,
+        "moves": 40
+      },
+      "modified": true,
+      "note": "Swapped an unsupported reaction for a smiling face.",
+      "scenes": 6,
+      "drawn": 6,
+      "rawBytes": 7993,
+      "rawSHA256": "edd49885b26305eacb495c633a344a66113f96cfb56b5735ef5ce494c00c1c75",
+      "inputSHA256": "515d1d847acce3e0daf513b5dcf5a559013f7a072fc1b7e4db599d5baef0dfff",
+      "warnings": []
+    },
+    {
+      "id": "11",
+      "category": "game",
+      "sound": "F",
+      "title": "Tump and the Toadstool Band",
+      "first": {
+        "status": "clear",
+        "rounds": 4,
+        "states": 16,
+        "moves": 16
+      },
+      "final": {
+        "status": "clear",
+        "rounds": 4,
+        "states": 16,
+        "moves": 16
+      },
+      "modified": true,
+      "note": "Added left and right cues so children can find each mushroom by position as well as color. Made the last beat easier to picture.",
+      "scenes": 4,
+      "drawn": 4,
+      "rawBytes": 5392,
+      "rawSHA256": "1c9df2bf018c71881bccf1d55c4bde67ba44b4cbb727828485471e989630aa66",
+      "inputSHA256": "6cc01653dbd2bf0343313eb4aa66d0635e70a15f089be1077e6b0ef136730c98",
+      "warnings": []
+    },
+    {
+      "id": "12",
+      "category": "game",
+      "sound": "CH",
+      "title": "Pip and the Stretchy Lunch",
+      "first": {
+        "status": "clear",
+        "rounds": 4,
+        "states": 24,
+        "moves": 27
+      },
+      "final": {
+        "status": "clear",
+        "rounds": 4,
+        "states": 24,
+        "moves": 27
+      },
+      "modified": true,
+      "note": "Brought the riverbanks close enough for the cheese to reach both sides and moved the cherry onto the bridge.",
+      "scenes": 4,
+      "drawn": 4,
+      "rawBytes": 6942,
+      "rawSHA256": "b7534ce6014e8b95bdfe6efc102d4b3cc286e6da82a848fc6ef55022f4a27fa3",
+      "inputSHA256": "ea33d6607233c07d43c61f0e8abba9f8c7ceb8b1b1f359daacc71f0dab0b3b4b",
+      "warnings": []
+    },
+    {
+      "id": "13",
+      "category": "game",
+      "sound": "M",
+      "title": "Crumb and the Moon Pockets",
+      "first": {
+        "status": "clear",
+        "rounds": 4,
+        "states": 17,
+        "moves": 19
+      },
+      "final": {
+        "status": "clear",
+        "rounds": 4,
+        "states": 17,
+        "moves": 19
+      },
+      "modified": true,
+      "note": "Made the first move on the return trip clear before asking children to load the sample box.",
+      "scenes": 4,
+      "drawn": 4,
+      "rawBytes": 5540,
+      "rawSHA256": "fb58e7e2dea8cc4fef3707fda16e7b92b164085924fbf170f11e8d539a930236",
+      "inputSHA256": "93683c6e160150f2417b58277aa2ca88525a23bc11e37dcc6b440f1a8b364582",
+      "warnings": []
+    },
+    {
+      "id": "14",
+      "category": "game",
+      "sound": "TH",
+      "title": "Pip and the Pocket Stage",
+      "first": {
+        "status": "invalid"
+      },
+      "final": {
+        "status": "clear",
+        "rounds": 4,
+        "states": 23,
+        "moves": 35
+      },
+      "modified": true,
+      "note": "Reworded the fish finale to fit the text filter. Kept the curtain and lamp directions visible until the fish are ready to swim.",
+      "scenes": 4,
+      "drawn": 4,
+      "rawBytes": 6471,
+      "rawSHA256": "4c8dc815d0d63fa5596e299f4da474f010f11f14f5bf7e535c087d1b7ad849e5",
+      "inputSHA256": "47bfc094f082ca1a5ef7071128038cff4c3ed9c4bd0e8d033a3905a9311cb2a1",
+      "warnings": []
+    },
+    {
+      "id": "15",
+      "category": "game",
+      "sound": "N",
+      "title": "Pip and the Very Picky Birds",
+      "first": {
+        "status": "clear",
+        "rounds": 4,
+        "states": 16,
+        "moves": 22
+      },
+      "final": {
+        "status": "clear",
+        "rounds": 4,
+        "states": 16,
+        "moves": 22
+      },
+      "modified": true,
+      "note": "Kept the bird in view even if a child tries the same decoration many times.",
+      "scenes": 4,
+      "drawn": 4,
+      "rawBytes": 7281,
+      "rawSHA256": "d53421f440f7fdf6063677634030f21bc27c3f4782827879ced2e4d2d0a27d96",
+      "inputSHA256": "5fde75421301530fb47fdcc415eb933e459d50c7a379507837ea8a84e7b231a2",
+      "warnings": []
+    },
+    {
+      "id": "16",
+      "category": "game",
+      "sound": "P",
+      "title": "The Little Rolling Pizza Shop",
+      "first": {
+        "status": "trapped",
+        "round": 5,
+        "path": [
+          {
+            "type": "drop",
+            "id": "box",
+            "target": "puff"
+          },
+          {
+            "type": "drop",
+            "id": "puff",
+            "target": "patch"
+          },
+          {
+            "type": "drop",
+            "id": "box",
+            "target": "puff"
+          }
+        ]
+      },
+      "final": {
+        "status": "clear",
+        "rounds": 6,
+        "states": 24,
+        "moves": 26
+      },
+      "modified": true,
+      "note": "Stopped a second pizza pickup from resetting the delivery route. Made the dough visible in the pan and left a pizza box at each delivery stop.",
+      "scenes": 6,
+      "drawn": 6,
+      "rawBytes": 7708,
+      "rawSHA256": "8c41805121a1a225652ebb62c1c15f018d6e1de2c76e0199f24c7cae50d6c485",
+      "inputSHA256": "45423a52cb21201ee248830596df05239da35f5062fcb090f2ae0bd4f2e7797d",
+      "warnings": []
+    },
+    {
+      "id": "17",
+      "category": "game",
+      "sound": "Z",
+      "title": "Zuzu and the Zigzag Salon",
+      "first": {
+        "status": "invalid"
+      },
+      "final": {
+        "status": "clear",
+        "rounds": 4,
+        "states": 26,
+        "moves": 88
+      },
+      "modified": true,
+      "note": "Named the on-screen lens by its color so the prompt refers to the drawing. Made the brushed stripe settle on Zuzu’s forehead and distinguished the lens from the blue hair choice.",
+      "scenes": 4,
+      "drawn": 4,
+      "rawBytes": 8168,
+      "rawSHA256": "e1605e0185f8662250d8124e5feea7fc7fbf6cd4c71e6b3fc8bc64410a8b412f",
+      "inputSHA256": "ab62fce5ecbe23770ae501b0c693119e0466d50cc1d4c189fef4aebed9b3ef33",
+      "warnings": []
+    },
+    {
+      "id": "18",
+      "category": "game",
+      "sound": "J",
+      "title": "Bubble Bend Crossing",
+      "first": {
+        "status": "clear",
+        "rounds": 4,
+        "states": 21,
+        "moves": 38
+      },
+      "final": {
+        "status": "clear",
+        "rounds": 4,
+        "states": 21,
+        "moves": 38
+      },
+      "modified": true,
+      "note": "Updated the directions after early taps so children know when to move a log, turn off the bubbles or cross.",
+      "scenes": 4,
+      "drawn": 4,
+      "rawBytes": 5200,
+      "rawSHA256": "36842bbd880bab9007aee7a5b66828a55cfb3c2deeb7a70e5029792624b124f3",
+      "inputSHA256": "99ac1f6b4234b8f2c413ecb587a7559c0c046e235c7f65ba7095da223a9a67ee",
+      "warnings": []
+    },
+    {
+      "id": "19",
+      "category": "game",
+      "sound": "R",
+      "title": "Blink and the Pocket Remote",
+      "first": {
+        "status": "clear",
+        "rounds": 4,
+        "states": 24,
+        "moves": 61
+      },
+      "final": {
+        "status": "clear",
+        "rounds": 4,
+        "states": 24,
+        "moves": 61
+      },
+      "modified": true,
+      "note": "Aligned the blue step with the ring, kept the undo arrow visible and clarified how many steps remain.",
+      "scenes": 4,
+      "drawn": 4,
+      "rawBytes": 7366,
+      "rawSHA256": "d33f34a5279cd7e32d9e23e74cf089a797b90dee7ffbd429ba1b069e7ea060e1",
+      "inputSHA256": "91cb04ff3bf16b8b0296403b115bcd4001e19f56a6e239cebd6eb7f9b1bcb018",
+      "warnings": []
+    },
+    {
+      "id": "20",
+      "category": "game",
+      "sound": "SH",
+      "title": "Minnow the Shark and the Bubble Hat",
+      "first": {
+        "status": "clear",
+        "rounds": 6,
+        "states": 29,
+        "moves": 36
+      },
+      "final": {
+        "status": "clear",
+        "rounds": 6,
+        "states": 29,
+        "moves": 34
+      },
+      "modified": true,
+      "note": "Stopped the green rock from pointing children to a purple rock that had already disappeared.",
+      "scenes": 6,
+      "drawn": 6,
+      "rawBytes": 8418,
+      "rawSHA256": "27adae1100283b60b339c77f4521758baa72db76977e38cedb68f6e2f8189502",
+      "inputSHA256": "2a3c515f89b16d8478ee6b9a00b9baec1e53446d6d2439219d273b89c806c1f6",
+      "warnings": []
+    },
+    {
+      "id": "21",
+      "category": "game",
+      "sound": "S",
+      "title": "Snowball Golf on Planet Puff",
+      "first": {
+        "status": "clear",
+        "rounds": 4,
+        "states": 32,
+        "moves": 132
+      },
+      "final": {
+        "status": "clear",
+        "rounds": 4,
+        "states": 32,
+        "moves": 124
+      },
+      "modified": true,
+      "note": "Clear the arrow and power colors after a miss. On the first hole, tap the ball to return it before aiming again.",
+      "scenes": 4,
+      "drawn": 4,
+      "rawBytes": 8846,
+      "rawSHA256": "e407487f077245ee16b795d0bfedd6bc18ed6a6e7b50c38c8cbf48c16cfeaac8",
+      "inputSHA256": "70874a39c3f336f5d05895a496850fd8779948a5aefb9023d216fa1a5a48044a",
+      "warnings": []
+    },
+    {
+      "id": "22",
+      "category": "game",
+      "sound": "K",
+      "title": "Button at Twinkle Bend",
+      "first": {
+        "status": "clear",
+        "rounds": 4,
+        "states": 17,
+        "moves": 17
+      },
+      "final": {
+        "status": "clear",
+        "rounds": 4,
+        "states": 17,
+        "moves": 17
+      },
+      "modified": true,
+      "note": "Name the lightning bolt and the left star so the clues work when movement is off.",
+      "scenes": 4,
+      "drawn": 4,
+      "rawBytes": 6239,
+      "rawSHA256": "1b67c76159bffa2810a89524992027a453d48ce46f13756b7bf40acad40ead48",
+      "inputSHA256": "8ef70031ff27944a3cc71612d78744ae1747330c05a0a9115a2d52cd84140be4",
+      "warnings": []
+    },
+    {
+      "id": "23",
+      "category": "game",
+      "sound": "L",
+      "title": "Tassel and the Last Train",
+      "first": {
+        "status": "clear",
+        "rounds": 6,
+        "states": 26,
+        "moves": 37
+      },
+      "final": {
+        "status": "clear",
+        "rounds": 6,
+        "states": 25,
+        "moves": 36
+      },
+      "modified": true,
+      "note": "Ask for a clue without promising narration and let players deliver the leaf bag directly to the rabbit.",
+      "scenes": 6,
+      "drawn": 6,
+      "rawBytes": 9266,
+      "rawSHA256": "85c6ffab481f2d6981b9b977086d928660b3c87b733ebe3afa2a1e3da1807d7d",
+      "inputSHA256": "8cc6ed43a1c138f3722a0ae39872f0769c6fa4503b8ff28c40f9bad16deb82cb",
+      "warnings": []
+    },
+    {
+      "id": "24",
+      "category": "game",
+      "sound": "B",
+      "title": "Pip Builds a Light on the Water",
+      "first": {
+        "status": "clear",
+        "rounds": 4,
+        "states": 21,
+        "moves": 21
+      },
+      "final": {
+        "status": "clear",
+        "rounds": 4,
+        "states": 21,
+        "moves": 21
+      },
+      "modified": true,
+      "note": "Point out the red ball on the dark hook and introduce Pip as the yellow crane.",
+      "scenes": 4,
+      "drawn": 4,
+      "rawBytes": 6984,
+      "rawSHA256": "49bfdfed04a0116c25e626847bd1bbe3af2ff8c49c6fda5bc589153ec5086159",
+      "inputSHA256": "46df2b1c7a58844340d5704fe8d3371a820164c08d935dcbb5dfa33bc523548d",
+      "warnings": []
+    },
+    {
+      "id": "25",
+      "category": "game",
+      "sound": "G",
+      "title": "The Turnip Guitar",
+      "first": {
+        "status": "clear",
+        "rounds": 4,
+        "states": 16,
+        "moves": 19
+      },
+      "final": {
+        "status": "clear",
+        "rounds": 4,
+        "states": 16,
+        "moves": 20
+      },
+      "modified": true,
+      "note": "Tell the player which string to fit first if they try the blue square.",
+      "scenes": 4,
+      "drawn": 4,
+      "rawBytes": 5690,
+      "rawSHA256": "ae4563de86e0598e14f78a30044e20be90fd103532aead95600004db775a8ee4",
+      "inputSHA256": "45fd9398bc452f48aef024aea909f209e4d782d9fa852a1aa98332aea4f0516f",
+      "warnings": []
+    },
+    {
+      "id": "26",
+      "category": "game",
+      "sound": "F",
+      "title": "Socks at Pogo Pond",
+      "first": {
+        "status": "clear",
+        "rounds": 4,
+        "states": 19,
+        "moves": 36
+      },
+      "final": {
+        "status": "clear",
+        "rounds": 4,
+        "states": 19,
+        "moves": 36
+      },
+      "modified": true,
+      "note": "Draw three shiny soap bubbles so the rinse instruction points to a visible target.",
+      "scenes": 4,
+      "drawn": 4,
+      "rawBytes": 5757,
+      "rawSHA256": "23c1a57be70e57897d9a3ea7c39277333f7f66a6b2ae527b21fdc6c984760795",
+      "inputSHA256": "56127619b272296fc391e819eaddbdae4a2d631e68e821a0dec3e31098fbaafa",
+      "warnings": []
+    },
+    {
+      "id": "27",
+      "category": "game",
+      "sound": "CH",
+      "title": "Pogo Plays Peekaboo",
+      "first": {
+        "status": "clear",
+        "rounds": 4,
+        "states": 15,
+        "moves": 27
+      },
+      "final": {
+        "status": "clear",
+        "rounds": 4,
+        "states": 15,
+        "moves": 26
+      },
+      "modified": true,
+      "note": "Give a hint for each wrong color and keep the butterfly and cloud directions in place after each match.",
+      "scenes": 4,
+      "drawn": 4,
+      "rawBytes": 7325,
+      "rawSHA256": "b8b687245e82cd370993c50bcdde9243f7ede78649c0c03f9eff2cd4103d321b",
+      "inputSHA256": "d115d30d998e835020ac6cad6d7ec93d38fede53f866d235deddc11eac523a94",
+      "warnings": []
+    },
+    {
+      "id": "28",
+      "category": "game",
+      "sound": "D",
+      "title": "Dot and the Rolling Ruby",
+      "first": {
+        "status": "clear",
+        "rounds": 4,
+        "states": 17,
+        "moves": 19
+      },
+      "final": {
+        "status": "clear",
+        "rounds": 4,
+        "states": 17,
+        "moves": 19
+      },
+      "modified": true,
+      "note": "Show the last muddy print by the purple door and a red glint where the teddy sat.",
+      "scenes": 4,
+      "drawn": 4,
+      "rawBytes": 6148,
+      "rawSHA256": "32c51f7cfc59c2e739e2b73e184eee9e5cfc1fb66c524d2239868453cc6c388f",
+      "inputSHA256": "d82e46a0931815fd3939c632c4cbbb1419d1d990029070f3455cbd4badfd857b",
+      "warnings": []
+    },
+    {
+      "id": "29",
+      "category": "game",
+      "sound": "M",
+      "title": "Pico Rolls to the Bell",
+      "first": {
+        "status": "clear",
+        "rounds": 4,
+        "states": 35,
+        "moves": 108
+      },
+      "final": {
+        "status": "clear",
+        "rounds": 4,
+        "states": 35,
+        "moves": 108
+      },
+      "modified": true,
+      "note": "Distinguish the purple gate from the spoon in the undo bowl.",
+      "scenes": 4,
+      "drawn": 4,
+      "rawBytes": 7022,
+      "rawSHA256": "e7cb8753c73ee5140c585780de0e1cf5e60bb6dd37c92355f07fe322bc889b30",
+      "inputSHA256": "171de685e0411f96f5f530f6496b58a63a0356b321188d143cbfd58782812686",
+      "warnings": []
+    },
+    {
+      "id": "30",
+      "category": "game",
+      "sound": "V",
+      "title": "Chilly Wheels and the Wobble Specials",
+      "first": {
+        "status": "clear",
+        "rounds": 6,
+        "states": 25,
+        "moves": 45
+      },
+      "final": {
+        "status": "clear",
+        "rounds": 6,
+        "states": 25,
+        "moves": 47
+      },
+      "modified": true,
+      "note": "Keep the cone and scoop hints in order, even when a player picks the wrong flavor partway through a double.",
+      "scenes": 6,
+      "drawn": 6,
+      "rawBytes": 9629,
+      "rawSHA256": "00482bc3f4d421c06825e2a3caf5fb2805240d7ae08158f29a7e58139ed3af26",
+      "inputSHA256": "00ff0fbb7b60978f6cd78a1e76603e1f1e1c21ff29391f9759964df967d1ea8e",
+      "warnings": []
+    },
+    {
+      "id": "31",
+      "category": "book",
+      "sound": "K",
+      "title": "One Bed at the Puff Hotel",
+      "first": {
+        "status": "clear",
+        "rounds": 0,
+        "states": 0,
+        "moves": 0
+      },
+      "final": {
+        "status": "clear",
+        "rounds": 0,
+        "states": 0,
+        "moves": 0
+      },
+      "modified": true,
+      "note": "Explained where Dot finds a bed in the second ending.",
+      "scenes": 6,
+      "drawn": 6,
+      "rawBytes": 6073,
+      "rawSHA256": "42db3f3c4412b0d80c088dd5f5b330edf66bf2f7ac57ee93592ffa8bc9b0de39",
+      "inputSHA256": "efced5f6567080c22ababad1ea4c42c9259ae9a294692bf51d925010df676fb6",
+      "warnings": []
+    },
+    {
+      "id": "32",
+      "category": "book",
+      "sound": "TH",
+      "title": "Dim and the Dandelion Cup",
+      "first": {
+        "status": "clear",
+        "rounds": 0,
+        "states": 0,
+        "moves": 0
+      },
+      "final": {
+        "status": "clear",
+        "rounds": 0,
+        "states": 0,
+        "moves": 0
+      },
+      "modified": true,
+      "note": "Introduced Dim as a thimble before the parade.",
+      "scenes": 10,
+      "drawn": 10,
+      "rawBytes": 9993,
+      "rawSHA256": "8497b7b3cd16475658ac8f730378b818b1b3dff6c585f460f3796f07fa15c933",
+      "inputSHA256": "ab84c786adb136b70db88b9a3dc641a433e67b45c1d6dce430a2bc31d217c623",
+      "warnings": []
+    },
+    {
+      "id": "33",
+      "category": "book",
+      "sound": "B",
+      "title": "Muff and the Banana Bus",
+      "first": {
+        "status": "clear",
+        "rounds": 0,
+        "states": 0,
+        "moves": 0
+      },
+      "final": {
+        "status": "clear",
+        "rounds": 0,
+        "states": 0,
+        "moves": 0
+      },
+      "modified": false,
+      "note": "",
+      "scenes": 6,
+      "drawn": 6,
+      "rawBytes": 6083,
+      "rawSHA256": "b0f2dc54cb2eab2ad9890d25489909c7446ae960bbd1965b89d97ae75e25c14a",
+      "inputSHA256": "a701ba964e2b2d4fd6795cab0ebc41807b3c994b14e7e52c93e0ac740668fada",
+      "warnings": []
+    },
+    {
+      "id": "34",
+      "category": "book",
+      "sound": "J",
+      "title": "Captain Squish and the Flying Picnic",
+      "first": {
+        "status": "clear",
+        "rounds": 0,
+        "states": 0,
+        "moves": 0
+      },
+      "final": {
+        "status": "clear",
+        "rounds": 0,
+        "states": 0,
+        "moves": 0
+      },
+      "modified": true,
+      "note": "Introduced the pilot as a jar and the driver as a friend.",
+      "scenes": 6,
+      "drawn": 6,
+      "rawBytes": 5461,
+      "rawSHA256": "528af987fc541617f222cc77eb6b6b592071d8c5c1edb1cc40535ca218df5185",
+      "inputSHA256": "d1d6479d803f51d74ab825fddc6cb932633c7d5a1cf6448824fd5d8b7c75774a",
+      "warnings": []
+    },
+    {
+      "id": "35",
+      "category": "book",
+      "sound": "SH",
+      "title": "A Very Big Shoe for Nib",
+      "first": {
+        "status": "clear",
+        "rounds": 0,
+        "states": 0,
+        "moves": 0
+      },
+      "final": {
+        "status": "clear",
+        "rounds": 0,
+        "states": 0,
+        "moves": 0
+      },
+      "modified": true,
+      "note": "Brought the joke about the shoe back to both endings.",
+      "scenes": 10,
+      "drawn": 10,
+      "rawBytes": 9625,
+      "rawSHA256": "5caad26b05a2e672b34954ca52ceb48aed527baefe1a2969e55be3939f16ffcf",
+      "inputSHA256": "9ac2e1e44609d88aa2c502ed09e55cae5f799a1037e5d5dff540f24207f02b09",
+      "warnings": []
+    },
+    {
+      "id": "36",
+      "category": "book",
+      "sound": "P",
+      "title": "A Pizza as Big as a Sheet",
+      "first": {
+        "status": "clear",
+        "rounds": 0,
+        "states": 0,
+        "moves": 0
+      },
+      "final": {
+        "status": "clear",
+        "rounds": 0,
+        "states": 0,
+        "moves": 0
+      },
+      "modified": false,
+      "note": "",
+      "scenes": 6,
+      "drawn": 6,
+      "rawBytes": 7119,
+      "rawSHA256": "68559bcb91a443e50289a1e108dd211ccef69280b510496d0fa102d8cb5c90d2",
+      "inputSHA256": "63a0f35187f90aebf50c122aad7f97c1087c4b55e18bb7fee690126116fd960d",
+      "warnings": []
+    },
+    {
+      "id": "37",
+      "category": "book",
+      "sound": "Z",
+      "title": "Zip a Blanket for Dot",
+      "first": {
+        "status": "clear",
+        "rounds": 0,
+        "states": 0,
+        "moves": 0
+      },
+      "final": {
+        "status": "clear",
+        "rounds": 0,
+        "states": 0,
+        "moves": 0
+      },
+      "modified": true,
+      "note": "Showed how the friends close the sky in the second ending.",
+      "scenes": 6,
+      "drawn": 6,
+      "rawBytes": 6327,
+      "rawSHA256": "d79025942db4068229d6b1983f4ac9dfee2e872a02505c2d18dc9b3554049074",
+      "inputSHA256": "00fc6a250b68025738befd0d00204aabebe232ac5e8799744f71ffb36f5f568f",
+      "warnings": []
+    },
+    {
+      "id": "38",
+      "category": "book",
+      "sound": "R",
+      "title": "Two Ears and a Little Antenna",
+      "first": {
+        "status": "clear",
+        "rounds": 0,
+        "states": 0,
+        "moves": 0
+      },
+      "final": {
+        "status": "clear",
+        "rounds": 0,
+        "states": 0,
+        "moves": 0
+      },
+      "modified": false,
+      "note": "",
+      "scenes": 10,
+      "drawn": 10,
+      "rawBytes": 9479,
+      "rawSHA256": "a35a7918071178b3eabf395dbf3e908ecbd1da4ce418f3087a167ddc8308f9df",
+      "inputSHA256": "092f06279348cf0cc9fa46b118b5602ac687f345e1e66f9ac3ca58fd02d9341f",
+      "warnings": []
+    },
+    {
+      "id": "39",
+      "category": "book",
+      "sound": "N",
+      "title": "Pip Falls Up",
+      "first": {
+        "status": "clear",
+        "rounds": 0,
+        "states": 0,
+        "moves": 0
+      },
+      "final": {
+        "status": "clear",
+        "rounds": 0,
+        "states": 0,
+        "moves": 0
+      },
+      "modified": false,
+      "note": "",
+      "scenes": 6,
+      "drawn": 6,
+      "rawBytes": 6312,
+      "rawSHA256": "6cf26a06eed54dc4c7ccb72e010af847a3085e80cfa488aefd524e438db9ed1e",
+      "inputSHA256": "4e2690cd908373f1271541be1c1c1036e3cc6b5c839521b84fcd148663fe5c68",
+      "warnings": []
+    },
+    {
+      "id": "40",
+      "category": "book",
+      "sound": "L",
+      "title": "A Bottle of Five More Minutes",
+      "first": {
+        "status": "invalid"
+      },
+      "final": {
+        "status": "clear",
+        "rounds": 0,
+        "states": 0,
+        "moves": 0
+      },
+      "modified": true,
+      "note": "Fixed two drawing coordinates that used spelled-out numbers. Clarified the rabbit’s last trick.",
+      "scenes": 10,
+      "drawn": 10,
+      "rawBytes": 9404,
+      "rawSHA256": "5c799ecf1c4235c45ee162107a68fbf17356fd5c59125674749bdf1934c81797",
+      "inputSHA256": "dd9ffee2480e075812b4bbe9aba8107772035995c3e4e8c39d03340909c6ca12",
+      "warnings": []
+    },
+    {
+      "id": "41",
+      "category": "coloring",
+      "sound": "S",
+      "title": "Little Houses on Monster Lane",
+      "first": {
+        "status": "invalid"
+      },
+      "final": {
+        "status": "clear",
+        "rounds": 4,
+        "states": 162,
+        "moves": 729
+      },
+      "modified": true,
+      "note": "Changed the placeholder behind the hand-drawn door to a supported symbol. Kept the light switch hint visible after an early tap on the bulb.",
+      "scenes": 4,
+      "drawn": 4,
+      "rawBytes": 8020,
+      "rawSHA256": "951ad55fce64a8d6ceca57e06fa0efd635ac9eed2279cc202a398cd9eb3a4535",
+      "inputSHA256": "188dd3580a3051c302dd8cc30f7650785a9e48a0ac2eb096bd97dbb232b7b50c",
+      "warnings": [
+        "same-gameplay",
+        "truncated"
+      ]
+    },
+    {
+      "id": "42",
+      "category": "coloring",
+      "sound": "M",
+      "title": "Bounce Works on the Moon",
+      "first": {
+        "status": "clear",
+        "rounds": 4,
+        "states": 15,
+        "moves": 24
+      },
+      "final": {
+        "status": "clear",
+        "rounds": 4,
+        "states": 15,
+        "moves": 24
+      },
+      "modified": false,
+      "note": "",
+      "scenes": 4,
+      "drawn": 4,
+      "rawBytes": 6294,
+      "rawSHA256": "52f626d7db19d6954985d685cfe17a17973e9545863c63f618bfccf0c915d809",
+      "inputSHA256": "4bbe21907bbc046fce235e324b9535c5bd61607d399f72d09f741c991ec1cd58",
+      "warnings": []
+    },
+    {
+      "id": "43",
+      "category": "coloring",
+      "sound": "G",
+      "title": "Pipkin and the Polka Dot Pottery",
+      "first": {
+        "status": "clear",
+        "rounds": 4,
+        "states": 16,
+        "moves": 29
+      },
+      "final": {
+        "status": "clear",
+        "rounds": 4,
+        "states": 16,
+        "moves": 29
+      },
+      "modified": false,
+      "note": "",
+      "scenes": 4,
+      "drawn": 4,
+      "rawBytes": 6305,
+      "rawSHA256": "294806ff790bd5316ba9f23a94a6cd38c22bff8aefd1ec9c602c43f02f43d928",
+      "inputSHA256": "f5d619a4854ea86a6ae365a52312a984a603efe13718fb7d74dd4457abf0e6bf",
+      "warnings": []
+    },
+    {
+      "id": "44",
+      "category": "coloring",
+      "sound": "CH",
+      "title": "The Wobble Wear Contest",
+      "first": {
+        "status": "clear",
+        "rounds": 4,
+        "states": 21,
+        "moves": 38
+      },
+      "final": {
+        "status": "clear",
+        "rounds": 4,
+        "states": 21,
+        "moves": 35
+      },
+      "modified": true,
+      "note": "Kept the dance directions in place when a child taps the hat or a paint dot again.",
+      "scenes": 4,
+      "drawn": 4,
+      "rawBytes": 6635,
+      "rawSHA256": "61dd34485af3ac384721a5c19734ac07ed52c20e660c02a34d14fd6a050b3e5f",
+      "inputSHA256": "50a6803e841e0b4b15614545f57c4b463941fd137a15c95b50153a7b8559de90",
+      "warnings": []
+    },
+    {
+      "id": "45",
+      "category": "coloring",
+      "sound": "F",
+      "title": "The Parade at Tickle Reef",
+      "first": {
+        "status": "invalid"
+      },
+      "final": {
+        "status": "clear",
+        "rounds": 4,
+        "states": 162,
+        "moves": 729
+      },
+      "modified": true,
+      "note": "Reworded the line introducing Fig to keep the existing privacy filter intact. Separated the spots from the stripes and kept the swim directions visible after a change.",
+      "scenes": 4,
+      "drawn": 4,
+      "rawBytes": 8265,
+      "rawSHA256": "ff60c41696ff70fea6242d6eb144fa7c22d587c6bbda5d266be3ddb5c970e31d",
+      "inputSHA256": "1f0e949c05bd2f4f1854514d47c40892013f5a2dda0f9a19e929e4167f38a725",
+      "warnings": [
+        "same-gameplay",
+        "truncated"
+      ]
+    },
+    {
+      "id": "46",
+      "category": "coloring",
+      "sound": "D",
+      "title": "Sugar Rings in Space",
+      "first": {
+        "status": "clear",
+        "rounds": 4,
+        "states": 21,
+        "moves": 39
+      },
+      "final": {
+        "status": "clear",
+        "rounds": 4,
+        "states": 21,
+        "moves": 39
+      },
+      "modified": true,
+      "note": "Matched the second round’s picture to the duck in the directions.",
+      "scenes": 4,
+      "drawn": 4,
+      "rawBytes": 7160,
+      "rawSHA256": "b413295b0b68f69eb10f8365fcd4083bcb0ac59865af698ac5c6930ee3ae2631",
+      "inputSHA256": "d239bac8dc022401879ebba65238fb53207a2602c207e1bfe7b65be62070c339",
+      "warnings": []
+    },
+    {
+      "id": "47",
+      "category": "coloring",
+      "sound": "T",
+      "title": "Pip Stripe and the Kite Cart",
+      "first": {
+        "status": "clear",
+        "rounds": 4,
+        "states": 17,
+        "moves": 36
+      },
+      "final": {
+        "status": "clear",
+        "rounds": 4,
+        "states": 18,
+        "moves": 34
+      },
+      "modified": true,
+      "note": "Kept the two kite bows apart after repeated swaps and attached the chosen bow for launch. Kept the bow attached in flight and stopped later color taps from giving the wrong directions.",
+      "scenes": 4,
+      "drawn": 4,
+      "rawBytes": 6559,
+      "rawSHA256": "00dfaa3040f9c02e067a4c0b705825b052bc245ada9a921c4c2d30e3aaf66730",
+      "inputSHA256": "516dc5fab5c17c747285d75da6d7a661dc9c13aab7f475c38f0511c4d39ec81e",
+      "warnings": []
+    },
+    {
+      "id": "48",
+      "category": "coloring",
+      "sound": "V",
+      "title": "Petal Lane Opens Up",
+      "first": {
+        "status": "clear",
+        "rounds": 4,
+        "states": 26,
+        "moves": 43
+      },
+      "final": {
+        "status": "clear",
+        "rounds": 4,
+        "states": 26,
+        "moves": 43
+      },
+      "modified": true,
+      "note": "Kept both flowers the child chose in the vase. Only the selected buds bloom, and the purple lily stays purple.",
+      "scenes": 4,
+      "drawn": 4,
+      "rawBytes": 7413,
+      "rawSHA256": "d32249f240cde1156c6281d2356e6927320f453465956d9467d4015ea7f9189c",
+      "inputSHA256": "e1fd22fa80f32a48efaf9f75aeff12bfb3da4ee9a60a8c705d98bf8e50278f5f",
+      "warnings": []
+    },
+    {
+      "id": "49",
+      "category": "coloring",
+      "sound": "J",
+      "title": "Wobble in a Spoon",
+      "first": {
+        "status": "clear",
+        "rounds": 4,
+        "states": 18,
+        "moves": 32
+      },
+      "final": {
+        "status": "clear",
+        "rounds": 4,
+        "states": 18,
+        "moves": 32
+      },
+      "modified": true,
+      "note": "Matched the curly toes in the story to the painting directions.",
+      "scenes": 4,
+      "drawn": 4,
+      "rawBytes": 6584,
+      "rawSHA256": "0011f5ba434ca450cdbb3f9cd5447b617c20d1245a7b65d744b2621870c48a74",
+      "inputSHA256": "7feb6d9e3b0dd499bacf1e455c928190d25d9ee9b71f898af6ad3fef0a666aae",
+      "warnings": []
+    },
+    {
+      "id": "50",
+      "category": "coloring",
+      "sound": "P",
+      "title": "Pogo Makes a Pair",
+      "first": {
+        "status": "clear",
+        "rounds": 6,
+        "states": 348,
+        "moves": 1599
+      },
+      "final": {
+        "status": "clear",
+        "rounds": 6,
+        "states": 348,
+        "moves": 1599
+      },
+      "modified": true,
+      "note": "Added outlines so laces and soles stay visible even when the child picks the same color for the whole shoe.",
+      "scenes": 6,
+      "drawn": 6,
+      "rawBytes": 11060,
+      "rawSHA256": "a326eb70f0ab2fa8ec8b3ca0838fcf9ecea803ae36580d7de3d7845805a70cab",
+      "inputSHA256": "9c73f5b6fa6c946ae1bc7997338a3b0d0cc4c838ffb3e53bea8ddbd9335ffe22",
+      "warnings": [
+        "truncated"
+      ]
+    }
+  ]
+}

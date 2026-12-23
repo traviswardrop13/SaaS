@@ -1,0 +1,7 @@
+.build/
+.swiftpm/
+xcuserdata/
+DerivedData/
+Review/Build/
+__pycache__/
+*.pyc

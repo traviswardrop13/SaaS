@@ -134,23 +134,26 @@ enum NativeSetupMicrophonePermission {
                         }
                         Button("Not now") { controller.notNow() }
                             .frame(minHeight: 44).accessibilityIdentifier("setup-microphone-no")
-                            .disabled(controller.settling)
                     }
                 }
                 .multilineTextAlignment(.center).frame(maxWidth: 500)
                 .frame(maxWidth: .infinity).padding(24)
             }
-            Button(controller.phase == .handoff || controller.phase == .finished ? "Let’s play!" : "Turn on Echo’s ears") {
+            Button {
                 if controller.phase == .handoff { controller.play() } else { controller.allowMicrophone() }
+            } label: {
+                Text(controller.phase == .handoff || controller.phase == .finished ? "Let’s play!" : "Turn on Echo’s ears")
+                    .font(.system(.headline, design: .rounded).weight(.bold))
+                    .frame(maxWidth: .infinity, minHeight: 54)
+                    .modifier(EchoAction())
             }
-            .font(.system(.headline, design: .rounded).weight(.bold))
-            .frame(maxWidth: .infinity, minHeight: 54)
-            .background(SonaPalette.teal, in: Capsule()).foregroundStyle(.white)
-            .disabled(controller.settling || [.requesting, .finished, .cancelled].contains(controller.phase))
+            .buttonStyle(.plain)
+            .disabled([.requesting, .finished, .cancelled].contains(controller.phase))
             .accessibilityIdentifier(controller.phase == .handoff || controller.phase == .finished ? "setup-handoff-play" : "setup-microphone-yes")
             .padding(24)
         }
         .background(SonaPalette.paper.ignoresSafeArea()).foregroundStyle(SonaPalette.ink)
+        .allowsHitTesting(!controller.settling)
         .interactiveDismissDisabled()
         .onAppear { controller.begin() }
         .onChange(of: scenePhase) { if $0 != .active { controller.background() } }

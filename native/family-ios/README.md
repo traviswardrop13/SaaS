@@ -1,43 +1,73 @@
-# Sona native family rebuild
+# Sona Family for iOS
 
-Open `SonaNativePreview.xcodeproj` in Xcode, select **SonaNativePreview** and an iPhone Simulator, and press Run. The preview uses a separate bundle ID and builds with the current app’s iOS 15 minimum. The rebuild is on `codex/sona-swift-rebuild`. [Design changes for review](DESIGN-CHANGES.md)
+This project contains the Swift family app for iPhone and iPad, Sona Studio, and a separate Mac workshop. The daily arcade is local to each player on a device.
 
-The first screen offers both regular setup and **I have a login from my speech therapist**. The local build uses the existing family-login, clinician coverage, consent enrollment, and family-password endpoints on `app.speaksona.com`. A verified covered household goes directly to its games and books after making the sharing choice. An unconfirmed or uncovered connection does not confer Premium.
+## Try it in Debug
 
-Regular setup follows the current welcome, nickname and optional age, silent game previews, Rachel, interests, therapy, sounds, goal where eligible, optional parent email, and the build and ready screens. The age bands **2–4 / 5–6 / 7+** save **4 / 6 / 8**. The completed draft saves once. The current access and trial rules select the reminder, storefront and first-game screens. If a family reaches the guided Fruit Slice turn, the existing retry and step-down rules apply. The fictional review roster is available with the explicit `--demo-roster` launch argument.
+Open `SonaNativePreview.xcodeproj` and run the SonaNativePreview scheme on an iPhone simulator. Use a fictional age-seven profile with R selected.
 
-The SwiftUI and SpriteKit preview includes Home, 25 released Arcade titles, 55 books with 554 original pages, 24 illustrated adventure stories, 14 separate story-game boards, guided practice, Players, Progress, the Buddy Shop, and Trophy Road. Grown-ups also includes support, removal of an inactive player, and backup codes and files with Undo. The four parked Arcade games stay hidden under the current release rules. Book and story captions come from the current app. The build includes the original book, adventure and game artwork for local use. The games use the existing unlocks, selected difficulty and personal-best rules.
+1. In setup, pick a sound. Check the optional Fruit Slice preview against the selected sound. Try slow motion, return to normal speed and skip the demo on a second visit. The preview never asks to listen or credits a rep. Confirm the game, book and optional routine match the plan.
+2. Under **Games**, choose Flappy Glide, Sound Sprint, Piano Tiles, Fruit Slice, Rise Up or Dino Dig. Only eligible games appear. The other built-in IDs remain decodable for existing data. Found Adventures and family-made activities stay separate.
+3. Give four distinct accepted reps and pause. Resume and give a fifth. The first move starts the run and spends a ranked try. In the five moving games, a new rep slows play before it gradually recovers. Keep moving to avoid losing hearts. In Dino Dig it widens the brush. Finish all eight discoveries.
+4. Play again, charge and finish another run. A third run is practice. Open the streak card. The board sums the higher rep count of the two ranked attempts in each game, including five reps per charge. Tries reset at local midnight. Book reps and further practice still count toward the streak. To compare two fictional players, enable **Family leaderboard settings** on each profile behind the adult check. Each must have a ranked attempt today. Otherwise the board shows personal best days.
+5. Open **Grown-ups → Sona Studio → From scratch → More ways to create → Offline builder**. Try “Make a dinosaur race in space,” then “Make round two a swipe.” Review the result, save it, and return to Games to see the child's shelf. See the [creator guide](STUDIO-WORLDS.md) and [Imagine walkthrough](Review/IMAGINE.md).
 
-Home opens with **Pick a game**, followed by **Books** and **Practice**. The optional adventure sits below these choices and follows the saved calendar without showing a day number on Home. It shows **Keep going** for a story already started and disables the card after completion. Save or copy a local backup under **Moving phones**. Progress shows weekly practice, days practiced and practice steps by sound, with game and book rep totals kept separate. Saved game records remain in the family ledger; Progress has no separate game-records panel. The Buddy Shop offers **Oops? Give it back** for the canonical ten seconds after a confirmed coin purchase; one successful refund removes the item and restores the coins.
+## Try Daily Adventure
 
-The native [speech package](modules/SonaSpeechCore) keeps microphone input in memory. It drives the four existing rungs of guided practice, timed speaking turns in games and stories, and keyed book words. [Approved practice dialogue](PRACTICE-DIALOGUE.md) comes from the current app and its existing clip references. The [rules package](modules/SonaFamilyRules) runs unchanged content and ledger rules in an isolated local context. Family records, accepted reps, reading positions, gifts, and confirmed coverage are applied to the owning child or household. [Migration](modules/SonaFamilyMigration) captures only metadata from the four possible storage locations and refuses recording payloads. Retired recording stores are cleared and count-verified without reading clips. Native removal stays queued until its origin's verified purge receipt is durable and the old roster entry, child keys and archived copies have been cleared; a failed step remains pending for retry.
+1. Tap the illustrated card on Home. Listen to the first page and its highlighted word. A saved spoken turn unlocks the next page. Close and reopen to resume. Check with a different profile or sound to verify that progress stays separate.
+2. After page eight, play the mission. The eight spoken turns take the place of charging. Losing allows another attempt while the ending stays locked. Win to open page nine and finish all four closing turns. Confirm that the two ranked game attempts remain available and the home card shows completion.
+3. The story rotates at local midnight among games the profile can use. Two plots per game alternate. Each sound supplies the friend, clue, dialogue and spoken targets. A 12-day cycle includes all 12 plots for a profile with the full game catalog.
+4. Under **Grown-ups**, check active player, sounds, practice preferences, Premium, therapist access and help. Check longer text with a larger font size, including the player switcher, permission screens and delete confirmation.
 
-The [storefront](modules/SonaFamilyStorefront) uses the existing App Store products and terms. The ordinary preview has no active App Store connection. [Store compatibility tests](revenuecat-storefront-harness/README.md) use the pinned purchase library and synthetic products. The compile-only `tools/stage-store-build.py` stages the SDK-enabled code under a temporary directory. It also supports an unsigned build under the installed family app identity using the existing local pinned SDK. [Private iPhone upgrade test](IPHONE-UPGRADE-TEST.md)
+## Release settings
 
-Website-purchase restoration by email is enabled only through the Grown-ups Settings route, **Sona Premium and Restore Purchases**. Setup and locked-content purchase screens do not offer website restoration. Apple **Restore Purchases** retains its existing storefront behavior.
+The follow-up release is 1.0.19 (18). It uses the existing family identifier and automatic signing. Release includes Studio and Journeys with family Premium access. Debug uses the Sona Worlds review identifier. The release app does not contain the review-only entitlement shortcuts.
 
-## Release checks
+### Family subscription plans
 
-1. Verify a dedicated, dashboard-issued family login with confirmed Premium coverage on the live server. Exercise both sharing decisions on dedicated test slots, confirm the consented row in the dashboard, verify the assignment attaches when the invitation carries one, confirm restart state, and verify changing the disposable password. Local tests use fictional credentials.
-2. Finish and verify each original speaking turn in the Arcade, story games, talking stories and book reader. Verify all four practice rungs, goal and reward timing, quiet behavior and replay on physical iPhones with Rachel. Microphone input stays on the phone and in memory.
-3. Verify repeatable migration for each legacy origin, child, free-era and founding promise, paid purchase, assignment, and reward balance with an in-place upgrade. Include a failed recording purge and interrupted child removal: retry must finish old-copy deletion before removal is acknowledged. Local tests cover the records and atomic writes. [Private iPhone upgrade test](IPHONE-UPGRADE-TEST.md)
-4. Connect native RevenueCat/StoreKit and validate the same products, prices, terms, intro eligibility, existing subscribers, and Restore Purchases in the correct App Store app. Review the design changes with Travis and Rachel before an explicit “merge.”
-5. Review remaining game assists and sound effects where the native controls differ from their original boards.
-6. Verify a new weekly report confirmation and an existing subscription with a consented test household before release. All local delivery tests use fictional data. [Weekly-report parity](WEEKLY-REPORT-PARITY.md)
-7. Verify optional reminders on an iPhone with the App Store trial status and the system permissions flow. Verify reminder delivery and the return to Home, including a quiet exit from an open speaking screen.
+The Swift paywall reads the separate RevenueCat offering `family_annual_weekly`. Keep the default offering available for older builds. Both packages grant `full`. Each new visit starts on Yearly, marked Recommended. Weekly appears below it when available. A pending purchase keeps the selected product during refresh. Check that both choices fit without scrolling and that the total shown beneath **Start practicing!** matches the selected plan. Both use localized Apple prices, with no introductory offer or trial reminders. Creating and revising in Studio is included with either plan. Existing Premium grants also enable creation on this device. Previously saved and therapist-assigned activities remain playable after Premium ends.
 
-## Local login contract test
+The local StoreKit configuration `tests/Sona Annual Weekly.storekit` also contains the older monthly trial and lifetime products for regression testing. It is separate from the synced catalog and is not included in the release. Verify both selections, the first charge, renewal period and Restore Purchases in the Apple sandbox before release. Check the weekly review screenshot in App Store Connect and include the weekly subscription with its first review.
 
-Run the following from this checkout. The test intercepts requests with fictional responses and makes zero live calls.
+### Test an original activity
+
+1. Open **Games → Create a game** or **Books → Create a book**. Pass the adult check. On a locked profile, buy or restore Premium in the sandbox and confirm the original format is still selected. Check that an expired subscription cannot create or save.
+2. Select R, enter “A dinosaur race in space” and choose **Review idea → Build offline**. Review all four rounds, then request “Make round two a swipe.” Save, restart and use **Revise a copy**. Check that the first game still plays and neither version appears under a sibling. Only the approved project and its fixed design choices should be in the local archive.
+3. Make a book using “A stranded humpback beneath the waves.” Preview both branches, save, then read both endings. Check the same practice words on both paths. An offline draft uses the illustrated cast, supported settings and moves. The device uses English word vectors when installed to match new vocabulary to those choices.
+4. On an iPhone with Apple Intelligence ready for English, select **Create on this device** from the review screen. Ask for four original rounds or a four-page story and then revise one round or page. Verify that a failed request preserves the draft and never switches providers. The optional online writer appears only with a current production Apple purchase and a configured endpoint. It requires separate consent before sending an idea.
+5. From the clinician dashboard, send an adult-reviewed activity to one fictional family. Verify that the assigned family can play it without Premium. Check that neither a sibling nor a different login can open it. Revoke the activity and check the shelf again.
+
+The build flags do not grant a subscription or activate a paid provider. See [Studio setup](../../STUDIO.md) and [writing service](../../ORIGINALS-API.md) for the store product, receipt verification, provider budget and availability checks. The existing speech and repetition rules apply. A voice power never adds a second practice record.
+
+## Repeat the offline review
+
+Use a Mac with Xcode and its command line tools, Python 3.9 or newer, Pillow and Node.js. Run the following commands from this folder. Each runner reports failures with a nonzero exit code.
 
 ```sh
-test_dir=$(mktemp -d)
-swiftc native/family-ios/SonaNativePreview/Sources/FamilyLoginClient.swift \
-  native/family-ios/tests/FamilyLoginContract.swift \
-  -o "$test_dir/family-login-contract"
-"$test_dir/family-login-contract"
+python3 tests/check-games.py
+python3 tests/render-daily-home.py
+python3 tests/render-daily-story.py --all-games --sound R
+python3 tests/render-daily-story.py --all-games --sound SH --day 2026-12-23
+python3 tests/guide-snapshot.py
+python3 tests/voice-fruit-frame.py
+python3 tests/render-games.py --powered
+python3 tests/render-games.py --powered --simple
+bash tests/run-studio.sh
+python3 tests/check-studio-premium.py
+python3 tests/check-studio-catalog-routing.py
+python3 tests/test-imagine-model.py
+for module in modules/Sona*; do
+    swift test --package-path "$module" || exit 1
+done
 ```
 
-Earlier local validation used an installed iPhone Simulator build. A fictional family login resumed at the pending sharing choice after a restart, then opened covered Home, Practice and Trophy Road. Other simulator passes covered Games and Feed Echo, and verified that declining a book’s microphone question and turning the page left practice at zero. A synthetic in-place update recovered eight fictional profiles across four legacy storage locations and cleared the retired recording store without reading clips. The removal fixture verified on a cold restart that the selected player’s old copies were gone and the surviving player’s progress and the household’s promises stayed intact.
+The Studio browser checks use the web project at the repository root. To run them from a standalone copy, point `SONA_STUDIO_WEB` at the paired web checkout.
 
-The integrated Main modules passed 45 Rules, 95 Migration and 14 Backup tests with fictional data. Separate exact-host removal checks covered failed-purge retry and interruption between roster update and key deletion. Installed simulator checks also cover fresh setup and restart, one saved child, completed Home, parent screens, book navigation without credit, sibling switching, the immediate coin refund, and a website Restore failure handled by an explicitly local transport. See [the local validation record](LOCAL-VALIDATION-2026-11-20.md) for exact source snapshots, final results, corrected harness failures and remaining release checks.
+The game checks compile Swift controllers or extract the actual gesture and motion methods for a deterministic host. They supply audio frames, recognition results, clocks, touches and storage. The render passes use macOS SwiftUI, local artwork and stand-ins for some controls. They also check the visible height of the Robot Builder power button. A separate run of any individual game check can take a previous project path as its first argument. The render script takes --project for that comparison.
+
+## What still needs a device
+
+- Verify permission denial, recovery, backgrounding during a word and switching audio routes. A child should have to resume listening explicitly. A turn must never charge twice.
+- With a consenting adult present, compare quiet, room noise, a held sound, an unrelated word and the target spoken naturally. Check the game and the on-device practice history separately. Keep the comparison on the phone.
+- Check tapping, swiping, haptics, speaker level, frame rate and VoiceOver. Repeat on the smallest supported phone and on an iPad after rotation.
+- Check all six guided openings. Silence and expiry at fewer than five accepted reps must keep the child on the charging screen with progress preserved. Confirm an interruption at the fifth rep results in a single launch and a single write.

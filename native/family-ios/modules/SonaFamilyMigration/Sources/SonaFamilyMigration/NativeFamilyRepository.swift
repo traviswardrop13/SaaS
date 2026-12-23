@@ -141,6 +141,7 @@ public struct NativeFamilyDocument: Codable, Equatable, Sendable {
     var weeklyReportJournal: [String: NativeFamilyReportJournal]?
     var backupJournal: [String: NativeFamilyBackupJournal]?
     var readingPlaces: [NativeFamilyChildID: [String: NativeFamilyReadingPlace]]?
+    var lastPlayedGames: [NativeFamilyChildID: String]?
     var gameCompletions: [NativeFamilyChildID: Set<String>]?
     init() {}
 
@@ -148,6 +149,7 @@ public struct NativeFamilyDocument: Codable, Equatable, Sendable {
     public var primaryFamily: NativeFamilyOrigin? { primaryOrigin.flatMap { origins[$0.rawValue] } }
     public var activeChild: NativeFamilyChild? { primaryFamily?.activeChild }
     public func bookmarks(for child: NativeFamilyChildID) -> [String: NativeFamilyReadingPlace] { readingPlaces?[child] ?? [:] }
+    public func lastPlayedGame(for child: NativeFamilyChildID) -> String? { lastPlayedGames?[child] }
     public func completedGames(for child: NativeFamilyChildID) -> Set<String> { gameCompletions?[child] ?? [] }
     public var requiresPrimaryOriginSelection: Bool {
         primaryOrigin == nil && families.filter { !$0.slots.isEmpty }.count > 1
@@ -172,6 +174,21 @@ public protocol NativeFamilyDocumentStore: Sendable {
 /// allocation and removal errands share one durable transaction. No game or reward
 /// operation is run here, and no client, analytics or purchase service is called.
 public actor NativeFamilyRepository {
+    /// The app and native transactions must agree before opening local preview storage.
+    /// Keep the installed app on its verified migration path, even in a debug build.
+    public static var isPreviewContainer: Bool {
+        switch Bundle.main.bundleIdentifier {
+        case "com.speaksona.family.native-preview":
+            return true
+        #if DEBUG
+        case "com.speaksona.family.worlds-review":
+            return true
+        #endif
+        default:
+            return false
+        }
+    }
+
     let store: any NativeFamilyDocumentStore
     public init(store: any NativeFamilyDocumentStore) { self.store = store }
 
@@ -196,7 +213,7 @@ public actor NativeFamilyRepository {
         guard archive.version == 1 else { throw NativeFamilyRepositoryError.unsupportedVersion }
         guard archive.capturedAllKnownOrigins else { throw NativeFamilyRepositoryError.incompleteMigration }
         if bootstrapProvenance != nil {
-            guard Bundle.main.bundleIdentifier == "com.speaksona.family.native-preview",
+            guard NativeFamilyRepository.isPreviewContainer,
                   primaryOrigin == .app, archive.origins.values.allSatisfy({ $0.storage.isEmpty && $0.children.isEmpty }) else {
                 throw NativeFamilyRuleError.invalidPreviewContainer
             }
@@ -244,6 +261,16 @@ public actor NativeFamilyRepository {
         try change { document in
             guard document.origins[origin.rawValue] != nil else { throw NativeFamilyRepositoryError.originNotFound }
             document.primaryOrigin = origin
+        }
+    }
+
+    public func recordGameOpened(_ game: String, for owner: NativeFamilyChildID) throws {
+        try change { document in
+            guard document.activeChild?.id == owner else { throw NativeFamilyRuleError.playerChanged }
+            guard Self.validGameID(game) else { throw NativeFamilyRuleError.invalidKey }
+            var games = document.lastPlayedGames ?? [:]
+            games[owner] = game
+            document.lastPlayedGames = games
         }
     }
 
@@ -313,6 +340,7 @@ public actor NativeFamilyRepository {
             if family.activeSlot == child.slot { family.activeSlot = family.slots.first }
             document.readingPlaces?.removeValue(forKey: child)
             document.gameCompletions?.removeValue(forKey: child)
+            document.lastPlayedGames?.removeValue(forKey: child)
             var reportEmail: String?
             if NativeFamilyOrigin.isTrue(removedProfile["weeklyReport"]),
                let email = removedProfile["email"] as? String, !email.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
@@ -446,6 +474,10 @@ public actor NativeFamilyRepository {
                   books.allSatisfy({ NativeFamilyReadingPlace.valid(id: $0.key, page: $0.value.page) }) else {
                 throw NativeFamilyRepositoryError.destinationCorrupt
             }
+        }
+        for (owner, game) in document.lastPlayedGames ?? [:] {
+            guard document.origins[owner.origin.rawValue]?.slots.contains(owner.slot) == true,
+                  Self.validGameID(game) else { throw NativeFamilyRepositoryError.destinationCorrupt }
         }
         for (owner, games) in document.gameCompletions ?? [:] {
             guard document.origins[owner.origin.rawValue]?.slots.contains(owner.slot) == true,

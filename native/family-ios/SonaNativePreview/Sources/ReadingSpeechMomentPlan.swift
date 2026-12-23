@@ -31,10 +31,13 @@ struct ReadingSpeechMomentPlan {
     }
     var isSupported: Bool {
         !word.isEmpty && word.utf16.count <= 100 && sayTimes > 0
-            && (kind != .book || sayTimes == 1)
+            && (kind != .book || sayTimes == 2)
             && ["P", "B", "M", "N", "T", "D", "K", "G", "F", "V", "S", "Z", "SH", "CH", "J", "L", "R", "TH", "THV"].contains(sound)
     }
-    func ask(again: Bool) -> String { (again ? "One more time... " : "Can you say... ") + word + "." }
+    func ask(again: Bool) -> String {
+        if again { return "One more time... " + word + "." }
+        return kind == .book ? "Say " + word + " two times." : "Can you say... " + word + "."
+    }
     static let shapeFallbackLine = "Great trying. Let's turn the page."
 }
 

@@ -4,7 +4,7 @@
   "sources": [
     {
       "path": "public/sona.js",
-      "sha256": "782b5322cabbfdc2335eaea41cdb2bc0ba6672a97b7292f6351bf920cfd64a54"
+      "sha256": "2f1fd5db70adac3647738d0c4f9948f6ad9f3f453a7dd03fa5fe02d653ac3de5"
     },
     {
       "path": "public/charge.html",
@@ -14,11 +14,11 @@
   "references": {
     "default repetitions": {
       "path": "public/sona.js",
-      "line": 2959
+      "line": 3105
     },
     "human model switch": {
       "path": "public/sona.js",
-      "line": 8721
+      "line": 9091
     },
     "number words": {
       "path": "public/charge.html",
@@ -50,7 +50,7 @@
     },
     "shared handoff": {
       "path": "public/sona.js",
-      "line": 729
+      "line": 827
     },
     "handoff join": {
       "path": "public/charge.html",
@@ -1038,8 +1038,8 @@
       "clips": {
         "sound": {
           "path": "/coach/say-echo/S-sound.wav",
-          "sha256": "96cd4bf4450bef01c09352b57e730c4de237d957f4bec30b329819b958dc5539",
-          "bytes": 47084
+          "sha256": "5abcba7fb6f727cf707c23b3db1fe31e08311f88c6bbeb988ee7e27045aa7736",
+          "bytes": 41952
         },
         "fallbackLine": {
           "path": "/coach/say-echo/S.mp3",
@@ -1483,8 +1483,8 @@
       "clips": {
         "sound": {
           "path": "/coach/say-echo/L-sound.wav",
-          "sha256": "57d77d5cdafa383037ba5ea2ae1cb9562017d87ff32d5e2a994ee6ad8d7e3166",
-          "bytes": 42764
+          "sha256": "9ad849fee50c03dc10b554d4091122951a957a1c41962455ea5b73912eeeb708",
+          "bytes": 38104
         },
         "fallbackLine": {
           "path": "/coach/say-echo/L.mp3",
@@ -1572,8 +1572,8 @@
       "clips": {
         "sound": {
           "path": "/coach/say-echo/R-sound.wav",
-          "sha256": "4588e8fed6119c36eac8b6630d9482b49f610420cbc44a39fd3726bc32d84034",
-          "bytes": 59564
+          "sha256": "3db89860be9a5f7c3130ce2b11130c768379d1d773bbfd3ef6e5f0487d388b1f",
+          "bytes": 53072
         },
         "fallbackLine": {
           "path": "/coach/say-echo/R.mp3",

@@ -124,6 +124,7 @@ import SonaFamilyStorefront
     }
 
     func confirmedMonthlyTrial() async -> Bool {
+        guard !configuration.excludesIntroductoryOffers else { return false }
         do {
             let client = try await configured()
             let catalog = try await client.catalog(configuration: configuration)

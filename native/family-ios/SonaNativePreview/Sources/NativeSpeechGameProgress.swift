@@ -6,7 +6,14 @@ struct NativeSpeechGameProgress {
     let count: Int
     let advance: () -> Void
     let isHelpActive: Bool
-    let isMoveActive: Bool
+    private let enabled: Bool
+    private let stillCurrent: () -> Bool
+    // Gesture callbacks may run twice before SwiftUI updates the environment.
+    var isMoveActive: Bool { enabled && stillCurrent() }
+    // Preview boards can enable interaction without having a spoken turn.
+    // Recheck the live owner on every read, including delayed gestures.
+    private let voicePower: () -> Bool
+    var hasVoicePower: Bool { isMoveActive && !isHelpActive && voicePower() }
     let wordIndex: Int?
     let isSimple: Bool
     let effectsVolume: Float?
@@ -15,9 +22,13 @@ struct NativeSpeechGameProgress {
 
     init(count: Int, advance: @escaping () -> Void, isHelpActive: Bool = false, isMoveActive: Bool = true, wordIndex: Int? = nil,
          isSimple: Bool = false, effectsVolume: Float? = nil,
+         voicePower: @escaping () -> Bool = { false },
+         stillCurrent: @escaping () -> Bool = { true },
          requestHelp: ((@escaping (Bool) -> Void) -> Bool)? = nil) {
         self.count = count; self.advance = advance
-        self.isHelpActive = isHelpActive; self.isMoveActive = isMoveActive
+        self.isHelpActive = isHelpActive; self.enabled = isMoveActive
+        self.voicePower = voicePower
+        self.stillCurrent = stillCurrent
         self.wordIndex = wordIndex; self.isSimple = isSimple
         self.effectsVolume = effectsVolume; self.requestHelp = requestHelp
     }

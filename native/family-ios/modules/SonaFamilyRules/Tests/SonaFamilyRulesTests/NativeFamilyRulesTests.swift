@@ -21,6 +21,75 @@ final class NativeFamilyRulesTests: XCTestCase {
         XCTAssertTrue(result.removals.isEmpty)
     }
 
+    func testSessionFocusFollowsTheActivePlayersRotationAndWordPosition() throws {
+        var storage = family
+        storage["sona.profile.v1"] = #"{"childAge":"3","focusSounds":["R"],"wordPosition":"f","onboarded":true}"#
+        storage["sona.profile.v1@k2"] = #"{"childAge":"8","focusSounds":["S","L"],"wordPosition":"m","onboarded":true,"mode":"play"}"#
+        storage["sona.rotation.v1@k2"] = #"{"i":1,"r":2}"#
+        for (slot, sound, position, phrase) in [
+            ("", "R", "i", "R at the start of words"),
+            ("k2", "L", "m", "L in the middle of words")
+        ] {
+            storage["sona.kids.v1"] = #"{"list":[{"slot":""},{"slot":"k2"}],"active":"\#(slot)","hi":2}"#
+            let result = try NativeFamilyRules.evaluate(.summary, input: [String: String](), storage: storage)
+            XCTAssertEqual(try value(result)["sessionFocus"] as? String, phrase)
+            XCTAssertTrue(result.changes.isEmpty)
+            XCTAssertTrue(result.removals.isEmpty)
+            let game = try value(NativeFamilyRules.evaluate(.practiceTarget, input: ["game": "slice"], storage: storage))
+            XCTAssertEqual(game["sound"] as? String, sound)
+            XCTAssertEqual(game["practicePosition"] as? String, position)
+        }
+    }
+
+    func testSessionFocusFollowsAssignedWordsAndRevertsWhenHomeworkEnds() throws {
+        var storage = family
+        storage["sona.profile.v1"] = #"{"childAge":"3","focusSounds":["S"],"wordPosition":"m","onboarded":true}"#
+        for (due, assignedWords, phrase, position) in [
+            ("2999-01-01", "[]", "R at the start of words", "i"),
+            ("2999-01-01", #"["car"]"#, "R at the end of words", "f"),
+            ("2999-01-01", #"["car","rain"]"#, "R anywhere in a word", "mix"),
+            ("2000-01-01", #"["car"]"#, "S in the middle of words", "m")
+        ] {
+            storage["sona.homework.v1"] = #"{"hw":{"id":"local-example","sounds":["R"],"pos":"i","words":\#(assignedWords),"due":"\#(due)"}}"#
+            let result = try NativeFamilyRules.evaluate(.summary, input: [String: String](), storage: storage)
+            XCTAssertEqual(try value(result)["sessionFocus"] as? String, phrase)
+            XCTAssertTrue(result.changes.isEmpty)
+            let game = try value(NativeFamilyRules.evaluate(.speechGame, input: ["game": "bubbles"], storage: storage))
+            let targets = try XCTUnwrap(game["targets"] as? [[String: Any]])
+            let positions = Set(targets.compactMap { $0["position"] as? String })
+            XCTAssertEqual(positions, position == "mix" ? ["i", "f"] : [position])
+        }
+    }
+
+    func testFiveToLaunchAndThreeWhilePlayingPersistAsEightRepsOnOnePracticeDay() throws {
+        var storage = family
+        struct Charge: Encodable {
+            let sound = "S", word = "s", level = "isolation", pos = ""
+            let pass = true, reps = 5
+        }
+        func summary() throws -> [String: Any] {
+            try value(NativeFamilyRules.evaluate(.summary, input: [String: String](), storage: storage))
+        }
+        XCTAssertEqual(try summary()["practiceDates"] as? [String], [])
+        let charge = try NativeFamilyRules.evaluate(.attempt, input: Charge(), storage: storage)
+        storage.merge(charge.changes) { _, new in new }
+        for _ in 0..<3 {
+            let rep = try NativeFamilyRules.evaluate(.gameRep, input: ["sound": "S"], storage: storage)
+            storage.merge(rep.changes) { _, new in new }
+        }
+        let saved = try summary()
+        XCTAssertEqual((saved["practiceDates"] as? [String])?.count, 1)
+        let progress = try XCTUnwrap(saved["parentProgress"] as? [String: Any])
+        XCTAssertEqual(progress["thisWeek"] as? Int, 5)
+        XCTAssertEqual(progress["gameWeek"] as? Int, 3)
+        // A new book or game rep on its own also lights up the streak.
+        var gameOnly = family
+        let single = try NativeFamilyRules.evaluate(.gameRep, input: ["sound": "S"], storage: gameOnly)
+        gameOnly.merge(single.changes) { _, new in new }
+        let live = try value(NativeFamilyRules.evaluate(.summary, input: [String: String](), storage: gameOnly))
+        XCTAssertEqual(live["practiceDates"] as? [String], saved["practiceDates"] as? [String])
+    }
+
     func testParentProgressSeparatesPracticeAndGameRepCountsByChild() throws {
         var storage = family
         storage["sona.profile.v1@k2"] = profile
@@ -41,6 +110,7 @@ final class NativeFamilyRulesTests: XCTestCase {
         XCTAssertEqual((siblingProgress["sounds"] as? [[String: Any]])?.first?["id"] as? String, "S")
         storage["sona.kids.v1"] = #"{"list":[{"slot":""},{"slot":"k2"}],"active":"","hi":2}"#
         let original = try value(NativeFamilyRules.evaluate(.summary, input: [String: String](), storage: storage))
+        XCTAssertEqual(original["practiceDates"] as? [String], [])
         let originalProgress = try XCTUnwrap(original["parentProgress"] as? [String: Any])
         XCTAssertEqual(originalProgress["thisWeek"] as? Int, 0)
         XCTAssertEqual(originalProgress["gameWeek"] as? Int, 0)
@@ -124,7 +194,7 @@ final class NativeFamilyRulesTests: XCTestCase {
         }
         let chosen = try value(NativeFamilyRules.evaluate(.bookWord, input: Input(), storage: family))
         XCTAssertEqual(chosen["word"] as? String, "Rory")
-        XCTAssertEqual(chosen["sayings"] as? Int, 1)
+        XCTAssertEqual(chosen["sayings"] as? Int, 2)
         let marked = try XCTUnwrap(chosen["promptPieces"] as? [[String: Any]])
         XCTAssertEqual(marked.compactMap { $0["text"] as? String }.joined(), "Rory")
         XCTAssertEqual(marked.first?["marked"] as? Bool, true)

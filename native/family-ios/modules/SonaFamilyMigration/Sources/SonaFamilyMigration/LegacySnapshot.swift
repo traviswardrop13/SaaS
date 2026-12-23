@@ -97,7 +97,7 @@ public enum LegacyKeys {
         "sona.callhist.v1", "sona.games.v1", "sona.homework.v1", "sona.reclast",
         "sona.dino.v1", "sona.sprintintro.v1", "sona.quest.v1", "sona.bests.v1",
         "sona.trophy.v1", "sona.chest.v1", "sona.road.v1", "sona.playlevel.v1",
-        "sona.board.v1", "sona.boardcache.v1", "sona.pilot.v1",
+        "sona.board.v1", "sona.boardcache.v1", "sona.pilot.v1", "sona.childtickets.v1",
         "sona.firsts.v1", "sona.rocket.v1", "sona.stars.v1"
     ]
 

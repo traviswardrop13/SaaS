@@ -69,8 +69,8 @@ public enum FamilyStorefrontNotice: Equatable, Sendable {
     }
 }
 
-/// No SDK is configured by initialization. Only the unchanged release bundle,
-/// a supplied live adapter and a deliberate Grown-ups presentation can load it.
+/// No SDK is configured by initialization. A release bundle and a supplied
+/// live adapter are both required to load store prices and enable purchases.
 @MainActor
 public final class FamilyStorefrontStore: ObservableObject {
     @Published public private(set) var phase: FamilyStorefrontPhase
@@ -150,6 +150,16 @@ public final class FamilyStorefrontStore: ObservableObject {
         else if phase == .alreadyOpen, !configuration.freeMode { phase = .unavailable }
     }
 
+    /// Start a new paywall visit with the yearly default. Keep a pending
+    /// purchase tied to the plan the adult selected until Apple responds.
+    public func open() async {
+        guard !busy, !needsSaveRetry else { return }
+        if configuration.excludesIntroductoryOffers, !awaitingApproval {
+            selectedProductID = nil
+        }
+        await load()
+    }
+
     public func load() async {
         guard authorized, let client, let continuity else { phase = .preview; return }
         guard !busy, !needsSaveRetry else { return }
@@ -195,7 +205,8 @@ public final class FamilyStorefrontStore: ObservableObject {
             // purchasing another. Require exact supported periods and prices.
             products = catalog.products.filter {
                 $0.purchase.isRecognizedAndPriced && $0.purchase.identifier == $0.display.identifier &&
-                $0.purchase.localizedPrice == $0.display.localizedPrice
+                $0.purchase.localizedPrice == $0.display.localizedPrice &&
+                (!configuration.excludesIntroductoryOffers || $0.purchase.introductoryOffer == nil)
             }
             offers = FamilyStoreCompatibility.offers(configuration: configuration,
                 products: products.map(\.display), offeringProductIDs: catalog.offeringProductIDs,

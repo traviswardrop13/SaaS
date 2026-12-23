@@ -8,6 +8,7 @@ import {
   PRO_NAME, PRO_PRICE, PRO_TRIAL_DAYS,
   CLINIC_NAME, CLINIC_PRICE, CLINIC_SEATS, CLINIC_TRIAL_DAYS, clinicOn, planNames,
 } from "@/lib/caseload";
+import { ANNUAL_FIRST_CENTS, ANNUAL_RENEWAL_CENTS } from "@/lib/slpAnnualOffer";
 
 export const metadata: Metadata = {
   title: "Terms of Service — Sona",
@@ -612,7 +613,15 @@ function CaseloadTerms() {
       <br />
       <br />
       </>)}
-      <strong>Free trial.</strong> The first time you start {PRO_NAME}, the
+      <strong>Cyber Monday annual {PRO_NAME}.</strong> If you subscribe through
+      this offer, the first year costs <strong>${(ANNUAL_FIRST_CENTS / 100).toFixed(2)}</strong>,
+      paid at checkout. It renews automatically at <strong>${(ANNUAL_RENEWAL_CENTS / 100).toFixed(2)} per year</strong>{" "}
+      until you cancel. This offer starts with a paid year. Cancel before renewal in{" "}
+      <strong>Settings &rarr; Manage billing</strong> in the clinician dashboard.
+      You and your families keep access through the end of the year you paid for.
+      <br />
+      <br />
+      <strong>Monthly free trial.</strong> The first time you start monthly {PRO_NAME}, the
       first {PRO_TRIAL_DAYS} days are free. You enter a card at checkout and
       are not charged that day. Unless you cancel before the trial ends, your
       card is charged {PRO_PRICE} when it ends and then each month until you
@@ -631,7 +640,7 @@ function CaseloadTerms() {
       </>)}
       <br />
       <br />
-      <strong>Renewal and canceling.</strong> {PRO_NAME} renews automatically
+      <strong>Monthly renewal and canceling.</strong> Monthly {PRO_NAME} renews automatically
       each month until you cancel it, from the clinician dashboard on
       speaksona.com: <strong>Settings &rarr; Manage billing</strong>. If you
       cancel, your dashboard and your families&apos; Premium stay on until the

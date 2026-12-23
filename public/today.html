@@ -340,7 +340,7 @@
         message.textContent="Ask a grown-up to help open "+game.name+"."+(freeVer?" Your free games are still ready to play!":"");
       }
       document.getElementById("libraryMessageClose").onclick=clearMessage;
-      unlock.onclick=function(){if(lockedGame)location.href="/premium.html?game="+encodeURIComponent(lockedGame.key);};
+      unlock.onclick=function(){if(lockedGame&&access(lockedGame).reason!=="therapist")location.href="/premium.html?game="+encodeURIComponent(lockedGame.key);};
       // Home stays quiet. Practice begins only after a child picks a game.
       // HIDDEN UNTIL IT OPENS (Travis, 19 Oct 2026, from a parent-funnel
       // review: the greyed "Coming soon" cards cluttered Home and pushed
@@ -355,7 +355,9 @@
       // cached sona.js may still hand Today's picks a book, and it is left out)
       function shown(games){return (games||[]).filter(function(game){return game.kind!=="book"&&!parked(game);});}
       function launch(game){
-        if(!access(game).allowed){
+        var grant=access(game);
+        if(grant.reason==="therapist"){clearMessage();return;}
+        if(!grant.allowed){
           // a grey game opens the price at once where Sona can sell (Travis,
           // 4 Oct 2026); a Coming soon one (only a typed address now), or a
           // phone that cannot buy, keeps the note
@@ -437,7 +439,7 @@
             var picked=lv.n===info.pick;b.setAttribute("aria-pressed",picked?"true":"false");
             b.setAttribute("aria-label","Level "+lv.n+". "+lv.line);
             if(picked){var ck=node("span","level-check","\u2713");ck.setAttribute("aria-hidden","true");b.appendChild(ck);}
-            b.onclick=function(){if(levelSettling())return;tapChime();if(S.setPlayLevel)S.setPlayLevel(game.key,lv.n);location.href=game.go;};
+            b.onclick=function(){if(levelSettling())return;if(access(game).reason==="therapist"){closeLevels();return;}tapChime();if(S.setPlayLevel)S.setPlayLevel(game.key,lv.n);location.href=game.go;};
             if(picked||!first)first=b;
           }else{
             b.setAttribute("aria-disabled","true");
@@ -481,28 +483,33 @@
       // games of the child's own age group; a recent release carries its own
       // honest badge. What's new and Limited time are gone (an older cached
       // sona.js may still send them, and they are not drawn).
-      var collections=library.picks?[library.picks]:[];
-      collections.forEach(function(collection){
-        var games=shown(collection.games).slice(0,2);if(!games.length)return;
-        var section=node("section","featured-group");section.dataset.collection=collection.id;section.setAttribute("aria-labelledby","collection-"+collection.id);
-        var top=node("div","shelf-heading"),heading=node("h2","",collection.name);heading.id="collection-"+collection.id;top.appendChild(heading);
-        if(collection.tag)top.appendChild(node("span","shelf-tag",collection.tag));section.appendChild(top);
-        var grid=node("div","featured-grid");games.forEach(function(game){grid.appendChild(gameCard(game));});section.appendChild(grid);document.getElementById("featuredGroups").appendChild(section);
-      });
-      // Each age group's shelf holds only games a child can see a way into
-      // (open, or Premium to ask for); no Coming soon section follows them
-      // (it did from 1 Oct to 19 Oct 2026). crafted-home.css lays each shelf
-      // out by its own count, so no row ends on an empty slot.
-      library.groups.forEach(function(group){
-        var games=shown(group.games);if(!games.length)return;
-        var section=node("section","activity-group");section.dataset.group=group.id;section.setAttribute("aria-labelledby","group-"+group.id);
-        var top=node("div","shelf-heading"),copy=node("div"),heading=node("h2","",group.name);heading.id="group-"+group.id;copy.appendChild(heading);
-        copy.appendChild(node("p","",group.ageLabel));top.appendChild(copy);
-        if(group.recommended)top.appendChild(node("span","shelf-tag recommended","For your child"));section.appendChild(top);
-        var grid=node("div","game-grid");
-        games.forEach(function(game){grid.appendChild(gameCard(game));});section.appendChild(grid);
-        host.appendChild(section);
-      });
+      var featuredHost = document.getElementById("featuredGroups"), questGames = {};
+      function paintGameShelves() {
+        featuredHost.textContent = ""; host.textContent = ""; bestCards = []; questGames = {};
+        var collections=library.picks?[library.picks]:[];
+        collections.forEach(function(collection){
+          var games=shown(collection.games).slice(0,2);if(!games.length)return;
+          var section=node("section","featured-group");section.dataset.collection=collection.id;section.setAttribute("aria-labelledby","collection-"+collection.id);
+          var top=node("div","shelf-heading"),heading=node("h2","",collection.name);heading.id="collection-"+collection.id;top.appendChild(heading);
+          if(collection.tag)top.appendChild(node("span","shelf-tag",collection.tag));section.appendChild(top);
+          var grid=node("div","featured-grid");games.forEach(function(game){grid.appendChild(gameCard(game));});section.appendChild(grid);featuredHost.appendChild(section);
+        });
+        // Each age group's shelf holds only games a child can see a way into
+        // (open, or Premium to ask for); no Coming soon section follows them
+        // (it did from 1 Oct to 19 Oct 2026). crafted-home.css lays each shelf
+        // out by its own count, so no row ends on an empty slot.
+        library.groups.forEach(function(group){
+          var games=shown(group.games);if(!games.length)return;
+          var section=node("section","activity-group");section.dataset.group=group.id;section.setAttribute("aria-labelledby","group-"+group.id);
+          var top=node("div","shelf-heading"),copy=node("div"),heading=node("h2","",group.name);heading.id="group-"+group.id;copy.appendChild(heading);
+          copy.appendChild(node("p","",group.ageLabel));top.appendChild(copy);
+          if(group.recommended)top.appendChild(node("span","shelf-tag recommended","For your child"));section.appendChild(top);
+          var grid=node("div","game-grid");
+          games.forEach(function(game){questGames[game.key]=game;grid.appendChild(gameCard(game));});section.appendChild(grid);
+          host.appendChild(section);
+        });
+      }
+      paintGameShelves();
       // THE STORY CARD (QUEST1, 13 Oct 2026; STORY1, 22 Oct 2026). It only
       // reads Sona.questToday(), and its tap is the game card's own tap
       // (launch: access, the price, levels). On a story day the item is the
@@ -516,7 +523,6 @@
       // child may meet the stories out of order, so it counts no stories
       // played). No line here promises
       // a story that is not built, and none says "coming soon".
-      var questGames={};library.groups.forEach(function(group){shown(group.games).forEach(function(game){questGames[game.key]=game;});});
       // a story's picture (/assets/crafted/home-<hero>.webp) that has not
       // landed, or will not load, is Echo on the story's own wash (the colour
       // is crafted-home.css's, by data-story): never invented art, never a
@@ -631,6 +637,32 @@
         soundWrap.setAttribute("aria-label","Current sound: "+label+(assigned?". From your speech therapist.":". Sounds can be changed in Grown-ups Settings."));
       }
       paintHomeSound();
+      function familyShelfState() {
+        return JSON.stringify([S.homework ? S.homework() : null, S.slpGames ? S.slpGames() : null]);
+      }
+      var paintedHomework = familyShelfState();
+      function refreshHomework() {
+        if (!S.syncHomework) return;
+        S.syncHomework().then(function() {
+          if (S.kkey && S.kkey("sona.profile.v1") !== soundOwner) return;
+          var next = familyShelfState();
+          if (next === paintedHomework) return;
+          paintedHomework = next;
+          if (levelFrom && access({ key: levelFrom.dataset.game }).reason === "therapist") closeLevels();
+          if (lockedGame && access(lockedGame).reason === "therapist") clearMessage();
+          var focused = document.activeElement, area = host.contains(focused) ? host : featuredHost.contains(focused) ? featuredHost : null;
+          var key = area && focused.dataset.game;
+          library = S.activityLibrary();
+          paintGameShelves();
+          if (key) {
+            var replacement = area.querySelector('[data-game="' + key + '"]') || document.getElementById("arcadeTitle");
+            replacement.focus({preventScroll:true});
+          }
+          paintHomeSound(); paintBooksTags(); paintQuest();
+          if (typeof paintGiftSafe === "function") paintGiftSafe();
+        }).catch(function(){});
+      }
+      refreshHomework();
       function openBooks(){clearMessage();location.href="/library.html";}
       homeBooksBtn.onclick=openBooks;
       // ── the two views ──
@@ -718,6 +750,7 @@
         if(document.hidden)return;
         if(S.kkey&&S.kkey("sona.profile.v1")!==soundOwner){location.reload();return;}
         if(library.picks&&S.localDay&&S.localDay()!==library.picks.day){location.reload();return;}
+        refreshHomework();
         paintBests();
         try{paintQuest();}catch(e){}
         try{paintHomeSound();}catch(e){}
@@ -755,7 +788,6 @@
     function toast(t){var el=$("toast");el.textContent=t;el.classList.add("show");clearTimeout(toast._t);toast._t=setTimeout(function(){el.classList.remove("show");},1800);}
     if(S&&S.buddyMarkup)$("buddyBtn").innerHTML=SonaCraftedBuddies.markup(P.character||"fox",36);
     try{if(S&&S.repsBeacon)S.repsBeacon();}catch(e){}
-    try{if(S&&S.syncHomework)S.syncHomework();}catch(e){}
     try{if(S&&S.iapRefresh)S.iapRefresh();}catch(e){}
     // Refresh clinician coverage without delaying the library. A changed
     // cached answer refreshes card access; unchanged coverage never reloads.
@@ -929,7 +961,11 @@
       var dayAgo=!st.last || (Date.now()-st.last)>20*3600*1000;
       var cooling=!!st.cool && Date.now()<st.cool;
       var due=st.visits>=3 && st.visits%3===0 && dayAgo && !cooling;
-      if(due) setTimeout(function(){ showPulse(false); var s2=pulseState(); s2.last=Date.now(); pulseSave(s2); },900);
+      if(due) setTimeout(function(){
+        if(document.hidden || document.querySelector(".ovl.show")) return;
+        showPulse(false);
+        var s2=pulseState(); s2.last=Date.now(); pulseSave(s2);
+      },900);
     })();
   </script>
 </body>

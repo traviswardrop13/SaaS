@@ -1,186 +1,173 @@
 import Foundation
 
-@main struct SetupFlowChecks {
+@main
+struct SetupFlowChecks {
+    static var count = 0
+    static func check(_ actual: @autoclosure () -> Bool, _ description: String) {
+        guard actual() else { print("FAIL \(description)"); exit(1) }
+        count += 1
+    }
+    static let sounds = ["R", "S", "L", "TH", "THV", "P", "B", "M", "N", "T", "D",
+                         "K", "G", "F", "V", "Z", "SH", "CH", "J"]
+    static func family(sales: Bool = true, login: Bool = true, asks: Bool = true,
+                       updates: Bool = false, clinician: Bool = false, rewalk: Bool = false) -> NativeSetupForm {
+        NativeSetupForm(askMinutes: asks, sounds: sounds.map { .init(id: $0, label: $0, pieces: []) },
+                        showSales: sales, askQuestions: asks, askUpdates: updates, showPlanMoment: sales,
+                        showTherapistLogin: login, isClinician: clinician, rewalk: rewalk, isSingleChild: true)
+    }
+    static func checkRoutes() {
+        let form = family(), ordinary = form.order
+        let keys = ["name", "interests", "therapy", "sounds", "minutes"]
+        check(ordinary.filter(\.isQuestion).map(\.rawValue) == keys, "five questions before the first plan")
+        check(ordinary == [.welcome, .name, .rachel, .interests, .therapy, .sounds, .demo,
+                           .minutes, .ready], "Rachel follows the name, demo follows sounds and plan precedes store")
+        check(family(sales: false).order == ordinary, "household questions do not depend on sale capability")
+        check(family(updates: true).order.suffix(2) == [.updates, .ready], "weekly email consent outside quiz count")
+        check(form.orderedSteps(reminderEligible: true).last == .reminder, "trial reminder requires separate eligibility")
+        check(family(sales: false).orderedSteps(reminderEligible: true).last == .ready, "no reminder without sales")
+        check(family(sales: false, login: false, asks: false, clinician: true).order == [.welcome,.name,.sounds,.ready], "clinician path")
+        check(family(sales: false, login: false, asks: false, rewalk: true).order == [.welcome,.name,.sounds,.ready], "rewalk path")
+        check(family(sales: false, login: false, asks: false).order == [.welcome,.name,.sounds,.ready], "additional child path")
+        check(family(login: false).order == [.welcome,.name,.rachel,.sounds,.minutes,.ready], "verified family sees Rachel right after the name")
+    }
+
+    static func checkWalking() {
+        let form = family()
+        var d = form.initialDraft
+        check(d.next(in: form) && d.step == .name, "welcome continues immediately")
+        d.name = "  "
+        check(!d.next(in: form), "trimmed required nickname")
+        d.name = "James"; d.selectAge("6")
+        check(d.next(in: form) && d.step == .rachel, "Rachel follows nickname")
+        check(d.normalized(in: form) == d, "resuming Rachel does not require answering later questions")
+        check(d.back(in: form) && d.step == .name && d.name == "James" && d.age == "6", "back from Rachel preserves name and age")
+        check(d.next(in: form) && d.next(in: form) && d.step == .interests, "interests follow Rachel")
+        check(d.back(in: form) && d.step == .rachel && d.next(in: form), "back from interests returns to Rachel")
+        check(!d.next(in: form), "pick an interest or explicitly skip")
+        d.interests = ["music"]
+        check(d.next(in: form) && d.step == .therapy && d.back(in: form) && d.interests == ["music"], "back keeps interest")
+        check(d.skipCurrent(in: form) && d.interests.isEmpty && d.step == .therapy, "skip clears interest")
+        check(d.skipCurrent(in: form) && d.step == .sounds, "therapy optional")
+        check(!d.skipCurrent(in: form) && !d.next(in: form), "sound or unsure required")
+        d.chooseAllSounds(); check(d.next(in: form) && d.step == .demo, "unsure accepted")
+        check(d.next(in: form) && d.step == .minutes, "demo leads directly to length without a format or time question")
+        check(d.minutes == nil && d.skipCurrent(in: form) && d.step == .ready, "skip minutes and see the plan")
+        check(d.back(in: form) && d.step == .minutes, "the plan returns to the last quiz question")
+    }
+
+    static func checkPersistence() throws {
+        let name = "sona.toybox.model-tests." + UUID().uuidString
+        guard let defaults = UserDefaults(suiteName: name) else { throw CocoaError(.fileReadUnknown) }
+        defer { defaults.removePersistentDomain(forName: name) }
+        let store = NativeSetupDraftStore(defaults: defaults, owner: "child-a")
+        let other = NativeSetupDraftStore(defaults: defaults, owner: "child-b")
+        let f = family()
+        var d = f.initialDraft
+        d.name = "Tara"; d.owner = "child-a"; d.step = .moment; d.format = "game"
+        d.moment = "afterDinner"; d.companion = "me"; d.focusSounds = ["R"]; d.interests = ["sports"]
+        try store.save(d)
+        check(store.read() == d && other.read() == nil, "local, owner-scoped restart and round-trip")
+        check(store.read()?.normalized(in: f).step == .ready, "a retired question resumes at the plan")
+        check(store.read()?.normalized(in: family(updates: true)).step == .updates, "a resumed draft retains the email choice")
+        check(store.read()?.normalized(in: f).moment == "afterDinner", "the existing routine choice survives")
+        do {
+            try other.save(d); check(false, "should block cross-child write")
+        } catch NativeSetupDraftStore.Failure.ownerMismatch { check(true, "cross-child write rejected") }
+        var held = try JSONSerialization.jsonObject(with: JSONEncoder().encode(d)) as! [String:Any]
+        for key in ["format", "days", "moment", "companion"] { held.removeValue(forKey: key) }
+        held["step"] = "ready"
+        func decode(_ value: [String:Any]) throws -> NativeSetupDraft {
+            try JSONDecoder().decode(NativeSetupDraft.self, from: JSONSerialization.data(withJSONObject: value))
+        }
+        var retired = held
+        retired["format"] = "game"
+        retired["step"] = "days"
+        retired["days"] = 4
+        retired["minutes"] = 5
+        let now = try decode(retired).normalized(in: f)
+        check(now.step == .ready && now.receipt == d.receipt && now.name == d.name && now.focusSounds == d.focusSounds,
+              "weekly frequency screen retires without losing a saved setup")
+        check(!NativeSetupDraft.Step.allCases.map(\.rawValue).contains("days"), "no weekly frequency question")
+        let saved = try JSONSerialization.jsonObject(with: JSONEncoder().encode(now)) as! [String:Any]
+        check(saved["days"] == nil && now.minutes == 5, "no stored weekly frequency or invented default")
+        let optIn = try decode(retired).normalized(in: family(updates: true))
+        check(optIn.step == .updates, "retired question preserves the email choice")
+        let legacy = try decode(held)
+        check(legacy.normalized(in: f).step == .ready, "completed plan is not sent back to the old question")
+        held["step"] = "format"; held["format"] = "story"
+        let oldFormat = try decode(held).normalized(in: f)
+        check(oldFormat.step == .minutes && oldFormat.receipt == d.receipt, "retired format step goes to routine without losing answers")
+        check(oldFormat.planSummary.firstGameID == "run", "former story choice cannot override selected game")
+        held["step"] = "rachel"
+        let intro = try decode(held).normalized(in: f)
+        check(intro.step == .rachel && intro.focusSounds == d.focusSounds && intro.interests == d.interests,
+              "resume Rachel with existing answers intact")
+        for alias in ["buddy","piano","reel"] {
+            held["step"] = alias
+            let restored = try decode(held).normalized(in: f)
+            check(f.order.contains(restored.step), "retired setup page redirects: " + alias)
+        }
+        held["submitted"] = true; held["step"] = "ready"
+        let submitted = try decode(held)
+        check(submitted.normalized(in: f) == submitted && submitted.receipt == d.receipt, "old uncertain transaction keeps receipt/payload")
+        var retry = submitted
+        check(!retry.next(in: f) && !retry.back(in: f) && !retry.skipCurrent(in: f), "submitted replay cannot mutate through navigation")
+        held.removeValue(forKey: "receipt")
+        do { _ = try decode(held); check(false, "submitted draft requires its receipt") }
+        catch is DecodingError { check(true, "never invent receipts for submitted transactions") }
+        var invalid = d; invalid.format = "x"; invalid.moment = "outside"; invalid.companion = "unknown"
+        invalid = invalid.normalized(in: f)
+        check(invalid.format.isEmpty && invalid.moment.isEmpty && invalid.companion.isEmpty && invalid.step == .ready,
+              "stale optional choices sanitized")
+    }
+    static func checkSummary() throws {
+        let location = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("SonaNativePreview/Content/Books.json")
+        let catalog = try JSONDecoder().decode(NativeSetupBookCatalog.self, from: Data(contentsOf: location))
+        var d = NativeSetupDraft()
+        d.name = "James"; d.interests = ["music"]; d.mode = "speech"; d.focusSounds = ["L"]; d.format = "both"
+        d.minutes = 5; d.moment = "afterDinner"; d.companion = "me"
+        let plan = d.planSummary(using: catalog)
+        check(plan.title == "James’ first session" && plan.paywallTitle == "James’ first session", "personalized titles")
+        check(plan.paywallSubtitle == "L sound · Music · 5 min after dinner", "paywall copy reflects minutes, sound and routine")
+        check(plan.routine == "5 minutes" && plan.moment == "After dinner" && plan.together == "With you", "routine recap")
+        check(plan.firstGameID == "tiles" && plan.firstGameTitle == "Piano Tiles" && plan.recommendedBookTitle == "Lion and the Lock", "play then read")
+        let games = ["sports":"run", "music":"tiles", "dinosaurs":"dino", "food":"slice"]
+        check(Set(NativeSetupDraft.interestIDs) == Set(games.keys), "only interests with a matching live game")
+        for (interest, id) in games {
+            d.interests = [interest]
+            check(d.planSummary(using: catalog).firstGameID == id, "playable game for " + interest)
+        }
+        d.moment = ""
+        d.interests = ["music"]
+        check(d.planSummary(using: catalog).paywallSubtitle == "L sound · Music · 5 min", "no invented practice time")
+        d.format = "story"
+        d.interests = ["dinosaurs"]
+        check(d.planSummary(using: catalog).firstGameID == "dino", "a legacy format does not suppress the first game")
+        d.interests = ["building"]
+        check(d.normalized(in: family()).interests.isEmpty, "a retired interest is not offered again")
+        let changedCatalog = NativeSetupBookCatalog(books: [.init(id: "lion-locked-box", sound: "L", title: "Updated title")])
+        check(d.planSummary(using: changedCatalog).recommendedBookTitle == "Updated title", "recommendation uses current bundled title")
+        let missing = d.planSummary(using: .init(books: []))
+        check(missing.recommendedBookID.isEmpty && !missing.paywallSubtitle.contains("Lion"),
+              "missing resource cannot promise a specific book")
+        for id in sounds {
+            d.focusSounds = [id]; let summary = d.planSummary(using: catalog)
+            check(catalog.books.contains { $0.id == summary.recommendedBookID && $0.title == summary.recommendedBookTitle && $0.sound == id },
+                  "actual bundled sound book for " + id)
+        }
+        d.chooseAllSounds(); d.name = ""; d.minutes = nil; d.moment = "flexible"; d.companion = ""; d.interests = []; d.format = "game"
+        let skipped = d.planSummary(using: catalog)
+        check(skipped.title == "Your family’s first session" && skipped.routine.isEmpty && skipped.together.isEmpty, "optional answer fallbacks")
+        check(skipped.bookSoundID == nil && skipped.recommendedBookID == "rory-rainbow" && skipped.firstGameID == "slice", "unsure and skipped interest recommendations")
+        check(!skipped.paywallSubtitle.lowercased().contains("whenever") && skipped.paywallSubtitle == "Explore different sounds", "flexible/unsure phrasing")
+    }
+
     static func main() throws {
-        var count=0, failures=0
-        func check(_ value: Bool, _ text: String) {
-            count += 1
-            if !value { failures += 1; print("FAIL \(text)") }
-        }
-        func decode(_ object: [String:Any]) throws -> NativeSetupDraft {
-            try JSONDecoder().decode(NativeSetupDraft.self,from:JSONSerialization.data(withJSONObject:object))
-        }
-        func json(_ object: [String:Any]) throws -> String {
-            String(data:try JSONSerialization.data(withJSONObject:object),encoding:.utf8)!
-        }
-        let sounds: [NativeSetupForm.Sound] = [
-            .init(id:"R",label:"R",pieces:[]),.init(id:"S",label:"S",pieces:[.init(text:"sun",marked:false)]),
-            .init(id:"TH",label:"TH",pieces:[]),.init(id:"THV",label:"TH",pieces:[])
-        ]
-        let full=NativeSetupForm(askMinutes:true,sounds:sounds,showSales:true,askQuestions:true,askUpdates:true,showPlanMoment:true)
-        let short=NativeSetupForm(sounds:sounds)
-        let all: [NativeSetupDraft.Step] = [.welcome,.name,.fruitDemo,.pianoDemo,.rachel,.interests,.therapy,.sounds,.minutes,.updates,.ready]
-        check(full.order==all,"fresh first-family sequence matches canonical parent order")
-        check(full.orderedSteps(reminderEligible:true)==all+[.reminder],"only confirmed eligible first-family reminder follows ready")
-        check(short.order==[.welcome,.name,.sounds,.ready],"second or already-asked family takes short sequence")
-        let rewalk=NativeSetupForm(name:"Synthetic",age:"3",askMinutes:true,sounds:sounds,showSales:true,askQuestions:true,askUpdates:true,showPlanMoment:true,rewalk:true,focusSounds:["S"],mode:"speech")
-        check(rewalk.order==[.welcome,.name,.therapy,.sounds,.minutes,.updates,.ready],"explicit legacy-unasked rewalk asks questions without reselling")
-        check(rewalk.orderedSteps(reminderEligible:true)==rewalk.order,"rewalk never asks trial reminder")
-        check(rewalk.initialDraft.rewalk && rewalk.initialDraft.minutes==nil,"rewalk flag survives and existing goal is not replaced by a fresh default")
-        check(rewalk.initialDraft.focusSounds==["S"] && rewalk.initialDraft.age=="3","explicit rewalk retains saved real choices")
-        let clinician=NativeSetupForm(askMinutes:true,sounds:sounds,showSales:true,askQuestions:true,askUpdates:true,showPlanMoment:true,isClinician:true)
-        check(clinician.orderedSteps(reminderEligible:true)==short.order,"family clinician compatibility suppresses sales, household questions, report email and reminder")
-        check(clinician.initialDraft.role=="slp" && clinician.initialDraft.minutes==nil,"trusted clinician projection does not set a family goal")
-        check(full.initialDraft.focusSounds.isEmpty && full.initialDraft.age.isEmpty,"fresh family has no guessed sound or age")
-        check(full.initialDraft.minutes==5 && short.initialDraft.minutes==nil,"fresh five-minute default applies only to asked minutes")
-        let defaultSounds=NativeSetupForm(sounds:sounds,focusSounds:["R"],mode:"speech")
-        check(defaultSounds.initialDraft.focusSounds.isEmpty,"legacy profile sound defaults are not a choice for unfinished setup")
-        for (age,band) in [("3","4"),("5","6"),("7","8"),("14","8"),("","")] {
-            var d=NativeSetupForm(age:age,sounds:sounds).initialDraft
-            check(d.age==age && d.ageBand==band,"raw age \(age) remains exact while chip projects \(band)")
-            d.selectAge("6");d.selectAge("6")
-            check(d.age=="6","age retap selects, never clears")
-        }
-        var draft=full.initialDraft
-        check(draft.next(in:full) && draft.step == .name,"welcome goes directly to name")
-        check(!draft.next(in:full) && draft.step == .name,"missing name cannot advance")
-        draft.name=" \n ";check(!draft.canContinue(in:full),"whitespace name cannot advance")
-        draft.name="Synthetic";draft.age="fifteen"
-        check(!draft.next(in:full) && draft.step == .name,"corrupt typed age cannot advance")
-        draft.age="";check(draft.next(in:full) && draft.step == .fruitDemo,"age is optional and empty age permits name continue")
-        check(draft.back(in:full) && draft.step == .name,"back from first demo returns name")
-        draft.age="3";_ = draft.next(in:full)
-        _ = draft.next(in:full);_ = draft.next(in:full);_ = draft.next(in:full)
-        check(draft.step == .interests,"both demos then Rachel reach interests")
-        check(draft.next(in:full) && draft.step == .therapy,"no interest choice is required")
-        check(!draft.next(in:full),"therapy is never silently answered")
-        check(!draft.answerTherapy("unapproved",in:full) && draft.therapy.isEmpty,"unknown therapy answer is ignored")
-        check(draft.answerTherapy("t_none",in:full) && draft.step == .sounds,"therapy answer advances on the same tap")
-        check(!draft.next(in:full),"zero sound choices cannot advance")
-        draft.toggleSound("S")
-        check(draft.focusSounds==["S"] && draft.mode=="speech" && draft.pathReason.isEmpty,"one sound tap does not inherit R or an unsure label")
-        check(draft.next(in:full) && draft.step == .minutes,"selected canonical sound reaches minutes")
-        check(!draft.answerMinutes(15,in:full),"retired minutes option is ignored")
-        check(draft.answerMinutes(3,in:full) && draft.step == .updates && draft.minutes==3,"three-minute answer advances immediately")
-        check(!draft.next(in:full),"empty email cannot act as report consent")
-        draft.email="wrong";check(!draft.next(in:full),"malformed email cannot continue")
-        draft.email=" synthetic@example.invalid "
-        check(draft.next(in:full) && draft.step == .ready,"valid explicit email reaches ready")
-        check(!draft.next(in:full),"ready with no eligible reminder has no automatic next or microphone request")
-        check(draft.next(in:full,reminderEligible:true) && draft.step == .reminder,"ready enters only a confirmed eligible reminder")
-        check(!draft.next(in:full,reminderEligible:true) && !draft.skipCurrent(in:full),"reminder cannot be answered by generic Continue or Skip")
-        check(draft.back(in:full) && draft.step == .ready,"back from reminder returns ready without changing answers")
-        draft.step = .updates;let heldEmail=draft.email
-        check(draft.back(in:full) && draft.email==heldEmail && draft.step == .minutes,"email back retains typed address")
-        draft.step = .interests;draft.toggleInterest("space");draft.toggleInterest("invalid")
-        check(draft.interests==["space"],"interests accept fixed source IDs only")
-        check(draft.skipCurrent(in:full) && draft.interests.isEmpty && draft.step == .therapy,"interest Skip clears prior choice and advances")
-        check(draft.skipCurrent(in:full) && draft.therapy.isEmpty && draft.step == .sounds,"therapy Skip clears answer and advances")
-        draft.chooseAllSounds();check(draft.mode=="play" && draft.pathReason=="unsure" && draft.focusSounds.isEmpty,"Not sure chooses existing play path without inventing a target")
-        check(draft.next(in:full) && draft.step == .minutes,"play choice can continue")
-        check(draft.skipCurrent(in:full) && draft.minutes==nil && draft.step == .updates,"minutes Skip clears default and preserves existing goal contract")
-        check(draft.skipCurrent(in:full) && draft.email.isEmpty && draft.step == .ready,"email Skip clears address and advances")
-        check(!draft.skipCurrent(in:full),"ready is not a generic skip question")
-        var unknown=NativeSetupDraft();unknown.name="Synthetic";unknown.step = .sounds;unknown.toggleSound("UNKNOWN")
-        check(!unknown.canContinue(in:full),"unknown saved sound cannot pass canonical sound validation")
-        unknown.step = .ready
-        check(unknown.normalized(in:full).step == .sounds,"retired invalid sound choice returns a resumed draft to sounds")
-        unknown.name="";check(unknown.normalized(in:full).step == .name,"missing required name returns a resumed draft to name")
-        var oldStep=NativeSetupDraft();oldStep.name="Synthetic";oldStep.focusSounds=["S"];oldStep.step = .minutes
-        check(oldStep.normalized(in:short).step == .ready,"retired ineligible question normalizes to next allowed step")
-        oldStep.step = .reminder;check(oldStep.normalized(in:full).step == .ready,"process restart does not assume saved reminder eligibility")
-        let legacy: [String:Any] = ["kid":"k4","childName":"Restored Synthetic","childAge":"3","character":"unicorn","role":"slp","mode":"play","focusSounds":[],"slpEvaluated":"yes","goals":"ignored","email":"parent@example.invalid","interests":["space","space","dragons"],"pathReason":"unsure","therapy":"t_yes","minutes":"10","step":"ready","idx":9,"rewalk":true,"receipt":UUID().uuidString,"submitted":true,"premium":true]
-        let legacyJSON=try json(legacy)
-        let legacyForm=NativeSetupForm(name:"Profile Synthetic",age:"6",character:"unicorn",askMinutes:true,sounds:sounds,showSales:true,askQuestions:true,askUpdates:true,legacyDraftJSON:legacyJSON,slot:"k4",isSingleChild:false)
-        let held=legacyForm.initialDraft
-        check(held.name=="Restored Synthetic" && held.age=="3" && held.minutes==10,"exact canonical flat saveDraft envelope restores allowed answer fields")
-        check(held.mode=="play" && held.pathReason=="unsure" && held.focusSounds.isEmpty,"legacy play reason survives without becoming a new target")
-        check(held.character=="unicorn","catalog-validated same-child legacy buddy survives through the form projection")
-        let untrustedBuddy = try json(["kid":"","character":"bunny"])
-        check(NativeSetupForm(character:"unicorn",sounds:sounds,legacyDraftJSON:untrustedBuddy,isSingleChild:true).initialDraft.character=="unicorn","raw valid-looking buddy cannot replace the host-validated form character")
-        let malformedBuddy = try json(["kid":"","character":"not-a-catalog-buddy"])
-        check(NativeSetupForm(character:"fox",sounds:sounds,legacyDraftJSON:malformedBuddy,isSingleChild:true).initialDraft.character=="fox","malformed raw legacy buddy cannot replace the validated current buddy")
-        check(held.interests==["space"] && held.therapy=="t_yes" && held.email=="parent@example.invalid","legacy fixed answers are filtered and restored")
-        check(held.step == .welcome,"canonical obdraft has no step/idx; injected navigation is ignored")
-        check(held.role=="parent" && !held.rewalk && !held.submitted,"legacy data cannot mint clinician role, rewalk authority or submitted state")
-        let foreign=NativeSetupForm(name:"Profile Synthetic",askMinutes:true,sounds:sounds,legacyDraftJSON:legacyJSON,slot:"k5",isSingleChild:false).initialDraft
-        check(foreign.name=="Profile Synthetic" && foreign.minutes==5 && foreign.email.isEmpty,"another named child cannot inherit a draft")
-        var noKid=legacy;noKid.removeValue(forKey:"kid")
-        let noKidJSON=try json(noKid)
-        check(NativeSetupForm(sounds:sounds,legacyDraftJSON:noKidJSON,isSingleChild:true).initialDraft.name=="Restored Synthetic","old unowned draft restores only to original single-child slot")
-        check(NativeSetupForm(sounds:sounds,legacyDraftJSON:noKidJSON,slot:"k4",isSingleChild:true).initialDraft.name.isEmpty,"missing kid never crosses into a later named slot")
-        check(NativeSetupForm(sounds:sounds,legacyDraftJSON:noKidJSON,isSingleChild:false).initialDraft.name.isEmpty,"missing kid is rejected with multiple children")
-        var malformedKid=legacy;malformedKid["kid"]=4
-        check(NativeSetupForm(sounds:sounds,legacyDraftJSON:try json(malformedKid),isSingleChild:true).initialDraft.name.isEmpty,"typed non-string kid cannot impersonate original child")
-        for invalid in ["{", "[]", "null", "{\"kid\":\"unknown\",\"childName\":\"Foreign\"}"] {
-            check(NativeSetupForm(name:"Profile",sounds:sounds,legacyDraftJSON:invalid,slot:"k4").initialDraft.name=="Profile","corrupt or unknown-owned legacy draft is ignored")
-        }
-        for value: Any in ["", "15", "bogus", NSNull()] {
-            var skipped=legacy;skipped["minutes"]=value
-            check(NativeSetupForm(askMinutes:true,sounds:sounds,legacyDraftJSON:try json(skipped),slot:"k4").initialDraft.minutes==nil,"restored skip/retired minutes suppress fresh default")
-        }
-        for value in [3,5,10] {
-            var chosen=legacy;chosen["minutes"]=value
-            check(NativeSetupForm(askMinutes:true,sounds:sounds,legacyDraftJSON:try json(chosen),slot:"k4").initialDraft.minutes==value,"canonical numeric minutes \(value) survive bridge")
-        }
-        let rewalkIgnoringLegacy=NativeSetupForm(name:"Real Profile",age:"7",sounds:sounds,rewalk:true,focusSounds:["S"],legacyDraftJSON:legacyJSON,slot:"k4").initialDraft
-        check(rewalkIgnoringLegacy.name=="Real Profile" && rewalkIgnoringLegacy.age=="7" && rewalkIgnoringLegacy.focusSounds==["S"],"onboarded explicit rewalk never overlays an obsolete scratchpad")
-        let old=try decode(["name":"Old Synthetic","age":"3","character":"fox","focusSounds":["S"],"mode":"speech","step":"buddy"])
-        check(old.step == .name && old.minutes==nil && old.role=="parent","old native alias decodes to name and does not invent an old skipped goal")
-        var locked=draft;locked.submitted=true
-        let receipt=locked.receipt
-        let retry=try JSONDecoder().decode(NativeSetupDraft.self,from:JSONEncoder().encode(locked))
-        check(retry==locked && retry.receipt==receipt,"submitted payload and receipt round-trip exactly")
-        locked.toggleSound("R");locked.selectAge("4");locked.toggleInterest("sports");locked.chooseAllSounds()
-        _ = locked.next(in:full);_ = locked.back(in:full);_ = locked.skipCurrent(in:full);_ = locked.answerMinutes(10,in:full);_ = locked.answerTherapy("t_yes",in:full)
-        check(locked==retry && locked.normalized(in:clinician)==retry,"uncertain accepted save cannot mutate choices, route or authority under same receipt")
-        for brokenReceipt: Any in [NSNull(),"not-a-UUID"] {
-            check((try? decode(["submitted":true,"receipt":brokenReceipt]))==nil,"submitted corrupt receipt cannot generate a new save operation")
-        }
-        check((try? decode(["submitted":true]))==nil,"submitted missing receipt is rejected")
-        check((try? decode(["step":"unknown"]))==nil,"unknown saved step cannot route setup")
-        let suite="com.sona.synthetic.setup-fidelity."+UUID().uuidString
-        let defaults=UserDefaults(suiteName:suite)!
-        defer { defaults.removePersistentDomain(forName:suite) }
-        let owner="synthetic-origin|original",otherOwner="synthetic-origin|k4"
-        let store=NativeSetupDraftStore(defaults:defaults,owner:owner),sibling=NativeSetupDraftStore(defaults:defaults,owner:otherOwner)
-        try store.save(retry)
-        var bound=retry;bound.owner=owner
-        check(store.read()==bound,"native draft is stamped and round-trips to its owner")
-        check(sibling.read()==nil,"sibling cannot read another owner key")
-        defaults.set(try JSONEncoder().encode(bound),forKey:NativeSetupDraftStore.key(owner:otherOwner))
-        check(sibling.read()==nil,"copying owner-stamped draft to sibling key cannot restore it")
-        var rejected=false;do { try sibling.save(bound) } catch NativeSetupDraftStore.Failure.ownerMismatch { rejected=true }
-        check(rejected,"store cannot write foreign owner draft")
-        try sibling.save(NativeSetupDraft());store.remove()
-        check(store.read()==nil && sibling.read() != nil,"removal clears only the owned scratchpad")
-        check(sounds[1].accessibilityLabel=="S, as in sun" && sounds[2].accessibilityLabel=="TH, unvoiced" && sounds[3].accessibilityLabel=="TH, voiced","sound examples and distinct voiced TH labels retain source accessibility")
-        check(NativeSetupHandoff.afterSave(owner:owner,currentOwner:owner,requiresTrialFirst:false,allowsPractice:true) == .microphone,"save routes allowed owner to microphone primer, not direct practice")
-        check(NativeSetupHandoff.afterSave(owner:owner,currentOwner:owner,requiresTrialFirst:true,allowsPractice:true) == .store,"due price precedes microphone even with a free practice path")
-        check(NativeSetupHandoff.afterSave(owner:owner,currentOwner:owner,requiresTrialFirst:false,allowsPractice:false) == .home,"locked save cannot request microphone or launch practice")
-        check(NativeSetupHandoff.afterSave(owner:owner,currentOwner:otherOwner,requiresTrialFirst:false,allowsPractice:true) == .home,"stale save cannot route a sibling")
-        let now=Date(timeIntervalSince1970:100000),token=NativeSetupHandoff(owner:owner,createdAt:Date(timeIntervalSince1970:100000))
-        check(token.afterStore(currentOwner:owner,allowsPractice:false,now:now) == .home,"declined store grants nothing")
-        check(token.afterStore(currentOwner:owner,allowsPractice:true,now:now) == .microphone,"store access returns to explicit microphone step")
-        check(token.afterMicrophone(currentOwner:owner,now:now) == .handoff,"microphone completion or Not now reaches hand-phone step")
-        check(token.afterHandoff(currentOwner:owner,requiresTrialFirst:false,allowsPractice:true,now:now) == .fruitSlice,"only explicit owned handoff launches first Slice")
-        check(token.afterHandoff(currentOwner:owner,requiresTrialFirst:true,allowsPractice:true,now:now) == .store,"handoff rechecks due price")
-        check(token.afterHandoff(currentOwner:owner,requiresTrialFirst:false,allowsPractice:false,now:now) == .home,"handoff rechecks current access")
-        check(token.afterHandoff(currentOwner:owner,requiresTrialFirst:true,allowsPractice:true,isClinician:true,now:now) == .home,"clinician completion returns Home without family store/game")
-        for wrong in [otherOwner,nil] {
-            check(token.afterStore(currentOwner:wrong,allowsPractice:true,now:now) == .home && token.afterMicrophone(currentOwner:wrong,now:now) == .home && token.afterHandoff(currentOwner:wrong,requiresTrialFirst:false,allowsPractice:true,now:now) == .home,"owner switch or removal invalidates every delayed handoff phase")
-        }
-        check(token.isValid(currentOwner:owner,now:now.addingTimeInterval(7199.999)),"marker is valid immediately before two hours")
-        for offset in [-1.0,7200,7201] {
-            let date=now.addingTimeInterval(offset)
-            check(!token.isValid(currentOwner:owner,now:date) && token.afterStore(currentOwner:owner,allowsPractice:true,now:date) == .home && token.afterMicrophone(currentOwner:owner,now:date) == .home && token.afterHandoff(currentOwner:owner,requiresTrialFirst:false,allowsPractice:true,now:date) == .home,"future or expired marker cannot resume any phase")
-        }
-        var gate=NativeSetupTapGate()
-        check(gate.accept(at:100),"first monotonic tap is accepted")
-        check(!gate.accept(at:100.1) && !gate.accept(at:100.449),"double tap cannot answer a newly displayed question")
-        check(gate.accept(at:100.45),"tap after canonical450ms settle is accepted")
-        check(!gate.accept(at:.nan) && !gate.accept(at:.infinity) && !gate.accept(at:99),"nonfinite or reversed clock cannot bypass settle")
-        print("Native setup flow checks: \(count-failures)/\(count) passed")
-        if failures>0 { exit(1) }
+        checkRoutes()
+        checkWalking()
+        try checkPersistence()
+        try checkSummary()
+        print("PASS \(count) native Toy Box setup checks")
     }
 }

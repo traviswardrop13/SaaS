@@ -49,17 +49,37 @@ public actor RevenueCatFamilyStorefrontClient: FamilyStorefrontClient {
               configuration.products.monthly == FamilyStoreProductID.monthly,
               configuration.products.annual == FamilyStoreProductID.annual,
               configuration.products.lifetime == FamilyStoreProductID.lifetime else { throw FamilyPurchaseFailure.unavailable }
-        // Monthly is the shipping prerequisite even when absent from an
-        // offering. Optional lifetime/yearly rows require CURRENT membership.
         let offerings: Offerings
         do { offerings = try await Purchases.shared.offerings() }
         catch { throw RevenueCatFamilyPurchaseClient.failure(from: error) }
-        let offered = Set(offerings.current?.availablePackages.map { $0.storeProduct.productIdentifier } ?? [])
-        var ids = [configuration.products.monthly]
-        if offered.contains(configuration.products.lifetime) { ids.append(configuration.products.lifetime) }
-        if configuration.sellYearly && offered.contains(configuration.products.annual) { ids.append(configuration.products.annual) }
-        let actual = await Purchases.shared.products(ids)
-        let eligible = await Purchases.shared.checkTrialOrIntroDiscountEligibility(productIdentifiers: actual.map(\.productIdentifier))
+        // Build 17 and older apps still read the current offering. Do not
+        // change their packages to activate this paywall.
+        let weekly = configuration.sellWeekly == true && configuration.annualOnlyNoTrial != true
+        let offering = weekly ? offerings.offering(identifier: "family_annual_weekly") : offerings.current
+        let packages = offering?.availablePackages ?? []
+        let offered = Set(packages.map { $0.storeProduct.productIdentifier })
+        let actual: [StoreProduct]
+        if configuration.excludesIntroductoryOffers {
+            // Keep the exact StoreKit products from the designated packages.
+            // If a storefront has no weekly plan yet, yearly remains usable.
+            actual = packages.compactMap { package in
+                let product = package.storeProduct
+                let year = configuration.sellYearly && package.packageType == .annual &&
+                    product.productIdentifier == configuration.products.annual
+                let week = weekly && package.packageType == .weekly &&
+                    product.productIdentifier == configuration.products.weekly
+                guard year || week, product.introductoryDiscount == nil, product.price > 0,
+                      product.subscriptionGroupIdentifier == "22245134" else { return nil }
+                return product
+            }
+        } else {
+            var ids = [configuration.products.monthly]
+            if offered.contains(configuration.products.lifetime) { ids.append(configuration.products.lifetime) }
+            if configuration.sellYearly && offered.contains(configuration.products.annual) { ids.append(configuration.products.annual) }
+            actual = await Purchases.shared.products(ids)
+        }
+        let eligible = configuration.excludesIntroductoryOffers || actual.isEmpty ? [:] :
+            await Purchases.shared.checkTrialOrIntroDiscountEligibility(productIdentifiers: actual.map(\.productIdentifier))
         let projected = actual.compactMap { Self.project($0, eligibility: eligible[$0.productIdentifier]?.status ?? .unknown) }
         registered = Dictionary(projected.map { ($0.purchase.identifier, $0.purchase) }, uniquingKeysWith: { _, last in last })
         await purchases.register(products: actual.filter { registered[$0.productIdentifier] != nil })
@@ -77,6 +97,12 @@ public actor RevenueCatFamilyStorefrontClient: FamilyStorefrontClient {
             guard product.productCategory == .subscription,
                   product.subscriptionPeriod?.unit == .month, product.subscriptionPeriod?.value == 1 else { return nil }
             billing = .month
+        case FamilyStoreProductID.weekly:
+            guard product.productCategory == .subscription,
+                  product.subscriptionPeriod?.unit == .week, product.subscriptionPeriod?.value == 1,
+                  product.introductoryDiscount == nil, product.price > 0,
+                  product.subscriptionGroupIdentifier == "22245134" else { return nil }
+            billing = .week
         case FamilyStoreProductID.annual:
             guard product.productCategory == .subscription,
                   product.subscriptionPeriod?.unit == .year, product.subscriptionPeriod?.value == 1 else { return nil }

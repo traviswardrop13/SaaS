@@ -125,3 +125,31 @@ struct StoryMovePowerControls: ViewModifier {
         power.observe(progress?.wordIndex, playing: playing, now: ProcessInfo.processInfo.systemUptime)
     }
 }
+
+/// A route drawn in board coordinates. The line and its markers are always
+/// behind the draggable object, and follow the same points as its hit tests.
+struct StoryVoiceTrail: View {
+    let points: [CGPoint]
+    var color: Color = SonaPalette.teal
+
+    var body: some View {
+        Canvas { context, _ in
+            guard points.count > 1, let end = points.last else { return }
+            var route = Path()
+            route.addLines(points)
+            context.stroke(route, with: .color(.white.opacity(0.85)),
+                           style: StrokeStyle(lineWidth: 5, lineCap: .round, lineJoin: .round))
+            context.stroke(route, with: .color(color),
+                           style: StrokeStyle(lineWidth: 3, lineCap: .round, lineJoin: .round, dash: [2, 7]))
+            for stop in points.dropFirst() {
+                let size: CGFloat = stop == end ? 13 : 8
+                let ring = Path(ellipseIn: CGRect(x: stop.x - size / 2, y: stop.y - size / 2,
+                                                  width: size, height: size))
+                context.fill(ring, with: .color(SonaPalette.yellow))
+                context.stroke(ring, with: .color(color), lineWidth: 2)
+            }
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}

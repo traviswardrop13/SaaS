@@ -11,7 +11,7 @@ struct NativeFamilyReportView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Weekly progress report").font(.headline).accessibilityIdentifier("native-report-title")
+            Label("Weekly progress report", systemImage: "envelope.fill").font(.system(.headline, design: .rounded)).foregroundStyle(GrownUpsPalette.teal).accessibilityIdentifier("native-report-title")
             if !store.deliveryConnected {
                 Text("This preview saves the setting on this phone. Delivery is off.").font(.footnote)
             }
@@ -24,6 +24,7 @@ struct NativeFamilyReportView: View {
                         if store.deliveryConnected {
                             Text("Sona will finish this the next time it’s online.").font(.footnote)
                             Button("Try again") { Task { await store.sync(trigger: .settingsVisit) } }
+                                .buttonStyle(FamilySettingsButton())
                                 .disabled(store.busy).accessibilityIdentifier("native-report-retry")
                         }
                     }
@@ -45,7 +46,7 @@ struct NativeFamilyReportView: View {
 
     private var signup: some View {
         Group {
-            Text("Every Monday, an email with last week’s practice: how many days, how many reps and which sounds. Never your child’s name or voice.")
+            Text("Each Monday’s email lists the days, reps and sounds practiced last week. It never includes your child’s name or voice.")
                 .font(.footnote)
             TextField("Grown-up’s email", text: Binding(
                 get: { email }, set: { email = $0; editedEmail = true }
@@ -55,12 +56,14 @@ struct NativeFamilyReportView: View {
             .textInputAutocapitalization(.never)
             .autocorrectionDisabled()
             .focused($emailFocused)
+            .familySettingsField(focused: emailFocused)
             .privacySensitive()
             .accessibilityIdentifier("native-report-email")
             .submitLabel(.go)
             .onSubmit(turnOn)
             Text("We’ll also send occasional tips from Rachel. Unsubscribe anytime.").font(.footnote)
             Button("Turn on", action: turnOn)
+                .buttonStyle(FamilySettingsButton())
                 .disabled(switchLocked)
                 .accessibilityIdentifier("native-report-on")
         }
@@ -80,9 +83,11 @@ struct NativeFamilyReportView: View {
             Text("Saved on this phone. Sona will request the confirmation link when it’s online.").font(.footnote)
         }
         Button("Turn off") { changeSwitch { await store.turnOff() } }
+            .buttonStyle(FamilySettingsButton(secondary: true))
             .disabled(switchLocked).accessibilityIdentifier("native-report-off")
         if store.deliveryConnected {
             Button(status.sent ? "Check status" : "Try again") { Task { await store.sync(trigger: .settings) } }
+                .buttonStyle(FamilySettingsButton())
                 .disabled(store.busy).accessibilityIdentifier("native-report-check")
         }
     }

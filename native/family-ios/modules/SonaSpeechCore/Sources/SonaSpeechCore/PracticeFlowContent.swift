@@ -79,7 +79,7 @@ public struct PracticeFlowContent: Equatable, Sendable {
     /// this helper never chooses a new carrier phrase or a target.
     public func initialPrompt(requiredReps: Int = 5, includeFirstCue: Bool = true) -> String {
         let numbers = [2: "two", 3: "three", 4: "four", 5: "five", 6: "six"]
-        let times = (numbers[requiredReps] ?? String(requiredReps)) + " times"
+        let times = requiredReps == 1 ? "one more time" : (numbers[requiredReps] ?? String(requiredReps)) + " times"
         let ask = rung == .isolation
             ? "make your " + soundName + " sound"
             : "say " + (Self.nonempty(say) ?? Self.nonempty(display) ?? text)

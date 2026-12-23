@@ -185,3 +185,86 @@ to do in Stripe for them.
 - The price ($99/mo) and 7-day trial are set in `app/api/checkout/route.ts`.
 - Email is the account key for the MVP. When you add real logins later, store the
   Stripe customer ID alongside the user and gate on that instead.
+
+## When someone pays, they get a login (10 Dec 2026)
+
+A parent who pays the **$27 lifetime** payment link, and a clinician who pays
+for **Sona Pro** without already being signed in, get an email from Rachel
+(`rachel@speaksona.com`, through Resend) telling them how to open Sona. No
+password is emailed.
+
+The live parent link is
+[buy.stripe.com/5kQcN5f8P0b9bi57Jiebu01](https://buy.stripe.com/5kQcN5f8P0b9bi57Jiebu01)
+(`plink_1UlFeaEg0RAWkp6ZTdItxVnH`, product `prod_ViHc2rxApucCcP`, price
+`price_1Ugr3MEg0RAWkp6ZqwJq9gQt`). The buyer is always the email they type at Stripe.
+A [payment link parameter](https://docs.stripe.com/payment-links/url-parameters)
+can carry a public-post reference. It never grants access.
+
+**What the parent gets.** Sona remembers that email (`parentlife:<email>`).
+On an iPhone or iPad they open the Sona app, go to Settings, tap Restore,
+and enter that email. The email also has a one-time link (7 days) that turns
+Sona on in the browser that opens it. The app and the browser do not share
+a sign-in, so the link alone does not open the iPad app.
+
+**What the clinician gets.** The subscription is stamped `plan: slp-pro` and
+`slp: <their email>`. The email is the same sign-in link as /plans. Opening
+it creates their dashboard account if they don't have one, or signs them
+into the account they already have. The account is not created before they
+open the link: that is the same inbox check as the sign-in page. A clinician
+who bought from the dashboard while signed in is not emailed again.
+
+### Webhook events to add
+
+Stripe → Developers → Webhooks → the endpoint that is already
+`https://app.speaksona.com/api/stripe/webhook`. Add:
+
+| Event | Why |
+| --- | --- |
+| `checkout.session.completed` | Required. A payment link finishes here. |
+| `checkout.session.async_payment_succeeded` | A delayed payment method (bank debit) that is not paid at the first event. |
+| `charge.refunded` | A full refund of the $27 payment turns the access off. |
+
+Leave the events that are already there (`customer.subscription.created`,
+`customer.subscription.updated`, `customer.subscription.deleted`,
+`invoice.paid`). Do not create a second endpoint.
+
+### Env vars
+
+| Name | Value | Required |
+| --- | --- | --- |
+| `STRIPE_WEBHOOK_SECRET` | the endpoint's `whsec_…` | already required |
+| `STRIPE_SECRET_KEY` | `sk_live_…` (or `sk_test_…` on a preview) | already required. Used to read line items and to stamp a Sona Pro subscription that arrived without the buyer's email. |
+| `RESEND_API_KEY` | Resend's key | already required. The parent's welcome is sent by Resend even if GoHighLevel is also configured. |
+| `RESEND_FROM` | optional. The welcome uses `Rachel from Sona <rachel@speaksona.com>` itself. | |
+| `SLP_AUTH_SECRET` | already required for clinician sign-in | the Sona Pro link is signed with it |
+| `STRIPE_LIFETIME_IDS` | comma-separated `prod_…`, `price_…`, `plink_…` | optional. Unset, the live $27 product, price and payment link above are recognized. Set it to add a **test-mode** price or link (test and live ids are different). Set it to empty to turn that list off. A Checkout Session with metadata `plan` = `parent-lifetime` matches either way. |
+| `STRIPE_WEBHOOK_TEST` | `1` | only if you point Stripe's **test mode** at the **production** deployment. Test-mode events are ignored there otherwise. A preview deployment accepts them without this. |
+
+Redeploy after changing any of these.
+
+### How to test in Stripe test mode
+
+1. In a preview deployment (or locally with `stripe listen --forward-to localhost:3000/api/stripe/webhook`), use test keys. Do not point test mode at production unless `STRIPE_WEBHOOK_TEST=1` is set.
+2. Create a test-mode payment link for a one-time price, and either put its price, product and link ids in `STRIPE_LIFETIME_IDS`, or set the payment link's metadata `plan` to `parent-lifetime`.
+3. Pay with card `4242 4242 4242 4242`. The Dashboard shows the payment. The buyer gets one email from `rachel@speaksona.com`.
+4. Open the link in the email, tap the button, and Sona is on in that browser. Open it a second time and it says the link expired.
+5. In the app (or on the site), Settings → Restore, enter the same email. Access comes back. A different email does not.
+6. Refund the payment in full in the Stripe Dashboard. Restore for that email no longer finds access.
+7. For Sona Pro, pay with a test subscription whose metadata `plan` is `slp-pro` (or whose product id is in `STRIPE_PRO_PRODUCT_IDS`) and whose buyer was not already signed in. They get one sign-in email. Opening it creates the dashboard account, or signs into the one they have. A second delivery of the same webhook does not send a second email. A purchase made while signed in on the dashboard does not send one.
+8. The `/discount` weekend checkout is the same Sona Pro subscription with coupon `sona-pro-bf-2026` (metadata `offer: bf-2026`, $9.99 for 3 months, then the regular price). It gets the same sign-in email. The link is `https://app.speaksona.com/api/slp/auth/verify?token=…` (not a password). Opening it and pressing the button sets the dashboard cookie and lands on the dashboard. The email also points at `/slp-login.html` on that same host, which is the sign-in page (`www.speaksona.com/slp-login.html` while both hosts serve the app). A link that has already been used says so and sends them there for a fresh one.
+
+## Parent affiliates
+
+Leave `SONA_PARTNERS` unset for ordinary deployments. Enable it with `SONA_PARTNERS=1` only in an isolated review environment with test data, Stripe test keys and a test webhook secret until the screens and terms have been reviewed. Never pay a test commission.
+
+The separate Refer 3 SLPs program continues using the existing `sona-pro-refer-3` coupon. The parent affiliate feature neither adds another discount nor changes clinician rewards.
+
+- Use a stable, private `SONA_PARTNER_SECRET` for matching adult checkout addresses, or keep the existing dedicated `SLP_AUTH_SECRET` stable. Rotating the hashing key requires a matching-data migration. Keep all existing webhook events, including `invoice.paid`, both checkout success events and `charge.refunded`. Add `charge.dispute.created`. Retest signed event delivery after changing the endpoint.
+- For a test of the existing one-time offer, set `SONA_PARTNER_TEST_LINK_ID`, `SONA_PARTNER_TEST_LINK_URL` and include that test link ID in `STRIPE_LIFETIME_IDS`. Match the $27 USD one-time offer. Production uses the lifetime link documented above. No renewal exists for this product.
+- To offer a recurring plan instead, use an approved, dedicated parent Stripe Payment Link with a single USD recurring price. Set `SONA_PARENT_SUB_LINK_ID`, `SONA_PARENT_SUB_LINK_URL`, `SONA_PARENT_SUB_CENTS` and `SONA_PARENT_SUB_INTERVAL` (month or year) to that exact offer. Verify price, interval, cancellation, email and Restore end to end. New subscription checkout requires the existing WEB_SALES switch and paid family mode. Do not enable other website sales to test this. Keep the mapping for existing renewals. Do not repoint a live link to another product. Apple purchases cannot use a Stripe reference.
+- Creator checkout uses the signed-in clinician's separate public link and an opaque checkout reference. Only a paid, eligible Stripe transaction earns 40% of the net amount before tax, rounded per payment. A new transaction on the same verified subscription counts again. Trials and uncollected amounts earn nothing. A partial refund reduces the commission, a full refund or dispute blocks it. A refund after settlement appears as a recovery.
+- On the founder Leads page, verify the public post and that the family is outside the creator's entire client base before approval. Use the payment link to check Stripe privately. Never send buyer or child details to a creator. Exclude clients. Leave uncertain cases pending. Client sessions, family links and known clinician-join opt-ins block credit. Historical rosters deliberately lack parent email addresses. A different device or address and an offline care relationship cannot always be matched automatically.
+- For lifetime and recurring payments, Sona applies the cumulative refund proportionally to the pre-tax amount. For example, refunding $55 of a $110 payment that included $10 tax leaves $50 eligible for commission. Full refunds and disputes remove the entire commission. Record each recovery separately. Later reversals show only the balance still owed after previous recoveries. If the founder screen says **Check historical records**, an earlier entry lacks the original tax basis or the amount previously recovered. Reconcile it with Stripe and the external payment records before collecting or paying anything.
+- Pay approved commissions separately and use **Record paid** once funds have been sent. It only records the action. Use the recovery action only after resolving a reversal. Avoid concurrent manual payouts for the same sale. The test environment has its own ledger and must never be paid.
+
+Before turning the switch off, stop new promotions and reconcile outstanding commissions. Disabling the feature stops affiliate processing, including adjustments for refunds and disputes. Reconcile any missed events before resuming payments.

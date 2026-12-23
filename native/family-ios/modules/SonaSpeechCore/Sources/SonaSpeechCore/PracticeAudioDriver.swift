@@ -88,6 +88,9 @@ public protocol PracticeAudioDriver: AnyObject {
     ) async throws
     /// Optional check: on-device only, at most 15 seconds across this attempt.
     func startRecognition(words: [String], maxMilliseconds: Double) async -> Bool
+    /// Mandatory, unbiased word check. A device/service failure can arrive after
+    /// startup, even before any acoustic input. Ordinary silence is not a failure.
+    func startWordRecognition(onUnavailable: @escaping @MainActor () -> Void) async -> Bool
     /// Finish only the current on-device saying, keeping the input tap running.
     /// No recognizer/model or a replaced capture is unavailable, never a pass.
     func finishRecognition() async -> PracticeRecognitionResult
@@ -101,5 +104,8 @@ public enum PracticeRecognitionResult: Equatable, Sendable {
 }
 
 public extension PracticeAudioDriver {
+    func startWordRecognition(onUnavailable: @escaping @MainActor () -> Void) async -> Bool {
+        await startRecognition(words: [], maxMilliseconds: 15_000)
+    }
     func finishRecognition() async -> PracticeRecognitionResult { .unavailable }
 }

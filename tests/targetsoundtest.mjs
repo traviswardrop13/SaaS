@@ -166,9 +166,14 @@ try {
 
   // The real gate, without a fixture stamp: typing Settings' address cannot
   // expose its picker. Passing the same check is the parent's way in.
+  // On the third visit a founding family is due a feedback prompt. Let its
+  // timer run while the grown-up is reading the access check.
+  await page.evaluate(() => localStorage.setItem("sona.pulse.v1", JSON.stringify({ visits: 2 })));
   await page.goto(base+"/settings.html");
   await page.waitForURL(/\/today\.html\?gate=1/);
   ok("a direct Settings visit still requires the grown-ups check",await page.locator("#gateOvl").evaluate(e=>e.classList.contains("show"))&&await page.locator("#targetSound").count()===0);
+  await page.waitForTimeout(1100);
+  ok("a scheduled feedback prompt leaves the grown-ups check usable", await page.locator("#pulseOvl").isHidden());
   await solveGate();
   ok("the real grown-ups check opens Settings with its editable target control",await page.locator("#targetSound").count()===1&&await page.evaluate(()=>Sona.gateOk()));
   await page.locator("#targetSound").selectOption("R");

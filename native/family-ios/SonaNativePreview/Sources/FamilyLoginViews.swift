@@ -197,6 +197,7 @@ struct FamilyChangePasswordView: View {
     @State private var newPassword = ""
     @State private var confirmation = ""
     @State private var busy = false
+    @State private var shouldReconnect = false
     @State private var errorMessage: String?
     @State private var request: Task<Void, Never>?
     @FocusState private var focus: PasswordField?
@@ -245,6 +246,11 @@ struct FamilyChangePasswordView: View {
             .disabled(busy)
         }
         .interactiveDismissDisabled(busy)
+        .alert("Password changed", isPresented: $shouldReconnect) {
+            Button("Back to settings") { dismiss() }
+        } message: {
+            Text("Log in again with your new password to reconnect shared activities.")
+        }
         .onDisappear {
             request?.cancel()
             clearPasswords()
@@ -279,6 +285,9 @@ struct FamilyChangePasswordView: View {
                 guard !Task.isCancelled else { return }
                 clearPasswords()
                 dismiss()
+            } catch is FamilyPasswordRefreshError {
+                clearPasswords()
+                shouldReconnect = true
             } catch is CancellationError {
             } catch {
                 guard !Task.isCancelled else { return }
@@ -298,7 +307,6 @@ private enum FamilyFormColors {
     static let paper = Color(red: 1, green: 0.969, blue: 0.933)
     static let ink = Color(red: 0.153, green: 0.137, blue: 0.216)
     static let secondary = Color(red: 0.40, green: 0.37, blue: 0.43)
-    static let teal = Color(red: 0.067, green: 0.498, blue: 0.518)
     static let line = Color(red: 0.83, green: 0.82, blue: 0.78)
     static let error = Color(red: 0.67, green: 0.12, blue: 0.12)
 }
@@ -318,9 +326,9 @@ private struct FamilyFormShell<Content: View>: View {
                 VStack(alignment: .leading, spacing: 24) {
                     Image(systemName: symbol)
                         .font(.system(size: 25, weight: .semibold))
-                        .foregroundStyle(FamilyFormColors.teal)
+                        .foregroundStyle(EchoAction.accent)
                         .frame(width: 62, height: 62)
-                        .background(FamilyFormColors.teal.opacity(0.10), in: RoundedRectangle(cornerRadius: 20))
+                        .background(EchoAction.selection, in: RoundedRectangle(cornerRadius: 20))
                         .accessibilityHidden(true)
 
                     VStack(alignment: .leading, spacing: 12) {
@@ -353,7 +361,7 @@ private struct FamilyFormShell<Content: View>: View {
                     }
                 }
             }
-            .tint(FamilyFormColors.teal)
+            .tint(EchoAction.accent)
         }
     }
 }
@@ -393,15 +401,14 @@ private struct FamilySubmitButton: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: 10) {
-                if busy { ProgressView().tint(.white).accessibilityHidden(true) }
+                if busy { ProgressView().tint(EchoAction.ink).accessibilityHidden(true) }
                 Text(title).multilineTextAlignment(.center)
             }
             .font(.system(.body, design: .rounded).weight(.bold))
-            .foregroundStyle(.white)
             .padding(.horizontal, 18)
             .padding(.vertical, 15)
             .frame(maxWidth: .infinity, minHeight: 52)
-            .background(FamilyFormColors.teal, in: RoundedRectangle(cornerRadius: 16))
+            .modifier(EchoAction())
         }
         .buttonStyle(.plain)
         .disabled(busy)

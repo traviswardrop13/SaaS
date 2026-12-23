@@ -1,0 +1,92 @@
+.cm-catalog {
+  background: #172a46;
+  color: #fffaf0;
+  padding-block: clamp(2.5rem, 5vw, 4.5rem);
+}
+.cm-catalog-inner {
+  width: min(calc(100% - 3rem), 69rem);
+  margin-inline: auto;
+}
+.cm-catalog .cm-catalog-inner > h2 {
+  color: #fffaf0;
+  font-size: clamp(2.05rem, 4.5vw, 3.4rem);
+  letter-spacing: -.04em;
+  line-height: 1.05;
+  margin: 0 0 1.4rem;
+}
+.cm-catalog-row + .cm-catalog-row { margin-top: 1.5rem; }
+.cm-catalog-row-heading, .cm-catalog-controls {
+  align-items: center;
+  display: flex;
+}
+.cm-catalog-row-heading {
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: .5rem;
+}
+.cm-catalog-row-heading h3 {
+  color: #cfede6;
+  font-size: 1.24rem;
+  line-height: 1.18;
+}
+.cm-catalog-controls { gap: .5rem; }
+.cm-catalog-controls button {
+  align-items: center;
+  background: #263e5d;
+  border: 1px solid #59718e;
+  border-radius: 50%;
+  color: white;
+  cursor: pointer;
+  display: inline-flex;
+  font: 700 1.24rem/1 system-ui, sans-serif;
+  height: 44px;
+  justify-content: center;
+  padding: 0;
+  width: 44px;
+}
+.cm-catalog-controls button:enabled:hover { background: #365474; }
+.cm-catalog-controls button:disabled { cursor: default; opacity: .37; }
+.cm-catalog-track:focus-visible, .cm-catalog-controls button:focus-visible {
+  outline: 3px solid #ffdc78;
+  outline-offset: 3px;
+}
+.cm-catalog .cm-catalog-track {
+  display: flex;
+  gap: clamp(.65rem, 1.3vw, 1rem);
+  list-style: none;
+  margin: 0;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  padding: 0 0 .55rem;
+  scroll-snap-type: x mandatory;
+  scrollbar-color: #627995 transparent;
+  scrollbar-width: thin;
+}
+.cm-catalog-track li {
+  flex: 0 0 clamp(7.3rem, 14vw, 9.4rem);
+  scroll-snap-align: start;
+}
+.cm-catalog-track img {
+  aspect-ratio: 1;
+  background: #29415f;
+  border: 1px solid #536b84;
+  border-radius: 15%;
+  display: block;
+  height: auto;
+  object-fit: cover;
+  width: 100%;
+}
+.cm-catalog-track span {
+  color: #fffaf0;
+  display: block;
+  font-size: .9rem;
+  font-weight: 800;
+  line-height: 1.28;
+  padding-top: .45rem;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .cm-catalog-track { scroll-behavior: smooth; }
+}
+@media (max-width: 560px) {
+  .cm-catalog-inner { width: calc(100% - 2rem); }
+}

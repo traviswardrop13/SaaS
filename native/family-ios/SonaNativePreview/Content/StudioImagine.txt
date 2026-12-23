@@ -1,0 +1,1481 @@
+// Shared by JavaScriptCore and the offline workshop. Each illustration has
+// one main paint region, up to two secondary fills and at most 15 layers.
+// The surrounding program collects all put lines before any draw lines.
+(function (root, create) {
+  'use strict';
+  var api=create();
+  if (typeof module==='object' && module.exports) module.exports=api;
+  else root.SonaImagineArt=api;
+})(typeof window==='object' ? window : this,function () {
+  'use strict';
+  var subjects=Object.create(null);
+  var navy='202C50', ivory='FFF8DB', white='FFFFFF', berry='FC6282', gold='FFBF36', ice='A0F0FF';
+  // Swatches marked with @ and + accept flat paint in the game. The initial
+  // drawing also derives shadow, light and contrasting face colors from RGB.
+  var main='@', trim='+', shade='-', gleam='*', ink='?', glint='!';
+  function oval(fill,x,y,w,h) { return ['oval',fill,x,y,w,h].join(' '); }
+  function rect(fill,x,y,w,h) { return ['rect',fill,x,y,w,h].join(' '); }
+  function poly() { return 'poly '+Array.prototype.join.call(arguments,' '); }
+  function eye(x,y,color) {
+    return [oval(color||ink,x,y,5,7),oval(color?white:glint,x+1,y-3,2,2)];
+  }
+  function smile(x,y,color) {
+    return poly(color||ink,x-7,y-2,x-3,y,x+3,y,x+7,y-2,x+4,y+3,x,y+5,x-4,y+3);
+  }
+  function face(x,y,color) {
+    return eye(x-14,y,color).concat(eye(x+14,y,color),smile(x,y+7,color));
+  }
+  function wheel(x,y,r) {
+    return [oval(navy,x,y,r,r),oval(ivory,x,y,Math.round(r*0.53),Math.round(r*0.53))];
+  }
+  function subject(key,icon,fill,layers) {
+    var lines=[].concat.apply([],layers);
+    var tints=[];
+    lines.forEach(function(line,i) {
+      var color=line.split(' ')[1];
+      if (color===main) tints.unshift(i+1);
+      if (color===trim) tints.push(i+1);
+    });
+    subjects[key]={icon:icon,fill:fill,lines:lines,tints:Object.freeze(tints)};
+  }
+
+  // Friendly giants. The side-facing characters have a different pose and
+  // silhouette from the rounder, front-facing friends.
+  subject('trex','🦖','50CC92',[
+    poly(shade,5,53,24,65,41,54,53,79,25,83,10,74),
+    poly('FF9158',22,57,12,29,27,31,29,11,46,22,56,5,66,27,43,62),
+    oval(shade,59,85,11,11),oval(trim,43,69,21,24),oval(ivory,50,69,15,19),
+    oval(main,57,37,36,26),oval(trim,73,46,25,17),
+    oval(shade,85,39,3,4),oval(gleam,53,20,10,4),
+    poly(ink,52,48,67,52,91,49,82,56,64,57,57,54),
+    poly(white,67,51,78,51,73,60),eye(46,35),
+    oval(shade,36,88,13,9),oval(shade,60,68,9,5)
+  ]);
+  subject('triceratops','🦖','F08254',[
+    poly(shade,2,40,11,14,31,16,50,3,69,16,89,14,98,40,50,82),
+    oval(trim,50,40,45,32),oval(shade,50,42,33,26),
+    poly(ivory,19,5,42,43,22,48),poly(ivory,81,5,78,48,58,43),
+    oval(main,50,59,36,32),oval('FFD89A',50,75,28,19),
+    poly(white,50,45,59,68,41,68),eye(30,54),eye(70,54),
+    oval('B25739',39,75,3,4),oval('B25739',61,75,3,4),smile(50,81,navy)
+  ]);
+  subject('dragon','🐉','57BCCA',[
+    poly('8467CB',34,63,5,41,6,72,15,68,21,80,34,75),
+    poly('8467CB',66,63,95,41,94,72,85,68,79,80,66,75),
+    oval(shade,50,78,25,20),oval(ivory,50,80,15,17),
+    poly(gold,11,4,36,29,17,38),poly(gold,89,4,83,38,64,29),
+    poly(shade,33,29,45,2,55,17,69,9,63,32),
+    oval(main,50,44,40,29),oval(gleam,50,59,24,14),
+    eye(30,40),eye(70,40),smile(50,57,navy),
+    poly(white,54,57,63,56,60,65)
+  ]);
+  subject('robot','🤖','4F9CFF',[
+    rect(navy,47,10,6,16),oval(berry,50,10,9,8),oval(white,47,7,3,2),
+    rect(trim,31,68,38,26),rect(gold,38,82,24,5),
+    rect(shade,2,36,96,22),rect(main,10,20,80,56),
+    rect(gleam,15,24,70,5),rect(navy,16,32,68,34),
+    oval(ice,35,47,5,8),oval(ice,65,47,5,8),
+    smile(50,53,ivory),rect(berry,21,53,7,3),rect(berry,72,53,7,3)
+  ]);
+  function pony(horn) {
+    return [
+      oval(shade,50,59,36,37),
+      poly(trim,20,40,10,6,25,10,39,30),
+      poly(trim,80,40,90,6,75,10,61,30),
+      oval(main,50,52,36,34),
+      oval(horn?'FFD1DE':'FCD199',50,76,29,20),
+      poly(horn?'9263E5':'824025',13,42,17,23,37,13,66,13,86,33,62,27,40,44,39,34),
+      horn?poly(gold,51,1,61,30,40,30):poly('E57E51',22,31,46,13,70,16,49,19),
+      eye(31,53),eye(69,53),
+      oval('A56C70',40,72,3,4),oval('A56C70',60,72,3,4),smile(50,81,navy)
+    ];
+  }
+  subject('unicorn','🦄','FAF5FF',pony(true));
+  subject('horse','🐴','C67648',pony(false));
+
+  // Workshop vehicles face right. Tires and windows stay readable even
+  // when the player chooses a dark color for the bodywork.
+  subject('racecar','🏎️','FF465F',[
+    rect(navy,10,31,6,27),rect(trim,1,25,22,9),
+    oval(trim,51,48,25,23),oval(navy,52,49,20,19),
+    poly(ice,53,34,62,37,69,46,47,46),
+    poly(main,2,48,77,48,97,57,99,71,4,71),
+    rect(shade,6,67,86,7),
+    poly(ivory,40,53,62,53,51,64,30,64),
+    poly(gold,51,53,61,53,50,64,40,64),
+    oval(ivory,91,58,6,3),wheel(22,70,17),wheel(78,71,15)
+  ]);
+  subject('truck','🚚','49A8F2',[
+    rect(navy,6,61,88,14),rect(main,5,19,50,45),
+    rect(gleam,9,23,42,8),rect(shade,5,58,50,6),
+    poly(trim,59,30,78,30,90,51,98,55,98,67,59,67),
+    poly(ice,64,34,75,34,83,49,64,49),
+    rect(ivory,90,58,8,6),
+    poly(ivory,19,49,29,34,43,34,33,49),
+    poly(gold,28,49,38,34,46,34,36,49),
+    wheel(23,73,15),wheel(77,73,15)
+  ]);
+  subject('tractor','🚜','7CBD30',[
+    rect(navy,73,22,6,24),rect(navy,69,19,14,6),
+    rect(trim,17,17,43,50),rect(ice,23,21,31,28),
+    poly(white,26,23,43,23,26,39),rect(shade,10,12,54,8),
+    rect(main,18,45,75,28),rect(gleam,58,49,31,5),
+    rect(gold,87,55,9,9),wheel(28,68,26),oval(gold,28,68,8,8),
+    wheel(79,76,17),oval(gold,79,76,4,4)
+  ]);
+  subject('train','🚂','F45368',[
+    oval(ivory,67,17,10,8),oval(white,51,10,11,7),
+    poly(navy,62,29,84,29,79,45,67,45),
+    rect(trim,7,21,39,49),rect(ice,14,27,24,20),rect(gold,2,14,48,8),
+    rect(main,36,42,51,28),rect(gleam,46,46,36,5),oval(gold,86,56,8,14),
+    poly(shade,9,64,90,64,98,80,10,80),
+    wheel(28,73,20),wheel(71,76,14),rect('E8944B',27,72,44,5)
+  ]);
+  subject('fireengine','🚒','F13B4E',[
+    rect(shade,5,28,53,6),rect(shade,5,16,53,5),
+    rect(navy,14,20,4,9),rect(navy,42,20,4,9),oval(gold,75,19,9,7),
+    rect(main,3,33,94,39),rect(trim,60,23,37,32),rect(ice,65,28,27,19),
+    rect(ivory,3,55,94,6),oval(navy,30,45,10,10),oval(ice,30,45,5,5),
+    wheel(24,73,16),wheel(76,73,16)
+  ]);
+  subject('airplane','✈️','2C9EFF',[
+    poly(shade,54,52,17,9,35,8,74,48),
+    poly(trim,11,61,2,31,14,29,33,50),
+    oval(main,52,52,46,17),poly(gleam,25,43,55,37,73,38,87,45),
+    poly(navy,76,41,84,40,94,45,97,50,73,50),
+    oval(ivory,33,49,4,4),oval(ivory,47,49,4,4),oval(ivory,61,49,4,4),
+    poly(trim,52,54,74,54,39,91,22,91),poly(gold,34,77,52,77,40,89,24,89),
+    oval(white,85,55,7,2)
+  ]);
+
+  // Pals, pilots and storybook visitors.
+  subject('puppy','🐶','E89C52',[
+    oval(main,50,49,38,39),oval(shade,15,46,13,32),
+    oval(shade,85,46,13,32),oval(ivory,50,37,10,26),
+    oval(ivory,50,66,28,21),oval(berry,50,83,10,12),
+    eye(32,47),eye(68,47),oval(navy,50,63,10,7),
+    oval(white,47,61,3,2),
+    poly(navy,32,72,43,74,50,66,57,74,68,72,58,78,50,74,42,78),
+    oval('F89580',25,60,6,3),oval('F89580',75,60,6,3)
+  ]);
+  subject('kitten','🐱','FFB149',[
+    poly(trim,10,44,10,6,44,30),poly(trim,90,44,90,6,56,30),
+    poly('FC8F8E',15,34,15,15,34,31),poly('FC8F8E',85,34,85,15,66,31),
+    oval(main,50,56,45,36),
+    poly(shade,34,23,45,22,41,37,50,25,59,37,55,22,66,23,50,42),
+    oval(ivory,50,71,25,17),eye(30,55),eye(70,55),
+    poly(berry,43,63,57,63,50,70),
+    poly(navy,35,70,45,73,50,68,55,73,65,70,56,77,50,74,44,77),
+    poly(navy,2,62,21,66,2,73,12,66),poly(navy,98,62,79,66,98,73,88,66)
+  ]);
+  subject('elephant','🐘','8486DD',[
+    oval(trim,22,44,21,33),oval(trim,78,44,21,33),
+    oval('FFAABA',18,44,12,22),oval('FFAABA',82,44,12,22),
+    oval(main,50,41,34,33),oval(gleam,40,17,11,4),
+    poly(ivory,34,59,29,79,43,65),poly(ivory,66,59,71,79,57,65),
+    poly(gleam,40,60,60,60,58,83,70,80,69,92,53,97,43,88),
+    rect(shade,43,72,9,3),rect(shade,44,79,8,3),
+    eye(33,45),eye(67,45)
+  ]);
+  subject('astronaut','🚀','F6F0FF',[
+    rect(shade,22,50,56,35),oval(trim,50,75,25,21),
+    rect(navy,39,74,22,14),rect(gold,43,78,6,6),rect(berry,52,78,6,6),
+    rect('4A92DD',5,26,90,24),oval(main,50,36,40,34),
+    oval(navy,50,37,33,25),oval('365388',50,32,28,18),
+    oval(white,37,20,8,3),face(50,38,ice)
+  ]);
+  subject('mermaid','🐚','23CBAF',[
+    oval('783366',49,46,39,35),
+    poly(trim,50,79,79,64,76,43,87,49,88,59,99,50,94,68,60,93),
+    oval(main,52,77,23,18),oval('FFA882',49,58,16,15),
+    oval(gleam,49,66,18,8),oval('A03B70',49,29,35,26),
+    oval('FFBD92',49,34,26,22),
+    poly('D44B7E',18,35,24,12,45,6,72,13,82,35,63,25,54,17,43,28),
+    oval(gold,71,22,7,7),face(49,35,navy),
+    oval(ivory,44,79,8,4)
+  ]);
+  subject('fairy','🪄','EA68B3',[
+    oval('84DDF7',22,47,20,21),oval('84DDF7',78,47,20,21),
+    oval('BCF5FF',24,69,16,13),oval('BCF5FF',76,69,16,13),
+    poly('BD7657',40,76,60,76,64,95,57,97,50,81,43,97,36,95),
+    poly('D89465',18,54,45,58,55,58,82,54,66,64,34,64),
+    poly(main,42,46,58,46,74,83,49,78,26,83),
+    oval('773F44',50,13,13,12),oval('733A3C',50,31,27,23),
+    oval('D89465',50,35,22,19),face(50,34,navy)
+  ]);
+  subject('lightning','⚡','FFCB3F',[
+    poly('A588E8',28,43,3,26,8,49,29,64),
+    poly('A588E8',72,43,97,26,92,49,71,64),
+    poly(shade,42,63,67,63,55,78,69,78,40,99,46,82,35,82),
+    poly(trim,29,35,38,1,50,19,67,8,73,36),
+    oval(main,50,49,33,27),oval(gleam,40,31,9,4),
+    face(50,48),oval('FF9260',27,56,5,3),oval('FF9260',73,56,5,3),
+    poly(white,83,6,86,14,94,17,86,20,83,28,80,20,72,17,80,14)
+  ]);
+
+  // Sea and sky.
+  subject('shark','🦈','3F9DF5',[
+    poly(shade,34,32,34,5,48,15,59,32),
+    poly(trim,24,55,4,34,9,55,2,79,31,69),
+    oval(main,57,52,41,29),oval('E8F8FF',62,67,32,14),
+    poly(shade,47,64,21,72,28,82,38,77),
+    oval(gleam,48,30,11,3),eye(66,45),
+    poly(navy,54,54,74,60,95,54,88,65,76,70,65,67),
+    poly(white,60,56,71,59,65,64),poly(white,75,59,86,56,82,64),
+    poly(shade,40,43,38,52,42,59,35,53),poly(shade,47,43,45,52,49,59,42,53)
+  ]);
+  subject('turtle','🐢','57BB64',[
+    oval('51C7A3',20,77,10,13),oval('51C7A3',57,77,10,13),
+    poly('51C7A3',18,66,1,59,9,73),oval('51C7A3',79,49,20,22),
+    oval(main,38,48,34,32),
+    poly(shade,26,28,43,23,55,37,50,55,29,55,20,44),
+    poly(gleam,25,35,37,27,45,31,34,33,28,42),
+    oval('FFE493',38,67,36,10),oval(ivory,23,68,10,3),
+    eye(84,45,navy),smile(88,55,navy),oval('FF9789',74,55,6,3)
+  ]);
+  subject('whale','🐳','339CEF',[
+    poly(shade,27,60,7,53,1,31,15,37,19,23,28,36,23,47),
+    oval(main,56,58,43,31),oval(ivory,62,74,31,15),
+    oval(shade,39,74,12,8),oval(gleam,50,35,12,4),
+    poly(ice,52,28,34,18,36,11,46,13,52,24,59,11,67,16),
+    oval(ice,31,6,3,4),oval(ice,68,4,3,4),
+    eye(74,52),smile(84,63,navy),oval('FF97A4',62,61,6,4),
+    oval(gleam,28,54,5,5),oval(gleam,37,48,3,3)
+  ]);
+  subject('octopus','🐙','EF6F92',[
+    poly(shade,17,55,12,77,3,72,3,86,16,90,32,68),
+    poly(shade,83,55,88,77,97,72,97,86,84,90,68,68),
+    oval(trim,33,79,11,16),oval(trim,67,79,11,16),
+    oval(shade,50,76,10,15),oval(main,50,40,37,35),
+    oval(gleam,39,15,10,4),oval(gleam,26,24,4,4),
+    eye(33,40),eye(67,40),oval(ink,50,50,5,6),
+    oval('FFA097',25,53,7,4),oval('FFA097',75,53,7,4)
+  ]);
+  subject('butterfly','🦋','F05DB1',[
+    oval(shade,24,69,18,22),oval(shade,76,69,18,22),
+    oval(main,23,35,22,25),oval(trim,77,35,22,25),
+    oval(gleam,19,29,10,12),oval(gleam,81,29,10,12),
+    oval(gold,23,73,8,9),oval(gold,77,73,8,9),
+    poly(navy,48,36,33,4,46,13,50,30,54,13,67,4,52,36),
+    oval(navy,50,62,8,27),oval(navy,50,40,16,15),
+    oval(ivory,44,39,3,4),oval(ivory,56,39,3,4),smile(50,44,gold)
+  ]);
+  subject('bee','🐝','FFBE21',[
+    oval('E2FCFF',35,29,19,21),oval('C2F2FF',64,28,16,21),
+    poly(navy,20,50,1,58,20,67),oval(main,47,57,38,29),
+    poly(navy,32,30,23,45,22,65,31,83,19,76,12,62,13,45,21,36),
+    poly(navy,49,28,43,46,42,65,48,86,36,84,31,64,32,44,38,29),
+    oval(trim,69,56,29,29),face(69,57),oval(gleam,65,36,8,3),
+    oval('FF8764',49,67,5,3),oval('FF8764',89,67,5,3)
+  ]);
+
+  // Collectibles to find, decorate or bring to another character.
+  subject('pizza','🍕','FFC540',[
+    poly('CE6540',3,24,14,12,40,6,65,7,88,15,98,26,52,98),
+    poly(main,9,30,28,22,50,20,72,23,92,31,51,95),
+    poly('F29642',4,24,19,13,49,9,80,13,97,25,78,22,50,18,24,21),
+    oval('F04B45',34,35,10,10),oval('F04B45',70,39,8,8),
+    oval('F04B45',51,74,6,6),oval(gleam,38,21,7,2),
+    eye(37,52),eye(64,52),smile(51,60),
+    oval('FF897A',32,32,4,3)
+  ]);
+  subject('cupcake','🧁','F58FC4',[
+    poly('4FABD9',11,53,89,53,79,93,21,93),
+    poly('A8E3EF',17,61,23,61,30,92,24,92),
+    poly('A8E3EF',83,61,77,61,70,92,76,92),
+    oval(main,50,50,45,16),oval(trim,50,36,34,15),
+    oval(trim,51,24,20,12),oval(berry,51,10,10,9),oval(white,49,7,3,2),
+    poly(ivory,29,29,32,26,39,31,36,35),
+    poly(gold,63,31,69,24,72,29,66,35),
+    face(50,49)
+  ]);
+  subject('basketball','🏀','F68035',[
+    oval(ink,50,50,47,47),oval(main,50,50,43,43),
+    poly(ink,17,17,21,15,39,30,61,30,79,15,83,17,62,35,38,35),
+    poly(ink,17,83,21,85,39,70,61,70,79,85,83,83,62,65,38,65),
+    rect(ink,48,5,4,90),rect(ink,5,48,90,4),
+    oval(gleam,34,18,6,3),oval(gleam,22,32,4,4)
+  ]);
+  subject('soccer','⚽','FFFBEF',[
+    oval(ink,50,50,47,47),oval(main,50,50,44,44),
+    poly(ink,50,30,70,45,62,67,38,67,30,45),
+    poly(ink,34,8,50,4,66,8,50,18),rect(ink,48,14,4,21),
+    poly(ink,14,21,19,38,6,53,6,36),poly(ink,86,21,81,38,94,53,94,36),
+    poly(ink,16,35,35,44,33,48,15,39),poly(ink,84,35,65,44,67,48,85,39),
+    poly(ink,42,65,31,80,44,95,17,80,27,78,38,64),
+    poly(ink,58,65,69,80,56,95,83,80,73,78,62,64),
+    poly('415173',38,44,49,36,58,43,48,40)
+  ]);
+  subject('planet','🪐','9668E5',[
+    oval(main,50,49,36,36),oval(gleam,43,22,10,4),
+    oval(shade,29,35,5,5),oval(shade,67,68,7,6),
+    poly('EA873A',1,68,16,56,9,70,49,59,95,36,98,46,81,59,14,82),
+    poly('FFCE67',1,66,16,54,8,66,57,53,91,36,84,31,100,32,91,45),
+    poly('FFCE67',1,66,43,54,91,41,69,56,10,78),
+    poly(ivory,9,69,39,60,77,47,33,65),
+    eye(43,45),eye(68,36),smile(57,47),
+    poly(ice,86,4,89,11,96,14,89,17,86,24,83,17,76,14,83,11)
+  ]);
+  subject('treasure','💎','BE6942',[
+    rect(shade,7,35,86,56),oval(trim,50,34,43,26),
+    rect(main,7,32,86,53),rect(navy,7,39,86,11),
+    rect(gold,13,20,8,65),rect(gold,79,20,8,65),
+    rect(gold,5,44,90,9),rect('FFDD7B',38,41,24,25),
+    oval(navy,50,52,5,5),rect(navy,48,52,4,9),
+    oval(gleam,50,20,16,4),
+    poly(white,26,1,29,10,38,13,29,16,26,25,23,16,14,13,23,10),
+    oval(ivory,17,73,3,3),oval(ivory,83,73,3,3)
+  ]);
+  subject('rainbow','🌈','FF5073',[
+    // The center is open and shows the chosen background.
+    poly(main,1,70,7,37,25,16,50,9,78,16,93,37,99,70,50,26),
+    poly(trim,1,70,11,70,17,41,50,20,83,41,89,70,99,70,50,10),
+    poly(gold,11,70,17,41,30,26,50,20,70,26,83,41,89,70,50,31),
+    poly(gold,11,70,21,70,26,46,50,31,74,46,79,70,89,70,50,22),
+    poly('3DC8B0',21,70,26,46,36,36,50,31,64,36,74,46,79,70,50,40),
+    poly('3DC8B0',21,70,31,70,34,50,50,40,66,50,69,70,79,70,50,31),
+    poly('747BEC',31,70,34,50,50,40,66,50,69,70,61,55,50,49,39,55),
+    oval(ivory,18,74,18,13),oval(white,22,63,13,12),
+    oval(ivory,82,74,18,13),oval(white,78,63,13,12)
+  ]);
+
+  function mix(a,b,fraction) {
+    var out='';
+    for (var i=0;i<6;i+=2) {
+      var x=parseInt(a.slice(i,i+2),16),y=parseInt(b.slice(i,i+2),16);
+      out+=('0'+Math.round(x+(y-x)*fraction).toString(16)).slice(-2);
+    }
+    return out.toUpperCase();
+  }
+  function palette(rgb) {
+    var y=parseInt(rgb.slice(0,2),16)*0.299 + parseInt(rgb.slice(2,4),16)*0.587 + parseInt(rgb.slice(4),16)*0.114;
+    return {'@':rgb,'+':rgb,'-':mix(rgb,y<84?'0D0C29':navy,0.31),
+      '*':mix(rgb,white,0.46),'?':y<101?ivory:navy,'!':y<101?navy:white};
+  }
+  function find(key) {
+    if (typeof key!=='string' || !subjects[key]) throw new Error('Choose a supported subject.');
+    return subjects[key];
+  }
+  function integer(x,min,max) {
+    return typeof x==='number' && Math.floor(x)===x && x>=min && x<=max;
+  }
+  function draw(noun,id,x,y,size,rgb) {
+    var s=find(noun);
+    if (typeof id!=='string' || !/^[a-z][a-z0-9_]{0,15}$/.test(id) ||
+        /^(constructor|prototype|score|true|false|null|undefined)$/.test(id) ||
+        !integer(x,0,100) || !integer(y,0,100) || !integer(size,6,40)) throw new Error('Invalid art placement.');
+    if (rgb==null || rgb==='') rgb=s.fill;
+    if (typeof rgb!=='string' || !/^[a-fA-F0-9]{6}$/.test(rgb)) throw new Error('Choose a six-digit color.');
+    var swatches=palette(rgb.toUpperCase());
+    var output=[['put',id,s.icon,x,y,size,'still'].join(' ')];
+    s.lines.forEach(function(line) {
+      var bits=line.split(' ');
+      if(bits[1].length===1) bits[1]=swatches[bits[1]];
+      output.push('draw '+id+' '+bits.join(' '));
+    });
+    return output;
+  }
+  return Object.freeze({
+    keys:Object.freeze(Object.keys(subjects)),
+    draw:draw,
+    tints:function(noun){return find(noun).tints.slice();}
+  });
+});
+
+;
+// A four-stage, closed-world game writer. It receives already resolved subjects
+// and practice words, never the adult's conversation. No example project input.
+(function (host, factory) {
+  'use strict';
+  if (typeof module==='object' && module.exports) module.exports=factory(require('./imagine-art.js'));
+  else host.SonaImagineGame=factory(host.SonaImagineArt);
+})(typeof window==='object' ? window : globalThis, function (art) {
+  'use strict';
+  const ids=['hero','pal','gift'];
+  const labels={trex:'dinosaur',racecar:'race car',fireengine:'fire engine',soccer:'soccer ball',
+    treasure:'treasure chest',lightning:'lightning sprite'};
+  const modes=['tap','drag','swipe','paint'];
+  const campaigns={
+    rescue:{title:'Rescue',trail:['🧊','☁️','⛅','🌤️','💧','✨','🌞'],ends:['The ice cracked!','The ice is melting!','One last drop!','The sun is free!']},
+    race:{title:'Race',ends:['A flying start!','Made the turn!','One more lap!','Over the line!']},
+    mystery:{title:'Mystery',trail:['🔍','💌','🗺️','🧩','🔑','📦','💎'],ends:['A tiny clue!','A hidden map!','The last key!','Treasure!']},
+    party:{title:'Party',trail:['🎈','🎀','🎤','🎶','🎁','🎂','🎉'],ends:['All dressed up!','Ready for music!','Time for cake!','Party time!']}
+  };
+  // Each destination has its own landmarks, light as the day passes, and key.
+  const places={
+    space:['Comet Cove','🪐','🌙',59,'343677 918AD3','374EA0 60B7D5','6749AB B6ACF7','212655 628EBE'],
+    ocean:['Coral Cove','🐚','🫧',62,'66D1EC 11A4BE','36B7C6 167DA5','418ECB 22498B','4865A2 143D67'],
+    forest:['Fern Woods','🌲','🍄',57,'9CD8D2 57B276','96E3EB 9BCF66','FED990 4BA466','536D98 297969'],
+    city:['Glitter Street','🏠','🚦',64,'9BCEF2 867DD3','A4D9EF 5081B2','FFAF90 BC7595','3A3F82 7451A9'],
+    sunset:['Peach Bay','🌞','⛵',60,'FFC758 F98974','FF9D86 D6708E','FC9D7E A36FBE','7766B2 43418B'],
+    snow:['Frost Hill','❄️','⛄',65,'94CEF9 DBF5FF','6AACE0 BEE4F4','957CCB F4DFED','40589E B7DDEB'],
+    castle:['Bell Castle','🏰','👑',58,'93CAFB 81B5CA','BBA5EF 6FB6D6','FFAD9E 967CCF','414589 8060AE'],
+    farm:['Clover Fields','🌻','🏡',55,'A4DEFA 9EC968','76CEE3 D2DE60','FFC371 8EBA5B','739BC5 579B73'],
+    volcano:['Ember Peak','🌋','💎',61,'FFD592 CC7B61','FF966B B46373','ED7690 8A5678','6A478C 572B61'],
+    sky:['Cloud Circus','☁️','🎡',63,'7BD8F0 F3E1FB','71BBF2 B5EBF8','F5ADCF BAACEF','565FBB 9081DA']
+  };
+  // Tiny four-beat tales for the assigned starting-word sequences. Placeholders
+  // are closed subject labels. Never use the game to instruct or score speech.
+  const story={
+    robot:'A robot rolls up with a tiny map of L.',
+    rose:'P spots a trail of rose petals.',
+    rock:'Behind a rock, G is waiting with a flag.',
+    ribbon:'Everyone shares the shiny blue ribbon!',
+    raccoon:'A raccoon leads H over the hill to L.',
+    river:'P finds a little bridge over the river.',
+    seal:'A seal wakes H just in time for a picnic at L.',
+    sandwich:'P opens a sandwich basket. Bubbles float out!',
+    lamp:'H lights a lamp to welcome the parade at L.',
+    lollipop:'P twirls a giant lollipop like a baton.',
+    king:'The king sends H a puzzle box from L.',
+    cow:'A cow nudges the lid with a soft nose.',
+    guitar:'H plays a guitar at the fair in L.',
+    goose:'A goose waddles over with a big box.',
+    foot:'H taps one foot to the party music in L.',
+    fork:'P waves a fork to start the party.',
+    shell:'H finds a tiny shell with a tuft of wool in L.',
+    shirt:'P sees more wool on a tiny shirt.',
+    chocolate:'Who took the chocolate at L? H finds a crumb.',
+    chips:'P follows a trail of chocolate chips.',
+    thirty:'H spots thirty tiny dots on a map of L.',
+    thorn:'P uses a thorn to draw a line between them.',
+    pumpkin:'H opens a pumpkin cafe at L.',
+    pie:'P puts a big pie in the window.',
+    bed:'H jumps out of bed to join the show at L.',
+    book:'P finds a funny book of circus tricks.',
+    monkey:'A monkey waves H over for a picnic in L.',
+    mountain:'P spreads a blanket on the mountain.',
+    noodle:'H follows a twisty noodle across L.',
+    nail:'P finds a feather stuck on a nail.',
+    toy:'H brings a toy boat to L.',
+    ten:'P finds ten tiny flags for its sail.',
+    deer:'A deer brings H a little drum at L.',
+    dinosaur:'A dinosaur taps along with P.',
+    volcano:'H hears a bouncy tune near a volcano in L.',
+    vegetable:'P hears it coming from the vegetable stand.',
+    zigzag:'H spots a zigzag path at L.',
+    zip:'P and H zip along the path to a tiny tent.',
+    jar:'H packs a jar of jelly for a picnic at L.',
+    jacket:'P spreads a blue jacket on the grass.',
+    rabbit:'A rabbit slips H a map of L.',
+    rocket:'A little rocket carries P to the first stop.',
+    ring:'A ring of golden lights appears around G.',
+    rain:'Out of the rain comes a whole sky full of colors!',
+    sun:'The sun is just peeking over L. H is up first.',
+    soap:'P mixes soap and water in a giant bowl.',
+    sock:'A bubble as big as G floats out of a tiny sock!',
+    soup:'Pop! The whole team is covered in bubble soup.',
+    lion:'A lion asks H to join the parade at L.',
+    leaf:'P folds a leaf into a tiny green hat.',
+    lemon:'G sparkles like a lemon in the light.',
+    ladder:'At the top of a ladder, a crowd cheers for the parade!',
+    cat:'A cat gives H a puzzle box from L.',
+    key:'P spots a tiny key tucked under the ribbon.',
+    cake:'The box opens. There is a little cake shaped like G!',
+    kite:'The ribbon and the box become a flying kite.',
+    goat:'A goat invites H to the fun fair at L.',
+    girl:'A girl saves a front row seat for P.',
+    gift:'A gift opens on stage. Out pops G!',
+    game:'Everyone joins in for one last game.',
+    fish:'A fish sends H an invitation to L.',
+    fox:'A fox and P get the party ready.',
+    fan:'One little fan blows ribbons all around G.',
+    fire:'Friends gather by a cozy fire to see the ribbons glow.',
+    shoe:'H finds a tiny shoe on the way to L.',
+    ship:'P sets off in a ship to find its owner.',
+    shark:'A little shark swims past G, waving one bare fin.',
+    sheep:'It fits! A sheep knits a mitten for the other fin.',
+    cheese:'Who took the cheese at L? H finds a tiny crumb.',
+    chair:'P follows the crumbs under a rocking chair.',
+    cherry:'Beside G sits a pie with a cherry on top.',
+    chicken:'A chicken made a pie for everyone. The mystery is solved!',
+    thumb:'A purple thumb print leads H to L.',
+    three:'P spots three bright dots along the path.',
+    thread:'A line of thread curls around G.',
+    think:'What do you think it makes? A picture of the whole team!',
+    pig:'A pig asks H to help open a cafe in L.',
+    pizza:'P tosses a pizza high into the air.',
+    pen:'With a pen, the chef draws G on the menu.',
+    paint:'A splash of paint and the cafe is open!',
+    ball:'H rolls a shiny ball into L.',
+    banana:'P spots a little yellow trail of banana peels.',
+    bear:'Behind G, a bear is juggling fruit.',
+    bus:'All aboard the circus bus for one last show!',
+    moon:'The moon lights a path to L for H.',
+    mouse:'A mouse shares a picnic basket with P.',
+    milk:'A splash of milk makes a white mustache on G.',
+    mom:'The little picnic ends with a wave to mom.',
+    nose:'H follows a tickle on the nose all the way to L.',
+    nest:'P finds a feather beside an empty nest.',
+    net:'A soft net catches G and a cloud of feathers.',
+    nut:'A tiny bird peeks out of a nut shell. Home at last!',
+    top:'H sees a flag at the top of L.',
+    toe:'P tiptoes up the path, one toe at a time.',
+    tiger:'A tiger and G turn the flag into a sail.',
+    tooth:'A grinning sailor shows off a wiggly tooth as they set off!',
+    dog:'A dog drops a little drum beside H in L.',
+    duck:'P and a duck try a new rhythm.',
+    door:'The music opens a door just big enough for G.',
+    doll:'A tiny doll steps out to lead the band.',
+    van:'H arrives in L in a bright blue van.',
+    violin:'P hears a violin playing a bouncy tune.',
+    vase:'A little vase beside G starts to sway.',
+    vest:'A cricket in a red vest takes a bow!',
+    zebra:'A zebra and H find a striped ticket to L.',
+    zoo:'P opens the gate to a tiny toy zoo.',
+    zipper:'G bumps a zipper on a striped tent.',
+    zero:'Zip! The show begins when the clock reaches zero.',
+    jam:'H takes a jar of jam to L.',
+    juice:'P brings a jug of juice for the team.',
+    jet:'A tiny jet circles high above G.',
+    jeep:'The last picnic guests arrive in a jeep!'
+  };
+  const inks=[
+    ['🔴','F94F58'],['🔵','2382EE'],['🟣','A15DE7'],
+    ['🟢','52BB5F'],['🟠','FF9537'],['🟡','FFD145']
+  ];
+  function caption(cast,where,word) {
+    const s=Object.prototype.hasOwnProperty.call(story,word)?story[word]:'A pennant in L spells “'+word+'”.';
+    return s.replace(/\b[HPGL]\b/g, token=>{
+      if(token==='L')return where;
+      const label=cast[['H','P','G'].indexOf(token)];
+      return label.toLowerCase().split(/[^a-z]+/).includes(word)?'the team':'the '+label;
+    });
+  }
+  function ensure(valid) {
+    if(!valid)throw new Error('Choose three different subjects, a setting and four supported moves.');
+  }
+  // Keep a change to one move local to that round. Difficulty, sound and
+  // palette changes should also leave the cast and their positions intact.
+  function seedOf(names,setting) {
+    let h=135;
+    for(const c of names.concat(setting).join('/'))h=(h*31+c.charCodeAt(0))%65521;
+    return h;
+  }
+  function create(p,words) {
+    ensure(p&&Object.prototype.hasOwnProperty.call(places,p.setting)&&typeof p.setting==='string'&&
+      (p.color===undefined||p.color===''||typeof p.color==='string'&&/^[a-f0-9]{6}$/i.test(p.color))&&
+      typeof p.music==='boolean'&&[1,2,3].includes(p.difficulty)&&
+      Array.isArray(p.actions)&&p.actions.length===4&&Array.from(p.actions).every(x=>modes.includes(x))&&
+      Array.isArray(words)&&words.length===4&&Array.from(words).every(w=>typeof w==='string'&&/^[a-z]{1,16}$/.test(w)));
+    const keys=[p.hero,p.friend,p.object];
+    ensure(keys.every(k=>art.keys.includes(k))&&new Set(keys).size===3);
+    const theme=places[p.setting];
+    const plot=p.plot===undefined?'rescue':p.plot;
+    ensure(typeof plot==='string'&&Object.prototype.hasOwnProperty.call(campaigns,plot));
+    const seed=seedOf(keys,p.setting+plot),quest=campaigns[plot];
+    const cast=keys.map(k=>labels[k]||k);
+    return {title:'The '+cast[0].replace(/\b[a-z]/g,c=>c.toUpperCase())+' '+quest.title+' at '+theme[0],left:'',right:'',
+      pages:words.map((word,i)=>({text:caption(cast,theme[0],word),script:round(i,p,cast,keys,theme,seed,quest)}))};
+  }
+  function round(r,p,cast,keys,theme,seed,quest) {
+    const mode=p.actions[r];
+    const steps=2+p.difficulty+Math.floor(r/2);
+    const h=(seed+7919*r)%65521;
+    // A permutation controls the entrance and the melody. The mutable track
+    // holds actor indices in left-to-right order as the player swaps them.
+    const order=ids.map((_,i)=>(h+i*(1+h%2))%3);
+    const track=order.slice();
+    const spots=ids.map((_,i)=>[18+32*i,55+(r*7+seed+11*i)%18]);
+    const pieces=keys.map((k,i)=>{
+      const [x,y]=spots[track.indexOf(i)];
+      return art.draw(k,ids[i],x,y,i===0?36:33,i===0&&p.color?p.color.toUpperCase():undefined);
+    });
+    const key=theme[3]+[0,2,5,0][r];
+    const notes=[0,4,7,2,9,5];
+    const moves=[],extras=[];
+    const cue=(v)=>'the '+cast[v];
+    function stage(message,options){moves.push({message,options});}
+    function swap(a,b) {
+      const from=track.indexOf(a),to=track.indexOf(b);
+      const [x,y]=spots[to],[xx,yy]=spots[from];
+      track[from]=b; track[to]=a;
+      return ['arc '+ids[a]+' '+x+' '+y+' 23 570','spring '+ids[b]+' '+xx+' '+yy+' 640'];
+    }
+    function dance(a) {
+      const id=ids[a],pos=spots[track.indexOf(a)];
+      if(['racecar','truck','tractor','train','fireengine','airplane'].includes(keys[a]))return 'shake '+id+' 5 410';
+      if(['planet','basketball','soccer','pizza','rainbow','lightning'].includes(keys[a]))return 'spin '+id+' 1 490';
+      return 'arc '+id+' '+pos.join(' ')+' 13 440';
+    }
+    function land(a,variation) {
+      return [dance(a),'fx '+ids[a]+' pulse','sky '+theme[4+(r+1+variation)%4].split(' ')[0]];
+    }
+    function finale(a,b) {
+      stage('Tap '+cue(a)+' or '+cue(b)+'!',[
+        ['tap '+ids[a],land(a,0)],['tap '+ids[b],land(b,1)]
+      ]);
+    }
+    function tapSequence(count) {
+      for(let j=0;j<count;j++){
+        const a=order[j%3];
+        const reactions=[dance(a)];
+        if(j+1<count) reactions.push('fx '+ids[order[(j+1)%3]]+' pulse');
+        reactions.push('fx '+ids[a]+' still');
+        stage('Tap '+cue(a)+'.',[['tap '+ids[a],reactions]]);
+      }
+    }
+    // Hand-offs move both pieces, so a successful drop never hides the
+    // next playable object under the courier. The last destination is open.
+    if(mode==='drag'){
+      let a=order[0];
+      for(let j=0;j<steps-1;j++){
+        const b=(a+1+((j<2?h:h>>j)&1))%3;
+        stage('Drag '+cue(a)+' to '+cue(b)+'.',[['drop '+ids[a]+' '+ids[b],swap(a,b)]]);
+        a=b;
+      }
+      const targets=track.filter(i=>i!==a);
+      const prompt=r%2?'Drag either friend to '+cue(a)+'.':'Drag '+cue(a)+' to either friend.';
+      stage(prompt,targets.map((b,n)=>{
+        const [mover,receiver]=r%2?[b,a]:[a,b];
+        const pos=spots[track.indexOf(receiver)],old=spots[track.indexOf(mover)];
+        return ['drop '+ids[mover]+' '+ids[receiver],['arc '+ids[mover]+' '+pos.join(' ')+' 23 570',
+          'spring '+ids[receiver]+' '+old.join(' ')+' 640','sky '+theme[4+(r+n+1)%4].split(' ')[0]]];
+      }));
+    }else if(mode==='swipe'){
+      // Each instruction sends one piece past its neighbor. The last
+      // performer always starts in the middle and can take either route.
+      for(let j=0;j<steps-1;j++){
+        const side=(j+h)%2===0?0:2;
+        const goOut=((h>>(j+2))&1)===1;
+        const from=goOut?1:side,to=goOut?side:1,dir=to>from?'right':'left';
+        const a=track[from],b=track[to];
+        stage('Swipe '+cue(a)+' '+dir+'.',[['swipe '+ids[a]+' '+dir,swap(a,b)]]);
+      }
+      const middle=track[1];
+      const prompt=r%2?'Swipe either side toward the middle!':'Swipe '+cue(middle)+' left or right!';
+      stage(prompt,[0,2].map(x=>{
+        const from=r%2?x:1,to=r%2?1:x;
+        return ['swipe '+ids[track[from]]+(to<from?' left':' right'),
+          ['arc '+ids[track[from]]+' '+spots[to].join(' ')+' 22 590','spring '+ids[track[to]]+' '+spots[from].join(' ')+' 610']];
+      }));
+    }else if(mode==='tap'){
+      pieces[order[0]][0]=pieces[order[0]][0].replace(/ still$/,' pulse');
+      tapSequence(steps-1);
+      finale(order[(steps-1)%3],order[(steps+r%2)%3]);
+    }else{
+      const brushes=['ink','dye'];
+      const near=(a,b)=>[0,2,4].reduce((sum,k)=>sum+Math.pow(parseInt(a.slice(k,k+2),16)-parseInt(b.slice(k,k+2),16),2),0);
+      const paints=Math.min(3,steps-1);
+      const fills=order.slice(0,paints).map(i=>pieces[i][art.tints(keys[i])[0]].split(' ')[3]);
+      // Maximize contrast with the current fills, including a chosen hero color.
+      const options=inks.map((_,i)=>inks[(i+r+h)%inks.length]);
+      const selected=[];
+      for(let n=0;n<2;n++){
+        const merit=ink=>Math.min(...fills.concat(selected.map(v=>v[1])).map(c=>near(c,ink[1])));
+        selected.push(options.sort((a,b)=>merit(b)-merit(a))[0]);
+        extras.push('put '+brushes[n]+' '+selected[n][0]+' '+(n?68:32)+(quest.trail?' 18 23 pulse':' 28 21 pulse'));
+      }
+      for(let j=0;j<paints;j++){
+        const a=order[j],id=ids[a];
+        stage('Pick a dot for '+cue(a)+'.',brushes.map((brush,k)=>{
+          const changes=art.tints(keys[a]).map(n=>'paint '+id+' '+n+' '+selected[k][1]);
+          return ['tap '+brush,[dance(a),...changes]];
+        }));
+      }
+      tapSequence(steps-1-paints);
+      if(r%2){
+        stage('Pick a dot to paint the sky!',brushes.map((brush,i)=>
+          ['tap '+brush,[dance(order[i]),'sky '+selected[i][1]]]));
+      }else finale(order[2],order[0]);
+    }
+    // A second tiny scene across the sky records the team's progress. Each
+    // successful action moves the runner, uncovers a clue, melts the ice or
+    // sets up the party. It never advances on its own.
+    const headers=['scene '+theme[4+r]].concat(pieces.map(s=>s[0]),extras);
+    const drawings=pieces.reduce((out,lines)=>out.concat(lines.slice(1)),[]);
+    const decor=['put near '+theme[1]+' 11 15 16 still','put far '+theme[2]+' 89 14 16 bob'];
+    if(quest.trail)headers.push('put clue '+quest.trail[0]+' 50 15 18 bob');
+    else {
+      headers.push('put racer 🏎️ 90 10 15','put flag 🏁 10 10 15');
+      decor.length=0;
+    }
+    function write(level){
+      const rules=['say '+moves[0].message];
+      moves.forEach(({options},j)=>{
+        const last=j===moves.length-1;
+        options.forEach(([gesture,reactions],branch)=>{
+          let painted=false;
+          const ops=reactions.filter(command=>{
+            if(command.startsWith('paint ')) {
+              if(level>=1&&painted)return false;
+              painted=true;
+            }
+            return level<2||!command.startsWith('fx ');
+          });
+          if(quest.trail)ops.push('icon clue '+quest.trail[Math.floor((j+1)*6/steps)]);
+          else if(last)ops.push('hide racer','icon flag 🏆');
+          else ops.push('shift racer -'+Math.floor(78/steps)+' 0');
+          const note=key+notes[(h+j+branch)%notes.length];
+          ops.push(last?'chord 460 '+key+' '+(key+(branch?5:4))+' '+(key+(branch?9:7)):
+            'melody 114 '+note+(level>=2?'':' '+(note+3)));
+          ops.push('score 1','say '+(last?quest.ends[r]:moves[j+1].message));
+          if(last)ops.push('win');
+          rules.push('on '+gesture+' if score='+j+' -> '+ops.join(';'));
+        });
+      });
+      let scene=headers.concat(level>=2?[]:decor,drawings,rules).join('\n');
+      if(level>=1)scene=scene.replace(/ still$/gm,'');
+      if(level>=2)scene=scene.replace(/Pick a dot for the /g,'Dot for the ').replace(/Pick a dot to paint the sky!/g,'Paint the sky!');
+      if(level>=3)scene=scene.replace(/arc (hero|pal|gift) \d+ \d+ 13 440/g,'shake $1 3 410')
+        .replace(/Dot for the /g,'Paint ').replace(/Tap the /g,'Tap ').replace(/ or the /g,' or ')
+        .replace(/\bink\b/g,'u').replace(/\bdye\b/g,'v').replace(/ pulse$/gm,'').replace(/ -> /g,'->')
+        .replace(/\bracer\b/g,'car');
+      return scene;
+    }
+    // Reserve the same space for audio in both versions. Muting the game
+    // must not alter a color, remove a choice or change a rule.
+    for(let level=0;level<=3;level++){
+      const result=write(level);
+      if(result.length<=3200)return p.music?result:result.replace(/(?:chord|melody) [0-9 ]+;/g,'');
+    }
+    throw new Error('This scene has too many details.');
+  }
+  return {create};
+});
+
+;
+// Short, locally composed picture books for the adult editor. The caller supplies
+// SonaOriginal.words(brief,catalog). A story cannot change the order or vocabulary
+// of those cues, including on the second path. No raw prompt is interpolated.
+(function (host) {
+  'use strict';
+  var common = typeof module === 'object' && module.exports;
+  var art = common ? require('./imagine-art.js') : host.SonaImagineArt;
+  var own = Object.prototype.hasOwnProperty;
+  var labels = {trex:'T-Rex',racecar:'Race Car',fireengine:'Fire Engine',soccer:'Soccer Ball',lightning:'Spark'};
+  function name(key) {
+    if (typeof key !== 'string' || art.keys.indexOf(key)<0) throw new Error('Choose an illustrated character.');
+    return labels[key] || key.charAt(0).toUpperCase()+key.slice(1);
+  }
+
+  // Each setting has a place, two lighting cues (the turn and the reveal)
+  // and a pair of landscape details. The scene layout depends on the plot.
+  var places = {
+    space:  ['At Comet Cove','271B60 765EC0','192655 4266AD','5059AE E591A0','🪐','✨'],
+    ocean:  ['At Coral Cove','4BCAD8 236BA8','24659D 144878','68DDD6 3173BD','🐚','🌊'],
+    forest: ['In Fern Woods','75CFCB 32866E','305A70 226266','FFE698 51B385','🌲','🍄'],
+    city:   ['On Glitter Street','7BBAEA 52688E','524572 424587','FFAD96 D86D82','🗼','🏘️'],
+    sunset: ['At sunset in Peach Bay','904A89 F9A165','432D71 994596','E67875 FBC885','🌅','🌴'],
+    snow:   ['On Frost Hill','6494CA ACDCED','434F97 748BC0','FAACA4 B8DDEC','⛄','❄️'],
+    castle: ['At Bell Castle','A785D7 5C79C8','4F458C 2A397E','FAC5A3 769DDF','🏰','👑'],
+    farm:   ['In Clover Fields','72C1DA 9EBF56','457BA2 447658','FFE384 97BF51','🌻','🌾'],
+    volcano:['By Ember Peak','994888 E6865F','432D63 793953','F59458 F8B861','🌋','🪨'],
+    sky:    ['At Cloud Circus','5988DF 93CDFA','414291 637FCE','FFB7A4 8CC9FA','☁️','🌈']
+  };
+
+  // Every line below is authored around one practice word in context. Short
+  // clauses map the same noun, action or number to different jobs in the story.
+  // Columns across the four plots are rescue, mystery, party and race.
+  var arrivals = {
+    robot:['🤖','A robot beeped for help.','A robot tilted its head.','A robot made confetti.','A robot waved the flag.'],
+    raccoon:['🦝','A raccoon pointed up.','A raccoon listened.','A raccoon tied bows.','A raccoon rang the starting bell.'],
+    seal:['🦭','A seal looked up.','A seal listened.','A seal clapped.','A seal cheered.'],
+    lamp:['💡','A lamp shone up high.','A lamp lit the bell.','A lamp twinkled.','A lamp flashed green.'],
+    king:['👑','A king called for help.','A king held his breath.','A king baked a cake.','A king waved a flag.'],
+    guitar:['🎸','A guitar went twang!','A guitar fell silent.','A guitar played.','A guitar gave the signal.'],
+    foot:['👟','One little foot kicked.','A foot tapped.','A foot kept the beat.','One foot forward. Go!'],
+    shell:['🐚','A shell tumbled down.','A shell hummed.','A shell held flowers.','A shell marked the start.'],
+    chocolate:['🍫','A chocolate bar fell.','Was there chocolate inside?','A chocolate cake was ready.','The prize was chocolate!'],
+    thirty:['⭐','All thirty stars blinked.','They counted to thirty.','They made thirty hats.','All thirty fans cheered.'],
+    pumpkin:['🎃','A pumpkin rolled by.','A pumpkin shook.','A pumpkin wore a hat.','A pumpkin marked the start.'],
+    bed:['🛏️','A tiny bed tipped.','A doll sat up in bed.','Bows covered the bed.','A bear leaped out of bed.'],
+    monkey:['🐒','A monkey pointed up.','A monkey listened.','A monkey made hats.','A monkey yelled go!'],
+    noodle:['🍜','A noodle dangled down.','One noodle wiggled.','A noodle made a bow.','A noodle marked the start.'],
+    toy:['🧸','A toy bear waved.','A toy bear listened.','A toy bear danced.','A toy bear waved a flag.'],
+    deer:['🦌','A deer looked up.','A deer froze.','A deer brought hats.','A deer gave the signal.'],
+    volcano:['🌋','A volcano puffed.','The volcano went quiet.','A volcano puffed confetti.','A volcano gave a puff.'],
+    zigzag:['⚡','A zigzag flashed.','A zigzag lit up.','A zigzag made a bow.','A zigzag marked the start.'],
+    jar:['🫙','A jar tipped over.','A jar began to shake.','Fireflies lit a jar.','A jar held the prize.'],
+    rabbit:['🐇','A rabbit pointed up.','A rabbit held one ear high.','A rabbit tied bows.','A rabbit raised the flag.'],
+    sun:['🌞','The sun blinked.','Even the sun listened.','The sun lit the dance floor.','The sun winked. Go!'],
+    lion:['🦁','A lion let out a yelp.','A lion stopped humming.','A lion blew up balloons.','A lion gave the starting roar.'],
+    cat:['🐱','A cat looked up.','A cat twitched one ear.','A cat curled the ribbons.','A cat let out a long meow.'],
+    goat:['🐐','A goat jumped up.','A goat stood very still.','A goat brought the hats.','A goat waved the flag.'],
+    fish:['🐟','A fish called for help.','A fish popped up to listen.','A fish blew bubble letters.','A fish flicked a fin. Go!'],
+    shoe:['👟','A tiny shoe fell from the sky.','A shoe squeaked.','A shoe held fresh flowers.','One last shoe to tie. Go!'],
+    cheese:['🧀','A bit of cheese fell from above.','A mouse put down its cheese.','There was a tower of cheese.','The flag looked like cheese!'],
+    thumb:['🧤','A mittened thumb pointed up.','One tap with a thumb.','A paper hat fit on one thumb.','A thumb went up. Go!'],
+    pig:['🐷','A pig gasped.','A pig perked up both ears.','A pig made tiny pies.','A pig gave the starting snort.'],
+    ball:['⚽','A ball dropped from the sky.','A ball stopped bouncing.','A shiny ball spun overhead.','A ball bounced once. Go!'],
+    moon:['🌙','The moon waved a warning.','The moon leaned in.','The moon wore a hat.','A wink from the moon. Go!'],
+    nose:['🐶','A dog pointed its nose up.','A dog lifted its nose.','A dog balanced a hat on its nose.','A dog tapped a buzzer with its nose.'],
+    top:['🔝','A spinning top fell out of the sky.','A top spun quietly.','A top spun on the table.','A top spun to a stop. Go!'],
+    dog:['🐶','A dog barked at the sky.','A dog cocked one ear.','A dog handed out little hats.','A dog barked twice. Go!'],
+    van:['🚚','A van stopped below.','A van stopped to listen.','A van brought streamers.','A van honked twice. Go!'],
+    zebra:['🦓','A zebra called for help.','A zebra pricked up both ears.','A zebra hung striped flags.','A zebra gave the signal.'],
+    jam:['🍓','A drop of jam fell from above.','A spoon paused in the jam.','The buns were full of jam.','The flag was red as jam. Go!']
+  };
+  var turns = {
+    rose:['🌹','A rose petal floated up.','A rose petal fluttered.','A rose went on the cake.','They raced past a rose.'],
+    river:['🏞️','It drifted over the river.','The river went quiet.','Lights danced on the river.','They reached the river.'],
+    sandwich:['🥪','A sandwich flew up too.','A sandwich giggled.','A sandwich wore a hat.','They passed a sandwich stand.'],
+    lollipop:['🍭','Up went a lollipop.','A lollipop rolled past.','A lollipop made a wand.','They passed a lollipop cart.'],
+    cow:['🐮','A cow pointed up.','A cow listened.','A cow set the table.','A cow cheered.'],
+    goose:['🦢','A goose flew up.','A goose tilted its head.','A goose arrived early.','A goose flew ahead.'],
+    fork:['🍴','A fork pointed up.','A fork went clink.','Each fork wore a bow.','They came to a fork in the road.'],
+    shirt:['🧥','A shirt flapped above.','A shirt sleeve moved.','A shirt sparkled.','A red shirt waved.'],
+    chips:['🍟','Even the chips flew up.','Some chips went crunch.','The chips were ready.','They passed a cart of chips.'],
+    thorn:['🌹','It missed a thorn.','A thorn tickled the rim.','A thorn held a bow.','They dodged a thorn.'],
+    pie:['🥧','A pie floated up too.','A pie bubbled.','The pie smelled good.','They passed a pie shop.'],
+    book:['📖','A book flew open.','A book snapped shut.','A book held the guest list.','A book showed the way.'],
+    mountain:['🏔️','It floated above a mountain.','A mountain echoed.','Music drifted down the mountain.','They passed a mountain.'],
+    nail:['🔨','A nail held the string.','A nail went tap.','A nail held the sign.','A nail held a little sign.'],
+    ten:['⭐','It rose ten feet.','They counted to ten.','They blew up ten balloons.','They raced past ten flags.'],
+    dinosaur:['🦕','A dinosaur looked up.','A dinosaur listened.','A dinosaur brought cake.','A dinosaur ran beside them.'],
+    vegetable:['🥦','A vegetable floated up too.','A vegetable cart rattled.','A vegetable tray was ready.','They zipped past a vegetable stand.'],
+    zip:['🧥','They saw a bird zip by.','A jacket went zip.','Time to zip up the gift bag.','They heard a zip.'],
+    jacket:['🧥','A jacket flew up.','A jacket sleeve moved.','A jacket sparkled.','A red jacket marked the turn.'],
+    rocket:['🚀','The balloon sailed past a rocket.','A rocket rumbled past.','A rocket delivered the last hat.','They zoomed past a rocket.'],
+    soap:['🧼','A trail of soap bubbles led up.','A soap bubble popped.','A wind full of soap bubbles blew in.','Soap bubbles flew by.'],
+    leaf:['🍃','A leaf spun up after it.','A leaf rustled.','A leaf blew across the table.','A leaf floated by.'],
+    key:['🔑','A key swung from the balloon.','A small key jingled.','A golden key turned in the lock.','A golden key marked the last bend.'],
+    girl:['🧢','A girl waved from a tower.','A girl heard a squeak.','A girl opened the gate.','A girl waved from the far bank.'],
+    fox:['🦊','A fox tried one big jump.','A fox sniffed.','A fox got the last invitation.','A fox waved to them.'],
+    ship:['🚢','Even the mast of a ship was too short.','A ship tooted.','A ship brought the guests.','A ship sailed by.'],
+    chair:['🪑','Even the tallest chair was too short.','A chair creaked.','One chair was still empty.','A judge leaped out of her chair.'],
+    three:['3','Three stars twinkled above.','Three birds chirped.','Three guests tiptoed in.','They flew around three bends.'],
+    pizza:['🍕','A slice of pizza floated by.','A pizza sizzled.','The pizza smelled wonderful.','They sped past a pizza shop.'],
+    banana:['🍌','A banana floated by.','A banana peel went squish.','The last banana wore a bow.','They zipped past a banana cart.'],
+    mouse:['🐭','A mouse tried a tiny jump.','A mouse heard a tiny squeak.','A mouse opened the door.','A mouse pointed ahead.'],
+    nest:['🐦','The balloon rose past a nest.','A nest rustled.','A bird brought confetti from its nest.','They sped by a huge nest.'],
+    toe:['👟','A tall bird stood on one toe.','A tapping toe went still.','One tiny toe poked through the door.','One toe touched cold water.'],
+    duck:['🦆','A duck flapped hard.','A duck gave a quiet quack.','A duck brought the napkins.','A duck pointed with a wing.'],
+    violin:['🎻','High above, a violin played.','A violin played one note.','A violin played a little tune.','They heard a violin across the water.'],
+    zoo:['🦁','The balloon flew right over the zoo.','A roar came from the zoo.','Guests arrived from the zoo.','They zipped past the zoo.'],
+    juice:['🧃','A drop of juice splashed down.','Juice dripped into a cup.','The juice was poured.','They dashed past the juice stand.']
+  };
+  // Each pair belongs to one decision. Choosing a new path changes what the
+  // third word actually does, even when both paths use the same target.
+  var helps = {
+    rock:['🪨',
+      'A smooth rock made a fine step.','A rock held the kite string.',
+      'A little rock rolled out.','A rock hummed inside.',
+      'A rock began to shine.','A rock made a tiny drum.',
+      'A flat rock helped them launch.','A rock made a perfect step.'],
+    ring:['💍',
+      'A ring made the perfect bubble wand.','A gold ring held the kite string tight.',
+      'A ring of fur tickled the rim.','A tiny brass ring began to hum.',
+      'A ring of stars answered.','A ring tapped out the beat.',
+      'A silver ring held the raft together.','A ring of lily pads floated up.'],
+    sock:['🧦',
+      'A fuzzy sock made a bubble wand.','A striped sock made a fine kite tail.',
+      'A tiny sock poked out.','A note wiggled a sock inside.',
+      'A bright star landed in a sock.','A sock puppet led the band.',
+      'A big sock made a sail.','A pink sock marked the first pad.'],
+    lemon:['🍋',
+      'One drop of lemon made it grow.','A lemon yellow kite dipped low.',
+      'It smelled like lemon pie inside.','A squeak came from behind a lemon.',
+      'One star glowed like a lemon.','A lemon rolled across the piano.',
+      'A lemon bobbed along like a tiny boat.','A lemon bounced ahead.'],
+    cake:['🍰',
+      'A bubble grew as big as a cake.','The kite sailed past a cake shop.',
+      'There was a trail of cake crumbs.','A note shook out a cake crumb.',
+      'Five stars circled the cake.','The cake candles danced.',
+      'A cake tray made a sturdy raft.','The first pad felt soft as cake.'],
+    gift:['🎁',
+      'A giant bubble floated up like a gift.','A ribbon from a gift made a kite tail.',
+      'A gift box wiggled inside.','A note made a gift box dance.',
+      'A star dropped a tiny gift.','A gift box made a drum.',
+      'A giant gift box kept them afloat.','A gift on a lily pad bounced up.'],
+    fan:['🪭',
+      'One wave of a fan lifted the bubble.','A fan sent the kite soaring.',
+      'A paper fan twitched inside.','The little fan inside began to spin.',
+      'One wave of a fan scattered the stars.','A paper fan kept time.',
+      'A fan filled the sail.','A fan blew a cool breeze.'],
+    shark:['🦈',
+      'A shark blew the biggest bubble yet.','A shark towed the kite into the wind.',
+      'A toy shark rattled inside.','A toy shark hummed along.',
+      'Even a shark could see the glow.','A shark clapped two fins.',
+      'A shark gave them a lift.','A shark counted the jumps.'],
+    cherry:['🍒',
+      'The first bubble was no bigger than a cherry.','A cherry red kite shot up.',
+      'Two cherry stems poked out.','A cherry rolled out on the high note.',
+      'A red star glowed like a cherry.','A cherry bounced on the drum.',
+      'A cherry floated alongside.','A cherry bobbed on the last pad.'],
+    thread:['🧵',
+      'A loop of thread made a bubble wand.','A spool of thread spun and spun.',
+      'A loose thread tickled the rim.','A silver thread buzzed along.',
+      'The stars lined up on a golden thread.','A tight thread went twang.',
+      'A bit of thread held the sail.','A thread of water leaped up.'],
+    pen:['🖊️',
+      'A pen drew a loop in the air.','A green pen drew wings on the kite.',
+      'A little pen rolled out.','A tiny pen tapped to the tune.',
+      'A silver pen drew a path to the stars.','A pen made a fine drumstick.',
+      'A pen made a tiny mast.','A pen drew an arrow on the first pad.'],
+    bear:['🐻',
+      'A bear took a big breath.','A bear held the end of the string.',
+      'A toy bear tumbled out.','A toy bear began to hum.',
+      'A bear waved the stars closer.','A bear played the bass.',
+      'A bear pushed them off.','A bear pointed out the bounciest pad.'],
+    milk:['🥛',
+      'It shimmered like a drop of milk.','The kite was white as milk.',
+      'There was a drop of milk on the rim.','A drop of milk trembled in time.',
+      'The sky filled with dots as white as milk.','A milk jug went boom.',
+      'Two empty milk jugs kept them afloat.','White as milk, a splash rose up.'],
+    net:['🥅',
+      'A net made a hundred bubbles.','A net swung below the kite.',
+      'A tiny net hung inside.','A note made a net inside sway.',
+      'A whole net of stars lit up.','A net full of bells jingled.',
+      'A net became a sail.','A net stretched between the pads.'],
+    tiger:['🐯',
+      'A tiger blew a striped bubble.','A tiger held the reel.',
+      'A toy tiger rolled out.','A toy tiger purred along.',
+      'A tiger traced a star with one paw.','A tiger played a tune on the keys.',
+      'A tiger handed them a paddle.','A tiger showed them how to spring.'],
+    door:['🚪',
+      'A bubble floated out the door.','The kite swept past an open door.',
+      'There was a tiny door inside.','A tiny door squeaked in time.',
+      'A door opened in the sky.','The door swung to the beat.',
+      'An old door made a fine raft.','One pad was as wide as a door.'],
+    vase:['🏺',
+      'A bubble rose from a blue vase.','A kite rose from a vase of paper flowers.',
+      'A tiny vase rocked back and forth.','A flower in a little vase swayed.',
+      'Three little stars filled a vase.','A tall vase went plink.',
+      'A floating vase showed the way.','A vase of lilies bobbed nearby.'],
+    zipper:['🧥',
+      'A bubble clung to a shiny zipper.','A shiny zipper made a sparkly kite tail.',
+      'A zipper slid open inside.','A tiny zipper buzzed in tune.',
+      'A zipper of stars stretched across the sky.','A jacket zipper went zip.',
+      'A zipper closed the gap in the sail.','The pads fit together like a zipper.'],
+    jet:['✈️',
+      'The bubble climbed past a jet.','The kite flew as fast as a jet.',
+      'A toy jet poked out.','A tiny toy jet whistled along.',
+      'A jet drew a trail between the stars.','A toy jet played a high note.',
+      'A jet of water gave them a push.','A jet of water lifted the first pad.']
+  };
+  // The closing word belongs to the consequence of the chosen action. These
+  // are final sentences, except for the race, where the shared prize follows.
+  var endings = {
+    ribbon:['🎀',
+      'A ribbon of bubbles floated away.','They tied a ribbon on the kite.',
+      'A ribbon made the nest cozy.','A ribbon fluttered to the tune.',
+      'A ribbon of stars lit up the sky.','A ribbon danced to the beat.',
+      'They sailed under a ribbon.','They bounced over a ribbon.'],
+    rain:['🌧️',
+      'A little rain came out too!','They slid down a rainbow after the rain.',
+      'Soft as rain, the bell began to ring.','It sang as sweetly as summer rain.',
+      'Stars fell like golden rain.','The rain kept the beat.',
+      'They sailed through a curtain of rain.','They bounced right over the rain.'],
+    soup:['🍲',
+      'Just in time for warm soup.','A pot of soup was waiting.',
+      'It was time for soup.','It sang a silly song about soup.',
+      'There was starlight in the soup!','Even the soup danced in its bowl.',
+      'They paddled through fog as thick as soup.','They landed just in time for soup.'],
+    ladder:['🪜',
+      'Nobody needed the ladder after all.','They climbed down a rope ladder together.',
+      'The tiny guest climbed down a ladder.','The notes went up and down like a ladder.',
+      'The stars made a ladder of light.','Notes danced up a ladder.',
+      'They climbed a ladder to the finish line.','They bounced higher than a ladder.'],
+    kite:['🪁',
+      'A kite waved from high above.','The kite did one last loop.',
+      'A kite danced in the breeze.','Its song flew higher than a kite.',
+      'A kite wore a tail of stars.','A kite danced to the tune.',
+      'A kite towed them over the line.','They soared past a kite.'],
+    game:['🎲',
+      'Then came a game of bubble tag.','They made a new game of kite tag.',
+      'The hiding game was over.','They made a game of singing in turns.',
+      'The stars played a game of tag.','The band started a dancing game.',
+      'They made a game of paddling together.','They turned the last jump into a game.'],
+    fire:['🔥',
+      'They curled up by a cozy fire.','They watched the kite glow like fire.',
+      'They listened by the fire.','They sang together by the fire.',
+      'The stars glowed like a cozy fire.','The fire crackled along.',
+      'A golden flag glowed like fire.','Their ribbons flashed like fire.'],
+    sheep:['🐑',
+      'A sheep offered a fluffy pillow.','A sheep helped fold the kite.',
+      'A sheep woke up too.','A sheep added a long, low baa.',
+      'A sheep counted every star.','A sheep sang along.',
+      'A sheep waved the flag.','They bounced right past a sheep.'],
+    chicken:['🐔',
+      'A chicken offered a soft feather.','A chicken chased the kite tail.',
+      'A chicken answered with a cluck.','A chicken sang the last note.',
+      'A chicken counted every star.','A chicken danced on tiptoe.',
+      'A chicken cheered them on.','They sailed over a very surprised chicken.'],
+    think:['💡',
+      '“I think I like bubbles!”','“I think we can fly it again!”',
+      '“I think it works!”','“I think it knows our song!”',
+      '“I think that star winked!”','“I think my feet know this song!”',
+      '“I think we can make it!”','“I think we can fly!”'],
+    paint:['🎨',
+      'They used paint to make a picture of the ride.','They added gold paint to the kite.',
+      'The tiny guest left a trail of paint.','The tune made drops of paint dance.',
+      'The stars left dots of gold paint.','Their feet made music in puddles of paint.',
+      'They left a streak of blue paint.','They landed in bright red paint.'],
+    bus:['🚌',
+      'The bubble was as big as a bus.','They waved to a passing bus.',
+      'A bus honked back.','A bus joined in with two little beeps.',
+      'Stars lit up the whole bus.','A bus honked to the beat.',
+      'They sped past a bus.','They jumped as high as a bus.'],
+    mom:['💗',
+      'Mom caught the last bubble.','Mom helped fold the kite.',
+      'Mom heard it all the way home.','Mom sang the last note.',
+      'Mom caught a star on her sleeve.','Mom taught everyone a dance.',
+      'Mom waved from the far bank.','Mom cheered the last big jump.'],
+    nut:['🌰',
+      'They split a nut for a snack.','They wound the string around a nut.',
+      'Out rolled one last nut.','A little nut rattled along.',
+      'One star was as small as a nut.','A nut in a cup kept the beat.',
+      'A nut floated across beside them.','They popped up like a nut from a shell.'],
+    tooth:['🦷',
+      'A tiny tooth shone in a big grin.','The wind whistled past one loose tooth.',
+      'A little tooth gleamed in a grin.','One shiny tooth flashed in a smile.',
+      'A star twinkled on a tiny tooth.','One little tooth flashed in a grin.',
+      'The flag had a picture of a shiny tooth.','A happy grin showed one tiny tooth.'],
+    doll:['🧸',
+      'A doll got the next bubble ride.','They made a tiny kite for a doll.',
+      'Even a sleepy doll sat up.','A doll hummed the last note.',
+      'A doll wore a crown of stars.','A doll spun to the song.',
+      'A doll waved from the shore.','A doll bounced along behind them.'],
+    vest:['🧥',
+      'One bubble stuck to a yellow vest.','The kite folded up like a little vest.',
+      'The tiny guest straightened its vest.','The notes made every button on a vest hum.',
+      'A vest sparkled with stars.','Every button on a bright vest danced.',
+      'A judge in a striped vest waved.','They landed beside a judge in a gold vest.'],
+    zero:['0',
+      'Pop! That left zero bubbles.','The kite traced a big zero.',
+      'There were zero guests left inside.','The tune ended with zero quiet notes.',
+      'They counted down to zero. Flash!','The band counted down to zero. Boom!',
+      'They reached the line as the clock hit zero.','They finished with zero wet toes.'],
+    jeep:['🚙',
+      'A little jeep gave them a ride home.','A jeep helped pull the kite home.',
+      'A jeep gave a friendly beep.','A jeep joined the song with a beep.',
+      'A jeep sparkled under the stars.','A jeep honked in time.',
+      'A jeep carried the flag.','They leaped right over a jeep.']
+  };
+
+  var plots = {
+    rescue: {
+      title:'A Lift for Little O', left:'Blow a giant bubble', right:'Send up a kite',
+      text:[
+        'W, H heard a squeak. Q Little O was floating away on a balloon!',
+        'Q “How can we reach that high?” asked F.',
+        'Q H blew a bubble big enough for Little O to ride.',
+        'Pop! Little O landed softly beside F. Q',
+        'Q H sent up a kite. Little O hopped on.',
+        'F guided Little O safely home. Q'
+      ]
+    },
+    mystery: {
+      title:'Why Is the O Bell So Quiet?', left:'Peek inside the bell', right:'Sing to the bell',
+      text:[
+        'W, H tapped the big O bell. Q Not a single ding!',
+        'Q F listened closely. Was that a giggle inside the bell?',
+        'H peeked inside. Q A tiny mouse had made a nest in the bell!',
+        'F found the mouse a cozy new home. Ding! Q',
+        'H sang a high note. Q The bell sang a low one!',
+        'The bell had been waiting for a duet. H sang along. Q'
+      ]
+    },
+    party: {
+      title:'A O Party for F', left:'Invite the stars', right:'Start a band',
+      text:[
+        'W, H hung a big O lantern. Q It was a surprise party for F!',
+        'Q “Just one more thing,” whispered H. But what?',
+        'H waved an invitation at the sky. Q',
+        '“Surprise!” F looked up. Q',
+        'H started a little band. Q',
+        '“Surprise!” F danced all the way in. Q'
+      ]
+    },
+    race: {
+      title:'The O Cup', left:'Sail on a raft', right:'Bounce on lily pads',
+      text:[
+        'W, H and F raced for the O Cup. Q',
+        'Q Oh no! The river had washed the bridge away.',
+        'H and F built a raft. Q',
+        'Q They crossed the line together and shared the O Cup!',
+        'Boing! H tried a jump. Q',
+        'Q H caught the O Cup in midair. F got the next bounce!'
+      ]
+    }
+  };
+
+  // Small stage props distinct from the cast. Coordinates are inside each
+  // prop, so that the reader can scale the whole scene intact for printing.
+  var props = {
+    balloon:['🎈','rect FFFCDB 47 54 4 46','oval FF4768 50 34 30 33','oval FF9AAA 38 22 7 10','poly EF305F 50 61 40 74 60 74'],
+    bubble:['🫧','oval E1FFFF 50 50 48 48','oval 6FE4FF 50 50 45 45','oval 9DA3FC 51 52 41 40','oval BBEFFF 53 45 37 32','oval FFFFFF 28 25 9 5','oval FFFFFF 75 73 4 4'],
+    kite:['🪁','poly 3058A0 46 76 68 83 78 98 55 89','poly FF5D60 50 2 96 37 50 82 4 37','poly FFDB55 50 2 50 82 4 37','poly FFA95E 4 37 50 37 50 82','poly 9E64D2 54 91 77 80 73 99'],
+    bell:['🔔','oval FEF7C9 50 16 14 15','oval D15B34 50 83 14 16','oval FFCD32 50 45 33 34','poly FFCD32 17 42 83 42 94 80 6 80','rect FF941D 4 74 92 10','oval FFEF92 34 37 7 11'],
+    home:['🏡','rect FFB679 17 37 66 56','poly F34572 3 43 50 3 97 43','oval 703B7C 50 66 18 16','rect 703B7C 32 65 36 28'],
+    letter:['💌','rect FFF4DA 4 19 92 62','poly FFB774 4 19 50 55 96 19','oval FC5061 50 53 11 11'],
+    drum:['🥁','rect EF4F66 4 23 92 56','poly FFD961 4 29 46 29 25 74','poly FFD961 52 29 94 29 73 74','oval BC3A75 50 79 46 10','oval FFE2A6 50 23 46 12','oval FFF7D2 50 20 44 9'],
+    cup:['🏆','oval FFF3AA 50 27 49 18','rect E8A243 43 49 14 33','oval FFB723 50 32 33 30','rect FFB723 17 5 66 26','rect 864987 21 78 58 16','rect FFC338 30 72 40 10','oval FFE27B 50 9 35 7'],
+    raft:['⛵','rect 63344D 47 2 5 77','poly FFFBDA 43 8 43 61 8 61','poly FF5579 56 3 96 59 56 59','poly FAAA42 0 69 100 69 87 91 14 91','rect 8E437A 0 68 100 6'],
+    pad:['🌿','oval 075D7D 50 58 49 17','oval 33CC83 50 48 49 17','poly B6F378 5 46 58 37 48 54'],
+    wave:['🌊','oval 399EDA 50 53 49 12','oval 99EFFB 50 44 47 6'],
+    flare:['⭐','poly FFDE57 50 0 63 34 100 50 63 65 50 100 36 65 0 50 36 34','oval FFF8CF 46 42 8 12'],
+    hat:['🎉','poly F64B6C 50 4 7 86 93 86','poly FDD75D 19 61 61 27 74 53 35 86 7 86','oval FEE777 50 9 9 9','oval FFF7DB 50 86 46 8']
+  };
+  // For words with no glyph in the VM, draw a small prop with an allowed
+  // placeholder. All placements use the same art path as the main cast.
+  var specials = {
+    '🫙':['🍓','rect EFFFF3 22 20 56 72','rect F45A69 27 33 46 54','rect 267895 18 9 64 16'],
+    '🎃':['🍊','rect 548F20 43 4 14 28','oval D75811 50 56 48 32','oval FC781B 50 57 35 35'],
+    '🍴':['🥄','rect 46658B 43 6 14 92','poly 46658B 24 5 33 5 33 33 67 33 67 5 76 5 76 47 24 47'],
+    '🛏️':['🏠','poly 794633 3 24 11 24 11 65 97 65 97 88 89 88 89 75 3 75','oval FFFFEB 26 49 15 10','rect 50C1DC 11 52 78 14'],
+    '🥧':['🍰','oval BA5F1B 50 62 48 30','oval FFD15C 50 50 47 27','oval BD4D21 50 50 35 19'],
+    '🔨':['🧲','rect 4A6074 42 20 16 55','poly 4A6074 42 75 58 75 50 96','rect 648CA9 24 10 52 15'],
+    '🪭':['🌬️','poly CE554E 5 26 28 9 50 4 72 9 95 26 50 81','poly F9BC62 28 9 72 9 50 81','rect 672B45 46 74 8 20'],
+    '🧥':['👒','poly F5AA30 7 11 33 1 50 37 67 1 93 11 78 41 83 93 17 93','rect 694067 48 35 5 58','rect FFE47E 27 54 47 11'],
+    '🏺':['💐','poly 71CCFA 22 3 78 3 63 31 91 61 77 94 23 94 9 61 37 31','rect 5A67CF 10 55 80 12','oval F8F9FE 50 9 25 5'],
+    '🚪':['🔑','rect B45742 20 2 60 96','rect E48845 25 11 50 77','oval FFFC79 65 53 6 6'],
+    '🚙':['🚗'],
+    '🪑':['🧸','rect 8E4D39 15 8 16 85','rect 8E4D39 70 49 15 44','rect F0B340 14 37 74 17'],
+    '🦷':['😄','poly FFFAF0 7 26 17 6 48 13 84 6 96 26 72 95 49 56 26 95','oval DEECFA 29 23 9 5'],
+    '0':['🔵','oval FFFFEB 50 50 37 47','oval 8451EE 50 50 30 42','oval FFFFEB 50 50 16 26'],
+    '3':['⭐','oval FFDC46 18 65 15 15','oval FFF9BA 50 26 15 15','oval FFDC46 82 65 15 15'],
+    '🧃':['🍊','rect F25A7D 58 5 8 48','poly FCF2DD 16 24 84 24 72 97 28 97','poly FFA142 22 42 78 42 67 90 33 90'],
+    '🖊️':['✏️','poly 43377B 4 97 34 85 88 31 68 11 15 67','poly EF914B 12 85 35 76 21 63'],
+    '🔝':['🪀','rect 993378 44 2 12 93','poly F35681 5 25 95 25 82 61 50 86 18 61','rect FFE13C 12 40 76 14'],
+    '🥅':['🧺','oval A3CDFF 44 37 41 34','oval E8FFFF 43 25 36 19','poly B16325 49 45 64 43 99 89 90 97']
+  };
+
+  // [role, x, y, diameter]. A fresh spread for each story beat. Keep the hero
+  // id stable on every page for local portrait art.
+  var layouts = {
+    rescue:[
+      [['hero',26,67,40],['balloon',70,21,35],['object',70,49,31],['cue',48,73,19]],
+      [['hero',23,60,35],['friend',56,63,35],['🎈',85,17,26],['object',85,39,22],['cue',38,24,22]],
+      [['hero',22,67,38],['bubble',58,40,40],['object',58,40,25],['cue',80,70,23],['🫧',40,41,12]],
+      [['hero',18,60,31],['friend',79,63,37],['object',47,70,33],['🫧',60,23,15],['cue',29,24,22]],
+      [['hero',29,69,34],['kite',65,43,40],['object',65,20,26],['cue',77,75,21],['✨',44,37,16]],
+      [['hero',79,64,37],['kite',44,25,33],['object',48,65,31],['cue',19,65,25],['🎀',61,39,13]]
+    ],
+    mystery:[
+      [['hero',22,61,40],['bell',67,56,40],['object',67,50,21],['cue',45,76,19]],
+      [['hero',79,64,37],['friend',26,69,35],['bell',45,27,38],['cue',56,77,22]],
+      [['hero',29,65,40],['bell',72,28,39],['🐭',72,56,23],['cue',54,71,20],['🌿',72,69,18]],
+      [['hero',77,63,38],['home',22,60,39],['🐭',22,67,16],['bell',48,31,32],['cue',47,78,24],['🎶',66,23,18]],
+      [['hero',23,61,40],['bell',76,60,37],['cue',50,76,22],['🎵',43,37,17],['🎶',59,26,20]],
+      [['hero',27,63,38],['friend',74,65,36],['bell',53,32,33],['cue',51,74,17],['🎶',29,26,18],['🎵',82,29,18]]
+    ],
+    party:[
+      [['hero',27,66,38],['flare',65,32,40],['object',65,32,28],['cue',70,73,25],['🎈',44,21,18],['🎈',84,35,15]],
+      [['hero',60,66,40],['hat',60,46,23],['cue',26,66,26],['🎁',86,69,18],['🎀',32,23,16]],
+      [['hero',23,71,38],['letter',43,43,23],['flare',61,23,30],['flare',85,35,26],['cue',63,70,26],['✨',24,24,17]],
+      [['hero',76,69,36],['friend',28,61,39],['cue',52,71,21],['flare',58,27,32],['flare',28,23,18],['flare',81,33,16]],
+      [['hero',25,64,39],['drum',48,67,32],['cue',80,56,28],['🎵',41,28,19],['🎶',65,26,15]],
+      [['hero',18,66,32],['friend',54,47,40],['drum',38,77,23],['cue',78,70,23],['🎉',26,26,20],['🎶',78,26,20]]
+    ],
+    race:[
+      [['hero',21,67,36],['friend',50,68,34],['🏆',78,52,36],['object',78,29,23],['cue',37,23,22]],
+      [['hero',20,53,34],['friend',46,55,33],['wave',78,72,40],['wave',55,83,29],['cue',68,33,22],['🏁',91,46,18]],
+      [['wave',56,78,40],['wave',30,83,31],['raft',49,59,40],['hero',27,54,31],['friend',69,55,28],['cue',72,19,20]],
+      [['hero',18,62,34],['friend',76,68,35],['cup',48,65,40],['cue',32,23,20],['🏁',73,26,24],['✨',54,32,16]],
+      [['pad',20,76,34],['pad',54,67,38],['pad',82,76,27],['hero',50,31,40],['friend',22,54,26],['cue',78,42,21]],
+      [['hero',43,33,38],['cup',64,36,26],['friend',25,66,33],['pad',50,78,34],['cue',81,72,24],['🏁',82,24,19]]
+    ]
+  };
+
+  function picture(plan, index, cue) {
+    var place=places[plan.setting], layout=layouts[plan.plot][index];
+    var lighting = index===0 ? 1 : index===1 || index===4 ? 2 : index===2 ? 1 : 3;
+    var head=['scene '+place[lighting]], detail=[];
+    function put(id,icon,x,y,size,fx) {
+      head.push(['put',id,icon,x,y,size,fx].join(' '));
+    }
+    function prop(id,shapes,x,y,size,fx) {
+      put(id,shapes[0],x,y,size,fx);
+      shapes.slice(1).forEach(function(line){detail.push('draw '+id+' '+line);});
+    }
+    // Background emblems follow the landscape and never cover foreground art.
+    put('place',place[4],index%2?12:89,15,18,'still');
+    put('edge',place[5],index%2?91:9,88,13,'still');
+    layout.forEach(function (piece,k) {
+      var key=piece[0],x=piece[1],y=piece[2],size=piece[3],id='p'+k;
+      if (key==='hero'||key==='friend'||key==='object') {
+        var actor=art.draw(plan[key],key,x,y,size,key==='hero'?plan.color:undefined);
+        head.push(actor[0].replace(/ still$/,key==='object'?' still':' bob'));
+        detail=detail.concat(actor.slice(1));
+      } else if (key==='cue') {
+        if (own.call(specials,cue)) prop('cue',specials[cue],x,y,size,'pulse');
+        else put('cue',cue,x,y,size,'pulse');
+      } else if (own.call(props,key)) {
+        prop(id,props[key],x,y,size,key==='flare'?'pulse':'still');
+      } else {
+        put(id,key,x,y,size,key==='🎵'||key==='🎶'?'drift':'bob');
+      }
+    });
+    return head.concat(detail).join('\n');
+  }
+
+  function create(plan,words) {
+    var kinds=['rescue','mystery','party','race'];
+    if (!plan || typeof plan.setting!=='string' || !own.call(places,plan.setting) ||
+        kinds.indexOf(plan.plot)<0 || plan.hero===plan.friend || plan.hero===plan.object || plan.friend===plan.object ||
+        (plan.color!==undefined && (typeof plan.color!=='string' || (plan.color!==''&&!/^[0-9a-f]{6}$/i.test(plan.color))))) {
+      throw new Error('Choose a story, three different subjects and a place.');
+    }
+    var bank=[arrivals,turns,helps,endings];
+    if (!Array.isArray(words) || (words.length!==4 && words.length!==6) ||
+        !bank.every(function (b,i) {return typeof words[i]==='string' && own.call(b,words[i]);}) ||
+        (words.length===6 && (words[2]!==words[4] || words[3]!==words[5]))) {
+      throw new Error('Use the four assigned story words.');
+    }
+    // A proper name containing the assigned word would take the reader's
+    // highlight away from its sentence. Use a consistent nickname throughout.
+    var nicknames={robot:'Bolt',shark:'Fin',pizza:'Slice',fireengine:'Siren',soccer:'Goalie'};
+    function cast(key) {
+      var label=name(key);
+      if (own.call(nicknames,key) && label.toLowerCase().split(' ').some(function (w) {return words.indexOf(w)>=0;})) {
+        return nicknames[key];
+      }
+      return label;
+    }
+    var who={H:cast(plan.hero),F:cast(plan.friend),O:cast(plan.object),W:places[plan.setting][0]};
+    var plot=plots[plan.plot],col=kinds.indexOf(plan.plot);
+    function fill(s) {
+      return s.replace(/\b[HFOW]\b/g,function(k){return who[k];}).replace(/^A ([AEIO])/,'An $1');
+    }
+    return {
+      title:fill(plot.title),left:plot.left,right:plot.right,
+      pages:plot.text.map(function(pattern,i){
+        var beat=i<4?i:i-2;
+        var row=bank[beat][words[beat]];
+        var line=1+(i<2?col:2*col+(i>=4?1:0));
+        return {text:fill(pattern).replace('Q',row[line]),script:picture(plan,i,row[0])};
+      })
+    };
+  }
+  var api={create:create};
+  if (common) module.exports=api;
+  else host.SonaImagineBook=api;
+})(typeof window==='object' ? window : globalThis);
+
+;
+// Local conversation compiler shared by the JavaScriptCore and browser editors.
+// Only this small value object crosses from the interpreter into the illustrators.
+(function(root) {
+  'use strict';
+  var common=typeof module==='object' && module.exports;
+  var words,writer,vm;
+  var subjects={
+    trex:'t rex|trex|tyrannosauruses|tyrannosaurus|tyrannosaur|dinosaurs?|dinos?',
+    triceratops:'triceratops?',dragon:'dragons?',robot:'robots?|bots?',unicorn:'unicorns?',
+    racecar:'race ?cars?|racing cars?|racecars?|fast cars?|cars?',truck:'monster trucks?|dump trucks?|trucks?|lorr(?:y|ies)',
+    tractor:'tractors?',train:'trains?|choo choos?|locomotives?',puppy:'puppy|puppies|doggies|dogs?|doggy|pups?',
+    kitten:'kittens?|cats?|kitties|kitty',astronaut:'astronauts?|space explorers?',mermaid:'mermaids?',fairy:'fairy|fairies',
+    shark:'sharks?',turtle:'turtles?|tortoises?',whale:'whales?',octopus:'octopus(?:es)?|octopi',
+    butterfly:'butterfl(?:y|ies)',elephant:'elephants?',horse:'horses?|ponies|pony',fireengine:'fire ?engines?|fire ?trucks?',
+    airplane:'airplanes?|planes?|aeroplanes?|jets?',pizza:'pizzas?',cupcake:'cup ?cakes?',basketball:'basket ?balls?',
+    soccer:'soccer(?: balls?)?|football(?:s| balls?)?',planet:'planets?',treasure:'treasures?|treasure chests?|gold|gems?',
+    rainbow:'rainbows?',lightning:'lightning(?: sprite)?|electric(?:ity| sparks?)?|thunderbolts?',bee:'bees?|bumblebees?'
+  };
+  var labels={trex:'dinosaur',racecar:'race car',fireengine:'fire engine',soccer:'soccer ball',lightning:'lightning sprite'};
+  var places={
+    space:'outer space|space|stars?|moon|mars|galaxy|rockets?|cosmos|universe',
+    ocean:'ocean|sea|beach|underwater|under water|coral reef|submarine',
+    forest:'forests?|jungles?|woods?|trees?|woodland',city:'city|town|street|downtown|roads?|racetrack|track',
+    sunset:'sunset|dusk',snow:'snow(?:y|ing)?|winter|arctic|ice|frozen',castle:'kingdom|castles?|palace',
+    farm:'farms?|barn|farmyard|ranch',volcano:'volcano(?:es)?|lava|volcanic',sky:'clouds?|skies|sky|flying'
+  };
+  var colors={red:'EF5654',orange:'FA9038',yellow:'FFD151',green:'52BA6A',teal:'29BAB2',blue:'3986ED',purple:'9B65EC',pink:'FF7DAF',navy:'2F477C',golden:'FBC437',mint:'6ADBAD',violet:'8955D7',turquoise:'27CFCA',coral:'FF786C',white:'FFF9EB',black:'35314B'};
+  var plots={party:'party|celebration|celebrate|birthday',mystery:'mystery|mysteries|detective|clues?|find the|lost|missing',rescue:'rescue|helps?|save|saving',race:'race|racing|races|fastest'};
+  var verbs={tap:'tap(?:s|ping)?|click(?:s|ing)?|press(?:es|ing)?|pop(?:s|ping)?',drag:'drag(?:s|ging)?|drops?|dropping|carry|drag and drop|deliver(?:y|ing)?|match(?:ing)?',swipe:'swipe(?:s)?|swiping|flick(?:s|ing)?|slide|sliding',paint:'paint(?:s|ing)?|colou?r(?:ing)?|recolou?r(?:ing)?'};
+  var fields=['hero','friend','object','setting','color','difficulty','music','actions','plot','kind','sound'];
+  var colorNames={};
+  Object.keys(colors).forEach(function(k){colorNames[k]=k;});
+  function own(obj,k){return Object.prototype.hasOwnProperty.call(obj,k);}
+  function matches(text,map){
+    var re=Object.keys(map).map(function(k){return '('+map[k]+')';});
+    var pattern=new RegExp('\\b(?:'+re.join('|')+')\\b','g'), out=[],m;
+    while((m=pattern.exec(text))!==null) {
+      var key=Object.keys(map)[m.slice(1).findIndex(function(x){return !!x;})];
+      out.push({key:key,index:m.index,end:pattern.lastIndex,value:m[0]});
+    }
+    return out;
+  }
+  function pick(t,map){var m=matches(t,map);return m.length ? m[m.length-1].key : null;}
+  function distinct(list){return list.filter(function(k,i){return list.indexOf(k)===i;});}
+  function name(key){return labels[key]||key;}
+  function issue(note){return {ok:false,note:note};}
+  var privacy='Use fictional interests only. Leave out names, medical information and contact details.';
+  var rights='Try an original character, such as a lightning sprite, a dinosaur or a robot.';
+  var help='Try a dinosaur in space, a shark under the sea or a unicorn at a castle.';
+  function configure(c,w,v){words=c;writer=w||root.SonaOriginal;vm=v||root.SonaScript;}
+  function soundOK(x){return !!words && typeof x==='string' && own(words.words,x);}
+  function valid(p){
+    return !!p && typeof p==='object' && Object.keys(p).length===fields.length && fields.every(function(k){return own(p,k);}) &&
+      ['hero','friend','object'].every(function(k){return typeof p[k]==='string'&&own(subjects,p[k]);}) &&
+      distinct([p.hero,p.friend,p.object]).length===3 && typeof p.setting==='string' && own(places,p.setting) &&
+      typeof p.color==='string' && /^(?:[A-F0-9]{6})?$/.test(p.color) && [1,2,3].indexOf(p.difficulty)>=0 &&
+      typeof p.music==='boolean' && Array.isArray(p.actions) && p.actions.length===4 &&
+      [0,1,2,3].every(function(i){return typeof p.actions[i]==='string'&&own(verbs,p.actions[i]);}) &&
+      typeof p.plot==='string' && own(plots,p.plot) && (p.kind==='game'||p.kind==='book') && soundOK(p.sound);
+  }
+  function getSound(t, fallback){
+    var list=[],m,rg=/(?:\/(\w{1,4})\/|\b(?:practice|practicing|practise|practising|working on|work on|letter|focus on|target|for|switch to|change (?:it )?to|sound(?: to)?)\s+(?:the )?([a-z]{1,2})\b|\b([a-z]{1,2})\s+sounds?\b)/gi;
+    while((m=rg.exec(t))){
+      var key=(m[1]||m[2]||m[3]).toUpperCase();
+      if(soundOK(key))list.push(key);
+      else if(!/^(?:A|AN|IT|IN|TO|ON|ME|MY|OF|IS|NO|OR|UP|GO|HE|US|AT|BY|WE|BE)$/.test(key)||m[1])return null;
+    }
+    return distinct(list).length>1?null:list[0]||fallback;
+  }
+  function preflight(input,selected) {
+    if(typeof input!=='string'||input.length>600)return issue('Try one idea at a time, up to 600 characters.');
+    var t=input.trim();
+    if(!t||!/[a-z]/i.test(t))return issue(help);
+    var sound=getSound(t,selected);
+    if(!soundOK(sound))return issue('Choose one available practice sound.');
+    var brief={kind:'game',sound:sound,length:4,idea:'Create '+t.replace(/\bbirthday party\b/gi,'party')};
+    if(brief.idea.length>600||!writer.validate(brief,words)||/\b(?:my (?:son|daughter|child|kid) is called|i am called|his name|her name|our address|hospital|patient|medications?|real names?|school|passwords?|email)\b/i.test(t))return issue(privacy);
+    if(/\b(?:pi+k[a-z]*chu|pok[eé]mon|bluey|disney|paw patrol|spider[ -]?man|batman|minecraft|mario|elsa|superman|peppa pig|sonic the hedgehog|harry potter|copy|replicate)\b/i.test(t))return issue(rights);
+    if(/\b(?:naked|nude|violence|hate|blood|death|dead|guns?|shoot|kill|die|scary|attack|hurt|porn|sex|drugs?|abuse|weapons?|shame|stupid|insult|ugly|hit him|punish)\b/i.test(t))return issue('Try a gentle adventure about helping, exploring or celebrating.');
+    return {ok:true,sound:sound};
+  }
+  var companions={space:['astronaut','robot','planet'],ocean:['whale','turtle','treasure'],forest:['butterfly','puppy','rainbow'],city:['racecar','truck','soccer'],sunset:['horse','fairy','rainbow'],snow:['puppy','train','cupcake'],castle:['dragon','unicorn','treasure'],farm:['tractor','horse','pizza'],volcano:['trex','triceratops','lightning'],sky:['airplane','bee','rainbow']};
+  function home(k){
+    if(/^(?:whale|shark|octopus|mermaid|turtle)$/.test(k))return 'ocean';
+    if(/^(?:astronaut|planet|robot)$/.test(k))return 'space';
+    if(/^(?:dragon|unicorn|fairy)$/.test(k))return 'castle';
+    if(/^(?:trex|triceratops)$/.test(k))return 'volcano';
+    if(/^(?:horse|tractor)$/.test(k))return 'farm';
+    if(/^(?:racecar|fireengine|truck|train|basketball|soccer)$/.test(k))return 'city';
+    if(/^(?:airplane|rainbow|lightning)$/.test(k))return 'sky';
+    return 'forest';
+  }
+  function initial(keys,setting) {
+    var items=['pizza','cupcake','planet','treasure','rainbow','soccer','basketball','lightning'];
+    var primary=keys[0]||companions[setting][0];
+    var tail=keys.slice(1), prop=tail.find(function(k){return items.indexOf(k)>=0;});
+    var candidates=distinct(tail.concat(companions[setting],['robot','puppy','treasure','rainbow','cupcake'])).filter(function(k){return k!==primary;});
+    var pal=candidates.find(function(k){return items.indexOf(k)<0 && k!==prop;});
+    if(tail.length>=2 && tail.indexOf(pal)<0)pal=tail.find(function(k){return k!==prop;});
+    prop=prop||candidates.find(function(k){return k!==pal && (tail.indexOf(k)>=0||items.indexOf(k)>=0);});
+    return {hero:primary,friend:pal,object:prop,setting:setting,color:'',difficulty:2,music:true,actions:['tap','drag','swipe','paint'],plot:'rescue',kind:'game',sound:'R'};
+  }
+  function cast(p,key,role){
+    var prior=['hero','friend','object'].find(function(k){return p[k]===key;});
+    if(prior)p[prior]=p[role];
+    p[role]=key;
+  }
+  function interpret(input,old,selected,hints){
+    if(old!=null&&!valid(old))return issue('Start a new project to keep editing.');
+    var gate=preflight(input,selected||(old&&old.sound));
+    if(!gate.ok)return gate;
+    var t=input.toLowerCase().replace(/[-–—]/g,' ').replace(/\s+/g,' ').trim();
+    var hits=matches(t,subjects), keys=distinct(hits.map(function(m){return m.key;})), location=pick(t,places);
+    var tint=pick(t,colorNames), plot=pick(t.replace(/\b(?:race ?cars?|racing cars?)\b/g,''),plots);
+    // Optional on-device predictions can fill gaps on the first turn only.
+    // Never substitute model text for a word, sound or explicit direction.
+    if(!old&&hints){
+      if(!keys.length&&typeof hints.hero==='string'&&own(subjects,hints.hero))keys.push(hints.hero);
+      if(!location&&typeof hints.setting==='string'&&own(places,hints.setting))location=hints.setting;
+      if(!plot&&typeof hints.plot==='string'&&own(plots,hints.plot))plot=hints.plot;
+    }
+    if(keys.length>3)return issue('Choose up to three things for this scene.');
+    if(!old&&!keys.length&&!location&&!plot)return {ok:false,note:help,needsTheme:true};
+    if(/\b(?:timers?|timed|countdown|multiplayer|leaderboard|player vs player|chatbot|high score)\b/.test(t))
+      return issue('This editor makes untimed rounds. Try a harder round or a race through space.');
+    if(/\b(?:remove|delete|without|no more|no|exclude|take away)\s+(?:the |a |an )?/.test(t) && hits.some(function(h){return /\b(?:remove|delete|without|no more|no|exclude|take away)\s+(?:the |a |an )?$/.test(t.slice(0,h.index));}))
+      return issue('Pick a new character to take that role. Try “replace the dinosaur with a robot”.');
+    var p=old?JSON.parse(JSON.stringify(old)):initial(keys,location||home(keys[0]));
+    p.sound=gate.sound;
+    var coloring=/\b(?:painting|colou?ring|paint) (?:book|pages?|sheets?)\b/.test(t);
+    var book=!coloring&&/\b(?:books?|story|stories|storybooks?|picture book|fairy tale|bedtime)\b/.test(t);
+    var moveText=t.replace(/\b(?:change|make|switch) (?:the |its )?colou?r (?:to )?[a-z]+\b/g,'');
+    if(tint&&!/\b(?:painting|colou?ring|paint game)\b/.test(t))moveText=moveText.replace(/\b(?:paint|colou?r|recolou?r)\b/g,'');
+    var moves=matches(moveText,verbs);
+    var except=/\b(?:no more|no|without|remove|skip|stop|exclude|avoid|do not|don['’]t)\s+(?:any |the |all |more )?$/;
+    var replaceMoves=/\b(?:instead of|rather than|replace|swap|change all|switch all)\b/.test(t);
+    var avoid=moves.filter(function(m){return except.test(moveText.slice(0,m.index));});
+    if(avoid.length || (replaceMoves && moves.length===2)){
+      if(!old||old.kind!=='game')return issue('Start with a game, then tell me which moves to replace.');
+      var unwanted,desired;
+      if(avoid.length){
+        unwanted=avoid[0].key;
+        desired=(moves.find(function(m){return m.key!==unwanted;})||{}).key || (unwanted==='tap'?'drag':'tap');
+      }else{
+        var reverse=/\b(?:instead of|rather than)\b/.test(moveText.slice(moves[0].end,moves[1].index));
+        unwanted=moves[reverse?1:0].key;
+        desired=moves[reverse?0:1].key;
+      }
+      if(p.actions.indexOf(unwanted)<0)return issue('That move is not in the game. Try changing a different move.');
+      p.actions=p.actions.map(function(a){return a===unwanted?desired:a;});
+      moves=[];
+    }
+    if(book)p.kind='book';
+    else if(/\b(?:games?|playable|activity|activities|levels?|rounds?)\b/.test(t)||moves.length)p.kind='game';
+    if(location)p.setting=location;
+    if(plot)p.plot=plot;
+    else if(!old && keys.indexOf('racecar')>=0)p.plot='race';
+    if(old&&keys.length){
+      var slots=['hero','friend','object'];
+      if(keys.length===2&&/\bswap\b/.test(t)&&/\band\b/.test(t)&&keys.every(function(x){return slots.some(function(k){return old[k]===x;});})){
+        cast(p,keys[1],slots.find(function(k){return old[k]===keys[0];}));
+      }else if(keys.length>1&&/\b(?:replace|instead of|swap|change|switch|turn)\b/.test(t)&&/\b(?:with|for|to|into|instead of)\b/.test(t)){
+        var backwards=/\binstead of\b/.test(t),from=keys[backwards?1:0],to=keys[backwards?0:1];
+        var role=slots.find(function(k){return old[k]===from;});
+        if(!role)return issue('Choose a character that is already in this project.');
+        cast(p,to,role);
+      }else if(keys.length===1){
+        var target=/\b(?:friend|buddy|add|pal|partner|companion|sidekick|join)\b/.test(t)?'friend':/\b(?:object|prop|item|collect|find|prize|reward|gift)\b/.test(t)?'object':'hero';
+        if(!tint||slots.every(function(k){return p[k]!==keys[0];}))cast(p,keys[0],target);
+        if(tint&&p.hero!==keys[0])return issue('Choose the lead character to recolor.');
+      }else{
+        var newCast=initial(keys,p.setting);
+        p.hero=newCast.hero;p.friend=newCast.friend;p.object=newCast.object;
+      }
+    }
+    if(tint)p.color=colors[tint];
+    if(/\b(?:original colou?r|reset (?:the )?colou?r)\b/.test(t))p.color='';
+    if(/\b(?:easy|easier|simpler|simple|gentle|beginner|slow(?:er)?|less tricky)\b/.test(t))p.difficulty=1;
+    else if(/\b(?:hard|harder|tougher|tricky|challenging|difficult|advanced|challenge)\b/.test(t))p.difficulty=3;
+    else if(/\b(?:normal|medium|regular)\b/.test(t))p.difficulty=2;
+    if(/\b(?:quiet|mute|silent|no music|without music|stop the music|turn (?:the )?music off|turn off (?:the )?music|music off|no sound|no sounds)\b/.test(t))p.music=false;
+    else if(/\b(?:music|melody|unmute|musical)\b/.test(t))p.music=true;
+    var rounds=/\b(?:round|level|turn)\s*(one|two|three|four|five|six|seven|eight|nine|ten|\d+)\b|\b(first|second|third|fourth|fifth|sixth|\d+(?:st|nd|rd|th)) (?:round|level|turn)\b/g, m, specified=[];
+    if(/\b(?:last|final) (?:round|level|turn)\b/.test(t))specified.push(3);
+    while((m=rounds.exec(t))){
+      var value=m[1]||m[2],r=parseInt(value,10)||Math.max(['one','two','three','four'].indexOf(value),['first','second','third','fourth'].indexOf(value))+1;
+      if(!r||r>4)return issue('Choose a round from one to four.');
+      specified.push(r-1);
+    }
+    if(!old&&hints&&p.kind==='game'&&!moves.length&&typeof hints.move==='string'&&own(verbs,hints.move)){
+      // Preserve the other three mechanics unless the parent asked for a specific round.
+      if(specified.length)moves=[{key:hints.move}];
+      else {var index=p.actions.indexOf(hints.move);p.actions[index]=p.actions[0];p.actions[0]=hints.move;}
+    }
+    if(specified.length&&!moves.length)return issue('Try “make round two a swipe” or “make round four a painting round”.');
+    if(moves.length&&p.kind==='game'){
+      if(specified.length){
+        if(moves.length!==1&&moves.length!==specified.length)return issue('Choose one move for each round you listed.');
+        specified.forEach(function(r,i){p.actions[r]=moves[i%moves.length].key;});
+      }else if(moves.length<=4){
+        p.actions=p.actions.map(function(_,i){return moves[i%moves.length].key;});
+      }else return issue('Give me up to four moves, one per round.');
+    }
+    if(!valid(p))return issue('Try a shorter idea with a hero and a place.');
+    if(old&&fields.every(function(k){return JSON.stringify(old[k])===JSON.stringify(p[k]);})&&!(/\b(?:practice|for|sound)\b/.test(t)&&gate.sound===p.sound))
+      return issue('Try changing the hero, place, color, kind of activity or a move in one round.');
+    return {ok:true,plan:p};
+  }
+  function render(p,old){
+    if(!valid(p))return issue('That change needs another look. Try a different idea.');
+    var brief={kind:p.kind,sound:p.sound,length:4,idea:'Create an original adventure.'};
+    try {
+      var generator=common ? (p.kind==='game'?require('./imagine-game.js'):require('./imagine-book.js')) : (p.kind==='game'?root.SonaImagineGame:root.SonaImagineBook);
+      var manuscript=generator.create(p,writer.words(brief,words));
+      var activity=writer.compile(brief,manuscript,words,'1796c4cb-5a45-4502-9881-53e04db8a799');
+      if(!activity||!writer.read(activity,words))return issue('That combination did not fit. Try another character or a shorter change.');
+      if(p.kind==='game'&&manuscript.pages.some(function(page){return vm.playability(page.script).status!=='clear';}))return issue('I could not check every move. Try making this game easier.');
+      var description=name(p.hero)+' and '+name(p.friend)+' · '+p.setting+' · /'+p.sound.toLowerCase()+'/';
+      var project={kind:p.kind,sound:p.sound,length:4,manuscript:manuscript};
+      var note=p.kind==='book'?'A '+p.plot+' story with two endings.':'A 4-step puzzle adventure. '+p.actions.join(' → ')+'.';
+      if(valid(old)&&old.kind===p.kind){
+        var differences=p.actions.map(function(a,i){return a!==old.actions[i]?i+1:0;}).filter(Boolean);
+        if(p.kind==='game'&&differences.length===1&&fields.every(function(k){return k==='actions'||p[k]===old[k];})){
+          note='Round '+differences[0]+' now uses '+p.actions[differences[0]-1]+'. The other three stayed the same.';
+        }else if(old.color!==p.color)note='I changed the color of the '+name(p.hero)+'.';
+        else if(old.setting!==p.setting)note='I moved the adventure to the '+p.setting+'.';
+      }
+      return {ok:true,plan:p,project:project,summary:description.charAt(0).toUpperCase()+description.slice(1),note:note};
+    }catch(_){return issue('I could not build those scenes. Try another combination.');}
+  }
+  function reply(input,prior,sound){var r=interpret(input,prior,sound);return r.ok?render(r.plan,prior):r;}
+  var api={configure:configure,preflight:preflight,interpret:interpret,valid:valid,render:render,reply:reply};
+  if(common)module.exports=api;else root.SonaImagine=api;
+})(typeof window==='undefined'?{}:window);

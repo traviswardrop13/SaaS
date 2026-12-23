@@ -21,21 +21,24 @@ public struct NativeFamilyPortableBackup: Codable, Equatable, Sendable {
     public struct Child: Codable, Equatable, Sendable {
         public let books: [String: NativeFamilyReadingPlace]
         public let games: Set<String>
-        public init(books: [String: NativeFamilyReadingPlace], games: Set<String>) {
-            self.books = books; self.games = games
+        public let lastPlayedGame: String?
+        public init(books: [String: NativeFamilyReadingPlace], games: Set<String>, lastPlayedGame: String? = nil) {
+            self.books = books; self.games = games; self.lastPlayedGame = lastPlayedGame
         }
-        private enum CodingKeys: String, CodingKey { case books, games }
+        private enum CodingKeys: String, CodingKey { case books, games, lastPlayedGame }
         public init(from decoder: Decoder) throws {
             let fields = try decoder.container(keyedBy: CodingKeys.self)
             books = try fields.decode([String: NativeFamilyReadingPlace].self, forKey: .books)
             let list = try fields.decode([String].self, forKey: .games)
             guard list.count <= 1_000, Set(list).count == list.count else { throw NativeFamilyBackupError.invalidBackup }
             games = Set(list)
+            lastPlayedGame = try fields.decodeIfPresent(String.self, forKey: .lastPlayedGame)
         }
         public func encode(to encoder: Encoder) throws {
             var fields = encoder.container(keyedBy: CodingKeys.self)
             try fields.encode(books, forKey: .books)
             try fields.encode(games.sorted(), forKey: .games)
+            try fields.encodeIfPresent(lastPlayedGame, forKey: .lastPlayedGame)
         }
     }
     public init(data: [String: String], native: NativeMetadata? = nil) {
@@ -88,7 +91,8 @@ public struct NativeFamilyPortableBackup: Codable, Equatable, Sendable {
                   native.children.allSatisfy({ slot, child in
                       LegacyKeys.slotNumber(slot) != nil && child.books.count <= 1_000 && child.games.count <= 1_000 &&
                       child.books.allSatisfy({ NativeFamilyReadingPlace.valid(id: $0.key, page: $0.value.page) }) &&
-                      child.games.allSatisfy(NativeFamilyRepository.validGameID)
+                      child.games.allSatisfy(NativeFamilyRepository.validGameID) &&
+                      (child.lastPlayedGame.map(NativeFamilyRepository.validGameID) ?? true)
                   }) else { throw NativeFamilyBackupError.invalidBackup }
         }
     }
@@ -286,7 +290,8 @@ private extension NativeFamilyRepository {
         }
         let children = Dictionary(uniqueKeysWithValues: family.slots.map { slot in
             let id = NativeFamilyChildID(origin: family.origin, slot: slot)
-            return (slot, NativeFamilyPortableBackup.Child(books: document.bookmarks(for: id), games: document.completedGames(for: id)))
+            return (slot, NativeFamilyPortableBackup.Child(books: document.bookmarks(for: id), games: document.completedGames(for: id),
+                lastPlayedGame: document.lastPlayedGame(for: id)))
         })
         return try sanitize(.init(data: data, native: .init(children: children)))
     }
@@ -392,11 +397,15 @@ private extension NativeFamilyRepository {
             let id = NativeFamilyChildID(origin: origin, slot: slot)
             if !family.slots.contains(slot) || importedSlots.contains(slot) || action == .undo {
                 document.readingPlaces?.removeValue(forKey: id); document.gameCompletions?.removeValue(forKey: id)
+                document.lastPlayedGames?.removeValue(forKey: id)
             }
             if let extra = backup.native?.children[slot] {
                 guard family.slots.contains(slot) else { throw NativeFamilyBackupError.invalidBackup }
                 var books = document.readingPlaces ?? [:]; books[id] = extra.books; document.readingPlaces = books
                 var games = document.gameCompletions ?? [:]; games[id] = extra.games; document.gameCompletions = games
+                if let game = extra.lastPlayedGame {
+                    var recent = document.lastPlayedGames ?? [:]; recent[id] = game; document.lastPlayedGames = recent
+                }
             }
         }
         guard Set(backup.native?.children.keys.map { $0 } ?? []).isSubset(of: Set(family.slots)) else { throw NativeFamilyBackupError.invalidBackup }

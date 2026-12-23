@@ -420,19 +420,25 @@ charterReply = null;
   } }));
   // Travis: "literally just focus on grabbing the email ... just have the
   // button be like Get Started ... your email you@example.com".
-  ok("/ is a headline, one email box and Get Started: no plans, no selling", await page.evaluate(() => {
+  ok("/ has a headline, subheadline, one email box, Get Started and Lindi's review", await page.evaluate(() => {
     const form = document.getElementById("optin");
     return !!form && [...form.querySelectorAll("input,select")].map(el => el.id).join() === "oEmail" &&
       document.getElementById("oGo").textContent.trim() === "Get Started" && !document.getElementById("pricing") &&
       document.querySelector('label[for="oEmail"]').textContent.trim() === "Your email" &&
       document.getElementById("oEmail").placeholder === "you@example.com" &&
-      document.querySelectorAll("main section").length === 1 && !document.querySelector("main .lede, main .trust, main .point");
+      document.querySelector("main h1")?.textContent.trim() === "Speech practice kids actually want to do." &&
+      document.querySelector("main .lede")?.textContent.trim() ===
+        "Send games that help kids practice their target sounds at home." &&
+      !document.getElementById("oMail") && !/Unsubscribe anytime/i.test(document.body.innerText) &&
+      document.querySelector("#heroQuote figcaption")?.textContent.includes("Lindi") &&
+      document.querySelectorAll("main section").length === 1 &&
+      !document.querySelector("header .signin, main .trust, main .point");
   }));
   // Travis, 25 Nov 2026: "I didn't want to change the opt-in page. Just have
   // that be get started." The big capital button is /plans' alone.
   ok("/'s button says Get Started as written, not the plans page's big capital button", await page.evaluate(() => {
     const cs = getComputedStyle(document.getElementById("oGo"));
-    return cs.textTransform === "none" && parseFloat(cs.minHeight || "0") < 62 && !document.querySelector(".hero.hero-q, #heroQuote");
+    return cs.textTransform === "none" && parseFloat(cs.minHeight || "0") < 62;
   }));
   const pixel = await page.evaluate(() => (window.fbq?.queue || []).map(args => Array.from(args)));
   const init = pixel.findIndex(args => args[0] === "init");
@@ -519,7 +525,7 @@ const keepTracks = () => Object.defineProperty(window, "sonaTrack", { configurab
   const cd = await page.evaluate(() => ["cdD", "cdH", "cdM"].map((id) => document.getElementById(id).textContent).join(":"));
   ok("Thursday at noon Mountain: 3 days 11 hours 59 minutes left to Sunday 11:59 PM", cd === "3:11:59" || cd === "3:11:58", cd);
   ok("…the headline, no price, Get Started, and no plans on the page", await page.evaluate(() =>
-    /Speech practice kids actually want to do\./.test(document.body.innerText) && !/half off/i.test(document.body.innerText) && !/\$\d/.test(document.body.innerText) && /Ends Sunday, November 29 at 11:59 PM Mountain\./.test(document.body.innerText) &&
+    /Give families speech homework they’ll actually use\./.test(document.body.innerText) && !/half off/i.test(document.body.innerText) && !/\$\d/.test(document.body.innerText) && /Ends Sunday, November 29 at 11:59 PM Mountain\./.test(document.body.innerText) &&
     document.getElementById("oGo").textContent.trim() === "Get Started" && !document.getElementById("pricing")));
   // Travis, 25 Nov 2026: "Let's add the testimonial to the opt-in page too".
   ok("…and Lindi's review, under Get Started, with the button still on the first screen", await page.evaluate(() => {
@@ -550,8 +556,8 @@ const keepTracks = () => Object.defineProperty(window, "sonaTrack", { configurab
     const band = document.querySelector(".hero-band"), t = (id) => document.getElementById(id).innerText.replace(/\s+/g, " ").trim();
     return band.classList.contains("bf-band") && getComputedStyle(band).backgroundImage.includes("gradient") &&
       document.getElementById("heroEye").className === "bf-tag" && t("heroEye") === "Black Friday · for SLPs and SLPAs" &&
-      t("heroH") === "Speech practice kids actually want to do." && document.getElementById("heroLede").hidden &&
-      t("bfSub") === "Send it home free to every family on your caseload." && t("bfEnds") === "Ends Sunday, November 29 at 11:59 PM Mountain." &&
+      t("heroH") === "Give families speech homework they’ll actually use." && document.getElementById("heroLede").hidden &&
+      t("bfSub") === "Kids say their sound to play. Free for every family on your caseload." && t("bfEnds") === "Ends Sunday, November 29 at 11:59 PM Mountain." &&
       !/half off/i.test(document.body.innerText);
   }));
   ok("…with no email box, the email waiting in this tab", (await page.$("#fEmail")) === null &&
@@ -574,11 +580,11 @@ const keepTracks = () => Object.defineProperty(window, "sonaTrack", { configurab
   const after = await settles(page, () => document.getElementById("bfBar").hidden && document.getElementById("bfDeal").hidden &&
     document.getElementById("heroEye").textContent === "Sona for speech therapists" && document.getElementById("heroEye").className === "eyebrow" &&
     !document.querySelector(".hero-band").classList.contains("bf-band") && document.getElementById("cd").hidden && document.getElementById("bfSub").hidden && document.getElementById("bfEnds").hidden &&
-    document.getElementById("heroH").innerText.replace(/\s+/g, " ").trim() === "Speech homework kids ask for." && !document.getElementById("heroLede").hidden &&
-    document.getElementById("fTerms").textContent === "14 days free, then $19.99 a month. Cancel anytime." && !document.getElementById("fTerms").hidden &&
+    document.getElementById("heroH").innerText.replace(/\s+/g, " ").trim() === "Give families speech homework they’ll actually use." && !document.getElementById("heroLede").hidden &&
+    document.getElementById("fTerms").hidden && !document.getElementById("fTerms").textContent &&
     document.getElementById("proWas").hidden && document.querySelector("#planPro .price b").textContent === "$19.99" &&
     document.getElementById("proTerms").textContent === "Cancel anytime." &&
-    document.getElementById("fGo").textContent === "Start your free trial" && document.getElementById("proGo").textContent === "Try Sona Pro free" &&
+    document.getElementById("fGo").textContent === "Start Your 14-Day Free Trial!" && document.getElementById("proGo").textContent === "Try Sona Pro free" &&
     document.getElementById("finalGo").textContent === "Start your free trial");
   ok("/blackfriday/plans three seconds before the end shows the deal, and at 11:59 PM goes back to the trial and its ordinary words", before && after);
   ok("…no page errors", errors.length === 0, errors);
@@ -595,7 +601,7 @@ const keepTracks = () => Object.defineProperty(window, "sonaTrack", { configurab
   const went = page.waitForURL((u) => u.pathname === "/plans", { timeout: 5000 }).then(() => true, () => false);
   await page.click("#oGo");
   ok("…its box leads to the ordinary plans, where there is no Black Friday mode", await went && await page.evaluate(() =>
-    document.getElementById("bfBar").hidden && document.getElementById("fTerms").textContent === "14 days free, then $19.99 a month. Cancel anytime."));
+    document.getElementById("bfBar").hidden && document.getElementById("fTerms").hidden));
   ok("…no page errors", errors.length === 0, errors);
   await context.close();
 }
@@ -657,11 +663,11 @@ const PLANS_CLINIC_ON = /var CLINIC_ON = true;/.test(PLANS_SRC);
   }));
   ok("the plans page points parents to /for-parents and keeps no consent line of its own", await page.evaluate(() =>
     !document.querySelector(".consent, #mNext, .hnote") && document.querySelector('a[href="/for-parents"]') !== null));
-  ok("its buttons start the free trial, its terms beside the first, and it shows Sona Pro with its price and the trial's terms", await page.evaluate(() => {
+  ok("the main button names the 14-day trial, and Sona Pro shows its price in the pricing section", await page.evaluate(() => {
     const t = document.getElementById("pricing").innerText;
-    return document.getElementById("fGo").textContent.trim() === "Start your free trial" &&
+    return document.getElementById("fGo").textContent.trim() === "Start Your 14-Day Free Trial!" &&
       document.getElementById("finalGo").textContent.trim() === "Start your free trial" &&
-      document.getElementById("fTerms").textContent.trim() === "14 days free, then $19.99 a month. Cancel anytime." &&
+      document.getElementById("fTerms").hidden && !document.getElementById("fTerms").textContent &&
       /Sona Pro/.test(t) && /\$19\.99\s*a month/.test(t) && document.getElementById("proTerms").textContent === "Cancel anytime." &&
       !/free dashboard|community/i.test(document.body.innerText);
   }));
@@ -799,13 +805,13 @@ for (const used of [false, true]) {
   const st = used ? await settles(page, () => document.getElementById("fGo").textContent === "Get Sona Pro") : await settles(page, () => document.getElementById("fNext").hidden);
   if (!used) await page.waitForTimeout(300);   // the plan's answer, which changes nothing here
   const st2 = await page.evaluate(() => ({ field: !document.getElementById("fEmail"), nextHidden: document.getElementById("fNext").hidden, go: document.getElementById("fGo").textContent, terms: document.getElementById("fTerms").textContent,
-    pro: document.getElementById("proGo").textContent, proTerms: document.getElementById("proTerms").textContent, fin: document.getElementById("finalGo").textContent }));
+    termsHidden: document.getElementById("fTerms").hidden, pro: document.getElementById("proGo").textContent, proTerms: document.getElementById("proTerms").textContent, fin: document.getElementById("finalGo").textContent }));
   // No "You're signed in" line (Travis, 25 Nov 2026); the Pro card says only "Cancel anytime."
   if (!used) ok("signed in, the trial still there: the form asks for no email and adds no line about it",
-    !!st && st2.field && st2.nextHidden && st2.go === "Start your free trial" && st2.pro === "Try Sona Pro free" && st2.proTerms === "Cancel anytime.", st2);
+    !!st && st2.field && st2.nextHidden && st2.go === "Start Your 14-Day Free Trial!" && st2.termsHidden && st2.pro === "Try Sona Pro free" && st2.proTerms === "Cancel anytime.", st2);
   else ok("signed in, the trial already had: \"Get Sona Pro\" on every button, \"$19.99 a month, charged today. Cancel anytime.\", never \"free\"",
     st2.field && st2.nextHidden && st2.go === "Get Sona Pro" && st2.pro === "Get Sona Pro" && st2.fin === "Get Sona Pro" &&
-    st2.terms === "$19.99 a month, charged today. Cancel anytime." && st2.proTerms === "Cancel anytime.", st2);
+    !st2.termsHidden && st2.terms === "$19.99 a month, charged today. Cancel anytime." && st2.proTerms === "Cancel anytime.", st2);
   await page.click(used ? "#finalGo" : "#fGo");
   const left = await settles(page, () => window.__left.length === 1) ? (await page.evaluate(() => window.__left))[0] : null;
   ok(`…and ${used ? "the closing button" : "the form's button"} opens Stripe's checkout for Sona Pro, sending no email`,
@@ -874,7 +880,7 @@ for (const used of [false, true]) {
   checkoutReply = { ok: false, error: "Checkout failed.", status: 502 };
   await page.click("#fGo");
   const canRetry = await settles(page, () => /Checkout failed/.test(document.getElementById("fErr").textContent)) &&
-    await page.locator("#fGo").isEnabled() && (await page.textContent("#fGo")) === "Start your free trial";
+    await page.locator("#fGo").isEnabled() && (await page.textContent("#fGo")) === "Start Your 14-Day Free Trial!";
   ok("a checkout Stripe would not open leaves the form ready to try again, with no conversion", canRetry && (await page.evaluate(() => window.__track.length)) === 0);
   checkoutReply = { ok: true, url: STRIPE + "?who=new" };
   await page.click("#fGo");
@@ -1020,6 +1026,74 @@ for (const [when, count, first] of [["2026-10-01T09:00:00", 36, null]]   /* ever
     ok(who + ": no page errors", errors.length === 0, errors);
     await context.close();
   }
+}
+
+// /discount: the redemption weekend. A live countdown, the $9.99 checkout,
+// and after Sunday 13 Dec 2026 at 11:59 PM Mountain the offer is over.
+{
+  ok("/discount rewrites to the redemption page", rewrites.get("/discount") === "/discount.html");
+  const live = await fresh({ path: "/discount", now: "2026-12-12T18:00:00Z" });
+  const shown = await live.page.evaluate(() => ({
+    h: document.querySelector("h1").textContent,
+    banner: document.getElementById("redeemText").textContent,
+    price: document.getElementById("planDeal").innerText,
+    days: document.getElementById("hD").textContent,
+    hours: document.getElementById("hH").textContent,
+    cd: !document.getElementById("heroCd").hidden,
+    btn: document.getElementById("fGo").textContent,
+    proBtn: document.getElementById("proGo").textContent,
+    navy: document.querySelector(".hero-band").classList.contains("bf-band"),
+    plansHero: document.querySelector(".hero-band").classList.contains("plans-hero"),
+    earn: /Refer 3 SLPs, get Sona Pro free/.test(document.body.innerText) && /Once 3 SLPs you referred are paying, your Sona Pro is free for as long as they keep paying/.test(document.body.innerText) && !/\$8\b/.test(document.body.innerText),
+    noName: !/Redemption weekend/i.test(document.body.innerText),
+  }));
+  ok("before the end: the plans page, a countdown banner, $19.99 crossed out, $9.99, and the countdown above the button",
+    /Give families/.test(shown.h) && /^50% off Sona Pro ends in 1d 12h /.test(shown.banner) && /\$19\.99/.test(shown.price) && /\$9\.99/.test(shown.price) &&
+    shown.cd && shown.days === "1" && shown.hours === "12" && shown.btn === "Get 50% off Sona Pro" && shown.proBtn === "Get 50% off" && !shown.navy && shown.plansHero && shown.earn && shown.noName, shown);
+  const before = posts.length;
+  const went = live.page.waitForURL((u) => u.pathname === "/stripe-fake", { timeout: 5000 }).then(() => true, () => false);
+  await live.page.click("#proGo");
+  // The page posts, then waits 150ms before leaving. Read the post after
+  // that leave, or a slow server looks like the button did nothing.
+  const left = await went;
+  const posted = posts.slice(before);
+  ok("the button opens Sona Pro checkout with the redemption offer and does not ask for a trial",
+    left && posted.length === 1 && posted[0].path === "/api/slp/checkout" && posted[0].body.plan === "pro" && posted[0].body.offer === "discount-2026" && !posted[0].body.trial,
+    JSON.stringify(posted));
+  ok("…no page errors", live.errors.length === 0, live.errors);
+  await live.context.close();
+
+  const late = await fresh({ path: "/discount", now: "2026-12-14T06:59:00.000Z" });
+  const done = await late.page.evaluate(() => ({
+    banner: document.getElementById("redeemText").innerText,
+    href: document.querySelector("#redeemText a").href,
+    cd: document.getElementById("cd").hidden,
+    pro: document.getElementById("proPrice").textContent,
+    btn: document.getElementById("fGo").textContent,
+  }));
+  ok("at 11:59 PM Mountain the banner says the offer has ended and the Pro price is $19.99 again",
+    /This offer has ended/.test(done.banner) && done.href.endsWith("/plans") && done.cd && done.pro === "$19.99" && done.btn === "See plans", done);
+  const postsBefore = posts.length;
+  await late.page.click("#fGo");
+  await late.page.waitForURL((u) => u.pathname === "/plans", { timeout: 5000 });
+  ok("…that link does not open a checkout", posts.length === postsBefore && late.page.url().includes("/plans"), posts.slice(postsBefore));
+  ok("…no page errors", late.errors.length === 0, late.errors);
+  await late.context.close();
+
+  const saved = checkoutReply;
+  checkoutReply = { ok: false, unavailable: true, status: 409, error: "This offer is unavailable." };
+  const refused = await fresh({ path: "/discount", now: "2026-12-12T18:00:00Z" });
+  await refused.page.click("#proGo");
+  await refused.page.waitForFunction(() => /This offer has ended/.test(document.getElementById("redeemText").textContent));
+  const afterRefuse = await refused.page.evaluate(() => ({
+    banner: document.getElementById("redeemText").textContent,
+    here: location.pathname,
+  }));
+  ok("if the server says the offer is unavailable, the page stops and does not leave for Stripe",
+    /This offer has ended/.test(afterRefuse.banner) && afterRefuse.here === "/discount", afterRefuse);
+  checkoutReply = saved;
+  ok("…no page errors", refused.errors.length === 0, refused.errors);
+  await refused.context.close();
 }
 
 await browser.close(); srv.close();

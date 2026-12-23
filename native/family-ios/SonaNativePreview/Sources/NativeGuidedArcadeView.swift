@@ -1,279 +1,502 @@
 import Combine
 import SwiftUI
 
-@MainActor struct NativeGuidedArcadeView<Content: View>: View {
-    private let game: NativeGame
-    private let isCurrent: () -> Bool
-    private let load: (Int) async throws -> NativeArcadeCheckpointSelection
-    private let credit: (GameSayingCredit) async throws -> Void
-    private let onFinish: () -> Void
-    private let onReplay: () -> Void
-    private let onExit: () -> Void
-    private let board: (Int, @escaping () -> Void, @escaping () -> Void) -> Content
-    @State private var run: NativeArcadeRun
-    @State private var carry: NativeArcadeCheckpointCarry
-    @State private var heldAsk: NativeArcadeCheckpointSelection.Ask?
-    @State private var motor = NativeArcadePowerBoard()
-    @State private var segmentPlayed: TimeInterval = 0
-    @State private var lastPlayTick: TimeInterval?
-    @State private var startingHearts = 3
-    @State private var leavingBoard = false
-    @StateObject private var power: NativeArcadePowerController
-    @Environment(\.scenePhase) private var scenePhase
-    private let timer = Timer.publish(every: 0.2, on: .main, in: .common).autoconnect()
+/// Only the story route installs a mission, after its reading practice.
+/// The goals use the same unit as each game's current-run score.
+struct DailyStoryMission {
+    let game: NativeGame
+    let onWin: () -> Void
 
-    init(game: NativeGame, isCurrent: @escaping () -> Bool,
-         load: @escaping (Int) async throws -> NativeArcadeCheckpointSelection,
-         credit: @escaping (GameSayingCredit) async throws -> Void, onFinish: @escaping () -> Void,
-         onReplay: @escaping () -> Void, onExit: @escaping () -> Void,
-         @ViewBuilder board: @escaping (Int, @escaping () -> Void, @escaping () -> Void) -> Content) {
-        self.game = game; self.isCurrent = isCurrent; self.load = load; self.credit = credit
-        self.onFinish = onFinish; self.onReplay = onReplay; self.onExit = onExit; self.board = board
-        let carry = NativeArcadeCheckpointCarry()
-        _carry = State(initialValue: carry)
-        _run = State(initialValue: NativeArcadeRun(stageCount: game == .tiles ? 4 : 3))
-        _power = StateObject(wrappedValue: NativeArcadePowerController(isCurrent: isCurrent, credit: credit, carry: carry))
+    static func goal(_ game: NativeGame) -> Int {
+        switch game {
+        case .glide, .sprint: return 3
+        case .rise, .slice: return 4
+        case .tiles: return 5
+        case .dino: return 8
+        default: return 0
+        }
     }
 
-    private var activeBoard: NativeArcadeRun.Board? {
-        switch run.phase {
-        case .board(let segment): return segment
-        case .checkpoint(let checkpoint): return checkpoint.kind == .newLife ? checkpoint.board : nil
-        case .endedEarly: return nil
+    static func instruction(_ game: NativeGame) -> String {
+        let count = goal(game)
+        switch game {
+        case .glide: return "Clear \(count) gaps in a row"
+        case .sprint: return "Catch \(count) stars"
+        case .rise: return "Push \(count) blocks away"
+        case .tiles: return "Play \(count) notes in a row"
+        case .slice: return "Slice \(count) fruit in a row"
+        case .dino: return "Find all \(count) bones"
+        default: return ""
         }
+    }
+}
+
+private struct DailyStoryMissionKey: EnvironmentKey {
+    static let defaultValue: DailyStoryMission? = nil
+}
+
+extension EnvironmentValues {
+    var dailyStoryMission: DailyStoryMission? {
+        get { self[DailyStoryMissionKey.self] }
+        set { self[DailyStoryMissionKey.self] = newValue }
+    }
+}
+
+/// Lifetime of the actual board, independent of SwiftUI body evaluations.
+/// Navigation, a loss, or a profile change terminates the listener before a
+/// subsequent charge can take ownership of the microphone.
+@MainActor private final class ArcadeSession: ObservableObject {
+    enum State: Equatable { case ready, playing, paused, results, storyWon, leaving }
+    @Published private(set) var state = State.ready
+    @Published private(set) var pace = ArcadePace()
+    @Published private(set) var liveReps = 0
+    @Published private(set) var ticket: ArcadeLedger.Ticket?
+    @Published private(set) var loadFailed = false
+    private var beforePause = State.ready
+    @Published private(set) var score = 0
+    private var story: DailyStoryMission?
+    private var handingOff = false
+    private let id = UUID()
+    private let game: NativeGame
+    private let ledger: ArcadeLedger
+    private let isCurrent: () -> Bool
+    private let credit: (GameSayingCredit) async throws -> Bool
+    private var now: TimeInterval { ProcessInfo.processInfo.systemUptime }
+    private var seen: [UUID: Int] = [:]
+    @Published private(set) var volume: Float?
+    func repCount(for mission: DailyStoryMission?) -> Int {
+        // Reading reps were already recorded by the story. A normal arcade
+        // launch comes from the five-rep charge, a story starts at zero.
+        liveReps + (mission == nil ? 5 : 0)
+    }
+    var total: Int { repCount(for: story) }
+    private var canListen: Bool { state == .ready || state == .playing || state == .paused }
+
+    lazy var ear = NativeArcadePowerController(isCurrent: { [weak self] in
+        guard let self else { return false }
+        return self.isCurrent() && self.canListen
+    }, credit: { [weak self] saying in
+        guard let self, self.state == .playing, self.isCurrent(), saying.gameID == self.game.shippingID,
+              self.seen[saying.gateID, default: 0] < saying.sequence else { return false }
+        self.seen[saying.gateID] = saying.sequence
+        guard try await self.credit(saying), self.isCurrent(), let ticket = self.ticket else { return false }
+        self.liveReps += 1
+        self.ledger.update(ticket, reps: self.total)
+        guard self.state == .playing else { return false }
+        // A repeat refreshes the active boost without taking the mic away again.
+        let playCue = self.pace.remaining == 0
+        self.pace.boost()
+        return playCue
+    })
+
+    init(game: NativeGame, ledger: ArcadeLedger, isCurrent: @escaping () -> Bool,
+         credit: @escaping (GameSayingCredit) async throws -> Bool) {
+        self.game = game
+        self.ledger = ledger
+        self.isCurrent = isCurrent
+        self.credit = credit
+    }
+
+    func install(_ load: () async throws -> NativeArcadeCheckpointSelection) async {
+        loadFailed = false
+        do {
+            let selection = try await load()
+            guard isCurrent(), !Task.isCancelled, canListen else { return }
+            guard selection.isSupported, selection.gameID == game.shippingID else { loadFailed = true; return }
+            volume = selection.volume
+            ear.install(selection)
+            if state == .playing { ear.poll(playing: true) }
+        } catch { if !Task.isCancelled { loadFailed = true } }
+    }
+
+    func observe(_ board: NativeArcadePowerBoard, mission: DailyStoryMission? = nil) {
+        guard isCurrent(), state == .playing || state == .ready else { return }
+        if let mission {
+            guard mission.game == game, DailyStoryMission.goal(game) > 0,
+                  board.playing, (board.hearts ?? 1) > 0 else { return }
+        }
+        if state == .ready {
+            guard board.playing else { return }
+            story = mission
+            let day = ArcadeCalendar.day()
+            // A story is an unranked practice run even with two tries left.
+            ticket = mission == nil
+                ? ledger.start(game: game.shippingID, id: id, day: day)
+                : ArcadeLedger.Ticket(id: id, day: day, game: game.shippingID, number: nil)
+            state = .playing
+            pace.advance(to: now, active: true)
+            ear.poll(playing: true)
+        }
+        guard story?.game == mission?.game else { return }
+        if board.score > score { score = board.score }
+        // Dino still needs to animate the last bone, wake up and save the
+        // collection. Its own completion callback signals that it is safe.
+        if game != .dino { checkMission() }
+    }
+
+    func boardCompleted(_ ordinaryWin: () -> Void) {
+        if story == nil { finish(ordinaryWin) }
+        else if game == .dino { checkMission() }
+    }
+
+    private func checkMission() {
+        guard story != nil, state == .playing, isCurrent(), score >= DailyStoryMission.goal(game) else { return }
+        state = .storyWon
+        ear.cancel()
+    }
+
+    func handOffStory(flush: () async -> Void, onFinish: (Bool) -> Void) async {
+        guard let story, state == .storyWon, !handingOff, isCurrent(), !Task.isCancelled else { return }
+        handingOff = true
+        await ear.interrupt()
+        guard isCurrent(), !Task.isCancelled else { return }
+        await flush()
+        guard isCurrent(), !Task.isCancelled else { return }
+        onFinish(true)
+        story.onWin()
+    }
+
+    func tick() {
+        if state == .playing && isCurrent() { pace.advance(to: now, active: true) }
+    }
+
+    func pause() {
+        guard state == .playing || state == .ready else { return }
+        beforePause = state
+        state = .paused
+        pace.advance(to: now, active: false)
+        ear.cancel()
+    }
+
+    func resume() {
+        guard state == .paused, isCurrent() else { return }
+        state = beforePause
+        if state == .playing { tick(); ear.poll(playing: true) }
+    }
+
+    func finish(_ action: () -> Void) {
+        guard state == .playing, isCurrent() else { return }
+        state = .results
+        ear.cancel()
+        action()
+    }
+
+    func leave(_ action: @escaping () -> Void) {
+        guard state != .leaving, state != .storyWon else { return }
+        let previous = state
+        state = .leaving
+        ear.cancel()
+        Task {
+            await ear.interrupt()
+            guard isCurrent() else { return }
+            action()
+            // A failed reload leaves a working Back button on the old result.
+            if previous == .results { state = .results }
+        }
+    }
+}
+
+@MainActor struct NativeGuidedArcadeView<Content: View>: View {
+    let game: NativeGame
+    let ledger: ArcadeLedger
+    let gentle: Bool
+    private let load: () async throws -> NativeArcadeCheckpointSelection
+    private let onFinish: (Bool) -> Void
+    private let onReplay: () -> Void
+    private let onExit: () -> Void
+    private let board: (@escaping () -> Void, @escaping () -> Void) -> Content
+    @StateObject private var run: ArcadeSession
+    @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.arcadeRoundContext) private var round
+    @Environment(\.dailyStoryMission) private var mission
+    @State private var loadAttempt = 0
+    private let clock = Timer.publish(every: 1.0 / 20, on: .main, in: .common).autoconnect()
+
+    init(game: NativeGame, ledger: ArcadeLedger, gentle: Bool,
+         isCurrent: @escaping () -> Bool,
+         load: @escaping () async throws -> NativeArcadeCheckpointSelection,
+         credit: @escaping (GameSayingCredit) async throws -> Bool, onFinish: @escaping (Bool) -> Void,
+         onReplay: @escaping () -> Void, onExit: @escaping () -> Void,
+         @ViewBuilder board: @escaping (@escaping () -> Void, @escaping () -> Void) -> Content) {
+        self.game = game; self.ledger = ledger; self.gentle = gentle
+        self.load = load; self.onFinish = onFinish; self.onReplay = onReplay; self.onExit = onExit
+        self.board = board
+        _run = StateObject(wrappedValue: ArcadeSession(game: game, ledger: ledger, isCurrent: isCurrent, credit: credit))
+    }
+
+    private var active: Bool {
+        scenePhase == .active && (run.state == .playing || run.state == .ready)
+    }
+    private var effect: NativeArcadePowerEffect {
+        NativeArcadePowerEffect(speed: active ? (game == .dino ? 1 : run.pace.speed(gentle: gentle)) : 0,
+            revision: run.liveReps, live: true, slowing: run.pace.remaining > 0,
+            effectsVolume: run.volume, boostStrength: run.pace.help)
     }
 
     var body: some View {
         ZStack {
-            if let activeBoard {
-                playBoard(activeBoard)
-                    .allowsHitTesting(run.phase == .board(activeBoard))
-                    .accessibilityHidden(run.phase != .board(activeBoard))
-            }
-            overlay
-        }
-        .onPreferenceChange(NativeArcadePowerBoardPreference.self) { report in
-            let board = report ?? NativeArcadePowerBoard()
-            let wasPlaying = motor.playing
-            motor = board
-            if !board.playing && wasPlaying { power.cancel() }
-            if board.clearsPower { power.clearPower() }
-        }
-        .onReceive(timer) { _ in updatePower() }
-        .onChange(of: scenePhase) { phase in
-            if phase != .active {
-                power.cancel()
-                updatePower()
-            }
-        }
-        .task {
-            guard let selection = try? await load(0), isCurrent(), !Task.isCancelled else { return }
-            power.install(selection)
-        }
-        .nativeReminderAudioOwner(power) { await $0.interrupt() }
-        .onDisappear { power.cancel() }
-    }
-
-    private func playBoard(_ segment: NativeArcadeRun.Board) -> some View {
-        board(segment.stage, {
-            finishBoard(segment, lost: false)
-        }, {
-            finishBoard(segment, lost: true)
-        })
-        .id(segment)
-        .environment(\.guidedReplay, { depart(to: onReplay) })
-        .environment(\.guidedArcadeExit, { depart(to: onExit) })
-        .environment(\.guidedArcadeRestoredLives, run.restoredLives)
-        .environment(\.arcadeStartingHearts, startingHearts)
-        .environment(\.arcadePowerEffect, NativeArcadePowerEffect(
-            speed: power.speedFactor, suppressesAudio: power.suppressesGameAudio, revision: power.powerRevision))
-        .environment(\.willPlayArcadeGameAudio, { power.willPlayGameAudio(duration: $0) })
-        .safeAreaInset(edge: .bottom) {
-            if !run.didFinish {
-                powerBar(segment.stage)
-            }
-        }
-    }
-
-    private var hasActiveBoard: Bool {
-        guard case .board = run.phase else { return false }
-        return isCurrent() && !run.didFinish && !leavingBoard && scenePhase == .active
-    }
-
-    private func updatePower() {
-        let playing = hasActiveBoard && motor.playing
-        let now = ProcessInfo.processInfo.systemUptime
-        if playing, let lastPlayTick { segmentPlayed += min(1, max(0, now - lastPlayTick)) }
-        lastPlayTick = playing ? now : nil
-        let estimated = motor.fractionComplete.flatMap { fraction -> Double? in
-            guard fraction > 0 else { return nil }
-            return segmentPlayed * (1 - min(fraction, 1)) / fraction
-        }
-        let seconds = motor.secondsLeft ?? estimated
-        power.poll(playing: playing, eligible: motor.eligible, legMillisecondsLeft: seconds.map { $0 * 1_000 })
-    }
-
-    private func finishBoard(_ board: NativeArcadeRun.Board, lost: Bool) {
-        guard isCurrent(), !leavingBoard, run.phase == .board(board), !run.didFinish else { return }
-        let nextHearts = motor.hearts
-        leavingBoard = true
-        power.cancel()
-        Task {
-            await power.interrupt()
-            guard isCurrent(), run.phase == .board(board) else { leavingBoard = false; return }
-            let complete = lost ? run.loseLife(board) : run.finishBoard(board)
-            if !lost {
-                if let nextHearts, nextHearts > 0 { startingHearts = nextHearts }
-                power.stageChanged()
-            }
-            motor = NativeArcadePowerBoard()
-            if !lost { segmentPlayed = 0 }
-            lastPlayTick = nil
-            leavingBoard = false
-            if complete { onFinish() }
-        }
-    }
-
-    private func depart(to action: @escaping () -> Void) {
-        guard !leavingBoard else { return }
-        leavingBoard = true
-        power.cancel()
-        Task {
-            await power.interrupt()
-            leavingBoard = false
-            guard isCurrent() else { return }
-            action()
-        }
-    }
-
-    private func powerBar(_ stage: Int) -> some View {
-        HStack(spacing: 10) {
-            Text(stageLabel(stage))
-                .font(.system(.subheadline, design: .rounded).weight(.semibold))
-                .accessibilityIdentifier("guided-arcade-stage")
-            Spacer(minLength: 4)
-            if motor.playing && !power.title.isEmpty {
-                Button {
-                    updatePower()
-                    power.tap()
-                } label: {
-                    HStack(spacing: 6) {
-                        Image(power.isAsking ? "echo-listen" : power.speedFactor < 1 ? "echo-cheer" : "echo-welcome")
-                            .resizable().scaledToFit().frame(width: 34, height: 34)
-                            .accessibilityHidden(true)
-                        Text(power.status.isEmpty ? power.title : power.status)
-                            .font(.system(.caption, design: .rounded).weight(.bold))
-                            .multilineTextAlignment(.leading)
+            if run.state == .results {
+                result
+            } else {
+                board({ run.boardCompleted { onFinish(true) } }, { run.finish { onFinish(false) } })
+                    .environment(\.guidedArcadeExit, { run.leave(onExit) })
+                    .environment(\.arcadePowerEffect, effect)
+                    .environment(\.willPlayArcadeGameAudio, { run.ear.willPlayGameAudio(duration: $0) })
+                    .allowsHitTesting(active)
+                    .accessibilityHidden(!active)
+                    .safeAreaInset(edge: .bottom, spacing: 0) {
+                        ArcadeMicrophoneBar(ear: run.ear, run: run, dino: game == .dino, mission: mission,
+                                            retry: { loadAttempt += 1 })
+                            .disabled(!active)
                     }
-                    .padding(.horizontal, 8)
-                    .frame(minHeight: 44)
-                }
-                .buttonStyle(SonaPressStyle())
-                .disabled(!power.canTap || !hasActiveBoard)
-                .accessibilityLabel(power.buttonLabel)
-                .accessibilityValue(power.status)
-                .accessibilityIdentifier("guided-arcade-sound-power")
+                    .onPreferenceChange(NativeArcadePowerBoardPreference.self) { report in
+                        if let report, scenePhase == .active { run.observe(report, mission: mission) }
+                    }
+                if run.state == .paused { paused }
             }
         }
-        .padding(.horizontal, 18)
-        .padding(.vertical, 2)
-        .foregroundStyle(SonaPalette.ink)
-        .background(SonaPalette.paper)
+        .onReceive(clock) { _ in if active { run.tick() } }
+        .onChange(of: scenePhase) { if $0 != .active { run.pause() } }
+        .task(id: loadAttempt) { await run.install(load) }
+        .task(id: run.state) {
+            guard run.state == .storyWon else { return }
+            await run.handOffStory(flush: { await round?.record?.flush() }, onFinish: onFinish)
+        }
+        .nativeReminderAudioOwner(run.ear) { await $0.interrupt() }
+        .onDisappear { run.ear.cancel() }
     }
 
-    @ViewBuilder private var overlay: some View {
-        switch run.phase {
-        case .board: EmptyView()
-        case .checkpoint(let checkpoint):
-            NativeArcadeCheckpointHost(checkpoint: checkpoint,
-                isCurrent: { isCurrent() && run.phase == .checkpoint(checkpoint) },
-                load: { try await load(checkpoint.number) }, credit: credit,
-                carry: carry, heldAsk: checkpoint.kind == .nextStage ? heldAsk : nil,
-                onStepBack: { ask in heldAsk = ask },
-                onEarned: { if isCurrent() { run.earn(checkpoint) } },
-                onEnd: { if isCurrent(), run.end(checkpoint) { onFinish() } })
-                .id(checkpoint.id)
-        case .endedEarly:
-            VStack(spacing: 18) {
-                Image("echo-cheer").resizable().scaledToFit().frame(height: 145).accessibilityHidden(true)
-                Text("Good try! Wanna go again?")
-                    .font(.system(.title, design: .rounded).weight(.heavy))
-                    .multilineTextAlignment(.center)
-                Button("Play again", action: onReplay).buttonStyle(RoundActionStyle())
-                Button("Back to games", action: onExit).frame(minHeight: 48)
+    private var paused: some View {
+        ZStack {
+            Color.black.opacity(0.55).ignoresSafeArea()
+            VStack(spacing: 16) {
+                Text("Taking a break").font(.title2.bold())
+                Text("\(run.repCount(for: mission)) reps").font(.headline)
+                Button("Resume") { run.resume() }.buttonStyle(RoundActionStyle())
+                Button(mission == nil ? "Back to games" : "Back to Home") { run.leave(onExit) }.frame(minHeight: 44)
             }
-            .padding(25).frame(maxWidth: 440)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
             .foregroundStyle(SonaPalette.ink)
-            .background(SonaPalette.paper.ignoresSafeArea())
+            .padding(24).frame(maxWidth: 360)
+            .background(SonaPalette.paper, in: RoundedRectangle(cornerRadius: 28)).padding()
         }
     }
 
-    private func stageLabel(_ stage: Int) -> String {
-        let n = stage + 1
+    private var unit: String {
         switch game {
-        case .slice: return "Wave \(n) of 3"
-        case .glide: return "Flight \(n) of 3"
-        case .rise: return "Climb \(n) of 3"
-        case .sprint: return "Stretch \(n) of 3"
-        case .stack: return "Floor \(n) of 3"
-        case .tiles: return n == 4 ? "Finale" : "Song \(n) of 3"
-        default: return ""
+        case .sprint: return "stars caught"
+        case .rise: return "blocks pushed"
+        case .glide: return "gates in a row"
+        case .tiles: return "notes in a row"
+        case .slice: return "fruit in a row"
+        default: return "bones found"
         }
+    }
+    @ViewBuilder private var result: some View {
+        if let mission {
+            // Only a loss arrives here. A win hands control straight back to
+            // the story after the last movement and microphone have drained.
+            ScrollView {
+                VStack(spacing: 18) {
+                    Image("echo-cheer").resizable().scaledToFit().frame(height: 124).accessibilityHidden(true)
+                    Text("Let’s try again!").font(.system(.largeTitle, design: .rounded).weight(.heavy))
+                    Text(DailyStoryMission.instruction(mission.game)).font(.title2.bold())
+                    Text("\(run.score) of \(DailyStoryMission.goal(mission.game)) · \(run.liveReps) reps")
+                        .font(.headline).foregroundStyle(SonaPalette.teal)
+                    Button("Try again") { run.leave(onReplay) }.buttonStyle(RoundActionStyle())
+                    Button("Back to Home") { run.leave(onExit) }.frame(minHeight: 44)
+                }
+                .multilineTextAlignment(.center)
+                .foregroundStyle(SonaPalette.ink).padding(22)
+                .frame(maxWidth: 460).frame(maxWidth: .infinity)
+            }
+            .background(SonaPalette.paper.ignoresSafeArea())
+            .task { await round?.record?.flush() }
+        } else {
+            arcadeResult
+        }
+    }
+
+    private var arcadeResult: some View {
+        let count = game == .dino ? 8 : max(run.score, round?.record?.roundBest ?? 0)
+        let best = max(count, round?.startingBest ?? 0)
+        let today = ledger.board(ArcadeCalendar.day())
+        let left = today.left(game.shippingID)
+        return ScrollView {
+            VStack(spacing: 16) {
+                Image("echo-cheer").resizable().scaledToFit().frame(height: 124).accessibilityHidden(true)
+                Text(game == .dino ? "Dinosaur found!" : "Great effort!")
+                    .font(.system(.largeTitle, design: .rounded).weight(.heavy))
+                VStack(spacing: 6) {
+                    Text("\(run.total) reps").font(.system(size: 44, weight: .black, design: .rounded))
+                        .foregroundStyle(SonaPalette.teal)
+                    Text("5 to start · \(run.liveReps) while playing").font(.subheadline.bold())
+                    Divider().padding(.vertical, 6)
+                    Text("\(count) \(unit)").font(.title3.bold())
+                    if game != .dino { Text("Best ever · \(best)").font(.subheadline) }
+                }.padding(20).frame(maxWidth: .infinity)
+                    .background(.white, in: RoundedRectangle(cornerRadius: 24))
+                if today.best(game.shippingID) > 0 {
+                    Text("Best today: \(today.best(game.shippingID))").font(.headline)
+                }
+                if run.ticket?.number == nil {
+                    Text("Practice round · Your reps still count toward your streak.")
+                }
+                Button(left > 0 ? "Play again" : "Play for practice") { run.leave(onReplay) }
+                    .buttonStyle(RoundActionStyle())
+                Button("Back to games") { run.leave(onExit) }.frame(minHeight: 44)
+            }
+            .multilineTextAlignment(.center)
+            .foregroundStyle(SonaPalette.ink).padding(22)
+            .frame(maxWidth: 460).frame(maxWidth: .infinity)
+        }
+        .background(SonaPalette.paper.ignoresSafeArea())
+        .task { await round?.record?.flush() }
+    }
+}
+
+@MainActor private struct ArcadeMicrophoneBar: View {
+    @ObservedObject var ear: NativeArcadePowerController
+    @ObservedObject var run: ArcadeSession
+    @Environment(\.arcadeRoundContext) private var round
+    let dino: Bool
+    let mission: DailyStoryMission?
+    let retry: () -> Void
+
+    private var active: Bool { run.pace.remaining > 0 }
+    private var text: String {
+        if run.loadFailed || ear.phase == .unavailable { return "Retry microphone" }
+        if run.state == .storyWon { return "Mission complete!" }
+        if run.state == .ready { return mission == nil ? "Charged up! Make your first move." : "Make your first move!" }
+        if ear.title.isEmpty || ear.phase != .listening { return "Getting ready…" }
+        return dino ? "Say \(ear.title) to brush more" : "Say \(ear.title) to slow down"
+    }
+    var body: some View {
+        VStack(spacing: 4) {
+            if let mission { progress(mission.game) }
+            microphone
+        }
+        .buttonStyle(.plain)
+        .padding(.horizontal, 14).padding(.vertical, 6)
+        .foregroundStyle(.white)
+        .background(active ? Color(red: 0.01, green: 0.39, blue: 0.39) : Color(red: 0.13, green: 0.12, blue: 0.25))
+        .onChange(of: ear.phase) { if $0 == .interrupted { run.pause() } }
+    }
+
+    private func progress(_ game: NativeGame) -> some View {
+        let goal = DailyStoryMission.goal(game)
+        // A streak can reset on a miss even though the board’s best stays
+        // unchanged. The mic bar redraws with the active gameplay clock.
+        let current = round?.gameID == game.shippingID ? round?.record?.currentCount : nil
+        let count = min(run.score, current ?? run.score, goal)
+        let instruction = DailyStoryMission.instruction(game)
+        return HStack(spacing: 7) {
+            Image(systemName: "flag.fill").foregroundStyle(.yellow)
+            Text(instruction).lineLimit(2).minimumScaleFactor(0.8)
+            Spacer(minLength: 0)
+            HStack(spacing: 3) {
+                ForEach(0..<goal, id: \.self) { n in
+                    Capsule().fill(n < count ? Color.yellow : .white.opacity(0.3))
+                        .frame(width: 5, height: 11)
+                }
+            }
+            Text("\(count)/\(goal)").monospacedDigit().fixedSize()
+        }
+        .font(.system(.footnote, design: .rounded).bold())
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(instruction)
+        .accessibilityValue("\(count) of \(goal)")
+        .accessibilityIdentifier("daily-story-mission")
+    }
+
+    private var microphone: some View {
+        ArcadeVoiceStrip(
+            remaining: run.state == .playing ? run.pace.remaining : 0, dino: dino,
+            listening: ear.phase == .listening, reps: run.repCount(for: mission),
+            instruction: text, pause: run.pause,
+            retry: run.loadFailed || ear.phase == .unavailable ? {
+                if run.loadFailed { retry() } else { ear.retry() }
+            } : nil)
+    }
+}
+
+// Keep the celebration in the existing control area. A floating overlay
+// could hide an approaching obstacle, piano key or fruit.
+private struct ArcadeVoiceStrip: View {
+    let remaining: Double
+    let dino: Bool
+    let listening: Bool
+    let reps: Int
+    let instruction: String
+    let pause: () -> Void
+    let retry: (() -> Void)?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Button(action: pause) {
+                Image(systemName: "pause.fill").frame(width: 44, height: 44)
+                    .background(.white.opacity(0.18), in: Circle())
+            }.accessibilityLabel("Pause game")
+            if let retry {
+                Button(action: retry) {
+                    Label(instruction, systemImage: "mic.slash.fill").frame(minHeight: 44)
+                }
+            } else {
+                Image(systemName: listening ? "mic.fill" : "mic")
+                    .accessibilityLabel(listening ? "Listening" : "Microphone idle")
+                Group {
+                    if remaining > 0 {
+                        banner.transition(reduceMotion ? .identity : .scale(scale: 0.88).combined(with: .opacity))
+                    } else {
+                        Text(instruction).font(.system(.subheadline, design: .rounded).bold())
+                            .minimumScaleFactor(0.8).lineLimit(2)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                }
+                .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: remaining > 0)
+            }
+            Spacer(minLength: 0)
+            Text("\(reps)").monospacedDigit().font(.headline)
+                .accessibilityLabel("\(reps) reps")
+        }
+    }
+
+    private var banner: some View {
+        let ink = Color(red: 0.16, green: 0.12, blue: 0.32)
+        return HStack(spacing: 7) {
+            Image(systemName: dino ? "paintbrush.fill" : "tortoise.fill")
+                .accessibilityHidden(true)
+            Text(dino ? "BIG BRUSH!" : "SLOW-MO!")
+                .font(.system(.title3, design: .rounded).weight(.black))
+                .minimumScaleFactor(0.65).lineLimit(1)
+        }
+        .foregroundStyle(ink)
+        .padding(.horizontal, 8).padding(.bottom, 5)
+        .frame(maxWidth: .infinity, minHeight: 44)
+        .background(Color(red: 1, green: 0.86, blue: 0.35))
+        .overlay(alignment: .bottom) {
+            GeometryReader { g in
+                Rectangle().fill(ink.opacity(0.15))
+                    .overlay(alignment: .leading) {
+                        Rectangle().fill(ink)
+                            .frame(width: g.size.width * CGFloat(remaining))
+                    }
+            }
+            .frame(height: 5)
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 12))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(dino ? "Big brush active" : "Slow motion active")
+        .accessibilityIdentifier("arcade-active-boost")
     }
 }
 
 private struct GuidedArcadeRestoredLivesKey: EnvironmentKey {
     static let defaultValue = 0
 }
-
 extension EnvironmentValues {
     var guidedArcadeRestoredLives: Int {
         get { self[GuidedArcadeRestoredLivesKey.self] }
         set { self[GuidedArcadeRestoredLivesKey.self] = newValue }
-    }
-}
-
-@MainActor private struct NativeArcadeCheckpointHost: View {
-    let checkpoint: NativeArcadeRun.Checkpoint
-    let isCurrent: () -> Bool
-    let load: () async throws -> NativeArcadeCheckpointSelection
-    let credit: (GameSayingCredit) async throws -> Void
-    let carry: NativeArcadeCheckpointCarry
-    let heldAsk: NativeArcadeCheckpointSelection.Ask?
-    let onStepBack: (NativeArcadeCheckpointSelection.Ask) -> Void
-    let onEarned: () -> Void
-    let onEnd: () -> Void
-    @State private var selection: NativeArcadeCheckpointSelection?
-    @State private var failed = false
-    @State private var loadAttempt = 0
-
-    var body: some View {
-        if let selection {
-            NativeArcadeCheckpointGate(id: checkpoint.id, selection: selection, isCurrent: isCurrent,
-                credit: credit, onEarned: onEarned, onEnd: onEnd,
-                carry: carry, onStepBack: onStepBack, heldAsk: heldAsk)
-        } else {
-            VStack(spacing: 18) {
-                if failed {
-                    Text("Sona couldn’t open the speaking turn.").font(.headline)
-                    Button("Try again") { failed = false; loadAttempt += 1 }.buttonStyle(RoundActionStyle())
-                } else {
-                    ProgressView("Getting ready…")
-                }
-                Button("Finish for now", action: onEnd).frame(minHeight: 48)
-            }
-            .padding(24).frame(maxWidth: 440)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .foregroundStyle(SonaPalette.ink)
-            .background(SonaPalette.paper.ignoresSafeArea())
-            .task(id: loadAttempt) {
-                do {
-                    let next = try await load()
-                    guard !Task.isCancelled, isCurrent() else { return }
-                    selection = next
-                } catch { if !Task.isCancelled, isCurrent() { failed = true } }
-            }
-        }
     }
 }

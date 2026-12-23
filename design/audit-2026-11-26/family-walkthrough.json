@@ -1,0 +1,94 @@
+{
+  "passed": true,
+  "fixture": "One synthetic, already-signed-in clinician and one separately stored, already-onboarded family profile. No actual accounts or emails.",
+  "steps": [
+    "Signed-in clinician opened their caseload through the real account and roster routes.",
+    "One real Add a family request created one login and sent one message to the local email provider.",
+    "The username and password from the email matched the dashboard’s one-time display.",
+    "The separate family browser used the emailed login; no claim or roster share fired before consent.",
+    "Choosing Yes claimed the invite and enrolled the family through actual claim and progress routes.",
+    "The family’s Home loaded the real assignment with S, the 30-rep goal, and food games.",
+    "Home moved a food game to the front of its existing group.",
+    "The clinician reopened the joined client and saw the same sound, goal and interest.",
+    "Neither browser raised a JavaScript error."
+  ],
+  "routes": [
+    {
+      "path": "/api/slp/auth/me",
+      "method": "GET",
+      "status": 200
+    },
+    {
+      "path": "/api/slp/plan",
+      "method": "GET",
+      "status": 200
+    },
+    {
+      "path": "/api/slp",
+      "method": "GET",
+      "status": 200
+    },
+    {
+      "path": "/api/slp/family",
+      "method": "POST",
+      "status": 200
+    },
+    {
+      "path": "/api/slp",
+      "method": "GET",
+      "status": 200
+    },
+    {
+      "path": "/api/family/login",
+      "method": "POST",
+      "status": 200
+    },
+    {
+      "path": "/api/slp/covered",
+      "method": "POST",
+      "status": 200
+    },
+    {
+      "path": "/api/track",
+      "method": "POST",
+      "status": 200
+    },
+    {
+      "path": "/api/slp/claim",
+      "method": "POST",
+      "status": 200
+    },
+    {
+      "path": "/api/homework",
+      "method": "POST",
+      "status": 200
+    },
+    {
+      "path": "/api/pilot",
+      "method": "POST",
+      "status": 200
+    },
+    {
+      "path": "/api/homework",
+      "method": "POST",
+      "status": 200
+    },
+    {
+      "path": "/api/slp/auth/me",
+      "method": "GET",
+      "status": 200
+    },
+    {
+      "path": "/api/slp/plan",
+      "method": "GET",
+      "status": 200
+    },
+    {
+      "path": "/api/slp",
+      "method": "GET",
+      "status": 200
+    }
+  ],
+  "blockedBrowserOrigins": [],
+  "pageErrors": []
+}

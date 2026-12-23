@@ -28,9 +28,9 @@ The public store initializer checks the actual process bundle. Its internal envi
 
 ## Behavior
 
-- Monthly is first/default, and its actual store product is required. Optional one-payment/yearly rows require current offering membership. The canonical annual sale switch controls its row; annual remains restorable regardless.
+- With `sellWeekly` enabled, the adapter uses the `family_annual_weekly` offering. Yearly is required and selected first. Weekly is optional. Each plan must have a positive price, the expected single billing period, membership in Sona Premium and no introductory discount. Restore still accepts all previous purchases.
 - Price, subscription period, introductory period and eligibility come from actual public RevenueCat `StoreProduct` fields. Both StoreKit1 and StoreKit2 products are supported; the former's SDK `productType` is a default, so subscription validation uses its public category plus exact period.
-- Unknown introductory eligibility stays qualified. Paid/unreadable introductory charges and unexpected product periods are not sold. No payment/reminder promise is made from unknown eligibility.
+- In older monthly catalogs, unknown introductory eligibility stays qualified. Paid/unreadable introductory charges and unexpected product periods are not sold. No payment/reminder promise is made from unknown eligibility.
 - Ownership must answer before new offers are sold. The loading screen stops waiting visibly after four seconds; a late result cannot replace the timed-out card. Retry does not reclassify the release app as a no-purchase build.
 - Restore is a deliberate parent's action. Empty Restore revokes nothing. An authoritative customer-info refresh can remove Apple alone; offline answers preserve grants/check clocks.
 - Cancellation/pending results do not manufacture access. Pending/verification-pending blocks a second buy in this store. Returning to the foreground checks again; Restore remains available. Purchase/Restore success is presented only after the Apple-only state patch saves. Save retry never purchases again.

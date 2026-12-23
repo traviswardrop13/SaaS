@@ -38,6 +38,20 @@ struct NativeRaceCourse {
     private var activeGate = 0.0
     private var missAt = 0.0
     private var nudged = false
+    private var poweredLeg = false
+    private var pitPace = false
+    private var steered = false
+
+    /// Distance, not a timer, spends the launch. Pauses, help and braking
+    /// cannot restart it. The last third of the road is clear for aiming.
+    var turbo: Double {
+        poweredLeg && driving ? clamp((96 - distance) / 18, 0, 1) : 0
+    }
+
+    func starPull(_ item: RoadItem) -> Double {
+        guard item.kind == .star, !item.hit, abs(item.x - car) < 0.25 + 0.26 * turbo else { return 0 }
+        return turbo * clamp((36 - item.z) / 17, 0, 1)
+    }
 
     var ringX: Double { Self.rings[leg] }
     var assistance: Int {
@@ -48,17 +62,20 @@ struct NativeRaceCourse {
     }
     var arrow: Bool { atRing && (assistance >= 2 || gateWait >= 6) }
 
-    mutating func startLeg(_ leg: Int, little: Bool) {
+    mutating func startLeg(_ leg: Int, little: Bool, voicePower: Bool = false) {
         guard Self.rings.indices.contains(leg) else { return }
         self.leg = leg
         self.little = little
         distance = 0; items = []; spawn = 24; atRing = false; celebration = 0
         misses = 0; gateWait = 0; activeGate = 0; missAt = 0; nudged = false
-        slow = 8; driving = true; message = "Go! Drag to steer."
+        poweredLeg = voicePower; pitPace = false; steered = false; bump = 0
+        slow = 8; driving = true
+        message = voicePower ? "Turbo! Steer to catch stars." : "Go! Drag to steer."
     }
 
     mutating func grantHelp() {
         guard driving else { return }
+        pitPace = true
         slow = 8
         message = atRing ? "Slow road! The ring is bigger." : "Slow road! You’ve got this."
     }
@@ -70,6 +87,7 @@ struct NativeRaceCourse {
             aim = ringX
         }
         target = aim
+        steered = true
         nudged = true
         missAt = 0
     }
@@ -108,10 +126,13 @@ struct NativeRaceCourse {
         slow = max(0, slow - dt)
         bump = max(0, bump - dt)
         car += (target - car) * min(1, dt * 9)
-        let factor = (slow > 0 ? 0.48 : 1) * (braking ? 0.42 : 1) * (bump > 0 ? 0.4 : 1)
+        let launch = turbo
+        let pace = slow > 0 ? 0.48 + (pitPace ? 0 : 0.57 * launch) : 1.0
+        let factor = pace * (braking ? 0.42 : 1) * (bump > 0 ? 0.4 : 1)
         let delta = atRing ? 0 : (19 + Double(leg) * 0.65) * factor * dt
         travel += delta
         distance = min(legLength, distance + delta)
+        if launch > 0, turbo == 0, !pitPace { message = "Steer to the glowing ring." }
         spawn -= delta
         if spawn <= 0 && distance < legLength - 55 { addItems(); spawn = 30 }
 
@@ -120,8 +141,9 @@ struct NativeRaceCourse {
             if items[i].z < 19 && !items[i].hit {
                 items[i].hit = true
                 let item = items[i]
-                if abs(item.x - car) < (item.kind == .star ? 0.25 : 0.23) {
+                if abs(item.x - car) < (item.kind == .star ? 0.25 + 0.26 * turbo : 0.23) {
                     if item.kind == .star { stars += 1; items.remove(at: i); continue }
+                    if turbo > 0 { items.remove(at: i); continue }
                     bump = 0.8; message = "A little bump. Keep going!"
                     items.removeAll { $0.z <= 22 && $0.id != item.id }
                     spawn = 45
@@ -141,7 +163,7 @@ struct NativeRaceCourse {
             if steering { activeGate += dt }
             let carX = project(car, 15, width: width, height: 1).x
             let gateX = project(ringX, 19, width: width, height: 1).x
-            if (arrival || nudged || abs(target - car) > 0.01) && abs(carX - gateX) < ringRadius(width: width) * 0.85 {
+            if (!poweredLeg || steered) && (arrival || nudged || abs(target - car) > 0.01) && abs(carX - gateX) < ringRadius(width: width) * 0.85 {
                 driving = false; atRing = false; items = []; slow = 0; missAt = 0; nudged = false
                 celebration = 1.15
                 message = leg == count - 1 ? "Finish line!" : "Pit stop! Great driving!"

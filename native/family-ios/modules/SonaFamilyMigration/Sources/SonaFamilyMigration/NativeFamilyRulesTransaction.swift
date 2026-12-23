@@ -30,7 +30,7 @@ extension NativeFamilyRepository {
     /// Creates a distinct review container without opening any legacy origin.
     /// The installed release uses the verified capture path instead.
     public func seedPreview(sounds: [String], preferredSound: String) throws -> NativeFamilyDocument {
-        guard Bundle.main.bundleIdentifier == "com.speaksona.family.native-preview" else {
+        guard NativeFamilyRepository.isPreviewContainer else {
             throw NativeFamilyRuleError.invalidPreviewContainer
         }
         if let current = try snapshot() { return current }
@@ -64,7 +64,7 @@ extension NativeFamilyRepository {
                 }
             }
             let output = try evaluate(family)
-            let allowed = Set(LegacyKeys.perChild.map { NativeFamilyOrigin.key($0, child.slot) })
+            let allowed = Set(LegacyKeys.perChild.subtracting(["sona.childtickets.v1"]).map { NativeFamilyOrigin.key($0, child.slot) })
             guard Set(output.changes.keys).isSubset(of: allowed), Set(output.removals).isSubset(of: allowed),
                   Set(output.changes.keys).isDisjoint(with: output.removals),
                   !output.removals.contains(NativeFamilyOrigin.key(LegacyKeys.profile, child.slot))

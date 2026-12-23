@@ -2,6 +2,31 @@ import Foundation
 import Combine
 import SonaSpeechCore
 
+/// Keep audio setup problems separate from a word that needs another try.
+/// Opening Settings is left to a grown-up, outside the child’s game.
+enum NativeGameAudioIssue {
+    case permission, microphone, wordCheck
+
+    var title: String {
+        switch self {
+        case .permission: return "Sona needs microphone access."
+        case .microphone: return "The microphone couldn’t start."
+        case .wordCheck: return NativeWordCheckHelp.unavailable
+        }
+    }
+
+    var help: String {
+        switch self {
+        case .permission:
+            return "Ask a grown-up to open Settings on this device and turn on the microphone for Sona."
+        case .microphone:
+            return "Ask a grown-up to check the microphone, then try again."
+        case .wordCheck:
+            return NativeWordCheckHelp.grownUps
+        }
+    }
+}
+
 /// Owns one original SayPlay word gate. The scene remains mounted behind this
 /// owner; it receives an earned move only after real input and mic cleanup.
 @MainActor final class GameSpeechGateController: ObservableObject {
@@ -10,6 +35,7 @@ import SonaSpeechCore
     @Published private(set) var sayings = 0
     @Published private(set) var listeningReady = false
     @Published private(set) var status = ""
+    @Published private(set) var audioIssue: NativeGameAudioIssue?
     let plan: GameSpeechGatePlan?
     private let driver: PracticeAudioDriver
     private let provider: GameSpeechPromptProviding
@@ -38,6 +64,7 @@ import SonaSpeechCore
     private var earnedSent = false
     private var pendingCredit: GameSayingCredit?
     private var pendingOccurrence: NativePracticeOccurrence?
+    private var interruptedSave: Task<Void, Never>?
     private var notBefore = 0.0
     private let automaticClock: Bool
 
@@ -70,7 +97,9 @@ import SonaSpeechCore
     }
 
     func startAfterConsent() {
-        guard [.ready, .retry, .paused].contains(phase), foreground, current() else { return }
+        guard [.ready, .retry, .paused].contains(phase) || (phase == .unavailable && audioIssue != nil),
+              foreground, current() else { return }
+        audioIssue = nil
         restart(model: phase != .retry)
     }
 
@@ -82,6 +111,7 @@ import SonaSpeechCore
     func pause() {
         if onOptionalReturn != nil { returnToMove(); return }
         guard ![.unavailable, .earned, .closed, .paused].contains(phase) else { return }
+        if phase == .saving { interruptedSave = work }
         generation &+= 1; work?.cancel(); permissionOperation?.cancel(); clock?.cancel(); driver.stopPlayback()
         deadline = .infinity; listeningReady = false; phase = .paused; status = "Paused"
         work = Task { [weak self] in await self?.closeInput() }
@@ -144,14 +174,18 @@ import SonaSpeechCore
         work = Task { [weak self] in
             guard let self, let plan = self.plan else { return }
             await self.closeInput()
+            // A save may still be settling after a call or app switch.
+            // Let it consume its own receipt before opening another mic.
+            await self.interruptedSave?.value
             guard self.live(token) else { return }
+            self.interruptedSave = nil
             if !self.hasPermission {
                 let driver = self.driver
                 let permission = Task { @MainActor in await driver.requestPermissions() }
                 self.permissionOperation = permission
                 let allowed = await permission.value
                 guard self.live(token) else { return }
-                guard allowed else { await self.waitForTap(token, message: "Microphone is unavailable"); return }
+                guard allowed else { self.audioUnavailable(.permission, token); return }
                 self.hasPermission = true
             }
             await self.closeInput()
@@ -196,16 +230,16 @@ import SonaSpeechCore
                                             onInterruption: { [weak self] in self?.pause() })
             guard live(token) else { await closeInput(); return }
             await recognize(token)
-        } catch { if live(token) { retry(held: false) } }
+        } catch { audioUnavailable(.microphone, token) }
     }
 
     private func recognize(_ token: UInt64) async {
         guard live(token) else { return }
         phase = .opening; listeningReady = false
         // Empty hints are essential: the recognizer must not be told the answer.
-        let available = await driver.startRecognition(words: [], maxMilliseconds: 15_000)
+        let available = await driver.startWordRecognition { [weak self] in self?.audioUnavailable(.wordCheck, token) }
         guard live(token) else { return }
-        guard available else { retry(held: false); return }
+        guard available else { audioUnavailable(.wordCheck, token); return }
         detector.beginSaying(notBeforeMilliseconds: notBefore)
         phase = .listening; status = "Getting ready"; deadline = now() + 12_000
     }
@@ -234,8 +268,8 @@ import SonaSpeechCore
         guard let plan, live(token), phase == .checking else { return }
         let result = await driver.finishRecognition()
         guard live(token), phase == .checking else { return }
-        guard case let .onDevice(text) = result,
-              PracticeWordVerdict.evaluate(transcript: text, sound: plan.sound,
+        guard case let .onDevice(text) = result else { audioUnavailable(.wordCheck, token); return }
+        guard PracticeWordVerdict.evaluate(transcript: text, sound: plan.sound,
                   word: plan.word, level: "word", position: plan.position) == .pass else {
             retry(held: false); return
         }
@@ -274,6 +308,16 @@ import SonaSpeechCore
     private func releaseAudio() {
         releasedAudio = true
         driver.setInterruptionHandler(nil)
+    }
+
+    private func audioUnavailable(_ issue: NativeGameAudioIssue, _ token: UInt64) {
+        guard live(token), [.permission, .opening, .listening, .checking].contains(phase) else { return }
+        if onOptionalReturn != nil { returnToMove(); return }
+        generation &+= 1
+        work?.cancel(); clock?.cancel(); deadline = .infinity
+        hasPermission = false; audioIssue = issue
+        listeningReady = false; phase = .unavailable; status = issue.title
+        work = Task { [weak self] in await self?.closeInput() }
     }
 
     private func retry(held: Bool) {

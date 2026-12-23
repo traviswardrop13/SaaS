@@ -1,0 +1,16 @@
+.cyber-countdown { margin-top: 14px; }
+.cyber-countdown p { margin: 0 0 8px; font-size: .875rem; line-height: 1.4; }
+.cyber-countdown time { font-weight: 750; }
+.cyber-countdown-clock { display: flex; flex-wrap: wrap; gap: 6px; }
+.cyber-countdown-clock span {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 55px;
+  padding: 5px 6px 6px;
+  border: 1px solid currentColor;
+  border-radius: 9px;
+  font-size: .66rem;
+  line-height: 1.3;
+}
+.cyber-countdown-clock strong { font-size: 1.12rem; font-variant-numeric: tabular-nums; }

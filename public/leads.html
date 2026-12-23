@@ -88,9 +88,9 @@
     <div class="tw"><table id="tDays" hidden></table></div>
     <div class="tw" style="margin-top:10px"><table id="tPlay" hidden></table></div>
 
-    <!-- SHARE & EARN (REFER1, 20 Nov 2026): therapists whose link brought in
-         another therapist. $8 a month for each one who pays (past the free
-         trial). Pay these by hand each month. -->
+    <!-- REFER 3 SLPs (10 Dec 2026): therapists whose link brought in another
+         therapist. 3 paying Sona Pros (past the free trial) make their own
+         Sona Pro free. The $8 hand payout is no longer totaled here. -->
     <!-- BLACK FRIDAY (BFMAIL1, 25 Nov 2026): today's email to every speech
          therapist on the list, by a press (the daily cron sends Thu-Sun). -->
     <h2>Black Friday email</h2>
@@ -98,10 +98,22 @@
     <p><button id="bfCheck" type="button">Check who gets today's email</button> <button id="bfSend" type="button" hidden>Send it now</button></p>
     <p class="muted" id="bfSay" role="status"></p>
 
+    <section id="creatorReview" hidden>
+      <h2>Parent commissions</h2>
+      <p class="muted">Check the public post and the payment in Stripe. Only approve families outside the creator’s and their team’s caseload. Leave uncertain sales in review. Pay separately, then record the payment here.</p>
+      <div class="row">
+        <button type="button" id="creatorRefresh">Refresh</button>
+        <button type="button" id="creatorPrev" class="ghost" hidden>Newer</button>
+        <span id="creatorStatus" role="status"></span>
+        <button type="button" id="creatorNext" class="ghost" hidden>Older</button>
+      </div>
+      <div class="tw"><table id="creatorRows" hidden></table></div>
+    </section>
+
     <h2>Referrals</h2>
-    <p class="muted">Therapists whose link brought in another therapist. Pay $8 a month for each one who is paying (past the free trial). Paid by hand; anyone paid $600 or more in a year needs a 1099.</p>
+    <p class="muted">Therapists whose link brought in another therapist. When 3 of those therapists are paying for Sona Pro (past the free trial), this therapist&rsquo;s own Sona Pro is free. The old monthly payments stopped. This page no longer adds up money to pay.</p>
     <div class="cards">
-      <div class="card"><span class="muted">Owed this month</span><b id="rOwed">$0</b></div>
+      <div class="card"><span class="muted">Sona Pro free</span><b id="rFree">0</b></div>
     </div>
     <p class="muted" id="rWait">Loading…</p>
     <div class="tw"><table id="rRows" hidden></table></div>
@@ -117,7 +129,7 @@
     <p class="muted" id="sNone" hidden></p>
 
     <h2>Email list</h2>
-    <p class="muted">Every email joins your Resend contacts by itself, the moment it is given: in Parents, Speech therapists or Other, and in Started Premium once the app says they started their free days or paid. Everyone captured before 16 Oct 2026 is added a batch a day. Nothing to press: see them in Resend, under Audience.</p>
+    <p class="muted">Every email joins your Resend contacts by itself, the moment it is given: in Parents or Speech therapists. Someone who chose Other, or who never said, goes in Parents too, and anyone already in the old Other group is added to Parents as well. Once the app says they started their free days or paid, the contact is marked trial or paid. Everyone captured before 16 Oct 2026 is added a batch a day. Nothing to press: see them in Resend, under Audience.</p>
 
     <h2>Emails captured</h2>
     <p class="muted">Newest first. Kept since 24 Sep 2026 — nothing before that was stored on our side.</p>
@@ -267,6 +279,7 @@
           loadMessages(key);
           loadTrials(key);
           loadReferrals(key);
+          loadPartners(key);
         })
         .catch(function () {
           $("go").disabled = false; $("go").textContent = "Show leads";
@@ -306,18 +319,91 @@
         })
         .catch(function () { bfSay("The page lost touch while sending. Press Check to see how many are left."); });
     };
+    // Public post payments are separate from the Refer 3 SLPs coupon.
+    var offset = 0, pageVersion = 0;
+    function loadPartners(key) {
+      var version = ++pageVersion;
+      var headers = { "x-founder-key": key, "Content-Type": "application/json" };
+      var box = $("creatorReview"), table = $("creatorRows"), say = $("creatorStatus");
+      function button(text, action, muted) {
+        var b = document.createElement("button");
+        b.type = "button"; b.textContent = text; b.onclick = action;
+        if (muted) b.className = "ghost";
+        return b;
+      }
+      function change(item, action) {
+        var money = "$" + (item.cents / 100).toFixed(2);
+        var prompt = {
+          approve: "Have you verified the public post and confirmed that this buyer is outside the creator’s and their team’s caseload? Approve " + money + " for " + item.email + "?",
+          reject: "Exclude this buyer from commissions, including later renewals? This cannot be undone here.",
+          paid: "Have you already paid " + money + " to " + item.email + " and rechecked eligibility? This records the payment. It sends no money.",
+          recovered: "Have you already recovered " + money + " from " + item.email + "?"
+        };
+        if (version !== pageVersion || !window.confirm(prompt[action])) return;
+        table.hidden = true; say.textContent = "Saving…";
+        fetch("/api/founders/partners", { method:"POST", headers:headers, cache:"no-store",
+          body:JSON.stringify({ ref:item.ref, action:action, cents:item.cents, priorRecovered:item.recoveredCents, checked:true }) })
+          .then(function (r) { return r.json(); })
+          .then(function (r) {
+            if (!r.ok) throw new Error();
+            loadPartners(key);
+          })
+          .catch(function () { say.textContent = "Couldn’t confirm the update. Refresh and check the status before paying."; });
+      }
+      function row(item) {
+        var tr = table.insertRow();
+        var names = { pending:"Review", ready:"Approved", paid:"Paid", recover:"Recover", recovered:"Recovered", reconcile:"Check historical records", excluded:"Excluded" };
+        [new Date(item.at).toLocaleDateString(), item.email || "Closed account",
+         { once:"Lifetime", month:"Monthly", year:"Annual" }[item.plan], item.state === "reconcile" ? "Check manually" : "$" + (item.cents/100).toFixed(2), names[item.state]].forEach(function (text) {
+          tr.insertCell().textContent = text;
+        });
+        var a = document.createElement("a");
+        a.textContent = "Check payment";
+        a.target = "_blank"; a.rel = "noopener noreferrer";
+        a.href = "https://dashboard.stripe.com/" + (item.live ? "" : "test/") + "payments/" + encodeURIComponent(item.ref);
+        tr.insertCell().appendChild(a);
+        var controls = tr.insertCell();
+        if (!item.email) return;
+        function option(text, action) {
+          controls.appendChild(button(text, function () { change(item, action); }, action === "reject"));
+        }
+        if (item.state === "pending") option("Approve", "approve");
+        if (item.state === "ready") option("Record paid", "paid");
+        if (item.state === "pending" || item.state === "ready") option("Exclude", "reject");
+        if (item.state === "recover") option("Record recovery", "recovered");
+      }
+      $("creatorRefresh").onclick = function () { loadPartners(key); };
+      $("creatorPrev").onclick = function () { offset = Math.max(0, offset-25); loadPartners(key); };
+      $("creatorNext").onclick = function () { offset += 25; loadPartners(key); };
+      table.hidden = true; say.textContent = "Checking payments…";
+      $("creatorPrev").hidden = $("creatorNext").hidden = true;
+      fetch("/api/founders/partners?offset=" + offset, { headers:headers, cache:"no-store" })
+        .then(function (r) { return r.json(); })
+        .then(function (j) {
+          if (version !== pageVersion) return;
+          if (!j.ok) throw new Error();
+          box.hidden = !j.enabled;
+          if (!j.enabled) return;
+          table.innerHTML = "<tr><th>Date</th><th>Creator</th><th>Plan</th><th>Commission</th><th>Status</th><th>Stripe</th><th>Review</th></tr>";
+          j.rows.forEach(row);
+          say.textContent = j.rows.length ? "Payments " + (offset+1) + "–" + (offset+j.rows.length) : "No payments here yet.";
+          table.hidden = !j.rows.length;
+          $("creatorPrev").hidden = !offset; $("creatorNext").hidden = !j.more;
+        })
+        .catch(function () { if (version === pageVersion) say.textContent = "Couldn’t load commissions. Please refresh."; });
+    }
     // REFERRALS (REFER1): /api/founders/referrals
     function loadReferrals(key) {
       fetch("/api/founders/referrals", { headers: { "x-founder-key": key }, cache: "no-store" })
         .then(function (r) { return r.json(); })
         .then(function (j) {
           if (!j || !j.ok) { $("rWait").textContent = (j && j.error) || "Couldn't load the referrals."; return; }
-          $("rOwed").textContent = j.owed || "$0";
+          $("rFree").textContent = j.free || 0;
           if (!j.rows || !j.rows.length) { $("rWait").textContent = "No referrals yet."; return; }
           $("rWait").textContent = "";
           var e = function (v) { return String(v).replace(/[<>&"]/g, ""); };
-          var rows = "<tr><th>Therapist</th><th>Signed up</th><th>On trial</th><th>Paying</th><th>Owed a month</th></tr>";
-          j.rows.forEach(function (r) { rows += "<tr><td>" + e(r.email) + "</td><td>" + r.signedUp + "</td><td>" + r.trialing + "</td><td>" + r.paying + "</td><td>" + e(r.monthly) + "</td></tr>"; });
+          var rows = "<tr><th>Therapist</th><th>Signed up</th><th>On trial</th><th>Paying</th><th>Sona Pro</th></tr>";
+          j.rows.forEach(function (r) { rows += "<tr><td>" + e(r.email) + "</td><td>" + r.signedUp + "</td><td>" + r.trialing + "</td><td>" + r.paying + "</td><td>" + e(r.free ? "Free" : (r.progress || "")) + "</td></tr>"; });
           $("rRows").innerHTML = rows; $("rRows").hidden = false;
         })
         .catch(function () { $("rWait").textContent = "Network hiccup loading the referrals."; });

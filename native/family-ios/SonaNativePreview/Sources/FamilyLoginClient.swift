@@ -22,15 +22,25 @@ struct FamilyHomework: Codable, Equatable, Sendable {
     let sounds: [String]
     let repsPerDay: Int
     let words: [String]?
+    var interests: [String]? = nil
 
-    func isCurrent(on date: Date, calendar: Calendar = .current) -> Bool {
+    static func localDay(_ date: Date, calendar: Calendar = .current) -> String {
         var local = Calendar(identifier: .gregorian)
         local.timeZone = calendar.timeZone
         let parts = local.dateComponents([.year, .month, .day], from: date)
-        guard let year = parts.year, let month = parts.month, let day = parts.day else { return false }
-        let key = String(format: "%04d-%02d-%02d", year, month, day)
-        return !sounds.isEmpty && (start.isEmpty || start <= key) && (due.isEmpty || key <= due)
+        return String(format: "%04d-%02d-%02d", parts.year ?? 0, parts.month ?? 0, parts.day ?? 0)
     }
+
+    func isCurrent(on date: Date, calendar: Calendar = .current) -> Bool {
+        let key = Self.localDay(date, calendar: calendar)
+        let hasSettings = !sounds.isEmpty || repsPerDay > 0 || interests?.isEmpty == false
+        return hasSettings && (start.isEmpty || start <= key) && (due.isEmpty || key <= due)
+    }
+}
+
+struct FamilyHomeworkSelection: Decodable, Sendable {
+    let hw: FamilyHomework?
+    let games: [String]?
 }
 
 enum FamilyInviteStatus: String, Codable, Sendable {
@@ -77,6 +87,11 @@ enum FamilyJSONValue: Codable, Equatable, Sendable {
 /// Finished free-play games are not speech sessions, attempts or outcomes.
 struct FamilyEnrollmentSnapshot: Codable, Equatable, Sendable {
     var childName: String
+    struct HomeworkProgress: Codable, Equatable, Sendable {
+        let forId, day: String
+        let reps: Int
+    }
+    var homeworkProgress: HomeworkProgress? = nil
     var age: String
     var focusSounds: [String]
     var dailyGoal: Int?
@@ -168,12 +183,16 @@ struct FamilyLoginClient {
         return updated
     }
 
-    func changePassword(_ link: FamilyLink, currentPassword: String, newPassword: String) async throws {
+    func changePassword(_ link: FamilyLink, currentPassword: String, newPassword: String) async throws -> String? {
         guard !currentPassword.isEmpty else { throw FamilyClientError.invalidInput("Enter your current password.") }
         // JavaScript's length is UTF-16 code units, not Swift grapheme count.
         guard newPassword.utf16.count >= 8 else { throw FamilyClientError.invalidInput("Use at least 8 characters.") }
         guard newPassword.utf16.count <= 64 else { throw FamilyClientError.invalidInput("Use at most 64 characters.") }
-        _ = try await post("/api/family/password", body: PasswordRequest(username: link.user, password: currentPassword, newPassword: newPassword))
+        // Rotate a password-bound shelf proof in the same verified request.
+        // A separate login would count again toward the clinician’s signup cap.
+        let reply = try await post("/api/family/password", body: PasswordRequest(
+            username: link.user, password: currentPassword, newPassword: newPassword, ticket: link.ticket))
+        return reply.ticket
     }
 
     /// Call only after the parent explicitly answers the existing consent
@@ -198,21 +217,14 @@ struct FamilyLoginClient {
             // Claim first: a fresh invite lifts an older "gone" mark. The
             // following roster write must not disappear behind that mark.
             let claimStatus: FamilyInviteStatus
-            if link.invite.isEmpty {
-                claimStatus = .notApplicable
-            } else {
-                do {
-                    let claim = try await post("/api/slp/claim", body: ClaimRequest(code: link.code, ticket: link.ticket, childId: link.childID, inv: link.invite))
-                    if claim.claimed == true { claimStatus = .claimed; updated.invite = "" }
-                    else if claim.reason == "expired" { claimStatus = .expired; updated.invite = "" }
-                    else if claim.reason == "used" { claimStatus = .used; updated.invite = "" }
-                    else { claimStatus = .retryNeeded }
-                } catch is CancellationError {
-                    throw CancellationError()
-                } catch {
-                    claimStatus = .retryNeeded
-                }
+            do {
+                claimStatus = try await claimInvite(link)
+            } catch is CancellationError {
+                throw CancellationError()
+            } catch {
+                claimStatus = .retryNeeded
             }
+            if claimStatus != .retryNeeded { updated.invite = "" }
             let now = Date()
             let payload = EnrollmentRequest(
                 source: "pilot-enroll", code: link.code, ticket: link.ticket, childId: link.childID,
@@ -227,13 +239,26 @@ struct FamilyLoginClient {
         }
     }
 
+    /// The server lets this same ticket-bound child finish an interrupted claim.
+    func claimInvite(_ link: FamilyLink) async throws -> FamilyInviteStatus {
+        guard !link.invite.isEmpty else { return .notApplicable }
+        try validateChildID(link.childID)
+        let claim = try await post("/api/slp/claim", body: ClaimRequest(code: link.code, ticket: link.ticket,
+                                                                      childId: link.childID, inv: link.invite, day: FamilyHomework.localDay(Date())))
+        if claim.claimed == true { return .claimed }
+        if claim.reason == "expired" { return .expired }
+        if claim.reason == "used" { return .used }
+        return .retryNeeded
+    }
+
     /// Fetch only the assignment for this ticket-bound child. Preview
     /// gameplay and reading are never sent as homework progress.
-    func fetchHomework(for link: FamilyLink) async throws -> FamilyHomework? {
+    func fetchHomework(for link: FamilyLink) async throws -> FamilyHomeworkSelection? {
         guard link.consentAt != nil else { return nil }
         try validateChildID(link.childID)
-        return try await post("/api/homework", body: ChildRequest(code: link.code, ticket: link.ticket,
-                                                                  childId: link.childID)).hw
+        let reply = try await post("/api/homework", body: HomeworkRequest(code: link.code, ticket: link.ticket, childId: link.childID,
+                                                                         day: FamilyHomework.localDay(Date())))
+        return FamilyHomeworkSelection(hw: reply.hw, games: reply.games)
     }
 
     /// Consented practice totals only, from the canonical local outcomes reader.
@@ -249,6 +274,10 @@ struct FamilyLoginClient {
             outcomes: snapshot.outcomes, sessions: snapshot.sessions, streak: snapshot.streak,
             consentAt: isoString(consent), at: isoString(Date()))
         _ = try await post("/api/pilot", body: payload)
+        if let progress = snapshot.homeworkProgress, progress.reps > 0, !progress.forId.isEmpty {
+            _ = try await post("/api/homework", body: HomeworkRequest(code: link.code, ticket: link.ticket,
+                childId: link.childID, day: progress.day, forId: progress.forId, reps: progress.reps))
+        }
     }
 
     private func validateChildID(_ id: String) throws {
@@ -306,7 +335,7 @@ struct FamilyLoginClient {
 
     private struct LoginRequest: Encodable { let username, password, childId: String }
     private struct CoverageRequest: Encodable { let code, ticket: String }
-    private struct PasswordRequest: Encodable { let username, password, newPassword: String }
+    private struct PasswordRequest: Encodable { let username, password, newPassword, ticket: String }
     private struct FeedbackRequest: Encodable {
         let chips: [String]
         let text, email: String
@@ -316,7 +345,12 @@ struct FamilyLoginClient {
         let website = ""
     }
     private struct ChildRequest: Encodable { let code, ticket, childId: String }
-    private struct ClaimRequest: Encodable { let code, ticket, childId, inv: String }
+    private struct HomeworkRequest: Encodable {
+        let code, ticket, childId, day: String
+        var forId: String? = nil
+        var reps: Int? = nil
+    }
+    private struct ClaimRequest: Encodable { let code, ticket, childId, inv, day: String }
     private struct EnrollmentRequest: Encodable {
         let source, code, ticket, childId, child, age, focus: String
         let goal: FamilyJSONValue
@@ -331,6 +365,7 @@ struct FamilyLoginClient {
         let covered, claimed: Bool?
         let reason, error: String?
         let hw: FamilyHomework?
+        let games: [String]?
     }
 }
 

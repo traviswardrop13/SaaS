@@ -39,8 +39,8 @@ struct FirstRunView: View {
     let onExplore: () -> Void
     let onTherapistLogin: () -> Void
 
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var typeSize
+    @ScaledMetric(relativeTo: .largeTitle) private var welcomeHeadingSize: CGFloat = 43
     @State private var choosingBuddy = false
 
     var body: some View {
@@ -100,41 +100,43 @@ struct FirstRunView: View {
             Text("Sona")
                 .font(.system(.title, design: .rounded).weight(.heavy))
                 .tracking(-1)
+                .foregroundStyle(EchoAction.accent)
                 .accessibilityLabel("Sona native preview")
 
             Spacer(minLength: 8)
 
-            Button(action: onExplore) {
-                Text("Explore first")
-                    .font(.system(.subheadline, design: .rounded).weight(.bold))
-                    .padding(.horizontal, 10)
-                    .frame(minHeight: 44)
-                    .contentShape(Capsule())
+            if choosingBuddy {
+                Button(action: onExplore) {
+                    Text("Explore first")
+                        .font(.system(.subheadline, design: .rounded).weight(.bold))
+                        .padding(.horizontal, 10).frame(minHeight: 44)
+                }
+                .buttonStyle(FirstRunPressStyle())
+                .accessibilityHint("Skip the buddy choice and open Home")
+                .accessibilityIdentifier("onboarding-explore")
             }
-            .buttonStyle(FirstRunPressStyle())
-            .accessibilityHint("Skip the welcome and open Home")
-            .accessibilityIdentifier("onboarding-explore")
         }
-        .foregroundStyle(FirstRunPalette.ink)
+        .foregroundStyle(EchoAction.accent)
     }
 
     private func welcome(height: CGFloat, compact: Bool) -> some View {
         VStack(spacing: compact ? 16 : 24) {
             buddyPortrait(
-                asset: "echo-welcome",
-                size: min(270, max(140, height * 0.47)),
-                color: FirstRunPalette.mint
+                asset: "toy-box-echo",
+                size: min(compact ? 172 : 222, max(125, height * 0.41)),
+                color: FirstRunPalette.sun
             )
 
             VStack(spacing: 12) {
-                Text("Little adventures.\nBig smiles.")
-                    .font(.system(.largeTitle, design: .rounded).weight(.heavy))
+                (Text("Speech practice\n").foregroundColor(FirstRunPalette.ink) +
+                 Text("kids love.").foregroundColor(EchoAction.accent))
+                    .font(.system(size: welcomeHeadingSize, weight: .heavy, design: .rounded))
                     .tracking(-0.9)
                     .lineSpacing(-1)
                     .foregroundStyle(FirstRunPalette.ink)
                     .accessibilityAddTraits(.isHeader)
 
-                Text("Come play with Echo.")
+                Text("Pick a sound. Play together.")
                     .font(.system(.body, design: .rounded).weight(.medium))
                     .foregroundStyle(FirstRunPalette.secondary)
             }
@@ -165,10 +167,9 @@ struct FirstRunView: View {
                 buddyPortrait(
                     asset: buddy.asset,
                     size: min(210, max(110, height * 0.34)),
-                    color: FirstRunPalette.mint
+                    color: FirstRunPalette.sun
                 )
-                .id(buddy)
-                .transition(.opacity)
+
             }
 
             Group {
@@ -196,13 +197,8 @@ struct FirstRunView: View {
         ZStack {
             Circle()
                 .fill(color)
-                .frame(width: size * 0.92, height: size * 0.92)
-                .offset(y: size * 0.025)
-
-            Ellipse()
-                .fill(FirstRunPalette.ink.opacity(0.06))
-                .frame(width: size * 0.56, height: size * 0.055)
-                .offset(y: size * 0.37)
+                .frame(width: size * 0.82, height: size * 0.82)
+                .offset(y: size * 0.061)
 
             Image(asset)
                 .resizable()
@@ -217,9 +213,7 @@ struct FirstRunView: View {
         let selected = buddy == candidate
 
         return Button {
-            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.18)) {
-                buddy = candidate
-            }
+            buddy = candidate
         } label: {
             Group {
                 if horizontal {
@@ -249,12 +243,12 @@ struct FirstRunView: View {
             .padding(horizontal ? 14 : 10)
             .frame(maxWidth: .infinity, minHeight: 44)
             .background(
-                selected ? FirstRunPalette.selected : Color.white.opacity(0.72),
+                selected ? EchoAction.selection : Color.white.opacity(0.72),
                 in: RoundedRectangle(cornerRadius: 20)
             )
             .overlay {
                 RoundedRectangle(cornerRadius: 20)
-                    .strokeBorder(selected ? FirstRunPalette.teal : FirstRunPalette.line, lineWidth: selected ? 2.5 : 1.5)
+                    .strokeBorder(selected ? EchoAction.accent : FirstRunPalette.line, lineWidth: selected ? 2.5 : 1.5)
             }
         }
         .buttonStyle(FirstRunPressStyle())
@@ -276,7 +270,7 @@ struct FirstRunView: View {
     private func selectionMark(_ selected: Bool) -> some View {
         Image(systemName: selected ? "checkmark.circle.fill" : "circle")
             .font(.system(.title3, design: .rounded).weight(.medium))
-            .foregroundStyle(selected ? FirstRunPalette.teal : FirstRunPalette.line)
+            .foregroundStyle(selected ? EchoAction.accent : FirstRunPalette.line)
             .accessibilityHidden(true)
     }
 
@@ -289,44 +283,35 @@ struct FirstRunView: View {
                     changePage(toBuddy: true)
                 }
             } label: {
-                HStack(spacing: 12) {
-                    Text(choosingBuddy ? "Explore Sona" : "Let’s go")
-                    Spacer(minLength: 8)
-                    Image(systemName: "arrow.right")
-                        .font(.system(.body, design: .rounded).weight(.bold))
-                        .accessibilityHidden(true)
-                }
-                .font(.system(.title3, design: .rounded).weight(.heavy))
-                .foregroundStyle(.white)
-                .padding(.horizontal, 22)
-                .padding(.vertical, 16)
-                .frame(maxWidth: .infinity, minHeight: compact ? 54 : 58)
-                .background(FirstRunPalette.teal, in: RoundedRectangle(cornerRadius: 19))
-                .shadow(color: FirstRunPalette.deepTeal, radius: 0, x: 0, y: 4)
+                Text(choosingBuddy ? "Explore Sona" : "Get started")
+                    .font(.system(.title3, design: .rounded).weight(.heavy))
+                    .padding(.horizontal, 22)
+                    .padding(.vertical, 16)
+                    .frame(maxWidth: .infinity, minHeight: compact ? 54 : 58)
+                    .modifier(EchoAction())
             }
             .buttonStyle(FirstRunPressStyle())
             .accessibilityIdentifier(choosingBuddy ? "onboarding-play" : "onboarding-next")
 
             if !choosingBuddy {
                 Button(action: onTherapistLogin) {
-                    Label("I have a login from my speech therapist", systemImage: "person.badge.key")
-                        .font(.system(.subheadline, design: .rounded).weight(.bold))
-                        .foregroundStyle(FirstRunPalette.deepTeal)
-                        .multilineTextAlignment(.center)
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 10)
-                        .frame(maxWidth: .infinity, minHeight: 49)
-                        .background(.white, in: RoundedRectangle(cornerRadius: 16))
-                        .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(FirstRunPalette.deepTeal.opacity(0.25)))
+                    Text("Log in")
+                        .font(.system(.title3, design: .rounded).weight(.heavy))
+                        .foregroundStyle(FirstRunPalette.ink)
+                        .padding(.horizontal, 22).padding(.vertical, 16)
+                        .frame(maxWidth: .infinity, minHeight: compact ? 54 : 58)
+                        .background(.white, in: Capsule())
+                        .overlay(Capsule().strokeBorder(FirstRunPalette.line))
                 }
                 .buttonStyle(FirstRunPressStyle())
+                .accessibilityHint("Opens your family sign-in")
                 .accessibilityIdentifier("onboarding-therapist-login")
             }
 
             HStack(spacing: 6) {
-                Capsule().fill(choosingBuddy ? FirstRunPalette.line : FirstRunPalette.teal)
+                Capsule().fill(choosingBuddy ? FirstRunPalette.line : EchoAction.accent)
                     .frame(width: choosingBuddy ? 6 : 20, height: 6)
-                Capsule().fill(choosingBuddy ? FirstRunPalette.teal : FirstRunPalette.line)
+                Capsule().fill(choosingBuddy ? EchoAction.accent : FirstRunPalette.line)
                     .frame(width: choosingBuddy ? 20 : 6, height: 6)
             }
             .accessibilityElement(children: .ignore)
@@ -335,21 +320,22 @@ struct FirstRunView: View {
     }
 
     private func changePage(toBuddy: Bool) {
-        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.20)) {
-            choosingBuddy = toBuddy
-        }
+        choosingBuddy = toBuddy
     }
 }
 
 private enum FirstRunPalette {
-    static let paper = Color(red: 1, green: 0.969, blue: 0.933)
-    static let ink = Color(red: 0.153, green: 0.137, blue: 0.216)
-    static let secondary = Color(red: 0.40, green: 0.37, blue: 0.43)
-    static let mint = Color(red: 0.83, green: 0.92, blue: 0.87)
-    static let selected = Color(red: 0.88, green: 0.96, blue: 0.93)
-    static let line = Color(red: 0.81, green: 0.82, blue: 0.78)
-    static let teal = Color(red: 0.067, green: 0.498, blue: 0.518)
-    static let deepTeal = Color(red: 0.035, green: 0.35, blue: 0.36)
+    static let paper = rgb(0xFFF9EE)
+    static let ink = rgb(0x293444)
+    static let secondary = rgb(0x62594F)
+    static let sun = rgb(0xFFDDA5)
+    static let line = rgb(0xDFCCB7)
+
+    private static func rgb(_ value: UInt32) -> Color {
+        Color(red: Double((value >> 16) & 255) / 255,
+              green: Double((value >> 8) & 255) / 255,
+              blue: Double(value & 255) / 255)
+    }
 }
 
 private struct FirstRunPressStyle: ButtonStyle {
@@ -357,7 +343,6 @@ private struct FirstRunPressStyle: ButtonStyle {
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .opacity(configuration.isPressed ? 0.82 : 1)
             .scaleEffect(configuration.isPressed && !reduceMotion ? 0.985 : 1)
             .animation(reduceMotion ? nil : .easeOut(duration: 0.10), value: configuration.isPressed)
     }

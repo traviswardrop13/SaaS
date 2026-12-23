@@ -105,7 +105,9 @@ struct NativeArcadeLevelsAccess {
         let info = try await access.info(gameID)
         try current(gameID)
         guard (1...3).contains(info.pick), info.key == gameID else { throw Failure.invalidProjection }
-        if retainingLevel == nil, askIfNew, !info.levels.isEmpty {
+        // The source offers a choice only after another level opens. Avoid its
+        // write and Home refresh when the player can only play Level 1.
+        if retainingLevel == nil, askIfNew, info.levels.contains(where: { $0.n > 1 && $0.open }) {
             let shouldAsk = try await access.ask(gameID)
             try current(gameID)
             if shouldAsk {
@@ -146,13 +148,12 @@ struct NativeArcadeLevelsAccess {
     private func round(gameID: String, level: Int) async throws -> NativeArcadeRoundContext {
         try current(gameID)
         guard (1...3).contains(level) else { throw Failure.invalidProjection }
+        guard let metric = NativeArcadeBestMetric.metric(for: gameID) else {
+            return .init(gameID: gameID, level: level, startingBest: 0, bestMetric: nil, record: nil, offerBest: nil)
+        }
         let best = try await access.best(gameID, level)
         try current(gameID)
-        let metric = NativeArcadeBestMetric.metric(for: gameID), id = UUID()
-        guard let metric else {
-            return .init(gameID: gameID, level: level, startingBest: best, bestMetric: nil, record: nil, offerBest: nil)
-        }
-        let access = access, occurrenceNow = occurrenceNow
+        let id = UUID(), access = access, occurrenceNow = occurrenceNow
         let save: @MainActor (Int, NativePracticeOccurrence) async throws -> NativeArcadeBestOffer = { count, occurrence in
             guard access.isCurrent(), access.canOpen(gameID), !Task.isCancelled else { throw CancellationError() }
             let receipt = "\(id.uuidString)/best/\(gameID)/\(level)/\(count)"

@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { linkOrigin } from "@/lib/site";
 import { readSession, liveSession, kvConfigured, sendParentInviteEmail } from "@/lib/slpAuth";
 import { rateLimit } from "@/lib/rateLimit";
 import { readAccount, normalizeInvite, createInvite, deleteInvite, cleanToken } from "@/lib/roster";
@@ -98,12 +99,15 @@ export async function POST(req: NextRequest) {
   const fields = normalizeInvite(body);
   if ("error" in fields) return NextResponse.json({ ok: false, error: fields.error }, { status: 400 });
 
-  const invite = await createInvite(g.code, fields);
+  let invite;
+  try { invite = await createInvite(g.code, fields); } catch {
+    return NextResponse.json({ ok: false, error: "Couldn't save this invite. Try again." }, { status: 503 });
+  }
   if (!invite) {
     return NextResponse.json({ ok: false, error: "too many pending invites — delete some first" }, { status: 429 });
   }
   const link =
-    new URL(req.url).origin +
+    linkOrigin(new URL(req.url).origin) +
     "/join.html?slp=" + encodeURIComponent(g.code.toUpperCase()) +
     "&k=" + encodeURIComponent(g.familyKey) +
     "&inv=" + encodeURIComponent(invite.token);

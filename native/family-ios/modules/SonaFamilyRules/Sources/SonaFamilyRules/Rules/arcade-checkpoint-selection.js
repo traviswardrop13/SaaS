@@ -1,7 +1,7 @@
 // Authored literals and cardAsk from the shipping arcade pages; gameAsk stays canonical.
 function nativeArcadeCheckpoint(p) {
     var S=Sona;
-    if (["slice","tiles","stack","run","glide","rise"].indexOf(p.game)<0 || [0,1,2].indexOf(p.card)<0) return null;
+    if (["slice","tiles","stack","run","glide","rise","dino"].indexOf(p.game)<0 || (p.game==="dino" && p.card!==0) || [0,1,2].indexOf(p.card)<0) return null;
     if (p.sound!=null && (typeof p.sound!=="string" || S.ALL_SOUNDS.indexOf(p.sound.toUpperCase())<0)) return null;
     ["sona.boost.sound","sona.boost.level","sona.boost.ask","sona.boost.pos"].forEach(k=>sessionStorage.removeItem(k));
     if(p.sound) sessionStorage.setItem("sona.boost.sound",p.sound);
@@ -33,6 +33,7 @@ function nativeArcadeCheckpoint(p) {
 
     function title(a) {
         var SAYTXT=a.text,wave=p.card-1,floor=p.card-1,next=p.card,stretch=p.card-1;
+        if(p.game==="dino") return "Say “"+a.text+"” for a bigger brush!";
         if(p.card===0) return "Say \u201C"+(SAYTXT||"rrrr")+"\u201D for a new life!";
         switch(p.game) {
         case "slice": return "Say “"+a.text+"” "+("for wave "+(wave+2)+"!");
@@ -49,6 +50,6 @@ function nativeArcadeCheckpoint(p) {
     return {gameID:p.game,sound:SND,family:S.soundFamily(SND),card:p.card,
         voiceID:profile.voiceId||"",voiceOn:!(profile.voiceOn===false||Number(profile.volume)===0),
         volume:profile.volume==null?0.8:Number(profile.volume),humanClipsEnabled:!!(S.humanClipsOn&&S.humanClipsOn()),
-        intro:p.card===0?"For a new life, say":"To keep playing, say",goText:"Go!",stepBackLine:"I have an idea. Let's try this one.",desired:ask(desired),bare:ask(bare),
+        intro:p.game==="dino"?"For a bigger brush, say":p.card===0?"For a new life, say":"To keep playing, say",goText:"Go!",stepBackLine:"I have an idea. Let's try this one.",desired:ask(desired),bare:ask(bare),
         ...{"modelWaitMilliseconds":3000,"voiceTailMilliseconds":250,"bareLineWaitMilliseconds":2500,"takeStartMilliseconds":3000}};
 }

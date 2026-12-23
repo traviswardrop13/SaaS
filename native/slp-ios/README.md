@@ -5,8 +5,8 @@ a mobile app eventually"; 16 Nov 2026: "start building the SLP dashboard
 mobile app". Asked, he chose **its own App Store app** and **never sell in the
 app**.
 
-It is a second Capacitor shell, like the family app: it loads the live
-dashboard (`https://www.speaksona.com/slp.html`), so a website change is an app
+The clinician app uses Capacitor to load the live
+dashboard (`https://app.speaksona.com/slp.html`), so a website change is an app
 change with no new App Store build. This folder holds everything that is not
 the website: its config, the two offline pages, the draft icon and these
 steps. The Xcode project (`ios/`) is made on a Mac and never committed.

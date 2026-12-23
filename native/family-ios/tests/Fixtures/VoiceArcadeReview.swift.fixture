@@ -1,0 +1,32 @@
+import Foundation
+import SonaFamilyAccess
+
+/// An in-memory fixture for the separately identified Simulator review.
+/// No store receipt, account grant, trial record, quest or discovery is written.
+enum VoiceArcadeReview {
+    static var active: Bool { enabled(Bundle.main.bundleIdentifier) }
+
+    static func enabled(_ bundle: String?) -> Bool {
+        #if DEBUG && targetEnvironment(simulator)
+        return bundle == "com.speaksona.family.voice-arcade"
+        #else
+        return false
+        #endif
+    }
+
+    static func displayAccess(_ state: FamilyEntitlementState, reviewing: Bool) -> FamilyEntitlementState {
+        #if DEBUG && targetEnvironment(simulator)
+        if reviewing {
+            var fixture = state
+            fixture.localTrialEnd = .distantFuture
+            return fixture
+        }
+        #endif
+        return state
+    }
+
+    static func adventures(_ stories: [NativeAdventure]) -> [NativeAdventure] {
+        var seen = Set<String>()
+        return stories.filter { !$0.talk && seen.insert($0.game).inserted }
+    }
+}

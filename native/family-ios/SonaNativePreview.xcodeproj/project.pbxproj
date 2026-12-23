@@ -1,235 +1,315 @@
 // !$*UTF8*$!
 {
 	archiveVersion = 1;
-	classes = {};
-	objectVersion = 77;
+	classes = {
+	};
+	objectVersion = 71;
 	objects = {
-		7060AFA20000000000000001 = {
-			isa = PBXProject;
-			attributes = {LastUpgradeCheck = 2720;};
-			buildConfigurationList = 7060AFA20000000000000002;
-			compatibilityVersion = "Xcode 16.0";
-			developmentRegion = en;
-			hasScannedForEncodings = 0;
-			knownRegions = (en, Base);
-			mainGroup = 7060AFA20000000000000003;
-			packageReferences = (7060AFA20000000000000015, 7060AFA20000000000000030, 7060AFA20000000000000033, 7060AFA20000000000000036, 7060AFA20000000000000039, 7060AFA20000000000000042);
-			productRefGroup = 7060AFA20000000000000005;
-			projectDirPath = "";
-			projectRoot = "";
-			targets = (7060AFA20000000000000006);
+
+/* Begin PBXBuildFile section */
+		7060AFA20000000000000017 /* SonaFamilyAccess in Frameworks */ = {isa = PBXBuildFile; productRef = 7060AFA20000000000000016 /* SonaFamilyAccess */; };
+		7060AFA20000000000000032 /* SonaFamilyMigration in Frameworks */ = {isa = PBXBuildFile; productRef = 7060AFA20000000000000031 /* SonaFamilyMigration */; };
+		7060AFA20000000000000035 /* SonaFamilyRules in Frameworks */ = {isa = PBXBuildFile; productRef = 7060AFA20000000000000034 /* SonaFamilyRules */; };
+		7060AFA20000000000000038 /* SonaSpeechCore in Frameworks */ = {isa = PBXBuildFile; productRef = 7060AFA20000000000000037 /* SonaSpeechCore */; };
+		7060AFA20000000000000041 /* SonaFamilyStorefront in Frameworks */ = {isa = PBXBuildFile; productRef = 7060AFA20000000000000040 /* SonaFamilyStorefront */; };
+		7060AFA20000000000000044 /* SonaFamilyBackup in Frameworks */ = {isa = PBXBuildFile; productRef = 7060AFA20000000000000043 /* SonaFamilyBackup */; };
+		7060AFA20000000000000052 /* RevenueCat in Frameworks */ = {isa = PBXBuildFile; productRef = 7060AFA20000000000000051 /* RevenueCat */; };
+		7060AFA20000000000000054 /* adapters/RevenueCatFamilyPurchaseClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7060AFA20000000000000053 /* adapters/RevenueCatFamilyPurchaseClient.swift */; };
+		7060AFA20000000000000056 /* adapters/RevenueCatFamilyStorefrontClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7060AFA20000000000000055 /* adapters/RevenueCatFamilyStorefrontClient.swift */; };
+		7060AFA20000000000000061 /* books in Resources */ = {isa = PBXBuildFile; fileRef = 7060AFA20000000000000060 /* books */; };
+		7060AFA20000000000000063 /* adventure in Resources */ = {isa = PBXBuildFile; fileRef = 7060AFA20000000000000062 /* adventure */; };
+		7060AFA20000000000000065 /* crafted in Resources */ = {isa = PBXBuildFile; fileRef = 7060AFA20000000000000064 /* crafted */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+		5860BC7E30C927A6000C4941 /* Sona Live Pricing Verification.storekit */ = {isa = PBXFileReference; lastKnownFileType = text; name = "Sona Live Pricing Verification.storekit"; path = "tests/Sona Live Pricing Verification.storekit"; sourceTree = SOURCE_ROOT; };
+		F14E73AC15FE000000000018 /* Sona Annual Weekly.storekit */ = {isa = PBXFileReference; lastKnownFileType = text; name = "Sona Annual Weekly.storekit"; path = "tests/Sona Annual Weekly.storekit"; sourceTree = SOURCE_ROOT; };
+		7060AFA20000000000000007 /* SonaNativePreview.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; path = SonaNativePreview.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		7060AFA20000000000000014 /* Preview.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Preview.xcconfig; sourceTree = SOURCE_ROOT; };
+		7060AFA20000000000000066 /* Release.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Release.xcconfig; sourceTree = SOURCE_ROOT; };
+		7060AFA20000000000000053 /* adapters/RevenueCatFamilyPurchaseClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = adapters/RevenueCatFamilyPurchaseClient.swift; sourceTree = SOURCE_ROOT; };
+		7060AFA20000000000000055 /* adapters/RevenueCatFamilyStorefrontClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = adapters/RevenueCatFamilyStorefrontClient.swift; sourceTree = SOURCE_ROOT; };
+		7060AFA20000000000000060 /* books */ = {isa = PBXFileReference; lastKnownFileType = folder; path = books; sourceTree = SONA_ARTWORK_ROOT; };
+		7060AFA20000000000000062 /* adventure */ = {isa = PBXFileReference; lastKnownFileType = folder; path = adventure; sourceTree = SONA_ARTWORK_ROOT; };
+		7060AFA20000000000000064 /* crafted */ = {isa = PBXFileReference; lastKnownFileType = folder; path = crafted; sourceTree = SONA_ARTWORK_ROOT; };
+/* End PBXFileReference section */
+
+/* Begin PBXFileSystemSynchronizedRootGroup section */
+		7060AFA20000000000000004 /* SonaNativePreview */ = {isa = PBXFileSystemSynchronizedRootGroup; explicitFileTypes = {}; explicitFolders = (); path = SonaNativePreview; sourceTree = "<group>"; };
+/* End PBXFileSystemSynchronizedRootGroup section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		7060AFA2000000000000000A /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				7060AFA20000000000000017 /* SonaFamilyAccess in Frameworks */,
+				7060AFA20000000000000032 /* SonaFamilyMigration in Frameworks */,
+				7060AFA20000000000000035 /* SonaFamilyRules in Frameworks */,
+				7060AFA20000000000000038 /* SonaSpeechCore in Frameworks */,
+				7060AFA20000000000000041 /* SonaFamilyStorefront in Frameworks */,
+				7060AFA20000000000000044 /* SonaFamilyBackup in Frameworks */,
+				7060AFA20000000000000052 /* RevenueCat in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
 		};
-		7060AFA20000000000000002 = {
-			isa = XCConfigurationList;
-			buildConfigurations = (7060AFA20000000000000010, 7060AFA20000000000000011);
-			defaultConfigurationIsVisible = 0;
-			defaultConfigurationName = Release;
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		5860BB3830C92704000C4941 /* Recovered References */ = {
+			isa = PBXGroup;
+			children = (
+				7060AFA20000000000000014 /* Preview.xcconfig */,
+				7060AFA20000000000000066 /* Release.xcconfig */,
+			);
+			name = "Recovered References";
+			sourceTree = "<group>";
 		};
 		7060AFA20000000000000003 = {
 			isa = PBXGroup;
-			children = (7060AFA20000000000000004, 7060AFA20000000000000005, 7060AFA20000000000000060, 7060AFA20000000000000062, 7060AFA20000000000000064);
+			children = (
+				5860BC7E30C927A6000C4941 /* Sona Live Pricing Verification.storekit */,
+				F14E73AC15FE000000000018 /* Sona Annual Weekly.storekit */,
+				7060AFA20000000000000004 /* SonaNativePreview */,
+				7060AFA20000000000000005 /* Products */,
+				7060AFA20000000000000060 /* books */,
+				7060AFA20000000000000062 /* adventure */,
+				7060AFA20000000000000064 /* crafted */,
+				7060AFA20000000000000053 /* adapters/RevenueCatFamilyPurchaseClient.swift */,
+				7060AFA20000000000000055 /* adapters/RevenueCatFamilyStorefrontClient.swift */,
+				5860BB3830C92704000C4941 /* Recovered References */,
+			);
 			sourceTree = "<group>";
 		};
-		7060AFA20000000000000004 = {
-			isa = PBXFileSystemSynchronizedRootGroup;
-			path = SonaNativePreview;
-			sourceTree = "<group>";
-		};
-		7060AFA20000000000000005 = {
+		7060AFA20000000000000005 /* Products */ = {
 			isa = PBXGroup;
-			children = (7060AFA20000000000000007);
+			children = (
+				7060AFA20000000000000007 /* SonaNativePreview.app */,
+			);
 			name = Products;
 			sourceTree = "<group>";
 		};
-		7060AFA20000000000000006 = {
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		7060AFA20000000000000006 /* SonaNativePreview */ = {
 			isa = PBXNativeTarget;
-			buildConfigurationList = 7060AFA20000000000000008;
-			buildPhases = (7060AFA20000000000000009, 7060AFA2000000000000000A, 7060AFA2000000000000000B);
-			buildRules = ();
-			dependencies = ();
-			fileSystemSynchronizedGroups = (7060AFA20000000000000004);
+			buildConfigurationList = 7060AFA20000000000000008 /* Build configuration list for PBXNativeTarget "SonaNativePreview" */;
+			buildPhases = (
+				7060AFA20000000000000009 /* Sources */,
+				7060AFA2000000000000000A /* Frameworks */,
+				7060AFA2000000000000000B /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				7060AFA20000000000000004 /* SonaNativePreview */,
+			);
 			name = SonaNativePreview;
-			packageProductDependencies = (7060AFA20000000000000016, 7060AFA20000000000000031, 7060AFA20000000000000034, 7060AFA20000000000000037, 7060AFA20000000000000040, 7060AFA20000000000000043);
+			packageProductDependencies = (
+				7060AFA20000000000000016 /* SonaFamilyAccess */,
+				7060AFA20000000000000031 /* SonaFamilyMigration */,
+				7060AFA20000000000000034 /* SonaFamilyRules */,
+				7060AFA20000000000000037 /* SonaSpeechCore */,
+				7060AFA20000000000000040 /* SonaFamilyStorefront */,
+				7060AFA20000000000000043 /* SonaFamilyBackup */,
+				7060AFA20000000000000051 /* RevenueCat */,
+			);
 			productName = SonaNativePreview;
-			productReference = 7060AFA20000000000000007;
+			productReference = 7060AFA20000000000000007 /* SonaNativePreview.app */;
 			productType = "com.apple.product-type.application";
 		};
-		7060AFA20000000000000007 = {
-			isa = PBXFileReference;
-			explicitFileType = wrapper.application;
-			path = SonaNativePreview.app;
-			sourceTree = BUILT_PRODUCTS_DIR;
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		7060AFA20000000000000001 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				LastUpgradeCheck = 2720;
+			};
+			buildConfigurationList = 7060AFA20000000000000002 /* Build configuration list for PBXProject "SonaNativePreview" */;
+			compatibilityVersion = "Xcode 16.0";
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+			);
+			mainGroup = 7060AFA20000000000000003;
+			packageReferences = (
+				7060AFA20000000000000015 /* XCLocalSwiftPackageReference "modules/SonaFamilyAccess" */,
+				7060AFA20000000000000030 /* XCLocalSwiftPackageReference "modules/SonaFamilyMigration" */,
+				7060AFA20000000000000033 /* XCLocalSwiftPackageReference "modules/SonaFamilyRules" */,
+				7060AFA20000000000000036 /* XCLocalSwiftPackageReference "modules/SonaSpeechCore" */,
+				7060AFA20000000000000039 /* XCLocalSwiftPackageReference "modules/SonaFamilyStorefront" */,
+				7060AFA20000000000000042 /* XCLocalSwiftPackageReference "modules/SonaFamilyBackup" */,
+				7060AFA20000000000000050 /* XCLocalSwiftPackageReference "Vendor/RevenueCat" */,
+			);
+			productRefGroup = 7060AFA20000000000000005 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				7060AFA20000000000000006 /* SonaNativePreview */,
+			);
 		};
-		7060AFA20000000000000008 = {
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		7060AFA2000000000000000B /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				7060AFA20000000000000061 /* books in Resources */,
+				7060AFA20000000000000063 /* adventure in Resources */,
+				7060AFA20000000000000065 /* crafted in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		7060AFA20000000000000009 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				7060AFA20000000000000054 /* adapters/RevenueCatFamilyPurchaseClient.swift in Sources */,
+				7060AFA20000000000000056 /* adapters/RevenueCatFamilyStorefrontClient.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin XCBuildConfiguration section */
+		7060AFA20000000000000010 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CLANG_ENABLE_MODULES = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		7060AFA20000000000000011 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CLANG_ENABLE_MODULES = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 5.0;
+			};
+			name = Release;
+		};
+		7060AFA20000000000000012 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 7060AFA20000000000000014 /* Preview.xcconfig */;
+			buildSettings = {
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+                SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) DEBUG";
+			};
+			name = Debug;
+		};
+		7060AFA20000000000000013 /* Release */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 7060AFA20000000000000066 /* Release.xcconfig */;
+			buildSettings = {
+				SWIFT_COMPILATION_MODE = wholemodule;
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		7060AFA20000000000000002 /* Build configuration list for PBXProject "SonaNativePreview" */ = {
 			isa = XCConfigurationList;
-			buildConfigurations = (7060AFA20000000000000012, 7060AFA20000000000000013);
+			buildConfigurations = (
+				7060AFA20000000000000010 /* Debug */,
+				7060AFA20000000000000011 /* Release */,
+			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
-		7060AFA20000000000000009 = {
-			isa = PBXSourcesBuildPhase;
-			buildActionMask = 2147483647;
-			files = ();
-			runOnlyForDeploymentPostprocessing = 0;
+		7060AFA20000000000000008 /* Build configuration list for PBXNativeTarget "SonaNativePreview" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				7060AFA20000000000000012 /* Debug */,
+				7060AFA20000000000000013 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
 		};
-		7060AFA2000000000000000A = {
-			isa = PBXFrameworksBuildPhase;
-			buildActionMask = 2147483647;
-			files = (7060AFA20000000000000017, 7060AFA20000000000000032, 7060AFA20000000000000035, 7060AFA20000000000000038, 7060AFA20000000000000041, 7060AFA20000000000000044);
-			runOnlyForDeploymentPostprocessing = 0;
-		};
-		7060AFA2000000000000000B = {
-			isa = PBXResourcesBuildPhase;
-			buildActionMask = 2147483647;
-			files = (7060AFA20000000000000061, 7060AFA20000000000000063, 7060AFA20000000000000065);
-			runOnlyForDeploymentPostprocessing = 0;
-		};
-		7060AFA20000000000000010 = {
-			isa = XCBuildConfiguration;
-			buildSettings = {
-				CLANG_ENABLE_MODULES = YES;
-				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
-				SDKROOT = iphoneos;
-				SWIFT_VERSION = 5.0;
-			};
-			name = Debug;
-		};
-		7060AFA20000000000000011 = {
-			isa = XCBuildConfiguration;
-			buildSettings = {
-				CLANG_ENABLE_MODULES = YES;
-				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
-				SDKROOT = iphoneos;
-				SWIFT_VERSION = 5.0;
-			};
-			name = Release;
-		};
-		7060AFA20000000000000012 = {
-			isa = XCBuildConfiguration;
-			baseConfigurationReference = 7060AFA20000000000000014;
-			buildSettings = {SWIFT_OPTIMIZATION_LEVEL = "-Onone";};
-			name = Debug;
-		};
-		7060AFA20000000000000013 = {
-			isa = XCBuildConfiguration;
-			baseConfigurationReference = 7060AFA20000000000000014;
-			buildSettings = {SWIFT_COMPILATION_MODE = wholemodule;};
-			name = Release;
-		};
-		7060AFA20000000000000014 = {
-			isa = PBXFileReference;
-			lastKnownFileType = text.xcconfig;
-			path = Preview.xcconfig;
-			sourceTree = SOURCE_ROOT;
-		};
-		7060AFA20000000000000015 = {
+/* End XCConfigurationList section */
+
+/* Begin XCLocalSwiftPackageReference section */
+		7060AFA20000000000000015 /* XCLocalSwiftPackageReference "modules/SonaFamilyAccess" */ = {
 			isa = XCLocalSwiftPackageReference;
 			relativePath = modules/SonaFamilyAccess;
 		};
-		7060AFA20000000000000016 = {
-			isa = XCSwiftPackageProductDependency;
-			package = 7060AFA20000000000000015;
-			productName = SonaFamilyAccess;
-		};
-		7060AFA20000000000000017 = {
-			isa = PBXBuildFile;
-			productRef = 7060AFA20000000000000016;
-		};
-		7060AFA20000000000000030 = {
+		7060AFA20000000000000030 /* XCLocalSwiftPackageReference "modules/SonaFamilyMigration" */ = {
 			isa = XCLocalSwiftPackageReference;
 			relativePath = modules/SonaFamilyMigration;
 		};
-		7060AFA20000000000000031 = {
-			isa = XCSwiftPackageProductDependency;
-			package = 7060AFA20000000000000030;
-			productName = SonaFamilyMigration;
-		};
-		7060AFA20000000000000032 = {
-			isa = PBXBuildFile;
-			productRef = 7060AFA20000000000000031;
-		};
-		7060AFA20000000000000033 = {
+		7060AFA20000000000000033 /* XCLocalSwiftPackageReference "modules/SonaFamilyRules" */ = {
 			isa = XCLocalSwiftPackageReference;
 			relativePath = modules/SonaFamilyRules;
 		};
-		7060AFA20000000000000034 = {
-			isa = XCSwiftPackageProductDependency;
-			package = 7060AFA20000000000000033;
-			productName = SonaFamilyRules;
-		};
-		7060AFA20000000000000035 = {
-			isa = PBXBuildFile;
-			productRef = 7060AFA20000000000000034;
-		};
-		7060AFA20000000000000036 = {
+		7060AFA20000000000000036 /* XCLocalSwiftPackageReference "modules/SonaSpeechCore" */ = {
 			isa = XCLocalSwiftPackageReference;
 			relativePath = modules/SonaSpeechCore;
 		};
-		7060AFA20000000000000037 = {
-			isa = XCSwiftPackageProductDependency;
-			package = 7060AFA20000000000000036;
-			productName = SonaSpeechCore;
-		};
-		7060AFA20000000000000038 = {
-			isa = PBXBuildFile;
-			productRef = 7060AFA20000000000000037;
-		};
-		7060AFA20000000000000039 = {
+		7060AFA20000000000000039 /* XCLocalSwiftPackageReference "modules/SonaFamilyStorefront" */ = {
 			isa = XCLocalSwiftPackageReference;
 			relativePath = modules/SonaFamilyStorefront;
 		};
-		7060AFA20000000000000040 = {
-			isa = XCSwiftPackageProductDependency;
-			package = 7060AFA20000000000000039;
-			productName = SonaFamilyStorefront;
-		};
-		7060AFA20000000000000041 = {
-			isa = PBXBuildFile;
-			productRef = 7060AFA20000000000000040;
-		};
-		7060AFA20000000000000042 = {
+		7060AFA20000000000000042 /* XCLocalSwiftPackageReference "modules/SonaFamilyBackup" */ = {
 			isa = XCLocalSwiftPackageReference;
 			relativePath = modules/SonaFamilyBackup;
 		};
-		7060AFA20000000000000043 = {
+		7060AFA20000000000000050 /* XCLocalSwiftPackageReference "Vendor/RevenueCat" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = Vendor/RevenueCat;
+		};
+/* End XCLocalSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		7060AFA20000000000000016 /* SonaFamilyAccess */ = {
 			isa = XCSwiftPackageProductDependency;
-			package = 7060AFA20000000000000042;
+			package = 7060AFA20000000000000015 /* XCLocalSwiftPackageReference "modules/SonaFamilyAccess" */;
+			productName = SonaFamilyAccess;
+		};
+		7060AFA20000000000000031 /* SonaFamilyMigration */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 7060AFA20000000000000030 /* XCLocalSwiftPackageReference "modules/SonaFamilyMigration" */;
+			productName = SonaFamilyMigration;
+		};
+		7060AFA20000000000000034 /* SonaFamilyRules */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 7060AFA20000000000000033 /* XCLocalSwiftPackageReference "modules/SonaFamilyRules" */;
+			productName = SonaFamilyRules;
+		};
+		7060AFA20000000000000037 /* SonaSpeechCore */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 7060AFA20000000000000036 /* XCLocalSwiftPackageReference "modules/SonaSpeechCore" */;
+			productName = SonaSpeechCore;
+		};
+		7060AFA20000000000000040 /* SonaFamilyStorefront */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 7060AFA20000000000000039 /* XCLocalSwiftPackageReference "modules/SonaFamilyStorefront" */;
+			productName = SonaFamilyStorefront;
+		};
+		7060AFA20000000000000043 /* SonaFamilyBackup */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 7060AFA20000000000000042 /* XCLocalSwiftPackageReference "modules/SonaFamilyBackup" */;
 			productName = SonaFamilyBackup;
 		};
-		7060AFA20000000000000044 = {
-			isa = PBXBuildFile;
-			productRef = 7060AFA20000000000000043;
+		7060AFA20000000000000051 /* RevenueCat */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 7060AFA20000000000000050 /* XCLocalSwiftPackageReference "Vendor/RevenueCat" */;
+			productName = RevenueCat;
 		};
-		7060AFA20000000000000060 = {
-			isa = PBXFileReference;
-			lastKnownFileType = folder;
-			path = books;
-			sourceTree = SONA_ARTWORK_ROOT;
-		};
-		7060AFA20000000000000061 = {
-			isa = PBXBuildFile;
-			fileRef = 7060AFA20000000000000060;
-		};
-		7060AFA20000000000000062 = {
-			isa = PBXFileReference;
-			lastKnownFileType = folder;
-			path = adventure;
-			sourceTree = SONA_ARTWORK_ROOT;
-		};
-		7060AFA20000000000000063 = {
-			isa = PBXBuildFile;
-			fileRef = 7060AFA20000000000000062;
-		};
-		7060AFA20000000000000064 = {
-			isa = PBXFileReference;
-			lastKnownFileType = folder;
-			path = crafted;
-			sourceTree = SONA_ARTWORK_ROOT;
-		};
-		7060AFA20000000000000065 = {
-			isa = PBXBuildFile;
-			fileRef = 7060AFA20000000000000064;
-		};
+/* End XCSwiftPackageProductDependency section */
 	};
-	rootObject = 7060AFA20000000000000001;
+	rootObject = 7060AFA20000000000000001 /* Project object */;
 }

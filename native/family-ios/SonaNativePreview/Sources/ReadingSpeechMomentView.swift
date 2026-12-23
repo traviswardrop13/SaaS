@@ -17,19 +17,25 @@ import SonaSpeechCore
          onMicrophoneAllowed: @escaping @MainActor () -> Void = {},
          onSkip: (@MainActor () -> Void)? = nil,
          acousticCarry: ReadingSpeechAcousticCarry? = nil,
+         voice: GameSpeechNarration? = nil,
          emphasizedWord: AttributedString? = nil) {
         _model = StateObject(wrappedValue: ReadingSpeechMomentController(plan: plan,
             isCurrent: isCurrent, creditPlayRep: creditPlayRep, onAdvance: onAdvance,
-            onReadOnly: onReadOnly, onMicrophoneAllowed: onMicrophoneAllowed, acousticCarry: acousticCarry))
+            onReadOnly: onReadOnly, onMicrophoneAllowed: onMicrophoneAllowed, acousticCarry: acousticCarry, voice: voice))
         self.onExit = onExit; self.onSkip = onSkip; self.emphasizedWord = emphasizedWord
     }
     var body: some View {
         VStack(spacing: 12) {
-            if let plan = model.plan {
-                (Text("Can you say ") + Text(emphasizedWord ?? AttributedString(plan.word)) + Text("?"))
+            if let plan = model.plan, model.phase != .unavailable {
+                let word = Text(emphasizedWord ?? AttributedString(plan.word))
+                let book = plan.kind == .book
+                let remaining = plan.sayTimes - model.sayings
+                let prefix = book ? (remaining > 0 ? "Say " : "") : "Can you say "
+                let suffix = book ? (remaining == 2 ? " 2 times." : remaining == 1 ? " one more time." : "") : "?"
+                (Text(prefix) + word + Text(suffix))
                     .font(.system(.title3, design: .rounded).weight(.bold))
                     .multilineTextAlignment(.center)
-                    .accessibilityLabel("Can you say \(plan.word)?")
+                    .accessibilityLabel(prefix + plan.word + suffix)
                     .accessibilityIdentifier("reading-speech-word")
                 if plan.sayTimes > 1 {
                     HStack(spacing: 9) {
@@ -47,9 +53,9 @@ import SonaSpeechCore
                 .multilineTextAlignment(.center).accessibilityIdentifier("reading-speech-status")
             controls
             HStack(spacing: 20) {
-                if let onSkip {
+                if let onSkip, model.phase != .unavailable {
                     Button { Task { await model.close(); onSkip() } } label: {
-                        Text("Grown-ups: Skip").frame(minHeight: 44).contentShape(Rectangle())
+                        Text("Skip this word").frame(minHeight: 44).contentShape(Rectangle())
                     }.accessibilityIdentifier("reading-speech-skip")
                 }
                 Button { Task { await model.close(); onExit() } } label: {
@@ -71,8 +77,6 @@ import SonaSpeechCore
     @ViewBuilder private var controls: some View {
         switch model.phase {
         case .primer:
-            Text("Grown-ups: audio is never uploaded or saved.")
-                .font(.footnote).multilineTextAlignment(.center)
             HStack {
                 Button { model.decline() } label: {
                     Text("Not now").frame(maxWidth: .infinity, minHeight: 48).contentShape(Rectangle())
@@ -88,7 +92,11 @@ import SonaSpeechCore
         case .listening, .gap, .opening, .speaking:
             hearIt
         case .unavailable:
-            Button("Keep reading") { Task { await model.close(); onExit() } }.frame(minHeight: 44)
+            if model.plan?.isSupported == true {
+                Text(NativeWordCheckHelp.grownUps).font(.footnote).multilineTextAlignment(.center)
+            }
+            primary("Keep reading", symbol: "book.fill") { model.keepReading() }
+                .accessibilityIdentifier("reading-speech-keep-reading")
         default:
             EmptyView()
         }
@@ -101,8 +109,7 @@ import SonaSpeechCore
         Button(action: perform) {
             Label(title, systemImage: symbol).font(.system(.body, design: .rounded).weight(.bold))
                 .frame(maxWidth: .infinity, minHeight: 48)
-                .foregroundStyle(.white)
-                .background(Color(red: 0.067, green: 0.498, blue: 0.518), in: RoundedRectangle(cornerRadius: 16))
+                .modifier(EchoAction())
         }.buttonStyle(.plain)
     }
 }

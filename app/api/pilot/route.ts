@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { rateLimit } from "@/lib/rateLimit";
 import { readTicket, rosterKey, ticketOwnsChild } from "@/lib/slpAuth";
-import { isGone, fitRosterRecord, codeDeleted } from "@/lib/roster";
+import { isGone, fitRosterRecord, codeDeleted, rosterCommand } from "@/lib/roster";
 
 /**
  * Pilot outcome capture — receives a child's CONSENTED practice progress and
@@ -22,25 +22,6 @@ import { isGone, fitRosterRecord, codeDeleted } from "@/lib/roster";
  *     thousand children even with a valid ticket
  */
 export const runtime = "nodejs";
-
-// Tiny KV over REST (Vercel KV / Upstash) — no SDK. undefined if not configured.
-async function kvCmd(cmd: (string | number)[]): Promise<unknown> {
-  const url = process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL;
-  const tok = process.env.KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN;
-  if (!url || !tok) return undefined;
-  try {
-    const r = await fetch(url, {
-      method: "POST",
-      headers: { Authorization: `Bearer ${tok}`, "Content-Type": "application/json" },
-      body: JSON.stringify(cmd),
-    });
-    if (!r.ok) return undefined;
-    const j = (await r.json()) as { result?: unknown };
-    return j.result;
-  } catch {
-    return undefined;
-  }
-}
 
 const ROSTER_CAP = 200; // a real caseload is well under this; a forger is not
 const CONSENT_VER = "join-2026-09"; // the consent wording on join.html when this row was written
@@ -87,60 +68,58 @@ export async function POST(req: NextRequest) {
     // Older unbound ones bind to the first child they claim (see
     // ticketOwnsChild) so existing families keep syncing without a break,
     // while a stolen ticket stays confined to one row.
-    if (childId) {
-      const owns = t.cid ? t.cid === childId : await ticketOwnsChild(ticket, childId);
-      if (!owns) {
-        return NextResponse.json({ ok: false, error: "not your child" }, { status: 403 });
-      }
+    if (!childId) return NextResponse.json({ ok: false, error: "Missing child." }, { status: 400 });
+    const owns = t.cid ? t.cid === childId : await ticketOwnsChild(ticket, childId);
+    if (!owns) {
+      return NextResponse.json({ ok: false, error: "not your child" }, { status: 403 });
     }
 
     const key = rosterKey(code);           // canonical — never build this by hand
-    if (code && childId) {
-      // A child taken off the caseload — by the clinician, or by the family's
-      // own "stop sharing" — stays off. The device still holds a valid ticket
-      // and syncs after every practice, so without this the deleted row would
-      // be back within the hour. Answered with a plain ok and NO write: the
-      // device ignores failures either way, and a 2xx keeps its logs quiet.
-      // The mark is lifted only by a fresh invite being claimed.
-      if (await isGone(code, childId)) {
-        return NextResponse.json({ ok: true, captured });
-      }
-      // A clinician who deleted their account (lib/slpDelete, 16 Nov 2026):
-      // their code is closed for good, and nothing is written for it again.
-      if (await codeDeleted(code)) {
-        return NextResponse.json({ ok: true, captured });
-      }
-      // Cap the roster. An UPDATE to a child already on it is always allowed —
-      // the cap must never freeze a real family's progress — but a NEW child
-      // beyond the cap is refused.
-      const known = await kvCmd(["HEXISTS", key, childId]);
-      if (known !== 1) {
-        const size = await kvCmd(["HLEN", key]);
-        if (typeof size === "number" && size >= ROSTER_CAP) {
-          return NextResponse.json({ ok: false, error: "roster is full" }, { status: 429 });
-        }
-      }
-      // consentAt is what the device recorded when the grown-up tapped Yes;
-      // consentVer names the wording they saw (join.html, Sep 2026), so a
-      // later change to that copy can tell who agreed to what.
-      const rec = fitRosterRecord({
-        childId,
-        child: b.child || "",
-        age: b.age || "",
-        focus: b.focus || "",
-        goal: b.goal || "",
-        outcomes: b.outcomes || {},
-        sessions: b.sessions || 0,
-        streak: b.streak || 0,
-        consentAt: typeof b.consentAt === "string" ? b.consentAt.slice(0, 40) : "",
-        consentVer: CONSENT_VER,
-        at: b.at || new Date().toISOString(),
-      });
-      await kvCmd(["HSET", key, childId, rec]);
-      await kvCmd(["EXPIRE", key, 60 * 60 * 24 * 150]); // ~5 months
+    // A child taken off the caseload — by the clinician, or by the family's
+    // own "stop sharing" — stays off. The device still holds a valid ticket
+    // and syncs after every practice, so without this the deleted row would
+    // be back within the hour. Answered with a plain ok and NO write: the
+    // device ignores failures either way, and a 2xx keeps its logs quiet.
+    // The mark is lifted only by a fresh invite being claimed.
+    if (await isGone(code, childId, rosterCommand)) {
+      return NextResponse.json({ ok: true, captured });
     }
+    // A clinician who deleted their account (lib/slpDelete, 16 Nov 2026):
+    // their code is closed for good, and nothing is written for it again.
+    if (await codeDeleted(code, rosterCommand)) {
+      return NextResponse.json({ ok: true, captured });
+    }
+    // Cap the roster. An UPDATE to a child already on it is always allowed —
+    // the cap must never freeze a real family's progress — but a NEW child
+    // beyond the cap is refused.
+    const known = await rosterCommand(["HEXISTS", key, childId]);
+    if (known !== 1) {
+      const size = await rosterCommand(["HLEN", key]);
+      if (typeof size === "number" && size >= ROSTER_CAP) {
+        return NextResponse.json({ ok: false, error: "roster is full" }, { status: 429 });
+      }
+    }
+    // consentAt is what the device recorded when the grown-up tapped Yes;
+    // consentVer names the wording they saw (join.html, Sep 2026), so a
+    // later change to that copy can tell who agreed to what.
+    const rec = fitRosterRecord({
+      childId,
+      child: b.child || "",
+      age: b.age || "",
+      focus: b.focus || "",
+      goal: b.goal || "",
+      outcomes: b.outcomes || {},
+      sessions: b.sessions || 0,
+      streak: b.streak || 0,
+      consentAt: typeof b.consentAt === "string" ? b.consentAt.slice(0, 40) : "",
+      consentVer: CONSENT_VER,
+      at: b.at || new Date().toISOString(),
+    });
+    const saved = await rosterCommand(["HSET", key, childId, rec]);
+    const expiry = await rosterCommand(["EXPIRE", key, 60 * 60 * 24 * 150]);
+    if ((saved !== 0 && saved !== 1) || expiry !== 1) throw new Error("Roster save unconfirmed");
   } catch {
-    // roster is best-effort
+    return NextResponse.json({ ok: false, error: "Progress could not be saved yet." }, { status: 503 });
   }
 
   return NextResponse.json({ ok: true, captured });

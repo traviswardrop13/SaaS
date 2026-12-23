@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { kvCmd } from "@/lib/slpAuth";
 
 /**
@@ -42,6 +43,7 @@ export type Homework = {
   title: string;
   note: string;              // to the parent, not a clinical note
   sounds: string[];
+  interests?: string[];      // selected game themes, never free text
   pos: string;
   repsPerDay: number;
   words: string[] | null;    // null = use the app's own bank for those sounds
@@ -72,6 +74,23 @@ export function isoDay(d = new Date()): string {
 function clampInt(v: unknown, lo: number, hi: number, dflt: number): number {
   const n = parseInt(String(v), 10);
   return Number.isFinite(n) ? Math.max(lo, Math.min(hi, n)) : dflt;
+}
+
+const GAME_INTERESTS = ["sports", "music", "dinosaurs", "animals", "space", "building", "food"];
+
+// A plan may personalize games or a daily goal while the family keeps its
+// sounds. Older clients did not distinguish a suggested goal from a selection.
+export function planSettings(b: Record<string, unknown>, sounds: string[]) {
+  const selected = Array.isArray(b.interests) ? b.interests : [];
+  const interests = GAME_INTERESTS.filter(interest => selected.includes(interest));
+  const useFamilySounds = !sounds.length && b.useFamilySounds === true;
+  const repsPerDay = useFamilySounds && !(Number(b.repsPerDay) > 0)
+    ? 0 : clampInt(b.repsPerDay, 5, 200, 20);
+  return {
+    ...(interests.length ? { interests } : {}),
+    ...(useFamilySounds ? { useFamilySounds: true } : {}),
+    repsPerDay,
+  };
 }
 
 function cleanDay(v: unknown, fallback: string): string {
@@ -114,22 +133,24 @@ export function normalizeHomework(input: unknown, opts: { by: string; childAge?:
   if (daysBetween(start, due) < 0) due = start;
   if (daysBetween(start, due) > HW_MAX_DAYS) {
     const [y, m, d] = start.split("-").map(Number);
-    due = isoDay(new Date(Date.UTC(y, m - 1, d + HW_MAX_DAYS)));
+    due = new Date(Date.UTC(y, m - 1, d + HW_MAX_DAYS)).toISOString().slice(0, 10);
   }
 
   const age = clampInt(opts.childAge, 0, 18, 0);
   const aboveNorm = age ? sounds.filter((s) => SOUND_NORM[s] > age) : [];
 
+  const settings = planSettings(b, sounds);
   const pos = POSITIONS.indexOf(String(b.pos || "")) >= 0 ? String(b.pos) : "mix";
 
   return {
-    id: String(b.id || "").replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 32) || "hw" + Date.now().toString(36),
+    id: "hw" + randomUUID().replace(/-/g, "").slice(0, 30),
     title: String(b.title || "").slice(0, TITLE_MAX).trim() || "Practice at home",
     note: String(b.note || "").slice(0, NOTE_MAX).trim(),
-    sounds: sounds.length ? sounds : ["R"],
-    pos,
-    repsPerDay: clampInt(b.repsPerDay, 5, 200, 20),
-    words: words.length ? words : null,
+    sounds,
+    ...(settings.interests ? { interests: settings.interests } : {}),
+    pos: settings.useFamilySounds ? "" : pos,
+    repsPerDay: settings.repsPerDay,
+    words: words.length && !settings.useFamilySounds ? words : null,
     start,
     due,
     by: String(opts.by || "").slice(0, 60),
@@ -152,35 +173,72 @@ export function isActive(hw: Homework | null, day = isoDay()): boolean {
  * and they did not. Deliberately coarse: this is a practice summary, never a
  * score, and it is never shown to the child.
  */
-export function hwStatus(rec: HomeworkRecord, day = isoDay()): "none" | "active" | "completed" | "missed" {
+export function hwStatus(rec: HomeworkRecord, day = isoDay()): "none" | "active" | "completed" | "missed" | "ended" | "scheduled" {
   const hw = rec.hw;
   if (!hw) return "none";
+  if (day < hw.start) return "scheduled";
+  if (isActive(hw, day)) return "active";
+  if (!hw.repsPerDay) return "ended";
   const days = (rec.progress && rec.progress.id === hw.id ? rec.progress.days : null) || {};
   const span = Math.max(1, daysBetween(hw.start, hw.due) + 1);
   let hit = 0;
-  for (const k of Object.keys(days)) if (days[k] >= hw.repsPerDay) hit++;
-  if (isActive(hw, day)) return "active";
+  for (const k of Object.keys(days)) if (k >= hw.start && k <= hw.due && days[k] >= hw.repsPerDay) hit++;
   return hit >= Math.ceil(span / 2) ? "completed" : "missed";
 }
 
+export async function readHomeworkRow(code: string, childId: string) {
+  const raw = await kvCmd(["HGET", hwKey(code), childId]);
+  if (raw === null) return { raw: null, record: { hw: null, progress: null } as HomeworkRecord };
+  if (typeof raw !== "string") throw new Error("Assignment unavailable");
+  const record = JSON.parse(raw) as HomeworkRecord;
+  return { raw, record };
+}
+
 export async function readHomework(code: string, childId: string): Promise<HomeworkRecord> {
-  const raw = await kvCmd(["HGET", hwKey(code), String(childId)]);
-  if (!raw) return { hw: null, progress: null };
-  try {
-    const j = JSON.parse(String(raw)) as HomeworkRecord;
-    return { hw: j.hw || null, progress: j.progress || null };
-  } catch {
-    return { hw: null, progress: null };
+  return (await readHomeworkRow(code, childId)).record;
+}
+
+const HW_TTL = 60 * 60 * 24 * 150;
+
+// Compare the exact stored version. A phone catching up cannot overwrite a
+// replacement assignment, restore a removed one, or erase a newer rep total.
+const UPDATE_REPORT = `-- homework:report
+if redis.call('HGET', KEYS[1], ARGV[1]) ~= ARGV[2] then return 0 end
+redis.call('HSET', KEYS[1], ARGV[1], ARGV[3])
+redis.call('EXPIRE', KEYS[1], ARGV[4])
+return 1`;
+
+export async function writeHomework(code: string, childId: string, rec: HomeworkRecord, expected?: string | null): Promise<boolean> {
+  const key = hwKey(code);
+  const next = JSON.stringify(rec);
+  if (expected === null) {
+    const saved = await kvCmd(["HSETNX", key, childId, next]);
+    if (saved === 0) return false;
+    if (saved !== 1 || await kvCmd(["EXPIRE", key, HW_TTL]) !== 1) throw new Error("Assignment could not be saved");
+    return true;
   }
+  if (expected !== undefined) {
+    const updated = await kvCmd(["EVAL", UPDATE_REPORT, 1, key, childId, expected, next, HW_TTL]);
+    if (updated === 0) return false;
+    if (updated !== 1) throw new Error("Assignment report unavailable");
+    return true;
+  }
+  const saved = await kvCmd(["HSET", key, childId, next]);
+  if ((saved !== 0 && saved !== 1) || (await kvCmd(["EXPIRE", key, HW_TTL])) !== 1) {
+    throw new Error("Assignment could not be saved");
+  }
+  return true;
 }
 
-export async function writeHomework(code: string, childId: string, rec: HomeworkRecord): Promise<void> {
-  await kvCmd(["HSET", hwKey(code), String(childId), JSON.stringify(rec)]);
-  await kvCmd(["EXPIRE", hwKey(code), 60 * 60 * 24 * 150]); // ~5 months, same as the roster
+export function familyDay(value: unknown, today = isoDay()): string {
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return today;
+  const date = new Date(value + "T00:00:00Z");
+  if (!Number.isFinite(date.getTime()) || date.toISOString().slice(0, 10) !== value) return today;
+  return Math.abs(daysBetween(today, value)) <= 1 ? value : today;
 }
 
-export async function readAllHomework(code: string): Promise<Record<string, HomeworkRecord>> {
-  const flat = await kvCmd(["HGETALL", hwKey(code)]);
+export async function readAllHomework(code: string, command = kvCmd): Promise<Record<string, HomeworkRecord>> {
+  const flat = await command(["HGETALL", hwKey(code)]);
   const out: Record<string, HomeworkRecord> = {};
   if (Array.isArray(flat)) {
     for (let i = 0; i < flat.length; i += 2) {

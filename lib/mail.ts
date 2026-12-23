@@ -56,6 +56,11 @@ export type MailOpts = {
   /** Resend only: try a 429 once more after this many ms (nurture's 1.1 s). GHL always tries a 429 once more. */
   retry429Ms?: number;
   sleep?: (ms: number) => Promise<void>;
+  /**
+   * "resend" skips GoHighLevel and sends with Resend. A parent's address
+   * from a Stripe payment must not be upserted as a CRM contact.
+   */
+  channel?: "resend";
 };
 
 const DEFAULT_FROM = "Sona <login@speaksona.com>";
@@ -189,9 +194,13 @@ export async function sendMail(msg: Mail, opts: MailOpts = {}): Promise<MailResu
   const ms = opts.timeoutMs || 8000;
   const sleep = opts.sleep || wait;
   try {
+    const key = (process.env.RESEND_API_KEY || "").trim();
+    if (opts.channel === "resend") {
+      if (!key) return { ok: false, status: 0, detail: "not configured", via: "none" };
+      return await viaResend(msg, key, f, opts, ms, sleep);
+    }
     const c = ghlCreds();
     if (c) return await viaGhl(msg, c, f, ms, sleep);
-    const key = (process.env.RESEND_API_KEY || "").trim();
     if (key) return await viaResend(msg, key, f, opts, ms, sleep);
     return { ok: false, status: 0, detail: "not configured", via: "none" };
   } catch (e) {

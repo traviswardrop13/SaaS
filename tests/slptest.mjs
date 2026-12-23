@@ -99,6 +99,7 @@ const TEAM_OWNER = { ok: true, role: "owner", active: true, seats: 25, used: 3, 
 ] };
 let TEAM = { ok: true, role: null };
 let CHECKOUT = null, NEW_ACCT = false;
+let missingFamilyKey = false, familyKeyResponse = 200;
 const acct = { ok: true, email: "rachel@example.com", code: "rachel-k4", familyKey: "ABCD2345", name: "Rachel K", clinic: "Bright Steps", onboarded: true };
 const srv = createServer((req, res) => {
   const u = new URL(req.url, "http://x");
@@ -107,8 +108,14 @@ const srv = createServer((req, res) => {
   req.on("end", () => {
     let b = {}; try { b = body ? JSON.parse(body) : {}; } catch (e) {}
     if (u.pathname.startsWith("/api/")) log.push({ m: req.method, p: u.pathname + u.search, b });
-    if (u.pathname === "/api/slp/auth/me") return json(NEW_ACCT ? { ...acct, code: "", familyKey: "", name: "", clinic: "", onboarded: false } : acct);
-    if (u.pathname === "/api/slp/account") return json(req.method === "POST" && b.rotateKey ? { ...acct, familyKey: "ROTATED99" } : acct);
+    if (u.pathname === "/api/slp/auth/me") return json(NEW_ACCT ? { ...acct, code: "", familyKey: "", name: "", clinic: "", onboarded: false } : missingFamilyKey ? { ...acct, familyKey: "" } : acct);
+    if (u.pathname === "/api/slp/account") {
+      if (req.method === "POST" && b.ensureFamilyKey) {
+        if (familyKeyResponse !== 200) return json({ ok: false }, familyKeyResponse);
+        missingFamilyKey = false;
+      }
+      return json(req.method === "POST" && b.rotateKey ? { ...acct, familyKey: "ROTATED99" } : acct);
+    }
     if (u.pathname === "/api/slp" && req.method === "GET") return LOCKED ? json({ ok: false, needPlan: true, error: "Your dashboard comes with Sona Pro." }, 402) : json({ ok: true, configured: true, kids: DATA.kids, invites: DATA.invites });
     if (u.pathname === "/api/slp/homework") return json({ ok: true, hw: b.hw || null });
     if (u.pathname === "/api/slp/child" && req.method === "DELETE") { DATA.kids = DATA.kids.filter((k) => k.childId !== b.childId); return json({ ok: true, removed: b.childId }); }
@@ -128,7 +135,7 @@ const srv = createServer((req, res) => {
     // ADD A FAMILY (SLPCLEAN1): the route's own shape, an invite with its login
     if (u.pathname === "/api/slp/family" && req.method === "POST") {
       const inv = { token: "FAMTOKEN2345", label: b.label || "New family", age: b.age || "", sounds: b.sounds || [], pos: "mix", repsPerDay: 20, note: "", createdAt: new Date().toISOString(), expiresAt: day(-30), login: { user: "otter4827", own: false } }; DATA.invites.push(inv);
-      const mail = /bounce/.test(b.parentEmail || "") ? { emailed: false, emailError: "That's 30 emails today, the daily limit." } : { emailed: true };
+      const mail = !b.parentEmail ? { emailed: false } : /bounce/.test(b.parentEmail || "") ? { emailed: false, emailError: "That's 30 emails today, the daily limit." } : { emailed: true };
       return json({ ok: true, invite: inv, link: "http://localhost:" + PORT + "/join.html?slp=RACHEL-K4&k=ABCD2345&inv=FAMTOKEN2345", user: "otter4827", password: "k7mpqx2a", ...mail });
     }
     if (u.pathname === "/api/slp/team" && req.method === "GET") return json(TEAM);
@@ -226,6 +233,39 @@ async function open(hash) {
   ok("a per-child link is the same door plus &inv=", /\/join\.html\?slp=RACHEL-K4&k=ABCD2345&inv=TOK$/.test(inv), inv);
   ok("no generated link points at pilot.html", !/pilot\.html/.test(link + inv + snip));
   await ctx.close();
+}
+
+// An older clinician account may have a code and never have received a key.
+{
+  missingFamilyKey = true;
+  familyKeyResponse = 503;
+  log.length = 0;
+  const { ctx, pg, errs } = await open("#invite");
+  await Promise.all([
+    pg.waitForResponse((res) => res.url().endsWith("/api/slp/account") && res.request().method() === "POST", { timeout: 2500 }).catch(() => {}),
+    pg.locator("#generalInvite summary").click(),
+  ]);
+  await pg.locator("#familyLinkRetry").waitFor({ timeout: 2500 }).catch(() => {});
+  const request = () => log.filter((entry) => entry.m === "POST" && entry.p === "/api/slp/account");
+  ok("an incomplete account requests a missing key without rotating it", request().length === 1 &&
+    JSON.stringify(request()[0].b) === '{"ensureFamilyKey":true}');
+  ok("a failed key request exposes no incomplete family link or message",
+    (await pg.locator("#famLink").inputValue()) === "" && (await pg.locator("#snip").inputValue()) === "" &&
+    await pg.locator("#copyLink").isDisabled() && await pg.locator("#copySnip").isDisabled());
+  if (await pg.locator("#familyLinkRetry").isVisible()) {
+    familyKeyResponse = 200;
+    await pg.locator("#familyLinkRetry").click();
+    await pg.locator("#copyLink:enabled").waitFor({ timeout: 2500 }).catch(() => {});
+    await pg.locator("#copyLink").click({ timeout: 2500 }).catch(() => {});
+    await pg.locator("#copySnip").click({ timeout: 2500 }).catch(() => {});
+  }
+  const copied = await pg.evaluate(() => window.__copied);
+  ok("retry lets a clinician copy the complete link and the message containing it",
+    request().length === 2 && /\/join\.html\?slp=RACHEL-K4&k=ABCD2345$/.test(copied[0] || "") &&
+    (copied[1] || "").includes(copied[0]) && errs.length === 0);
+  await ctx.close();
+  missingFamilyKey = false;
+  familyKeyResponse = 200;
 }
 
 // ── 4. the caseload: oldest-practiced first, and the small-n rule ──
@@ -478,6 +518,12 @@ async function open(hash) {
     LOCKED = o.locked; PLAN = o.plan; CHECKOUT = o.checkout; NEW_ACCT = o.fresh; DATA = fixture(); log.length = 0;
     const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
     const pg = await ctx.newPage(); const errs = []; pg.on("pageerror", (e) => errs.push(String(e)));
+    // A fast checkout can beat the initial page load on a slow connection.
+    // Keep a real image pending so Back must still have a dashboard entry.
+    if (o.slowLogo) await pg.route("**/assets/brand/echo-logo.webp", async route => {
+      await new Promise(resolve => setTimeout(resolve, 450));
+      await route.continue();
+    }, { times: 1 });
     // the plans page's pick (sona.slp.wantplan), left before the sign-in:
     // {plan, at} as /plans writes it (wantAge ms ago), or wantRaw as is
     if (o.want || o.wantRaw) await pg.addInitScript(([w, age, raw]) => { if (!sessionStorage.getItem("__w")) { localStorage.setItem("sona.slp.wantplan", raw != null ? raw : JSON.stringify({ plan: w, at: Date.now() - age })); sessionStorage.setItem("__w", "1"); } }, [o.want || "", o.wantAge || 60000, o.wantRaw == null ? null : o.wantRaw]);
@@ -517,10 +563,11 @@ async function open(hash) {
   // /plans's pick: Sona Clinic only while the server offers it (hidden since
   // 18 Nov 2026, lib/caseload CLINIC_ON), else Sona Pro.
   {
-    const { ctx, pg, errs, posts } = await go({ locked: true, plan: { ...PLAN_LOCKED, clinic: { on: false, offer: false, role: null, active: false, status: "none" } }, checkout: STRIPE, fresh: true, want: "clinic" });
+    const { ctx, pg, errs, posts } = await go({ locked: true, plan: { ...PLAN_LOCKED, clinic: { on: false, offer: false, role: null, active: false, status: "none" } }, checkout: STRIPE, fresh: true, want: "clinic", slowLogo: true });
     ok("a pick of Sona Clinic while the server doesn't offer it opens Sona Pro's trial instead, and the pick is forgotten",
       posts.length === 1 && JSON.stringify(posts[0].b) === JSON.stringify({ plan: "pro" }) && onStripe(pg) && errs.length === 0, JSON.stringify({ url: pg.url(), posts, errs }));
     await pg.goBack(); await pg.waitForTimeout(900);
+    ok("Back after a slow dashboard load returns to the signed-in clinician page", pg.url() === U("#locked"), pg.url());
     ok("…and Back from Stripe opens no second checkout", log.filter((l) => l.m === "POST" && l.p === "/api/slp/plan").length === 1 && (await pg.evaluate(() => localStorage.getItem("sona.slp.wantplan"))) === null);
     await ctx.close();
   }
@@ -791,11 +838,10 @@ async function open(hash) {
   const form = await famText(pg);
   ok("it opens a panel: the parent's email, initials or a nickname (not a name), age, sounds, and one button",
     await pg.evaluate(() => document.getElementById("famDialog").open) && /Parent's email/.test(form) && /initials or a nickname/i.test(form) && /not their name/.test(form) &&
-    /Age/.test(form) && /Target sound/.test(form) && (await pg.locator("#famGo").innerText()).trim() === "Create login and email it" && await pg.evaluate(() => document.activeElement && document.activeElement.id === "famEmail"), form.slice(0, 300));
+    /Age/.test(form) && /Target sound/.test(form) && (await pg.locator("#famGo").innerText()).trim() === "Create login" && await pg.evaluate(() => document.activeElement && document.activeElement.id === "famEmail"), form.slice(0, 300));
   ok("…and, with nothing covering the caseload, still no trial line, price or button to buy (18 Nov 2026: the dashboard sells nothing)",
     !(await pg.locator("#famPro").count()) && !/trial|\$\d|Sona Pro/i.test(form) && !(await pg.locator("#famGo").isDisabled()), form);
-  await pg.click("#famGo"); await pg.waitForTimeout(150);
-  ok("no email: nothing is sent, and the panel says what is missing", !log.some((l) => l.p === "/api/slp/family") && /Add the parent's email/.test(await pg.locator("#famErr").innerText()));
+
   await pg.fill("#famEmail", "not-an-email"); await pg.click("#famGo"); await pg.waitForTimeout(150);
   ok("a wrong-looking email: nothing is sent", !log.some((l) => l.p === "/api/slp/family") && /doesn't look right/.test(await pg.locator("#famErr").innerText()));
   await pg.fill("#famEmail", "  parent@example.com ");
@@ -823,6 +869,41 @@ async function open(hash) {
   ok("the new family waits in the list with its login", await pg.evaluate(() => typeof INVITES !== "undefined" && INVITES.some((i) => i.token === "FAMTOKEN2345")));
   await pg.click("#famAnother"); await pg.waitForTimeout(100);
   ok("Add another family starts a clean form", await pg.locator("#famForm").isVisible() && (await pg.inputValue("#famLabel")) === "" && !(await pg.locator("#famSounds button.on").count()));
+  ok("another family clears the previous password and share message",!(await pg.inputValue("#famMsg")) && !(await pg.locator("#famPass").textContent()) && !(await pg.getAttribute("#famText","href")));
+  if(await pg.locator("#famPractice").count()){
+    await pg.locator("#famPractice summary").click();
+    await pg.selectOption("#famReps","30");
+    await pg.locator("#famInterests").getByRole("button",{name:"Dinosaurs"}).click();
+    await pg.click("#famGo");await pg.waitForSelector("#famDone:not([hidden])");
+    const body=log.filter(l=>l.p==="/api/slp/family").at(-1).b;
+    ok("copy-only login includes the chosen goal and interests, without an invented sound",!body.parentEmail&&body.useFamilySounds===true&&body.repsPerDay===30&&body.interests?.join()==="dinosaurs"&&!body.sounds?.length);
+    ok("copy-only success explains how to share without claiming email",/copy/i.test(await pg.locator("#famSent").innerText())&&!/sent to|didn't go out/i.test(await pg.locator("#famSent").innerText()));
+    await pg.click("#famAnother");
+    const nextFamilyStartsFresh = await pg.locator("#famGamesAll").isChecked() &&
+      await pg.inputValue("#famPos") === "mix" && await pg.inputValue("#famReps") === "0" &&
+      await pg.locator("#famInterests [aria-pressed=true]").count() === 0;
+    ok("another family starts with all games, mixed position and its own goal and interests", nextFamilyStartsFresh);
+    await pg.fill("#famEmail", "guardian@example.invalid");
+    await pg.locator("#famSounds").getByRole("button", { name: "S", exact: true }).click();
+    await pg.selectOption("#famPos", "f");
+    await pg.locator("#famPractice summary").click();
+    await pg.selectOption("#famReps", "30");
+    await pg.locator("#famInterests").getByRole("button", { name: "Space" }).click();
+    await pg.check("#famGamesPick");
+    await pg.locator('#famGameGrid [data-game="slice"]').click();
+    await pg.click("#famGo");
+    await pg.waitForSelector("#famDone:not([hidden])");
+    const selected = log.filter(l => l.p === "/api/slp/family").at(-1).b;
+    ok("one family login sends its final S, 30 a day, Space interest and Fruit Slice game together",
+      selected.parentEmail === "guardian@example.invalid" && selected.sounds?.join() === "S" &&
+      selected.pos === "f" && selected.repsPerDay === 30 && selected.interests?.join() === "space" &&
+      selected.games?.join() === "slice" && !selected.useFamilySounds, JSON.stringify(selected));
+    await pg.click("#famAnother");
+    ok("starting the next login clears its predecessor’s picked games, word position and interests",
+      await pg.locator("#famGamesAll").isChecked() && !await pg.locator("#famGameGrid").isVisible() &&
+      await pg.locator("#famGameGrid [aria-pressed=true], #famInterests [aria-pressed=true]").count() === 0 &&
+      await pg.inputValue("#famPos") === "mix" && await pg.inputValue("#famReps") === "0");
+  }else ok("Add a family supports optional practice preferences",false);
   await pg.keyboard.press("Escape"); await pg.waitForTimeout(100);
   ok("Escape closes the panel and hands focus back to the button", !(await pg.evaluate(() => document.getElementById("famDialog").open)) && await pg.evaluate(() => document.activeElement && document.activeElement.id === "addFamilyTop"));
   ok("no page errors", errs.length === 0, errs.join(" | "));

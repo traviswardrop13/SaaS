@@ -106,4 +106,46 @@ final class NativeHomePresentationTests: XCTestCase {
         XCTAssertEqual(shown["dayLabel"] as? String, "")
         XCTAssertEqual((shown["imagePaths"] as? [String])?.first, try canonical("'/assets/crafted/home-' + Sona.CRAFTED_CARDS['\(key)'] + '.webp'", s) as? String)
     }
+    func testRiseUpInAssignedPicksDailyQuestAndLevelCatalog() throws {
+        var s = storage()
+        s["sona.quest.v1"] = #"{"f":[0,1,2,3,4,5,6,7,8,9,10,11,12,13],"last":1}"#
+        s["sona.homework.v1"] = #"{"games":["rise"],"hw":{"sounds":["R"],"interests":["space"]}}"#
+        let picks = try canonical("""
+            [Sona.homePicks().map(g => g.key), Sona.firstGameKey(), Sona.questToday().game,
+             Sona.QUEST_DAYS.arcade.some(q => q.game === 'rise'), Sona.homeworkGames()]
+            """, s) as? NSArray
+        XCTAssertEqual(picks, [["rise"], "rise", "rise", true, ["rise"]] as NSArray)
+        let paid = NativeFamilyRules.AccessProjection(premium: true, appleActive: nil,
+            legacyBuddies: false, keptFreeVersion: false)
+        let result = try NativeFamilyRules.evaluate(.arcadeLevelCatalog, input: [String:String](),
+                                                    storage: s, access: paid)
+        let catalog = try XCTUnwrap(JSONSerialization.jsonObject(with: result.value) as? [String:Any])
+        let levels = try XCTUnwrap(catalog["games"] as? [[String:Any]])
+        XCTAssertEqual(levels.filter { $0["key"] as? String == "rise" }.count, 1)
+    }
+    func testGameCalendarUsesOnlyFeaturedGamesAndKeepsTherapistRestrictions() throws {
+        let featured = Set(["glide", "run", "tiles", "slice", "rise", "dino"])
+        var s = storage()
+        for age in ["3", "7"] {
+            s["sona.profile.v1"] = storage()["sona.profile.v1"]?.replacingOccurrences(of: #""childAge":"7""#, with: #""childAge":"\#(age)""#)
+            for last in 0..<14 {
+                s["sona.quest.v1"] = #"{"f":[0,1,2,3,4,5,6,7,8,9,10,11,12,13],"last":\#(last)}"#
+                let q = try XCTUnwrap(try summary(s)["quest"] as? [String:Any])
+                XCTAssertTrue(featured.contains(try XCTUnwrap(q["game"] as? String)))
+            }
+        }
+        for key in featured {
+            s["sona.homework.v1"] = #"{"games":["stack","\#(key)"]}"#
+            let q = try XCTUnwrap(try summary(s)["quest"] as? [String:Any])
+            XCTAssertEqual(q["game"] as? String, key)
+        }
+        s["sona.homework.v1"] = #"{"games":["stack","rocket"]}"#
+        let hidden = try summary(s)
+        let q = try XCTUnwrap(hidden["quest"] as? [String:Any])
+        XCTAssertEqual(q["game"] as? String, "")
+        XCTAssertTrue(try home(hidden)["card"] is NSNull)
+        for key in ["", "stack", "rocket"] {
+            XCTAssertEqual(try mutate(.questFinish, input: ["game":key], s), s)
+        }
+    }
 }

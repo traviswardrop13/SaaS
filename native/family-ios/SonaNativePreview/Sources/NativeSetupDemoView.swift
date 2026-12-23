@@ -9,20 +9,73 @@ struct NativeSetupDemoView: View {
     typealias Kind = NativeSetupDemoKind
     let kind: Kind
     var compact = false
+    let previewTarget: String?
     @StateObject private var driver: NativeSetupDemoDriver
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reducedMotion
     @State private var lastDrag: CGPoint?
 
-    init(kind: Kind, compact: Bool = false) {
+    init(kind: Kind, compact: Bool = false, previewTarget: String? = nil) {
         self.kind = kind; self.compact = compact
-        _driver = StateObject(wrappedValue: NativeSetupDemoDriver(kind: kind))
+        self.previewTarget = kind == .fruit ? previewTarget : nil
+        _driver = StateObject(wrappedValue: NativeSetupDemoDriver(kind: kind, interactive: kind == .fruit && previewTarget != nil))
     }
     var body: some View {
+        Group {
+            if let previewTarget { interactivePreview(previewTarget) }
+            else { comparison }
+        }
+        .accessibilityIdentifier("setup-demo-" + kind.rawValue)
+        .onAppear { driver.appear(kind: kind, foreground: scenePhase == .active, reducedMotion: reducedMotion) }
+        .onDisappear { driver.disappear(); lastDrag = nil }
+        .onChange(of: kind) { driver.appear(kind: $0, foreground: scenePhase == .active, reducedMotion: reducedMotion); lastDrag = nil }
+        .onChange(of: scenePhase) { driver.foreground($0 == .active); lastDrag = nil }
+        .onChange(of: reducedMotion) { driver.reducedMotion($0); lastDrag = nil }
+    }
+    private var slowed: Bool { driver.session.clock.phase == .afterPractice }
+    private func interactivePreview(_ target: String) -> some View {
+        VStack(alignment: .leading, spacing: compact ? 10 : 14) {
+            HStack {
+                Text("Fruit Slice demo").font(.system(.subheadline, design: .rounded).bold())
+                Spacer()
+                Label("Mic off", systemImage: "mic.slash.fill").font(.footnote.bold())
+            }
+            .foregroundStyle(EchoAction.accent)
+            Text("More time to slice")
+                .font(.system(compact ? .title2 : .largeTitle, design: .rounded).weight(.heavy))
+                .foregroundStyle(SonaPalette.ink)
+                .accessibilityAddTraits(.isHeader)
+            Text("In the game, saying \(target) slows the fruit for a few seconds.")
+                .font(.system(.body, design: .rounded))
+                .fixedSize(horizontal: false, vertical: true)
+                .privacySensitive()
+            scene.frame(height: compact ? 208 : 292)
+            Button {
+                driver.select(slowed ? .normal : .afterPractice)
+            } label: {
+                HStack(spacing: 10) {
+                    NativeSetupArtworkImage(path: slowed ? "/assets/crafted/echo-cheer.webp" : "/assets/crafted/echo-listen.webp")
+                        .frame(width: 46, height: 46).accessibilityHidden(true)
+                    Text(slowed ? "Back to normal speed" : "Try slow motion")
+                        .font(.system(.headline, design: .rounded).weight(.heavy))
+                        .multilineTextAlignment(.leading)
+                    Spacer(minLength: 2)
+                    Image(systemName: slowed ? "arrow.counterclockwise" : "hand.tap.fill")
+                        .accessibilityHidden(true)
+                }
+                .padding(.horizontal, 16).padding(.vertical, 6)
+                .modifier(EchoAction())
+            }
+            .buttonStyle(.plain)
+            .accessibilityHint("Changes the preview only. The microphone stays off.")
+            .accessibilityIdentifier("setup-demo-fruit-boost")
+        }
+    }
+    private var comparison: some View {
         VStack(alignment: .leading, spacing: 16) {
             Text("See speech help").tracking(1.5).textCase(.uppercase)
                 .font(.system(size: 11, weight: .heavy, design: .rounded))
-                .foregroundStyle(NativeSetupArtworkStyle.coral)
+                .foregroundStyle(EchoAction.accent)
             Text(kind == .fruit ? "Speech practice.\nThrough play." : "Say the sound\nto slow the keys.")
                 .font(.system(size: compact ? 28 : 32, weight: .heavy, design: .rounded))
                 .foregroundStyle(NativeSetupArtworkStyle.ink)
@@ -33,19 +86,15 @@ struct NativeSetupDemoView: View {
                 phaseButton(.afterPractice, title: "After practice")
             }
         }
-        .accessibilityIdentifier("setup-demo-" + kind.rawValue)
-        .onAppear { driver.appear(kind: kind, foreground: scenePhase == .active, reducedMotion: reducedMotion) }
-        .onDisappear { driver.disappear(); lastDrag = nil }
-        .onChange(of: kind) { driver.appear(kind: $0, foreground: scenePhase == .active, reducedMotion: reducedMotion); lastDrag = nil }
-        .onChange(of: scenePhase) { driver.foreground($0 == .active); lastDrag = nil }
-        .onChange(of: reducedMotion) { driver.reducedMotion($0); lastDrag = nil }
     }
     private var scene: some View {
         GeometryReader { geometry in
             ZStack(alignment: .top) {
                 Group {
-                    if kind == .fruit {
-                        Image("fruit-slice-coast").resizable().scaledToFill()
+                    if previewTarget != nil {
+                        FruitOrchardBackdrop()
+                    } else if kind == .fruit {
+                        Image("customize-jungle").resizable().scaledToFill()
                     } else {
                         NativeSetupArtworkImage(path: "/assets/crafted/piano-stage-v2.webp", contentMode: .fill)
                     }
@@ -57,31 +106,14 @@ struct NativeSetupDemoView: View {
                 }
                 .accessibilityHidden(true)
                 .contentShape(Rectangle())
-                .gesture(DragGesture(minimumDistance: 0).onChanged { event in
+                .simultaneousGesture(DragGesture(minimumDistance: previewTarget == nil ? 0 : 6).onChanged { event in
                     if kind == .fruit {
                         if let lastDrag { driver.swipe(from: lastDrag, to: event.location) }
                         lastDrag = event.location
                     } else if lastDrag == nil { driver.tap(event.location); lastDrag = event.location }
                 }.onEnded { _ in lastDrag = nil })
-                VStack {
-                    HStack {
-                        pill(kind == .fruit ? "Fruit Slice" : "Piano Tiles")
-                        Spacer()
-                        pill(driver.session.clock.phase == .normal ? "Normal speed" : "After practice")
-                    }
-                    HStack(spacing: 10) {
-                        NativeSetupArtworkImage(path: "/assets/crafted/echo-listen.webp").frame(width: 36, height: 36)
-                        Text("rrrr").font(.system(size: 23, weight: .heavy, design: .rounded))
-                        Image(systemName: "mic.fill").font(.system(size: 16))
-                    }
-                    .foregroundStyle(NativeSetupArtworkStyle.color(0x6c4c31))
-                    .padding(.horizontal, 12).padding(.vertical, 3)
-                    .background(driver.session.clock.phase == .normal ? NativeSetupArtworkStyle.color(0xfffaf1) : NativeSetupArtworkStyle.color(0xddf7ee), in: Capsule())
-                    .overlay(Capsule().stroke(driver.session.clock.phase == .normal ? NativeSetupArtworkStyle.color(0xe7d6b8) : NativeSetupArtworkStyle.color(0x56b4a9)))
-                    Spacer()
-                    pill(message).padding(.bottom, kind == .piano ? 52 : 0)
-                }
-                .padding(10).allowsHitTesting(false).accessibilityHidden(true)
+                if previewTarget != nil { previewIndicator }
+                else { comparisonIndicator }
             }
             .background(kind == .fruit ? NativeSetupArtworkStyle.color(0xbbe6e8) : NativeSetupArtworkStyle.color(0x302361))
             .clipped()
@@ -93,8 +125,49 @@ struct NativeSetupDemoView: View {
         .overlay(RoundedRectangle(cornerRadius: 21).stroke(driver.session.clock.phase == .afterPractice ? NativeSetupArtworkStyle.color(0x61c3b0) : .clear, lineWidth: 2).padding(4))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(kind == .fruit ? "Fruit launches upward and is sliced." : "Notes fall toward the keyboard and are tapped.")
-        .accessibilityValue(driver.session.clock.phase == .normal ? "Normal speed" : "After practice")
+        .accessibilityValue(slowed ? "Slow motion" : "Normal speed")
     }
+    private var previewIndicator: some View {
+        VStack(spacing: 8) {
+            Label(slowed ? "Slow motion!" : (reducedMotion ? "Normal speed" : "Swipe to slice"),
+                  systemImage: slowed ? "tortoise.fill" : "hand.draw.fill")
+                .font(.system(size: 15, weight: .bold, design: .rounded))
+                .foregroundStyle(slowed ? SonaPalette.teal : SonaPalette.ink)
+                .padding(.horizontal, 16).padding(.vertical, 7)
+                .background(slowed ? SonaPalette.yellow : SonaPalette.paper, in: Capsule())
+            if slowed && !reducedMotion {
+                Capsule().fill(.white.opacity(0.24)).frame(width: 138, height: 6)
+                    .overlay(alignment: .leading) {
+                        Capsule().fill(SonaPalette.yellow)
+                            .frame(width: 138 * CGFloat(driver.session.previewPace?.remaining ?? 0))
+                    }
+            }
+        }
+        .padding(.top, 12).allowsHitTesting(false).accessibilityHidden(true)
+    }
+
+    private var comparisonIndicator: some View {
+        VStack {
+            HStack {
+                pill(kind == .fruit ? "Fruit Slice" : "Piano Tiles")
+                Spacer()
+                pill(driver.session.clock.phase == .normal ? "Normal speed" : "After practice")
+            }
+            HStack(spacing: 10) {
+                NativeSetupArtworkImage(path: "/assets/crafted/echo-listen.webp").frame(width: 36, height: 36)
+                Text("rrrr").font(.system(size: 23, weight: .heavy, design: .rounded))
+                Image(systemName: "mic.fill").font(.system(size: 16))
+            }
+            .foregroundStyle(NativeSetupArtworkStyle.color(0x6c4c31))
+            .padding(.horizontal, 12).padding(.vertical, 3)
+            .background(driver.session.clock.phase == .normal ? NativeSetupArtworkStyle.color(0xfffaf1) : NativeSetupArtworkStyle.color(0xddf7ee), in: Capsule())
+            .overlay(Capsule().stroke(driver.session.clock.phase == .normal ? NativeSetupArtworkStyle.color(0xe7d6b8) : NativeSetupArtworkStyle.color(0x56b4a9)))
+            Spacer()
+            pill(message).padding(.bottom, kind == .piano ? 52 : 0)
+        }
+        .padding(10).allowsHitTesting(false).accessibilityHidden(true)
+    }
+
     private var message: String {
         if kind == .fruit { return driver.session.clock.phase == .normal ? "Swipe to slice." : "Slower fruit." }
         return driver.session.clock.phase == .normal ? "Tap the keys." : "Slower keys."
@@ -109,9 +182,9 @@ struct NativeSetupDemoView: View {
         return Button { driver.select(phase) } label: {
             Text(title).font(.system(size: 13, weight: .heavy, design: .rounded))
                 .frame(maxWidth: .infinity, minHeight: 46)
-                .foregroundStyle(selected ? NativeSetupArtworkStyle.color(0x93422f) : NativeSetupArtworkStyle.muted)
-                .background(selected ? NativeSetupArtworkStyle.color(0xffe4cc) : .white, in: Capsule())
-                .overlay(Capsule().stroke(selected ? NativeSetupArtworkStyle.coral : NativeSetupArtworkStyle.color(0xead7bf)))
+                .foregroundStyle(selected ? EchoAction.accent : NativeSetupArtworkStyle.muted)
+                .background(selected ? EchoAction.selection : .white, in: Capsule())
+                .overlay(Capsule().stroke(selected ? EchoAction.accent : NativeSetupArtworkStyle.color(0xead7bf)))
         }
         .buttonStyle(.plain)
         .accessibilityValue(selected ? "Selected" : "Not selected")
@@ -124,10 +197,14 @@ struct NativeSetupDemoView: View {
     private(set) var session: NativeSetupDemoSession
     private var displayLink: CADisplayLink?
     private lazy var target = NativeSetupDemoTarget(owner: self)
-    init(kind: NativeSetupDemoKind) { session = .init(kind: kind) }
+    private let interactive: Bool
+    init(kind: NativeSetupDemoKind, interactive: Bool) {
+        session = .init(kind: kind)
+        self.interactive = interactive
+    }
     deinit { displayLink?.invalidate() }
     func appear(kind: NativeSetupDemoKind, foreground: Bool, reducedMotion: Bool) {
-        change { $0.reconfigure(kind: kind, now: ProcessInfo.processInfo.systemUptime, foreground: foreground, reducedMotion: reducedMotion) }
+        change { $0.reconfigure(kind: kind, now: ProcessInfo.processInfo.systemUptime, foreground: foreground, reducedMotion: reducedMotion, interactive: interactive) }
     }
     func disappear() { change { $0.disappear() } }
     func foreground(_ value: Bool) { change { $0.foreground(value, now: ProcessInfo.processInfo.systemUptime) } }
@@ -158,7 +235,8 @@ private enum NativeSetupDemoDrawing {
     }
     private static func fruit(_ scene: NativeSetupDemoSession, context: GraphicsContext, size: CGSize) {
         var canvas = context
-        canvas.clip(to: Path(CGRect(x: 0, y: 92, width: size.width, height: max(0, size.height - 92))))
+        let top: CGFloat = scene.previewPace == nil ? 92 : 57
+        canvas.clip(to: Path(CGRect(x: 0, y: top, width: size.width, height: max(0, size.height - top))))
         for drop in scene.fruit.drops {
             var ink = canvas; ink.opacity = max(0, 1 - drop.age / drop.life)
             ink.fill(Path(ellipseIn: CGRect(x: drop.x - drop.radius, y: drop.y - drop.radius, width: drop.radius * 2, height: drop.radius * 2)), with: .color(NativeSetupArtworkStyle.color(drop.color)))

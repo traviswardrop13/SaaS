@@ -1,4 +1,4 @@
-// Verbatim content selection from public/charge.html.
+// Native practice selection mirrors charge.html. Dino Dig now uses this opening too.
 function nativeChargeTarget(options) {
     var S = Sona, SOUND = options.sound || Sona.targetSound();
     var run = options.run || null, isDaily = !!run;
@@ -65,6 +65,6 @@ function nativeChargeTarget(options) {
         voiceVolume: Sona.getProfile().volume == null ? 0.8 : Number(Sona.getProfile().volume),
         humanClipsEnabled: Sona.humanClipsOn(),
         praiseLine: Sona.praiseLine(),
-        gameTitle: options.game ? Sona.gameMeta(options.game).name : ""
+        gameTitle: options.game === "arcade-dino.html" ? Sona.gameAct("dino").name : options.game ? Sona.gameMeta(options.game).name : ""
     };
 }

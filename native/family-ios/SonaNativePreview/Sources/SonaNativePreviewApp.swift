@@ -26,23 +26,34 @@ struct SonaNativePreviewApp: App {
     @State private var arcadeLevelRevision = 0
     @State private var arcadeLevelLoad: UUID?
     @State private var arcadeLevelChoice: ArcadeLevelChoice?
+    #if DEBUG || SONA_STUDIO
+    @StateObject private var studio = StudioLibrary()
+    @State private var studioVisit = UUID()
+    @State private var showingWorld = false
+    @State private var catalogRequest: StudioCatalogStart?
+    @State private var newStudioRequest: StudioNewRequest?
+    #endif
     @StateObject private var family = FamilyConnectionStore()
     @StateObject private var records = NativeFamilyState()
     @StateObject private var trialReminders = NativeTrialReminderStore.appDevice()
     @Environment(\.scenePhase) private var scenePhase
     @State private var sheet: FamilySheet?
     @State private var openLoginAfterSettings = false
+    @State private var sessionGameAfterSettings: (owner: NativeFamilyChildID, game: NativeGame)?
     @State private var openingFamilyAction = false
     @State private var clearingRemovedPlayers = false
-    @State private var setupHandoff: NativeSetupHandoff?
-    @State private var queuedSetupPractice: NativeSetupHandoff?
+    @State private var setupHandoff: SetupSession?
+    @State private var queuedSetupPractice: SetupSession?
     @State private var firstSetupGuide: NativeSetupHandoff?
     @State private var firstSetupGuidePresented = false
     @State private var setupRewalkOwner: NativeFamilyChildID?
     @State private var childPreparation: Task<NativeFamilyChildID, Error>?
 
     private enum FamilySheet: String, Identifiable {
-        case grownUps, login, consent, buddies, collection, store, arcadeLevels
+        case grownUps, login, consent, buddies, collection, contentStore, setupStore, arcadeLevels
+        #if DEBUG || SONA_STUDIO
+        case studioCatalog
+        #endif
         var id: String { rawValue }
     }
 
@@ -50,24 +61,44 @@ struct SonaNativePreviewApp: App {
         let id = UUID()
         let owner: NativeFamilyChildID
         let name: String
+        let session: SetupSession
+    }
+
+    // The local plan travels with its expiring profile marker, including when
+    // setup skips the store or has to return to it after the microphone step.
+    private struct SetupSession: Equatable {
         let marker: NativeSetupHandoff
+        let plan: NativeSetupPlanSummary?
+
+        func firstGame(in access: FamilyLibraryAccess) -> NativeGame? {
+            if let id = plan?.firstGameID,
+               let game = NativeGame.featured.first(where: { $0.shippingID == id }),
+               access.allows(game) { return game }
+            return access.firstGame
+        }
     }
 
     private enum Experience: Identifiable {
         case setup(SetupContinuationDestination)
-        case story(NativeAdventure, owner: NativeFamilyChildID?)
+        case daily(DailyRoute)
         case storyReplay(NativeAdventure, owner: NativeFamilyChildID, id: UUID)
         case practice(PracticeDestination)
         case speechGame(SpeechGameDestination)
+        #if DEBUG || SONA_STUDIO
+        case studio(StudioPassportSeat, owner: StudioOwner, focus: StudioFocus, id: UUID)
+        #endif
         case feed(FeedDestination)
 
         var id: String {
             switch self {
             case .setup(let value): return value.id.uuidString
-            case .story(let story, _): return "story-\(story.id)"
+            case .daily(let route): return route.id.uuidString
             case .storyReplay(_, _, let id): return id.uuidString
             case .practice(let practice): return practice.id.uuidString
             case .speechGame(let speech): return speech.id.uuidString
+            #if DEBUG || SONA_STUDIO
+            case .studio(_, _, _, let id): return id.uuidString
+            #endif
             case .feed(let feed): return feed.id.uuidString
             }
         }
@@ -79,6 +110,7 @@ struct SonaNativePreviewApp: App {
         let game: NativeGame?
         let playerID: String
         let selection: NativePracticeSelection
+        let dinoMemory: NativeDinoCollectionMemory?
         let arcadeRound: NativeArcadeRoundContext?
     }
 
@@ -115,7 +147,7 @@ struct SonaNativePreviewApp: App {
         guard records.stage == .ready, didOnboard, !family.needsSharingChoice,
               sheet == nil, setupHandoff == nil, queuedSetupPractice == nil,
               setupRewalkOwner == nil, firstSetupGuide == nil,
-              !openingFamilyAction, !openLoginAfterSettings,
+              !openingFamilyAction, !openLoginAfterSettings, sessionGameAfterSettings == nil,
               childPreparation == nil, practiceStatus == nil else { return .protectedFlow }
         if let experience, case .setup = experience { return .protectedFlow }
         return .allowed
@@ -158,8 +190,8 @@ struct SonaNativePreviewApp: App {
     private var player: PreviewPlayer {
         let current = roster
         if !records.isPreview, let scope = records.scope,
-           var restored = records.playerViews.first(where: { $0.id == scope }) {
-            restored.completedGames.formUnion((records.summary?.bestGameIDs ?? []).map { $0 == "run" ? "sprint" : $0 })
+           let restored = records.playerViews.first(where: { $0.id == scope }) {
+            // A personal best may be saved on the very first move of a round.
             return restored
         }
         return current[current.activeID] ?? legacyPreviewPlayer
@@ -183,9 +215,9 @@ struct SonaNativePreviewApp: App {
     /// A saved setup receipt and a durably covered household are both needed.
     /// Settings has no handoff marker, so its storefront keeps its own route.
     private var setupStoreContinuationKey: String? {
-        guard sheet == .store, let marker = setupHandoff,
+        guard scenePhase == .active, sheet == .setupStore, let marker = setupHandoff?.marker,
               marker.isValid(currentOwner: records.scope), records.entitlement.premium,
-              !family.needsSharingChoice else { return nil }
+              family.libraryAccess.allowsPractice, !family.needsSharingChoice else { return nil }
         return marker.owner + "/" + String(marker.createdAt.timeIntervalSince1970)
     }
 
@@ -227,27 +259,140 @@ struct SonaNativePreviewApp: App {
         }
     }
 
-    private var dailyStory: NativeAdventure? {
-        guard let catalog = try? NativeAdventureCatalog.bundled.get() else { return nil }
-        if let quest = records.summary?.quest, let story = quest.story {
-            return catalog.stories.first { $0.id == story.id }
+    private struct DailyRoute {
+        let id = UUID()
+        let owner: NativeFamilyChildID
+        let story: DailyStory
+        let page: Int
+        let round: NativeArcadeRoundContext?
+        let dinoMemory: NativeDinoCollectionMemory?
+
+        init(_ story: DailyStory, owner: NativeFamilyChildID, page: Int = 0,
+             round: NativeArcadeRoundContext? = nil, dinoMemory: NativeDinoCollectionMemory? = nil) {
+            self.story = story
+            self.owner = owner
+            self.page = page
+            self.round = round
+            self.dinoMemory = dinoMemory
         }
-        if !records.isPreview { return nil }
-        let first = player.adventureStart ?? today
-        let calendar = Calendar.current
-        let elapsed = calendar.dateComponents([.day], from: calendar.startOfDay(for: first),
-                                              to: calendar.startOfDay(for: today)).day ?? 0
-        let count = catalog.stories.filter { !$0.talk }.count
-        guard count > 0 else { return nil }
-        let day = max(0, elapsed) % count + 1
-        let assignmentSounds = assignedHomework?.sounds.map { $0.uppercased() }.filter(GrownUpsView.sounds.contains) ?? []
-        let sounds = !assignmentSounds.isEmpty ? assignmentSounds : [player.targetSound.isEmpty ? "R" : player.targetSound]
-        return NativeAdventureCatalog.story(in: catalog.stories, day: day, targetSounds: sounds)
     }
 
-    private var dailyGame: NativeGame? {
-        guard let quest = records.summary?.quest, quest.kind == "game" else { return nil }
-        return quest.game == "run" ? .sprint : NativeGame(rawValue: quest.game)
+    private func bookmarks(_ owner: NativeFamilyChildID) -> DailyStoryBookmarks {
+        DailyStoryBookmarks(owner: arcadeOwner(owner))
+    }
+
+    private var dailyStory: DailyStory? {
+        guard records.activeID != nil else { return nil }
+        let access = family.libraryAccess
+        let eligible = NativeGame.featured.filter(access.allows)
+        let games = eligible.isEmpty ? NativeGame.featured.filter(access.shows) : eligible
+        return DailyStory.selected(day: ArcadeCalendar.day(today), sound: selectedSound, available: games)
+    }
+
+    private var dailyProgress: DailyStoryProgress {
+        guard let story = dailyStory, let owner = records.activeID else { return .init() }
+        return bookmarks(owner).progress(in: story)
+    }
+
+    private func storyAllowed(_ story: DailyStory) -> Bool {
+        let access = family.libraryAccess
+        return access.allowsPractice && access.allowsStory && access.allows(story.game)
+    }
+
+    private func openDailyStory() {
+        guard experience == nil, let owner = records.activeID, let story = dailyStory else { return }
+        guard storyAllowed(story) else { openStoreIfEligible(); return }
+        switch bookmarks(owner).progress(in: story).next {
+        case .read(let page):
+            experience = .daily(DailyRoute(story, owner: owner, page: page))
+        case .play:
+            openDailyMission(story, owner: owner, replacing: nil)
+        case .finished: return
+        }
+    }
+
+    private func openDailyMission(_ story: DailyStory, owner: NativeFamilyChildID, replacing previous: DailyRoute?) {
+        guard !reminderExiting, experience?.id == previous?.id.uuidString, owner == records.activeID,
+              practiceLoad == nil, bookmarks(owner).progress(in: story).next == .play else { return }
+        guard storyAllowed(story) else { experience = nil; return }
+        let token = UUID()
+        practiceLoad = token
+        Task { @MainActor in
+            defer { if practiceLoad == token { practiceLoad = nil } }
+            do {
+                let round = try await capturedArcadeRound(for: story.game, prepared: nil, retainingLevel: previous?.round?.level)
+                guard let round, round.gameID == story.game.shippingID else { throw NativeFamilyRuleError.playerChanged }
+                guard !reminderExiting, experience?.id == previous?.id.uuidString, owner == records.activeID,
+                      practiceLoad == token else { return }
+                guard storyAllowed(story) else { experience = nil; return }
+                let memory: NativeDinoCollectionMemory? = story.game == .dino
+                    ? (previous?.dinoMemory ?? NativeDinoCollectionMemory(owner: owner)) : nil
+                experience = .daily(DailyRoute(story, owner: owner, round: round, dinoMemory: memory))
+            } catch {
+                if practiceLoad == token && records.activeID == owner && experience?.id == previous?.id.uuidString {
+                    experience = nil
+                    practiceStatus = "Your place is saved. Open the adventure to try the mission again."
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private func dailyChapter(_ route: DailyRoute) -> some View {
+        let owner = route.owner
+        let story = route.story
+        let game = story.game
+        let current = { !reminderExiting && records.activeID == owner &&
+            self.experience?.id == route.id.uuidString && storyAllowed(story) }
+        let close = {
+            if self.experience?.id == route.id.uuidString { self.experience = nil }
+        }
+        if !storyAllowed(story) || records.activeID != owner {
+            Color.clear.onAppear(perform: close)
+        } else if let round = route.round {
+            // The eight spoken pages are this run's warmup. This mission has
+            // its own goal and never spends a ranked arcade attempt.
+            NativeGuidedArcadeView(game: game, ledger: ArcadeLedger(owner: arcadeOwner(owner)),
+                gentle: records.summary?.playStyle == "simple", isCurrent: current, load: {
+                    guard current() else { throw NativeFamilyRuleError.playerChanged }
+                    return try await records.read(.arcadeCheckpoint, input: .init(
+                        sound: story.sound, game: game.shippingID, card: 0))
+                }, credit: { saying in
+                    guard current() else { throw NativeFamilyRuleError.playerChanged }
+                    var accepted = false
+                    try await applyPlayRep(saying, owner: owner) { accepted = true }
+                    return accepted
+                }, onFinish: { _ in }, onReplay: {
+                    openDailyMission(story, owner: owner, replacing: route)
+                }, onExit: close) { finish, loseLife in
+                    play(game, onLifeLost: loseLife, onFinish: finish)
+                }
+                .environment(\.dailyStoryMission, DailyStoryMission(game: game) {
+                    guard current() else { return }
+                    let record = bookmarks(owner)
+                    record.win(story)
+                    guard record.progress(in: story).next == .read(DailyStory.gameBreak) else { close(); return }
+                    self.experience = .daily(DailyRoute(story, owner: owner, page: DailyStory.gameBreak))
+                })
+                .environment(\.dinoCollectionAccess, route.dinoMemory.map { memory in
+                    records.dinoCollectionAccess(owner: owner, memory: memory, isCurrent: current)
+                })
+                .environment(\.arcadeRoundContext, round)
+                .environment(\.arcadeBuddy, selectedArcadeBuddy)
+        } else if let access = readingAccess(owner: owner, book: false, isCurrent: current,
+                                            acceptsRep: { _ in current() }) {
+            DailyStoryView(story: story, startIndex: route.page, access: access, onPageComplete: { index in
+                guard current() else { return }
+                bookmarks(owner).accept(index, in: story)
+            }, onGame: {
+                guard current() else { return }
+                openDailyMission(story, owner: owner, replacing: route)
+            }, onFinish: {
+                guard current(), bookmarks(owner).progress(in: story).next == .finished else { return }
+                close()
+                Task { await syncPracticeProgress(owner: owner, flush: true) }
+            }, onExit: close)
+            .environment(\.arcadeBuddy, selectedArcadeBuddy)
+        }
     }
 
     private var foundStories: [NativeAdventure] {
@@ -263,12 +408,13 @@ struct SonaNativePreviewApp: App {
             .preferredColorScheme(.light)
             .fullScreenCover(item: $experience, onDismiss: experienceDismissed) { item in
                 experienceContent(item)
+                    .id(item.id) // Replays start with a fresh board and microphone owner.
                     .environment(\.nativeReminderAudioOwners, reminderAudioOwners)
                     .disabled(reminderExiting)
             }
             .onChange(of: experience?.id) { _ in
                 if case .practice(let destination) = experience,
-                   destination.game == .slice,
+                   destination.game != nil,
                    firstSetupGuide?.isValid(currentOwner: records.scope) == true {
                     firstSetupGuidePresented = true
                 }
@@ -278,9 +424,9 @@ struct SonaNativePreviewApp: App {
             } message: { Text(practiceStatus ?? "") }
             .sheet(item: $sheet, onDismiss: routeAfterSheet, content: sheetContent)
             .task(id: setupStoreContinuationKey) {
-                guard let key = setupStoreContinuationKey, let marker = setupHandoff else { return }
+                guard let key = setupStoreContinuationKey, let marker = setupHandoff?.marker else { return }
                 try? await Task.sleep(nanoseconds: 1_200_000_000)
-                guard !Task.isCancelled, setupStoreContinuationKey == key, setupHandoff == marker,
+                guard !Task.isCancelled, setupStoreContinuationKey == key, setupHandoff?.marker == marker,
                       marker.afterStore(currentOwner: records.scope,
                           allowsPractice: family.libraryAccess.allowsPractice) == .microphone else { return }
                 sheet = nil
@@ -300,28 +446,79 @@ struct SonaNativePreviewApp: App {
                 } else if hasSeenWelcome, player.adventureStart == nil {
                     updatePlayer(player.id) { $0.adventureStart = Date() }
                 }
-                await family.refreshCoverage()
-                await family.refreshHomework()
-                try? await flushFamilyChanges()
+                await refreshClinicianConnection()
                 await records.refreshAppleAccess()
                 await records.retireOldRecordings()
                 await clearRemovedPlayers()
                 await syncRemindersForCurrentRoute()
             }
+            #if DEBUG || SONA_STUDIO
+            .onChange(of: studioSeats) { seats in
+                if seats.isEmpty { showingWorld = false }
+                if case .studio(let seat, _, _, _) = experience, !seats.contains(seat) { experience = nil }
+            }
+            .onChange(of: studioFocus) { focus in
+                if case .studio(_, _, let old, _) = experience, old != focus { experience = nil }
+            }
+            .task(id: studioRefresh) {
+                let scope = studioContext
+                studio.bind(scope)
+                guard scenePhase == .active, let scope else { return }
+                await studio.refresh(scope)
+            }
+            #endif
+            .task(id: parentRefreshScope) {
+                guard scenePhase == .active, let origin = records.document?.primaryOrigin else { return }
+                bindCurrentChild()
+                while !Task.isCancelled {
+                    try? await records.parentPremium.refresh(origin: origin)
+                    do { try await Task.sleep(nanoseconds: 120_000_000_000) }
+                    catch { return }
+                }
+            }
+            .task(id: family.link?.consentAt) {
+                guard family.link?.consentAt != nil else { return }
+                var wasOffline = false
+                for await online in FamilyConnectionStore.networkAvailability() {
+                    if online && wasOffline && scenePhase == .active {
+                        await refreshClinicianConnection()
+                    }
+                    wasOffline = !online
+                }
+            }
+            .task(id: experience?.id) {
+                // Only remember successfully opened Arcade routes. Browsing Home,
+                // a locked card, standalone practice and a cancelled chooser earn no history.
+                switch experience {
+                case .practice(let turn):
+                    if let game = turn.game { try? await records.rememberGame(game, owner: turn.owner) }
+                case .speechGame(let turn): try? await records.rememberGame(turn.game, owner: turn.owner)
+                case .feed(let turn): try? await records.rememberGame(.feed, owner: turn.owner)
+                default: break
+                }
+            }
             .onChange(of: records.stage) { _ in Task { await handleReminderOpen() } }
             .onChange(of: records.activeID) { _ in
+                #if DEBUG || SONA_STUDIO
+                showingWorld = false
+                if case .studio = experience { experience = nil }
+                #endif
+                if case .daily = experience { experience = nil }
                 arcadeLevelLoad = nil; arcadeLevelChoice = nil
-                if sheet == .arcadeLevels { sheet = nil }
-                if setupHandoff?.owner != records.scope { setupHandoff = nil }
-                if queuedSetupPractice?.owner != records.scope { queuedSetupPractice = nil }
+                sessionGameAfterSettings = nil
+                if sheet == .arcadeLevels || sheet == .contentStore { sheet = nil }
+                if setupHandoff?.marker.owner != records.scope {
+                    setupHandoff = nil
+                    if sheet == .setupStore { sheet = nil }
+                }
+                if case .setup(let destination) = experience, destination.owner != records.activeID { experience = nil }
+                if queuedSetupPractice?.marker.owner != records.scope { queuedSetupPractice = nil }
                 if firstSetupGuide?.owner != records.scope { firstSetupGuide = nil; firstSetupGuidePresented = false }
                 if setupRewalkOwner != records.activeID { setupRewalkOwner = nil }
                 bindCurrentChild()
                 if family.needsSharingChoice { sheet = .consent }
                 Task {
-                    await family.refreshCoverage()
-                    await family.refreshHomework()
-                    try? await flushFamilyChanges()
+                    await refreshClinicianConnection()
                 }
             }
             .onChange(of: records.entitlement) { _ in bindCurrentChild() }
@@ -329,10 +526,16 @@ struct SonaNativePreviewApp: App {
                 if change != nil { updateRecords { try await flushFamilyChanges() } }
             }
             .onChange(of: experience?.id) { id in
-                if id == nil { records.flushWeeklyReportOnLeavingPractice() }
+                if id == nil {
+                    records.flushWeeklyReportOnLeavingPractice()
+                    if let owner = records.activeID { Task { await syncPracticeProgress(owner: owner, flush: true) } }
+                }
                 Task { await syncRemindersForCurrentRoute() }
             }
             .onChange(of: section) { destination in
+                #if DEBUG || SONA_STUDIO
+                if destination != .games { showingWorld = false }
+                #endif
                 if destination != .books { records.flushWeeklyReportOnLeavingPractice() }
                 Task { await syncRemindersForCurrentRoute() }
             }
@@ -343,16 +546,16 @@ struct SonaNativePreviewApp: App {
                     today = Date()
                     Task {
                         try? await records.refresh()
-                        await family.refreshCoverage()
-                        await family.refreshHomework()
-                        try? await flushFamilyChanges()
+                        await refreshClinicianConnection()
                         await records.refreshAppleAccess()
                         await records.retireOldRecordings()
                         await clearRemovedPlayers()
                         await syncRemindersForCurrentRoute()
                     }
                 } else if phase == .background {
+                    sessionGameAfterSettings = nil
                     records.flushWeeklyReportOnLeavingPractice()
+                    if let owner = records.activeID { Task { await syncPracticeProgress(owner: owner, flush: true) } }
                 }
             }
             .onReceive(NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)) { _ in
@@ -389,43 +592,265 @@ struct SonaNativePreviewApp: App {
         }
     }
 
+    #if DEBUG || SONA_STUDIO
+    private struct StudioRefresh: Equatable {
+        let context: StudioContext?
+        let active: Bool
+        let tab: Destination
+    }
+
+    private var studioContext: StudioContext? {
+        guard didOnboard, let child = records.activeID, let owner = records.studioOwner else { return nil }
+        return StudioContext(owner: owner, connection: family.studioConnection(for: child, preview: records.isPreview))
+    }
+
+    private var studioRefresh: StudioRefresh {
+        StudioRefresh(context: studioContext, active: scenePhase == .active, tab: section)
+    }
+
+    private var studioFocus: StudioFocus {
+        let profile = records.activeChild.map(NativeFamilyState.profile(of:))
+        let position = profile?["wordPosition"] as? String ?? ""
+        let assignment = assignedHomework
+        let assigned = assignment?.pos ?? ""
+        let activePosition = assigned.isEmpty ? position : assigned
+        return StudioFocus(sound: selectedSound.uppercased(), position: activePosition.isEmpty ? "i" : activePosition,
+                           assignedWords: assignment?.words ?? [],
+                           assignment: assignment.map { .init(id:$0.id, start:$0.start, due:$0.due) })
+    }
+
+    private var studioActivities: [StudioActivity] {
+        guard let scope = studioContext, studio.context == scope else { return [] }
+        let focus = studioFocus
+        // A significant time change refreshes the native summary asynchronously.
+        // Never start a stale activity in the interval before that result lands.
+        guard focus.assignment == nil || focus.covers(FamilyHomework.localDay(today)) else { return [] }
+        let published = Set(studio.shared.map(\.id))
+        return (studio.shared + studio.parent.filter { !published.contains($0.id) }).filter(focus.shows)
+    }
+
+    private var studioEntry: StudioEntry? {
+        guard let scope = studioContext, studio.context == scope else { return nil }
+        let focus = studioFocus
+        let sounds = assignedHomework?.sounds.isEmpty == false ? [focus.sound] : GrownUpsView.sounds
+        let hidden = (studio.parent + studio.shared).contains { !focus.shows($0) }
+        let subtitle = hidden
+            ? "Create games and books with Premium. Saved activities appear when their sounds and words match the practice plan."
+            : "Create games and books about things your child loves. Included with Premium."
+        var retry: (@MainActor () -> Void)?
+        if studio.syncFailed {
+            retry = { Task { await studio.refresh(scope) } }
+        }
+        return StudioEntry(editor: {
+            AnyView(StudioEditorHost(library: studio, records: records, owner: scope.owner, label: player.label,
+                                     sound: focus.sound, focus: focus, sounds: sounds,
+                                     storefront: storefront(allowsWebsiteRestore: true), checkSound: { sound in
+                guard studioContext == scope, studioFocus == focus, sounds.contains(sound),
+                      let word = StudioCatalog.shared.words[sound]?.first?.word else { throw StudioFailure.changed }
+                let selection: NativeReadingSelection = try await records.read(.bookWord, input:
+                    .init(sound:sound,word:word,title:"",captions:[word],caption:word))
+                guard studioContext == scope, studioFocus == focus else { throw StudioFailure.changed }
+                return selection.sound == sound && selection.word?.lowercased() == word
+            }).id(scope.owner.file))
+        }, subtitle: subtitle, needsLogin: studio.needsLogin || family.needsStudioLogin, retry: retry)
+    }
+
+    private var studioSeats: [StudioPassportSeat] {
+        guard let owner = studioContext?.owner else { return [] }
+        return studioActivities.compactMap { studio.seat(for:$0,owner:owner) }
+    }
+
+    private var studioShelf: StudioShelfItems? {
+        guard let current = studioContext, studio.context == current else { return nil }
+        let seats = studioSeats
+        let stars = Dictionary(uniqueKeysWithValues:seats.map { ($0.activity.id, studio.page(for:$0)?.stars ?? 0) })
+        return StudioShelfItems(activities: studioActivities, therapistIDs: Set(studio.shared.map(\.id)), stars: stars,
+                                create: { newStudioAction($0) }, customize: catalogAction) { activity in
+            guard experience == nil, sheet == nil, !reminderExiting, records.activeID != nil,
+                  studioContext == current, studioActivities.contains(activity),
+                  let seat = seats.first(where: { $0.activity == activity }),
+                  studio.page(for:seat) != nil else { return }
+            experience = .studio(seat, owner: current.owner, focus: studioFocus, id: UUID())
+        }
+    }
+
+    private struct StudioNewRequest: Equatable {
+        let owner: StudioOwner
+        let focus: StudioFocus
+        let kind: String
+    }
+
+    private func newStudioStart(_ kind: String) -> StudioNewRequest? {
+        guard kind == "book" || kind == "game", let scope = studioContext,
+              studio.context == scope, !studio.storageFailed else { return nil }
+        let focus = studioFocus
+        guard focus.covers(FamilyHomework.localDay(Date())),
+              focus.allowsCreation(kind: kind, sound: focus.sound) else { return nil }
+        return StudioNewRequest(owner: scope.owner, focus: focus, kind: kind)
+    }
+
+    private func newStudioAction(_ kind: String) -> (@MainActor () -> Void)? {
+        guard let request = newStudioStart(kind) else { return nil }
+        return { [self] in
+            guard sheet == nil, experience == nil, !reminderExiting,
+                  newStudioStart(kind) == request else { return }
+            catalogRequest = nil
+            newStudioRequest = request
+            sheet = .studioCatalog
+        }
+    }
+
+    // Resolve by ID against the current catalog instead of trusting an old
+    // card's title, ownership or access state after a profile switch.
+    private func catalogStart(_ source: StudioCatalogSource) -> StudioCatalogStart? {
+        guard let scope = studioContext, studio.context == scope, !studio.storageFailed else { return nil }
+        let access = family.libraryAccess
+        let day = FamilyHomework.localDay(Date())
+        let focus = studioFocus
+        let title: String
+        var kind = "game"
+        var bookSound: String?
+        switch source {
+        case .game(let key):
+            guard let game = NativeGame.featured.first(where: { $0.shippingID == key }),
+                  access.allows(game) else { return nil }
+            title = game.title
+        case .adventure(let key):
+            guard access.allowsStory, let story = foundStories.first(where: { $0.game == key }) else { return nil }
+            title = story.gameName
+            if story.talk {
+                kind = "book"
+                bookSound = story.sound
+            }
+        case .book(let id):
+            guard let book = BookShelfView.customizableBook(id: id, on: day),
+                  access.allowsBook(named: book.title) else { return nil }
+            title = book.title
+            kind = "book"
+            bookSound = book.sound
+        }
+        return StudioCatalogStart(source: source, title: title, kind: kind, bookSound: bookSound,
+                                  owner: scope.owner, focus: focus, today: day)
+    }
+
+    private func catalogAction(_ source: StudioCatalogSource) -> (@MainActor () -> Void)? {
+        guard let selection = catalogStart(source) else { return nil }
+        return { [self] in
+            guard sheet == nil, experience == nil, !reminderExiting,
+                  catalogStart(source) == selection else { return }
+            newStudioRequest = nil
+            catalogRequest = selection
+            sheet = .studioCatalog
+        }
+    }
+
+    private func studioPlay(_ seat: StudioPassportSeat, owner: StudioOwner, focus: StudioFocus, id: UUID) -> some View {
+        let activity = seat.activity
+        let current: @MainActor () -> Bool = {
+            !reminderExiting && experience?.id == id.uuidString && studioContext?.owner == owner &&
+                studioFocus == focus && studioActivities.contains(activity) && studio.page(for:seat) != nil
+        }
+        return StudioPlayView(activity: activity,
+            reading: readingAccess(owner: records.activeID, book: true, isCurrent: current, acceptsRep: { credit in
+                focus.acceptsCredit(for:activity, gameID:credit.gameID, sound:credit.sound,
+                                    day:FamilyHomework.localDay(Date()))
+            }, afterNewRep: { credit in
+                studio.earned(gate:credit.gateID, sequence:credit.sequence, for:seat)
+            }),
+            loadGame: {
+                guard current() else { throw NativeFamilyRuleError.playerChanged }
+                return try await records.read(.speechGame, input: .init(game: "treasure"))
+            }, onExit: {
+                if experience?.id == id.uuidString { experience = nil }
+            }, useAssignedWords: !focus.assignedWords.isEmpty || focus.position != "i",
+            initialPaints: studio.paints(for: activity, owner: owner),
+            savePaints: { colors in current() && studio.savePaints(colors, for: activity, owner: owner) },
+            privateArt: { page in
+                guard current(), !seat.borrowed else { return nil }
+                return studio.privateArt(for:activity,owner:owner,page:page)
+            })
+            .environment(\.studioIslandShortcut, StudioPassportShortcut(library:studio,seat:seat) {
+                guard current(), sheet == nil, studio.chooseIsland(seat,earnedOnly:true) else { return }
+                studioVisit = UUID()
+                section = .games
+                showingWorld = true
+                experience = nil
+            })
+            .id(id)
+    }
+    #endif
+
+    private func arcadeOwner(_ id: NativeFamilyChildID) -> String {
+        let familyKey = records.document?.sourceFingerprints[id.origin.rawValue] ?? "local"
+        return (records.isPreview ? "preview-" : "") + familyKey + "|" + NativeFamilyState.scope(of: id)
+    }
+
+    private var dailyArcade: DailyArcadeContext? {
+        guard let child = records.activeID, let familyData = records.document?.primaryFamily else { return nil }
+        let peers = familyData.children.map { arcadeOwner($0.id) }
+        return DailyArcadeContext(owner: arcadeOwner(child), household: peers,
+                                  dates: Set(records.summary?.practiceDates ?? []),
+                                  games: NativeGame.featured.filter { family.libraryAccess.allows($0) })
+    }
+
+    private var gamesShelf: some View {
+        NativeArcadeLevelCards(access: arcadeLevelsAccess, refresh: experience?.id ?? "") {
+            GamesView(completed: player.completedGames, access: family.libraryAccess,
+                      preferredGameIDs: Set(records.summary?.preferredGameIDs ?? []), foundStories: foundStories,
+                      onReplayStory: { openFoundStory($0) }, onWorld: worldAction, onPlay: openGame)
+        }
+    }
+
+    private var worldAction: (() -> Void)? {
+        #if DEBUG || SONA_STUDIO
+        guard !studioSeats.isEmpty else { return nil }
+        return { if !studioSeats.isEmpty { showingWorld = true } }
+        #else
+        return nil
+        #endif
+    }
+
+    @ViewBuilder private var gamesTab: some View {
+        #if DEBUG || SONA_STUDIO
+        if showingWorld, let shelf = studioShelf, !studioSeats.isEmpty, let owner = studioContext?.owner {
+            VStack(spacing: 0) {
+                Button { showingWorld = false } label: {
+                    Label("Games", systemImage: "chevron.left").font(.headline)
+                        .padding(.horizontal).frame(minHeight: 44)
+                }.frame(maxWidth: .infinity, alignment: .leading)
+                StudioPassportHome(library: studio, owner: owner, seats: studioSeats,
+                                   simple: records.summary?.playStyle == "simple", open: shelf.open)
+                    .id(owner.file + studioVisit.uuidString)
+            }.background(SonaPalette.paper.ignoresSafeArea())
+        } else {
+            gamesShelf
+        }
+        #else
+        gamesShelf
+        #endif
+    }
+
     private var mainTabs: some View {
         TabView(selection: $section) {
             HomeView(
                 buddy: records.activeChild.flatMap { NativeFamilyState.profile(of: $0)["character"] as? String }
                     .flatMap(PreviewBuddy.init(rawValue:)) ?? player.buddy,
-                targetSound: selectedSound,
-                completedGames: player.completedGames,
-                goal: records.summary?.goal,
+                hasGames: NativeGame.featured.contains(where: family.libraryAccess.shows),
                 dailyStory: dailyStory,
-                dailyGame: dailyGame,
-                adventureDone: records.summary?.quest.state == "done",
-                home: records.summary?.home,
-                storyAccess: family.libraryAccess.allowsStory,
-                onAdventure: {
-                    guard records.summary?.quest.state != "done" else { return }
-                    if family.libraryAccess.allowsStory, let dailyStory {
-                        experience = .story(dailyStory, owner: records.activeID)
-                    } else if dailyStory == nil, let dailyGame {
-                        openGame(dailyGame)
-                    } else {
-                        openStoreIfEligible()
-                    }
-                },
+                dailyProgress: dailyProgress,
+                hasHomework: assignedHomework.map { $0.isCurrent(on: today) && (!$0.sounds.isEmpty || $0.repsPerDay > 0) } ?? false,
+                onHomework: { startPractice() },
+                storyAccess: dailyStory.map(storyAllowed) ?? false,
+                onAdventure: openDailyStory,
                 onOpen: { section = $0 },
                 onGrownUps: { sheet = .grownUps },
                 onBuddy: { sheet = .buddies },
-                onCollection: { sheet = .collection }
+                onRewards: { sheet = .collection }
             )
             .tag(Destination.home)
             .tabItem { Label("Home", systemImage: "house.fill") }
 
-            NativeArcadeLevelCards(access: arcadeLevelsAccess, refresh: experience?.id ?? "") {
-                GamesView(completed: player.completedGames, access: family.libraryAccess, foundStories: foundStories,
-                          onReplayStory: { openFoundStory($0) }) {
-                    openGame($0)
-                }
-            }
+            gamesTab
                 .tag(Destination.games)
                 .tabItem { Label("Games", systemImage: "gamecontroller.fill") }
 
@@ -440,34 +865,27 @@ struct SonaNativePreviewApp: App {
                 .tag(Destination.books)
                 .tabItem { Label("Books", systemImage: "book.fill") }
 
-            PracticeModelsView(targetSound: selectedSound, onGrownUps: { sheet = .grownUps },
-                               onPractice: { startPractice() })
-                .tag(Destination.practice)
-                .tabItem { Label("Practice", systemImage: "waveform") }
         }
+        #if DEBUG || SONA_STUDIO
+        .environment(\.studioShelf, studioShelf)
+        #endif
         .tint(SonaPalette.teal)
+        .environment(\.dailyArcade, dailyArcade)
     }
 
     @ViewBuilder private func experienceContent(_ experience: Experience) -> some View {
         switch experience {
+        #if DEBUG || SONA_STUDIO
+        case .studio(let seat, let owner, let focus, let id):
+            studioPlay(seat, owner: owner, focus: focus, id: id)
+        #endif
         case .setup(let destination):
             NativeSetupContinuationView(childName: destination.name,
                 isCurrent: { !reminderExiting && records.activeID == destination.owner && self.experience?.id == destination.id.uuidString },
                 onPlay: { finishSetupHandoff(destination) })
                 .id(destination.id)
-        case .story(let story, let owner):
-            AdventureView(targetSound: story.sound ?? "", day: story.day, storyID: story.id,
-                isSimple: records.summary?.playStyle == "simple",
-                initialPage: records.summary?.quest.page ?? 0,
-                resumeAtGame: records.summary?.quest.seen == true && !story.talk,
-                beginWithEnding: records.summary?.quest.state == "done",
-                onReadingPage: { page in saveStoryPlace(story, page: page, owner: owner) },
-                onIntroFinished: { saveStoryIntro(story, owner: owner) },
-                onTalkingIntroFinished: { completeTalkingIntro(story, owner: owner) },
-                spokenGame: adventureGameAccess(story: story, owner: owner),
-                spokenReading: readingAccess(owner: owner, book: false, isCurrent: { self.experience?.id == experience.id })) {
-                self.experience = nil
-            }
+        case .daily(let route):
+            dailyChapter(route)
         case .storyReplay(let story, let owner, let id):
             if story.talk {
                 AdventureView(targetSound: story.sound ?? "", day: story.day, storyID: story.id,
@@ -485,28 +903,36 @@ struct SonaNativePreviewApp: App {
         case .practice(let destination):
             if let launch = practiceLaunch, launch.id == destination.id, let game = destination.game {
                 let live = { !reminderExiting && records.activeID == destination.owner && self.experience?.id == destination.id.uuidString }
-                NativeGuidedArcadeView(game: game, isCurrent: live, load: { card in
+                NativeGuidedArcadeView(game: game, ledger: ArcadeLedger(owner: arcadeOwner(destination.owner)),
+                    gentle: records.summary?.playStyle == "simple", isCurrent: live, load: {
                     guard live() else { throw NativeFamilyRuleError.playerChanged }
                     return try await records.read(.arcadeCheckpoint, input: .init(
-                        sound: launch.content.target.sound, game: game.shippingID, card: card,
+                        sound: launch.content.target.sound, game: game.shippingID, card: 0,
                         boostLevel: launch.content.rung.rawValue, boostAsk: launch.content.target.word,
                         boostPosition: destination.selection.practicePosition))
                 }, credit: { saying in
                     guard live() else { throw NativeFamilyRuleError.playerChanged }
-                    try await applyPlayRep(saying, owner: destination.owner)
-                }, onFinish: {
-                    finishVerifiedGame(game, after: destination)
+                    var accepted = false
+                    try await applyPlayRep(saying, owner: destination.owner) { accepted = true }
+                    return accepted
+                }, onFinish: { won in
+                    finishVerifiedGame(game, after: destination, won: won)
                 }, onReplay: {
-                    startPractice(game, replacing: destination.id, retainingLevel: destination.arcadeRound?.level)
+                    startPractice(game, replacing: destination.id, retainingLevel: destination.arcadeRound?.level, dinoMemory: destination.dinoMemory)
                 }, onExit: {
                     self.experience = nil
-                }) { stage, finish, loseLife in
-                    play(game, stage: stage, onLifeLost: loseLife, onFinish: finish)
+                }) { finish, loseLife in
+                    play(game, stage: 0, onLifeLost: loseLife, onFinish: finish)
                 }
+                .environment(\.dinoCollectionAccess, destination.dinoMemory.map { memory in
+                    records.dinoCollectionAccess(owner: destination.owner, memory: memory,
+                        isCurrent: { live() && family.libraryAccess.allows(.dino) })
+                })
                 .environment(\.arcadeRoundContext, destination.arcadeRound)
+                .environment(\.arcadeBuddy, selectedArcadeBuddy)
                 .id(destination.id)
             } else {
-                GuidedPracticeView(plan: destination.selection.plan,
+                GuidedPracticeView(plan: destination.selection.plan, game: destination.game,
                     isCurrent: { !reminderExiting && records.activeID == destination.owner && self.experience?.id == experience.id },
                     apply: { effect in try await applyPractice(effect, to: destination) },
                     onReady: { ready in
@@ -514,6 +940,7 @@ struct SonaNativePreviewApp: App {
                         if destination.game == nil { self.experience = nil }
                         else { practiceLaunch = PracticeLaunch(id: destination.id, content: ready.content) }
                     })
+                    .environment(\.arcadeBuddy, selectedArcadeBuddy)
             }
         case .speechGame(let speech):
             NativeSayPlayRound(gameID: speech.game.shippingID, selection: speech.selection,
@@ -528,6 +955,7 @@ struct SonaNativePreviewApp: App {
                     play(speech.game) { }
                 }
                 .environment(\.arcadeRoundContext, speech.arcadeRound)
+                .environment(\.arcadeBuddy, selectedArcadeBuddy)
                 .environment(\.dinoCollectionAccess, dinoCollectionAccess(for: speech))
         case .feed(let feed):
             NativeFeedRound(selection: feed.selection,
@@ -540,7 +968,12 @@ struct SonaNativePreviewApp: App {
                 },
                 onReplay: { startFeed(replacing: feed.id) },
                 onExit: { self.experience = nil })
+                .environment(\.arcadeBuddy, selectedArcadeBuddy)
         }
+    }
+
+    private var selectedArcadeBuddy: String {
+        records.activeChild.flatMap { NativeFamilyState.profile(of: $0)["character"] as? String } ?? "fox"
     }
 
     @ViewBuilder private func sheetContent(_ destination: FamilySheet) -> some View {
@@ -559,10 +992,31 @@ struct SonaNativePreviewApp: App {
                     launchGame(choice.game, round: round)
                 }, close: { arcadeLevelChoice = nil; sheet = nil })
             }
-        case .store:
+        case .setupStore, .contentStore:
             SonaNavigation {
-                if let storefront = storefront() { storefront() }
+                if let storefront = storefront(setupPlan: destination == .setupStore ? setupHandoff?.plan : nil) {
+                    storefront()
+                }
             }
+        #if DEBUG || SONA_STUDIO
+        case .studioCatalog:
+            if let request = catalogRequest, let entry = studioEntry, catalogStart(request.source) == request {
+                StudioCatalogGate(entry: entry)
+                    .environment(\.studioCatalogSession, StudioCatalogSession(start: request) {
+                        sheet == .studioCatalog && catalogRequest == request &&
+                            !reminderExiting && catalogStart(request.source) == request
+                    })
+            } else if let request = newStudioRequest, let entry = studioEntry,
+                      newStudioStart(request.kind) == request {
+                StudioCatalogGate(entry: entry)
+                    .environment(\.studioNewActivityKind, request.kind)
+            } else {
+                VStack(spacing: 16) {
+                    Text("This activity is no longer available for the current practice plan.")
+                    Button("Back to the shelf") { sheet = nil }.frame(minHeight: 44)
+                }.padding()
+            }
+        #endif
         case .grownUps:
             GrownUpsView(
                 targetSound: targetSoundBinding,
@@ -574,12 +1028,14 @@ struct SonaNativePreviewApp: App {
                 familyUsername: family.link?.user.isEmpty == false ? family.link?.user : nil,
                 sharingProgress: family.link?.consentAt != nil,
                 homework: assignedHomework,
+                selectedGameCount: family.libraryAccess.selectedGameCount,
                 displayedSound: selectedSound,
                 practice: records.summary,
                 onSendProgress: family.link?.consentAt != nil && !family.needsSharingChoice
                     ? { await sendParentProgress() } : nil,
                 focusOptions: records.summary?.soundChoices ?? [],
                 onToggleFocus: toggleFocus,
+                sessionQuickStart: sessionQuickStart,
                 playerSettings: { AnyView(NativeFamilyPreferencesView(records: records)) },
                 onFamilyLogin: {
                     openLoginAfterSettings = true
@@ -593,9 +1049,13 @@ struct SonaNativePreviewApp: App {
                     try await flushFamilyChanges()
                 },
                 storefront: storefront(allowsWebsiteRestore: true),
+                parentPremiumRestore: parentPremiumRestore,
                 movingPhones: movingPhones,
                 weeklyReport: weeklyReport
             )
+            #if DEBUG || SONA_STUDIO
+            .environment(\.studioEntry, studioEntry)
+            #endif
         case .login:
             FamilyLoginView { user, password in
                 bindCurrentChild()
@@ -617,15 +1077,37 @@ struct SonaNativePreviewApp: App {
     }
 
     private func routeAfterSheet() {
+        #if DEBUG || SONA_STUDIO
+        catalogRequest = nil
+        newStudioRequest = nil
+        #endif
+        let sessionGame = sessionGameAfterSettings
+        sessionGameAfterSettings = nil
         if family.needsSharingChoice {
             sheet = .consent
         } else if openLoginAfterSettings {
             openLoginAfterSettings = false
             sheet = .login
-        } else if let handoff = setupHandoff {
+        } else if let session = setupHandoff {
             setupHandoff = nil
-            if handoff.afterStore(currentOwner: records.scope, allowsPractice: family.libraryAccess.allowsPractice) == .microphone {
-                presentSetupContinuation(handoff)
+            if records.entitlement.premium,
+               session.marker.afterStore(currentOwner: records.scope, allowsPractice: family.libraryAccess.allowsPractice) == .microphone {
+                presentSetupContinuation(session)
+            }
+        } else if let sessionGame, sessionGame.owner == records.activeID, sheet == nil,
+                  family.libraryAccess.allows(sessionGame.game) {
+            openGame(sessionGame.game)
+        }
+    }
+
+    private var sessionQuickStart: (() -> TherapistQuickStartView)? {
+        guard let owner = records.activeID, let focus = records.summary?.sessionFocus else { return nil }
+        let name = player.label
+        return {
+            TherapistQuickStartView(player: name, focus: focus, access: family.libraryAccess) { game in
+                guard sheet == .grownUps, records.activeID == owner, family.libraryAccess.allows(game) else { return }
+                sessionGameAfterSettings = (owner, game)
+                sheet = nil
             }
         }
     }
@@ -649,7 +1131,7 @@ struct SonaNativePreviewApp: App {
         var input = NativeRuleFields(name: draft.name, age: draft.age, focusSounds: draft.focusSounds,
             mode: draft.mode, pathReason: draft.pathReason, minutes: draft.minutes, character: draft.character)
         input.rewalk = form.rewalk
-        input.interests = form.showSales ? draft.interests : nil
+        input.interests = form.showSales && draft.interests != form.interests ? draft.interests : nil
         let acceptedEmail = form.askUpdates && !draft.email.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? draft.email : nil
         let consent = NativeFamilySetupConsent(askQuestions: form.askQuestions,
             therapy: form.askQuestions ? draft.therapy : "", displayedUpdates: form.askUpdates,
@@ -666,14 +1148,15 @@ struct SonaNativePreviewApp: App {
         setupRewalkOwner = nil; section = .home
         guard !form.isClinician else { return }
         let scope = NativeFamilyState.scope(of: owner)
-        let marker = NativeSetupHandoff(owner: scope)
+        let session = SetupSession(marker: NativeSetupHandoff(owner: scope),
+                                   plan: form.usesToyBoxQuiz ? draft.planSummary : nil)
         switch NativeSetupHandoff.afterSave(owner: scope, currentOwner: records.scope,
             requiresTrialFirst: family.libraryAccess.requiresTrialFirst, allowsPractice: family.libraryAccess.allowsPractice) {
         case .store:
-            setupHandoff = marker
-            openStoreIfEligible()
+            setupHandoff = session
+            sheet = .setupStore
         case .microphone:
-            presentSetupContinuation(marker)
+            presentSetupContinuation(session)
         default:
             break
         }
@@ -690,35 +1173,42 @@ struct SonaNativePreviewApp: App {
             }, isCurrent: { records.activeID == owner })
     }
 
-    private func presentSetupContinuation(_ marker: NativeSetupHandoff) {
-        guard marker.isValid(currentOwner: records.scope), let owner = records.activeID,
-              family.libraryAccess.allowsPractice else { return }
+    private func presentSetupContinuation(_ session: SetupSession) {
+        guard session.marker.isValid(currentOwner: records.scope), let owner = records.activeID,
+              sheet == nil, experience == nil, !family.needsSharingChoice, family.libraryAccess.allowsPractice else { return }
         let name = records.activeChild.map { NativeFamilyState.profile(of: $0)["childName"] as? String ?? "" } ?? ""
-        experience = .setup(.init(owner: owner, name: name.isEmpty ? "your child" : name, marker: marker))
+        experience = .setup(.init(owner: owner, name: name.isEmpty ? "your child" : name, session: session))
     }
 
     private func finishSetupHandoff(_ destination: SetupContinuationDestination) {
         guard records.activeID == destination.owner, experience?.id == destination.id.uuidString else { return }
-        switch destination.marker.afterHandoff(currentOwner: records.scope,
-            requiresTrialFirst: family.libraryAccess.requiresTrialFirst, allowsPractice: family.libraryAccess.allowsPractice) {
-        case .store:
-            experience = nil; setupHandoff = destination.marker
-            openStoreIfEligible()
-        case .fruitSlice:
-            queuedSetupPractice = destination.marker
-            experience = nil
-        default:
-            experience = nil
-        }
+        // Let the full-screen cover dismiss before presenting a game or reopening the store.
+        queuedSetupPractice = destination.session
+        experience = nil
     }
 
     private func experienceDismissed() {
         guard experience == nil else { return }
-        if let marker = queuedSetupPractice {
+        if let session = queuedSetupPractice {
             queuedSetupPractice = nil
-            guard marker.isValid(currentOwner: records.scope), family.libraryAccess.allowsPractice else { return }
-            // Wait for the setup cover to leave before mounting the speech owner.
-            startPractice(.slice, setupGuide: marker)
+            guard scenePhase == .active, sheet == nil, !family.needsSharingChoice, !reminderExiting else { return }
+            let access = family.libraryAccess
+            let marker = session.marker
+            switch marker.afterHandoff(currentOwner: records.scope,
+                requiresTrialFirst: access.requiresTrialFirst, allowsPractice: access.allowsPractice) {
+            case .store:
+                setupHandoff = session
+                sheet = .setupStore
+            case .fruitSlice:
+                guard let first = session.firstGame(in: access) else { section = .games; return }
+                if first.guidedPracticeFile != nil {
+                    startPractice(first, setupGuide: marker)
+                } else {
+                    openGame(first)
+                }
+            default:
+                break
+            }
             return
         }
         guard firstSetupGuidePresented else { return }
@@ -756,7 +1246,7 @@ struct SonaNativePreviewApp: App {
 
     private func openStoreIfEligible() {
         guard family.libraryAccess.offersLockedContent else { return }
-        sheet = .store
+        sheet = .contentStore
     }
 
     private func toggleFocus(_ sound: String) {
@@ -832,12 +1322,27 @@ struct SonaNativePreviewApp: App {
         }
     }
 
-    private func storefront(allowsWebsiteRestore: Bool = false) -> (() -> AnyView)? {
+    private func storefront(allowsWebsiteRestore: Bool = false, setupPlan: NativeSetupPlanSummary? = nil) -> (() -> AnyView)? {
         guard let origin = records.document?.primaryOrigin,
               let configuration = try? FamilyAccessConfiguration.bundled() else { return nil }
         return {
-            AnyView(NativeStorefrontHost(records: records, configuration: configuration, origin: origin, allowsWebsiteRestore: allowsWebsiteRestore, reminders: trialReminders, childName: player.displayName)
+            AnyView(NativeStorefrontHost(records: records, configuration: configuration, origin: origin,
+                allowsWebsiteRestore: allowsWebsiteRestore, reminders: trialReminders,
+                childName: player.displayName, setupPlan: setupPlan)
                 .id(origin))
+        }
+    }
+
+    private var parentRefreshScope: String? {
+        guard scenePhase == .active, let family = records.document?.primaryFamily else { return nil }
+        return family.origin.rawValue + "|" + family.sourceFingerprint
+    }
+
+    private var parentPremiumRestore: (() -> AnyView)? {
+        guard let household = records.document?.primaryFamily else { return nil }
+        return {
+            AnyView(NativeParentPremiumRestoreView(store: records.parentPremium, origin: household.origin)
+                .id(household.origin.rawValue + "|" + household.sourceFingerprint))
         }
     }
 
@@ -889,6 +1394,13 @@ struct SonaNativePreviewApp: App {
         defer { clearingRemovedPlayers = false }
         for child in pending {
             do {
+                #if DEBUG || SONA_STUDIO
+                guard let fingerprint = records.document?.sourceFingerprints[child.origin.rawValue] else { continue }
+                try studio.erase(StudioOwner(origin: child.origin.rawValue, slot: child.slot,
+                                             fingerprint: fingerprint, preview: false))
+                #endif
+                ArcadeLedger(owner: arcadeOwner(child)).erase()
+                bookmarks(child).erase()
                 try family.discardRemovedChild(child, isPreview: false)
                 NativeSetupDraftStore(defaults: .standard, owner: NativeFamilyState.scope(of: child)).remove()
                 try await records.removeObsoletePlayerCopies(child)
@@ -903,22 +1415,10 @@ struct SonaNativePreviewApp: App {
         }
     }
 
-    private func saveStoryPlace(_ story: NativeAdventure, page: Int, owner: NativeFamilyChildID?) {
-        guard story.talk, let owner, records.activeID == owner else { return }
-        updateRecords {
-            let _: Bool = try await records.write(.storyPlace, input: .init(id: story.id, page: page), owner: owner)
-        }
-    }
-
-    private func saveStoryIntro(_ story: NativeAdventure, owner: NativeFamilyChildID?) {
-        guard !story.talk, let owner, records.activeID == owner else { return }
-        updateRecords {
-            let _: Bool = try await records.write(.storySeen, input: .init(id: story.id), owner: owner)
-        }
-    }
-
     private func readingAccess(owner: NativeFamilyChildID?, book: Bool,
-                               isCurrent: @escaping @MainActor () -> Bool) -> NativeReadingAccess? {
+                               isCurrent: @escaping @MainActor () -> Bool,
+                               acceptsRep: (@MainActor (GameSayingCredit) -> Bool)? = nil,
+                               afterNewRep: (@MainActor (GameSayingCredit) -> Void)? = nil) -> NativeReadingAccess? {
         guard let owner else { return nil }
         return NativeReadingAccess(selection: { input in
             guard records.activeID == owner, isCurrent() else { throw NativeFamilyRuleError.playerChanged }
@@ -928,35 +1428,12 @@ struct SonaNativePreviewApp: App {
         }, isCurrent: { !reminderExiting && records.activeID == owner && isCurrent() }, consent: {
             readerMicrophoneAllowed || records.document?.primaryFamily?.storage["sona.micok"] == "1" ? .allowed : .ask
         }, rememberPermission: { readerMicrophoneAllowed = true }, credit: { credit in
-            try await applyPlayRep(credit, owner: owner)
-        })
-    }
-
-    private func completeTalkingIntro(_ story: NativeAdventure, owner: NativeFamilyChildID?) {
-        guard story.talk, let owner, records.activeID == owner else { return }
-        updateRecords {
-            let _: FamilyJSONValue = try await records.write(.questFinish, input: .init(game: story.game), owner: owner,
-                                                             receipt: "\(UUID().uuidString)/talk")
-        }
-    }
-
-    private func adventureGameAccess(story: NativeAdventure, owner: NativeFamilyChildID?) -> NativeAdventureGameAccess? {
-        guard let owner, !story.talk else { return nil }
-        return NativeAdventureGameAccess(load: { game in
-            guard records.activeID == owner, family.libraryAccess.allowsStory, game == story.game else {
-                throw NativeFamilyRuleError.playerChanged
+            if let acceptsRep {
+                guard isCurrent(), acceptsRep(credit) else { throw NativeFamilyRuleError.playerChanged }
             }
-            return try await records.read(.speechGame, input: .init(game: game))
-        }, isCurrent: {
-            records.activeID == owner && experience?.id == "story-\(story.id)"
-        }, credit: { credit in
-            try await applyPlayRep(credit, owner: owner)
-        }, finish: { game, receipt in
-            do {
-                let _: FamilyJSONValue = try await records.write(.questFinish, input: .init(game: game), owner: owner,
-                                                                receipt: "\(receipt.uuidString)/story")
-            } catch NativeFamilyRuleError.replayed {
-                try await records.refresh()
+            try await applyPlayRep(credit, owner: owner) {
+                guard let afterNewRep, records.activeID == owner, isCurrent() else { return }
+                afterNewRep(credit)
             }
         })
     }
@@ -1006,28 +1483,31 @@ struct SonaNativePreviewApp: App {
         updatePlayer(playerID) { $0.completedGames.insert(game.id) }
     }
 
-    private func finishVerifiedGame(_ game: NativeGame, after practice: PracticeDestination) {
+    private func finishVerifiedGame(_ game: NativeGame, after practice: PracticeDestination, won: Bool) {
         guard practiceLaunch?.id == practice.id, records.activeID == practice.owner else { return }
-        if records.isPreview { finish(game, playerID: practice.playerID) }
-        saveQuestCompletion(game, owner: practice.owner, id: practice.id)
+        if won && records.isPreview { finish(game, playerID: practice.playerID) }
+        // A completed daily outing can still earn its sticker on a loss.
+        // Only a win adds a Finished star to the games shelf.
+        saveQuestCompletion(game, owner: practice.owner, id: practice.id, won: won)
     }
 
-    private func saveQuestCompletion(_ game: NativeGame, owner: NativeFamilyChildID, id: UUID) {
+    private func saveQuestCompletion(_ game: NativeGame, owner: NativeFamilyChildID, id: UUID, won: Bool = true) {
         updateRecords {
             let _: FamilyJSONValue = try await records.write(.questFinish, input: .init(game: game.shippingID), owner: owner,
-                receipt: "\(id.uuidString)/game", gameCompletion: game.id)
+                receipt: "\(id.uuidString)/game", gameCompletion: won ? game.id : nil)
         }
     }
 
     private var arcadeLevelsAccess: NativeArcadeLevelsAccess? {
         guard let owner = records.activeID else { return nil }
         return records.arcadeLevelsAccess(owner: owner, revision: arcadeLevelRevision, canOpen: { key in
-            guard let game = NativeGame.allCases.first(where: { $0.shippingID == key }) else { return false }
+            guard let game = NativeGame.featured.first(where: { $0.shippingID == key }) else { return false }
             return family.libraryAccess.allows(game)
         }, didChange: { arcadeLevelRevision += 1 })
     }
 
     private func openGame(_ game: NativeGame) {
+        guard family.libraryAccess.shows(game) else { return }
         guard family.libraryAccess.allows(game) else { openStoreIfEligible(); return }
         guard arcadeLevelLoad == nil, practiceLoad == nil, experience == nil,
               let owner = records.activeID, let access = arcadeLevelsAccess else { return }
@@ -1035,7 +1515,7 @@ struct SonaNativePreviewApp: App {
         Task { @MainActor in
             defer { if arcadeLevelLoad == token { arcadeLevelLoad = nil } }
             do {
-                let preparation = try await NativeArcadeLevels(access: access).prepare(gameID: game.shippingID)
+                let preparation = try await NativeArcadeLevels(access: access).prepare(gameID: game.shippingID, askIfNew: false)
                 guard records.activeID == owner, arcadeLevelLoad == token, experience == nil else { return }
                 switch preparation {
                 case .choose(let info):
@@ -1066,6 +1546,7 @@ struct SonaNativePreviewApp: App {
     }
 
     private func startFeed(replacing previous: UUID? = nil) {
+        guard family.libraryAccess.shows(.feed) else { return }
         guard practiceLoad == nil, let owner = records.activeID else { return }
         let id = UUID(), playerID = player.id
         practiceLoad = id
@@ -1095,6 +1576,7 @@ struct SonaNativePreviewApp: App {
     }
 
     private func startSpeechGame(_ game: NativeGame, replacing previous: UUID? = nil, preparedRound: NativeArcadeRoundContext? = nil, retainingLevel: Int? = nil, retainingDinoMemory: NativeDinoCollectionMemory? = nil) {
+        guard family.libraryAccess.shows(game) else { return }
         guard practiceLoad == nil, let owner = records.activeID else { return }
         let id = UUID(), playerID = player.id
         practiceLoad = id
@@ -1118,11 +1600,13 @@ struct SonaNativePreviewApp: App {
             isCurrent: { experience?.id == destination.id.uuidString && family.libraryAccess.allows(.dino) })
     }
 
-    private func applyPlayRep(_ credit: GameSayingCredit, owner: NativeFamilyChildID) async throws {
+    private func applyPlayRep(_ credit: GameSayingCredit, owner: NativeFamilyChildID,
+                              afterNewRep: @MainActor () -> Void = {}) async throws {
         guard owner == records.activeID else { throw NativeFamilyRuleError.playerChanged }
         do {
             let _: FamilyJSONValue = try await records.write(.gameRep, input: .init(sound: credit.sound), owner: owner,
                 receipt: "\(credit.gateID.uuidString)/saying/\(credit.sequence)")
+            afterNewRep()
         } catch NativeFamilyRuleError.replayed {
             try await records.refresh()
         }
@@ -1130,7 +1614,8 @@ struct SonaNativePreviewApp: App {
 
     private func startPractice(_ game: NativeGame? = nil, replacing previous: UUID? = nil,
                                preparedRound: NativeArcadeRoundContext? = nil, retainingLevel: Int? = nil,
-                               setupGuide: NativeSetupHandoff? = nil) {
+                               setupGuide: NativeSetupHandoff? = nil, dinoMemory: NativeDinoCollectionMemory? = nil) {
+        if let game, !family.libraryAccess.allows(game) { return }
         guard family.libraryAccess.allowsPractice else { openStoreIfEligible(); return }
         guard practiceLoad == nil, let owner = records.activeID else { return }
         let id = UUID(), playerID = player.id
@@ -1151,19 +1636,40 @@ struct SonaNativePreviewApp: App {
                 let round = try await capturedArcadeRound(for: game, prepared: preparedRound, retainingLevel: retainingLevel)
                 let selection: NativePracticeSelection = try await records.read(.practiceTarget, input: .init(game: game?.guidedPracticeFile))
                 guard records.activeID == owner, experience?.id == previous?.uuidString, practiceLoad == id else { return }
+                if let game, !family.libraryAccess.allows(game) { return }
+                if let setupGuide {
+                    guard firstSetupGuide == setupGuide, setupGuide.isValid(currentOwner: records.scope),
+                          scenePhase == .active, sheet == nil, !family.needsSharingChoice, !reminderExiting,
+                          family.libraryAccess.allowsPractice else { return }
+                }
                 practiceLaunch = nil
-                experience = .practice(PracticeDestination(id: id, owner: owner, game: game, playerID: playerID, selection: selection, arcadeRound: round))
+                let memory = game == .dino ? (dinoMemory.flatMap { $0.owner == owner ? $0 : nil } ?? NativeDinoCollectionMemory(owner: owner)) : nil
+                experience = .practice(PracticeDestination(id: id, owner: owner, game: game, playerID: playerID, selection: selection,
+                                                          dinoMemory: memory, arcadeRound: round))
             } catch {
                 practiceStatus = "Sona couldn’t open this practice. Try again."
             }
         }
     }
 
+    private func refreshClinicianConnection() async {
+        await family.refreshCoverage()
+        await family.refreshHomework()
+        try? await flushFamilyChanges()
+        if let owner = records.activeID { await syncPracticeProgress(owner: owner, flush: true) }
+    }
+
     private func sendParentProgress() async -> Bool {
-        guard let owner = records.activeID,
+        guard let owner = records.activeID else { return false }
+        return await syncPracticeProgress(owner: owner, manual: true)
+    }
+
+    @discardableResult
+    private func syncPracticeProgress(owner: NativeFamilyChildID, manual: Bool = false, flush: Bool = false) async -> Bool {
+        guard family.canShareProgress, owner == records.activeID,
               let snapshot: FamilyEnrollmentSnapshot = try? await records.read(.enrollmentSnapshot),
               owner == records.activeID else { return false }
-        return await family.shareProgress(snapshot: snapshot, owner: owner, manual: true)
+        return await family.shareProgress(snapshot: snapshot, owner: owner, manual: manual, flush: flush)
     }
 
     private func applyPractice(_ effect: PracticeFlowMachine.Effect, to destination: PracticeDestination) async throws {
@@ -1180,11 +1686,7 @@ struct SonaNativePreviewApp: App {
                                              pos: content.position, pass: result.verdict == .pass, reps: result.reps)
                 let _: NativePracticeSummary = try await records.write(.attempt, input: input, owner: owner,
                     receipt: "\(destination.id.uuidString)/attempt/\(attempt.id.sequence)")
-                Task {
-                    guard records.activeID == owner,
-                          let snapshot: FamilyEnrollmentSnapshot = try? await records.read(.enrollmentSnapshot) else { return }
-                    await family.shareProgress(snapshot: snapshot, owner: owner)
-                }
+                Task { await syncPracticeProgress(owner: owner) }
             case .recordRungWin(let content):
                 let input = NativeRuleFields(sound: content.target.sound, pos: destination.selection.practicePosition, rung: content.rung.index)
                 let _: FamilyJSONValue = try await records.write(.rungWin, input: input, owner: owner,
@@ -1193,6 +1695,7 @@ struct SonaNativePreviewApp: App {
                 let input = NativeRuleFields(sound: ready.content.target.sound, advance: ready.advanceRing, sessionTries: ready.practiceSessionTries)
                 let _: NativePracticeSummary = try await records.write(.roundReady, input: input, owner: owner,
                     receipt: "\(destination.id.uuidString)/ready")
+                Task { await syncPracticeProgress(owner: owner, flush: true) }
             case .beginTurn, .cancelTurn, .showQuiet:
                 break
             }
@@ -1244,7 +1747,7 @@ struct SonaNativePreviewApp: App {
 }
 
 enum Destination: Hashable {
-    case home, games, books, practice
+    case home, games, books
 }
 
 @MainActor private struct NativeMovingPhonesHost: View {

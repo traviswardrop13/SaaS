@@ -74,11 +74,15 @@ public enum NativeFamilyRules {
             with: "      // The native household report owner runs after this child commit.")
     }
 
+    // JavaScriptCore can reuse compiled code inside one VM. Each operation still
+    // gets fresh globals, storage, clock and access projections in its own context.
+    private static let virtualMachine = JSVirtualMachine()
+
     public static func evaluate<Arguments: Encodable>(_ operation: Operation, input: Arguments,
                                                        storage: [String: String], canSell: Bool = false,
                                                        access: AccessProjection? = nil) throws -> Outcome {
         let sources = try resources.get()
-        guard let context = JSContext() else { throw EvaluationError.evaluationFailed }
+        guard let context = JSContext(virtualMachine: virtualMachine) else { throw EvaluationError.evaluationFailed }
         var failed = false
         context.exceptionHandler = { _, _ in failed = true }
         defer { context.exceptionHandler = nil }

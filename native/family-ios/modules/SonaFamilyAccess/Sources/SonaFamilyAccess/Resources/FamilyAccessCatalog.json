@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "sourceSHA256": "782b5322cabbfdc2335eaea41cdb2bc0ba6672a97b7292f6351bf920cfd64a54",
+  "sourceSHA256": "2f1fd5db70adac3647738d0c4f9948f6ad9f3f453a7dd03fa5fe02d653ac3de5",
   "freeMode": false,
   "webSales": false,
   "freeBooks": [
@@ -215,7 +215,9 @@
     "lifetime": "com.speaksona.app.lifetime"
   },
   "entitlement": "full",
-  "sellYearly": false,
+  "sellYearly": true,
+  "sellWeekly": true,
+  "annualOnlyNoTrial": false,
   "localTrialFallbackDays": 3,
   "demoWindowSeconds": 259200,
   "rotationLength": 5,

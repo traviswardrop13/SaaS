@@ -6,13 +6,38 @@ import SonaSpeechCore
     @Environment(\.scenePhase) private var scenePhase
     @StateObject private var model: GuidedPracticeController
 
-    init(plan: GuidedPracticePlan?, isCurrent: @escaping @MainActor () -> Bool,
+    private let game: NativeGame?
+
+    init(plan: GuidedPracticePlan?, game: NativeGame? = nil, isCurrent: @escaping @MainActor () -> Bool,
          apply: @escaping @MainActor (PracticeFlowMachine.Effect) async throws -> Void,
          onReady: @escaping @MainActor (PracticeFlowMachine.Ready) -> Void) {
-        _model = StateObject(wrappedValue: GuidedPracticeController(plan: plan, isCurrent: isCurrent, apply: apply, onReady: onReady))
+        self.game = game
+        _model = StateObject(wrappedValue: GuidedPracticeController(plan: plan, arcadeGameID: game?.shippingID, isCurrent: isCurrent, apply: apply, onReady: onReady))
     }
 
     var body: some View {
+        Group {
+            if let game, model.presentation != .unavailable {
+                ArcadeChargeScene(game: game, target: model.targetText, reps: model.reps, total: model.requiredReps,
+                    phase: model.presentation, status: model.status, echo: echoArt, canReplay: model.canReplay,
+                    close: { Task { await model.close(); dismiss() } }, pause: { model.pause() },
+                    replay: { model.replay(slow: $0) }) { controls }
+            } else { standardPractice }
+        }
+        .onAppear {
+            if scenePhase == .active && model.presentation == .ready { model.startAfterConsent() }
+        }
+        .preferredColorScheme(.light)
+        .onChange(of: scenePhase) { phase in
+            model.setForeground(phase == .active)
+            if phase == .active && model.presentation == .ready { model.startAfterConsent() }
+        }
+        .nativeReminderAudioOwner(model) { await $0.close() }
+        .onDisappear { Task { await model.close() } }
+        .accessibilityIdentifier("guided-practice")
+    }
+
+    private var standardPractice: some View {
         ScrollView {
             VStack(spacing: 22) {
                 HStack {
@@ -37,8 +62,7 @@ import SonaSpeechCore
                 }
 
                 if model.presentation != .unavailable {
-                    Image(echoArt)
-                        .resizable().scaledToFit().frame(height: 160)
+                    NativeSetupArtworkImage(path: "/assets/crafted/\(echoArt).webp").frame(height: 160)
                         .accessibilityHidden(true)
                     VStack(spacing: 10) {
                         Text("Say")
@@ -73,20 +97,12 @@ import SonaSpeechCore
         }
         .foregroundStyle(Color(red: 0.153, green: 0.137, blue: 0.216))
         .background(Color(red: 1, green: 0.961, blue: 0.914).ignoresSafeArea())
-        .preferredColorScheme(.light)
-        .onChange(of: scenePhase) { model.setForeground($0 == .active) }
-        .nativeReminderAudioOwner(model) { await $0.close() }
-        .onDisappear { Task { await model.close() } }
-        .accessibilityIdentifier("guided-practice")
     }
 
     @ViewBuilder private var controls: some View {
         switch model.presentation {
         case .ready:
-            Text("Grown-ups: audio is never uploaded or saved.")
-                .font(.footnote).multilineTextAlignment(.center)
-            action("Start practice", icon: "mic.fill") { model.startAfterConsent() }
-                .accessibilityIdentifier("guided-start")
+            EmptyView()
         case .paused:
             action("Resume", icon: "play.fill") { model.resumeAfterTap() }
                 .accessibilityIdentifier("guided-resume")
@@ -131,9 +147,33 @@ import SonaSpeechCore
                 .font(.system(.body, design: .rounded).weight(.bold))
                 .frame(maxWidth: .infinity, minHeight: 50)
                 .padding(.horizontal, 10)
-                .foregroundStyle(.white)
-                .background(Color(red: 0.067, green: 0.498, blue: 0.518), in: RoundedRectangle(cornerRadius: 18))
+                .modifier(EchoAction())
         }
         .buttonStyle(.plain)
+    }
+}
+
+/// Keeps the game a child chose visible during its existing speech turns.
+struct GamePracticeArtwork: View {
+    let game: NativeGame
+    let echoArt: String
+    let height: CGFloat
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Color.clear.frame(height: height)
+                .overlay(Image(game.cover).resizable().scaledToFill())
+                .clipped().accessibilityHidden(true)
+            HStack(spacing: 8) {
+                NativeSetupArtworkImage(path: "/assets/crafted/\(echoArt).webp").frame(width: 34, height: 34)
+                    .accessibilityHidden(true)
+                Text(game.title).font(.system(.headline, design: .rounded).weight(.bold))
+                    .accessibilityIdentifier("practice-game-title")
+                Spacer()
+            }
+            .padding(.horizontal, 12).padding(.vertical, 3)
+            .foregroundStyle(SonaPalette.ink).background(.white)
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 19))
     }
 }

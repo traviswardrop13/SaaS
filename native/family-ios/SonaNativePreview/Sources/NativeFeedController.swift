@@ -36,6 +36,7 @@ import AVFAudio
     enum Phase: Equatable { case unavailable, ready, permission, preparing, speaking, opening, listening, checking, saving, choosing, feeding, waiting, paused, finished, farewell, closed }
     @Published private(set) var phase: Phase
     @Published private(set) var status = "Listen…"
+    @Published private(set) var audioIssue: NativeGameAudioIssue?
     @Published private(set) var fed = 0
     @Published private(set) var heardCount = 0
     @Published private(set) var heard = false
@@ -73,6 +74,7 @@ import AVFAudio
     private var pendingCredit: GameSayingCredit?
     private var pendingOccurrence: NativePracticeOccurrence?
     private var pendingMove: UUID?
+    private var interruptedSave: Task<Void, Never>?
     private var finishedSent = false
 
     var turn: NativeFeedSelection.Turn? { selection.turns.indices.contains(fed) ? selection.turns[fed] : nil }
@@ -121,17 +123,37 @@ import AVFAudio
     }
 
     func listenAgain() {
-        guard [.waiting, .paused].contains(phase), foreground, isCurrent() else { return }
-        if pendingMove != nil { resumeMove() }
+        guard [.waiting, .paused].contains(phase) || (phase == .unavailable && audioIssue != nil),
+              foreground, isCurrent() else { return }
+        audioIssue = nil
+        if let interruptedSave {
+            // A save can finish after the mic has closed. Read its result
+            // before retrying the receipt or deciding which word comes next.
+            let token = generation
+            phase = .saving; status = "Saving your turn…"
+            work = Task { [weak self] in
+                await interruptedSave.value
+                guard let self, self.live(token) else { return }
+                self.interruptedSave = nil
+                self.continueTurn()
+            }
+            return
+        }
+        continueTurn()
+    }
+
+    private func continueTurn() {
+        if fed >= selection.turns.count { finishRound() }
+        else if pendingMove != nil { resumeMove() }
         else if pendingCredit != nil { resumeCredit() }
         else if heard { phase = .choosing; status = "Tap the glowing picture!" }
         else { ask(repeating: true) }
     }
 
     func pick(_ word: NativeFeedSelection.Word) {
-        guard isCurrent(), foreground, let turn, ![.ready, .permission, .feeding, .finished, .closed].contains(phase) else { return }
+        guard isCurrent(), foreground, let turn, ![.unavailable, .ready, .permission, .feeding, .finished, .paused, .closed].contains(phase) else { return }
         guard heard else {
-            status = phase == .waiting || phase == .paused ? "Tap the mic, then say “\(turn.target.word)”" : "Say “\(turn.target.word)” first!"
+            status = phase == .waiting ? retryStatus : "Say “\(turn.target.word)” first!"
             return
         }
         guard word.word == turn.target.word else { status = "Almost! Where’s the \(turn.target.word)?"; return }
@@ -145,14 +167,16 @@ import AVFAudio
         if !value { pause() }
         else if phase == .paused {
             if fed >= selection.turns.count { finishRound() }
-            else if heard && pendingMove == nil { phase = .choosing; status = "Tap the glowing picture!" }
-            else { phase = .waiting; status = turn.map { "Tap the mic, then say “\($0.target.word)”" } ?? "Listen…" }
+            else if heard && pendingMove == nil { interruptedSave = nil; phase = .choosing; status = "Tap the glowing picture!" }
+            else { phase = .waiting; status = retryStatus }
         }
     }
     func pause() {
         if phase == .finished { stopConcert(); return }
         guard ![.closed, .finished, .unavailable, .ready, .permission, .farewell].contains(phase) else { return }
+        if interruptedSave == nil && (phase == .saving || pendingMove != nil) { interruptedSave = work }
         generation &+= 1; work?.cancel(); driver.stopPlayback(); deadline = .infinity; phase = .paused
+        status = "Paused"
         work = Task { [weak self] in await self?.closeInput() }
     }
     func close() async {
@@ -199,7 +223,7 @@ import AVFAudio
                 // must not close the newer turn after the same sheet answers.
                 guard self.live(token) else { return }
                 self.permissionRequest = nil
-                guard allowed else { await self.waitForTap(token); return }
+                guard allowed else { self.audioUnavailable(.permission, token); return }
                 self.permissionGranted = true
             }
             await self.closeInput()
@@ -231,12 +255,12 @@ import AVFAudio
                                             onInterruption: { [weak self] in self?.pause() })
             guard live(token) else { await closeInput(); return }
             // No answer hints: the recognized word must be the child's own.
-            let available = await driver.startRecognition(words: [], maxMilliseconds: 15_000)
+            let available = await driver.startWordRecognition { [weak self] in self?.audioUnavailable(.wordCheck, token) }
             guard live(token) else { await closeInput(); return }
-            guard available else { retry(held: false); return }
+            guard available else { audioUnavailable(.wordCheck, token); return }
             detector.beginWord(); deadline = now() + selection.policy.listenMilliseconds
             phase = .listening; status = turn.map { "Your turn! Say “\($0.target.word)”" } ?? "Listen…"
-        } catch { if live(token) { retry(held: false) } }
+        } catch { audioUnavailable(.microphone, token) }
     }
 
     private func frame(_ frame: PracticeAcousticFrame, token: UInt64) {
@@ -251,8 +275,8 @@ import AVFAudio
         guard let turn, live(token) else { return }
         let recognition = await driver.finishRecognition()
         guard live(token) else { await closeInput(); return }
-        guard case .onDevice(let text) = recognition,
-              PracticeWordVerdict.evaluate(transcript: text, sound: selection.sound,
+        guard case .onDevice(let text) = recognition else { audioUnavailable(.wordCheck, token); return }
+        guard PracticeWordVerdict.evaluate(transcript: text, sound: selection.sound,
                                            word: turn.target.word, level: "word", position: turn.target.position) == .pass else {
             retry(held: false); return
         }
@@ -273,7 +297,7 @@ import AVFAudio
         guard let value = pendingCredit, live(token) else { return }
         phase = .saving; status = "Echo heard you!"
         do { try await NativePracticeOccurrenceScope.$current.withValue(pendingOccurrence) { try await credit(value) } }
-        catch { if live(token) { phase = .waiting }; return }
+        catch { if live(token) { phase = .waiting; status = retryStatus }; return }
         guard pendingCredit == value else { return }
         pendingCredit = nil; pendingOccurrence = nil; heard = true; heardCount += 1
         guard live(token) else { return }
@@ -289,9 +313,9 @@ import AVFAudio
         guard let id = pendingMove, let turn, live(token) else { return }
         let actual: Int
         do { actual = try await onFeed(id) }
-        catch { if live(token) { phase = .waiting }; return }
+        catch { if live(token) { phase = .waiting; status = retryStatus }; return }
         guard pendingMove == id else { return }
-        guard actual >= 0 else { if live(token) { phase = .waiting }; return }
+        guard actual >= 0 else { if live(token) { phase = .waiting; status = retryStatus }; return }
         pendingMove = nil; lifetimeFed = actual; fed += 1; fedPictures.append(turn.target); heard = false
         // This move is durable even if backgrounding cancels its celebration.
         // The next word must never reuse the prior word's idempotent credit ID.
@@ -307,6 +331,20 @@ import AVFAudio
         else { ask(repeating: false) }
     }
 
+    private func audioUnavailable(_ issue: NativeGameAudioIssue, _ token: UInt64) {
+        guard live(token), [.opening, .listening, .checking].contains(phase) else { return }
+        generation &+= 1
+        work?.cancel(); clock?.cancel(); deadline = .infinity
+        permissionGranted = false; audioIssue = issue
+        phase = .unavailable; status = issue.title
+        work = Task { [weak self] in await self?.closeInput() }
+    }
+
+    private var retryStatus: String {
+        if needsSaveRetry { return "Tap Try again to save your turn." }
+        return turn.map { "Tap Listen again, then say “\($0.target.word)”" } ?? "Listen…"
+    }
+
     private func retry(held: Bool) {
         guard foreground, isCurrent(), ![.closed, .finished].contains(phase) else { return }
         if !held && !automaticRepeatUsed {
@@ -314,14 +352,14 @@ import AVFAudio
             ask(repeating: true)
         } else {
             generation &+= 1; work?.cancel(); deadline = .infinity; phase = .waiting
-            status = turn.map { "Tap the mic, then say “\($0.target.word)”" } ?? "Listen…"
+            status = retryStatus
             work = Task { [weak self] in await self?.closeInput() }
         }
     }
     private func waitForTap(_ token: UInt64) async {
         await closeInput()
         guard live(token) else { return }
-        phase = .waiting; status = turn.map { "Tap the mic, then say “\($0.target.word)”" } ?? "Listen…"
+        phase = .waiting; status = retryStatus
     }
     private func finishRound() {
         guard isCurrent(), !finishedSent else { return }

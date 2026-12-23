@@ -27,8 +27,13 @@ function nativeFeedGame(options) {
       usedIdx.push(ti); if(usedIdx.length>=TARGETS.length)usedIdx=[];
       target=TARGETS[ti]; turnN++;
 
-      var opts=[target].concat(shuffle(OTHERS.slice()).slice(0,3));
-      if(opts.length<2){ opts=[target].concat(TARGETS.filter(function(w){return w.w!==target.w;}).slice(0,3)); }
+      // A child who cannot read must be able to tell the pictures apart.
+      // Keep the assigned target and draw from the same filtered alternatives.
+      var opts=[target], candidates=OTHERS.length?shuffle(OTHERS.slice()):TARGETS;
+      for(var j=0;j<candidates.length&&opts.length<4;j++){
+        var candidate=candidates[j];
+        if(!opts.some(function(item){return item.w===candidate.w||item.e===candidate.e;}))opts.push(candidate);
+      }
       shuffle(opts);
 
         turns.push({ target: word(target), choices: opts.map(word),

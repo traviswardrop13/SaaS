@@ -40,7 +40,7 @@ public extension NativeFamilyRepository {
     /// legacy origin and creates neither a child nor a permanent free promise.
     /// The separate explicit demo-roster seed remains unchanged.
     func seedEmptyPreview() throws -> NativeFamilyDocument {
-        guard Bundle.main.bundleIdentifier == "com.speaksona.family.native-preview" else {
+        guard NativeFamilyRepository.isPreviewContainer else {
             throw NativeFamilyRuleError.invalidPreviewContainer
         }
         if let current = try snapshot() { return current }
@@ -51,7 +51,7 @@ public extension NativeFamilyRepository {
     /// Completes only a known-fresh preview's native cleanup. Release cleanup
     /// still requires actual legacy redaction and its separate audio receipt.
     func acknowledgePreviewPlayerRemoval(_ child: NativeFamilyChildID) throws {
-        guard Bundle.main.bundleIdentifier == "com.speaksona.family.native-preview" else {
+        guard NativeFamilyRepository.isPreviewContainer else {
             throw NativeFamilyRuleError.invalidPreviewContainer
         }
         try change { document in try Self.completeEmptyPreviewRemoval(child, document: &document) }

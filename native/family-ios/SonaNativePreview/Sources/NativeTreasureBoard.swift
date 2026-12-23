@@ -3,6 +3,36 @@ import Combine
 import UIKit
 import SonaFamilyRules
 
+/// A short dock line can finish a route the child has drawn. The local
+/// navigation engine still sails every segment and handles all arrivals.
+@MainActor enum NativeTreasureMagnet {
+    typealias Point = NativeTreasureMotion.Point
+    typealias Snapshot = NativeTreasureMotion.Snapshot
+
+    static func radius(_ s: Snapshot) -> Double {
+        min(0.145, s.zone + 0.045)
+    }
+
+    static func attracts(_ s: Snapshot) -> Bool {
+        guard s.active, !s.paused, !s.finished, s.draft.count >= 2,
+              let end = s.draft.last, distance(end, s.boat) > 0.02 else { return false }
+        let gap = distance(end, s.goal)
+        return gap <= radius(s) && gap < distance(s.boat, s.goal)
+    }
+
+    static func release(_ point: Point, on motion: NativeTreasureMotion, powered: Bool) throws -> Snapshot {
+        if powered, let s = motion.snapshot, attracts(s), distance(point, s.goal) <= radius(s) {
+            try motion.pointerMove(s.goal)
+        }
+        return try motion.pointerUp(point)
+    }
+
+    private static func distance(_ a: Point, _ b: Point) -> Double {
+        // The map is always 1 by 1.5, in units of its displayed width.
+        hypot(a.x - b.x, (a.y - b.y) * 1.5)
+    }
+}
+
 /// A native map surface over the exact local Treasure motor engine. The
 /// existing SayPlay host alone grants each sail and owns game saying credit.
 @MainActor
@@ -25,9 +55,11 @@ struct NativeTreasureBoard: View {
 
     private var playing: Bool {
         visible && enabled && scene == .active && progress?.isMoveActive != false && progress?.isHelpActive != true
+            && (progress?.wordIndex ?? turn) == turn
     }
+    private var harborMagnet: Bool { playing && progress?.hasVoicePower == true }
     var body: some View {
-        VStack(spacing: 12) {
+        VStack(spacing: 8) {
             if failed {
                 Text("The map couldn’t open. Try again.")
                 if motion == nil { Button("Try again", action: open).buttonStyle(RoundActionStyle()) }
@@ -35,6 +67,8 @@ struct NativeTreasureBoard: View {
             } else if let state {
                 Text(state.banner).font(.system(.headline, design: .rounded).weight(.bold))
                     .multilineTextAlignment(.center).accessibilityIdentifier("treasure-banner")
+                    .frame(maxWidth: .infinity).padding(.vertical, 8).padding(.horizontal, 10)
+                    .background(.white.opacity(0.96), in: RoundedRectangle(cornerRadius: 15))
                 GeometryReader { geometry in
                     let width = min(geometry.size.width, geometry.size.height / 1.5)
                     let size = CGSize(width: width, height: width * 1.5)
@@ -47,7 +81,8 @@ struct NativeTreasureBoard: View {
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel("A treasure map. Draw a route from your boat to the glowing ring, around the islands.")
                 .accessibilityIdentifier("treasure-map")
-                controls(state)
+                controls(state).padding(.horizontal, 7).padding(.vertical, 4)
+                    .background(.white.opacity(0.96), in: RoundedRectangle(cornerRadius: 16))
             } else { ProgressView("Opening the map") }
         }
         .onAppear { visible = true; open() }
@@ -81,7 +116,7 @@ struct NativeTreasureBoard: View {
             NativeTreasureAsset(path: "/assets/crafted/game/treasure-map-play-v2.webp")
             ForEach(s.trailPoints.indices, id: \.self) { index in
                 if s.trailPoints[index].count > 1 && (index < s.trailPoints.count - 1 || !s.active) {
-                    path(s.trailPoints[index], size).stroke(Color(red: 0.59, green: 0.20, blue: 0.16).opacity(0.78),
+                    path(s.trailPoints[index], size).stroke(Color(red: 0.59, green: 0.20, blue: 0.16).opacity(0.94),
                         style: StrokeStyle(lineWidth: 4, lineCap: .round, dash: [2, 9]))
                 }
             }
@@ -93,20 +128,24 @@ struct NativeTreasureBoard: View {
             if !s.route.isEmpty {
                 path([s.boat] + s.route, size).stroke(SonaPalette.teal, style: StrokeStyle(lineWidth: 4, lineCap: .round, dash: [6, 5]))
             }
+            path(s.draft, size).stroke(SonaPalette.teal, style: StrokeStyle(lineWidth: 8, lineCap: .round))
             path(s.draft, size).stroke(Color(red: 0.97, green: 0.96, blue: 0.86), style: StrokeStyle(lineWidth: 5, lineCap: .round))
             if !s.finished {
+                if harborMagnet && s.active && !s.paused {
+                    magnet(s, size: size)
+                }
                 Ellipse().stroke(Color(red: 1, green: 0.98, blue: 0.85), lineWidth: s.misses >= 2 ? 6 : 4)
                     .frame(width: max(26, size.width * 0.09) * ringScale, height: max(18, size.width * 0.064) * ringScale)
                     .shadow(color: s.misses >= 2 ? .yellow : .teal, radius: s.misses >= 2 ? 22 : 12)
                     .position(point(s.goal, size))
                 Text(s.leg == 7 ? "X" : String(s.leg + 1)).font(.system(size: 17, weight: .heavy, design: .rounded))
                     .foregroundStyle(Color(red: 0.36, green: 0.18, blue: 0.02))
-                    .position(point(s.goal, size)).offset(y: -18)
+                    .frame(width: 24, height: 24).background(.yellow, in: Circle())
+                    .overlay(Circle().strokeBorder(.white, lineWidth: 2))
+                    .shadow(color: .black.opacity(0.26), radius: 2, y: 1)
+                    .position(point(s.goal, size)).offset(y: -23)
             }
-            ZStack {
-                Image(systemName: "sailboat.fill").resizable().scaledToFit().foregroundStyle(SonaPalette.teal)
-                NativeTreasureAsset(path: "/assets/crafted/game/treasure-boat.webp")
-            }
+            NativeTreasureAsset(path: "/assets/crafted/game/treasure-boat.webp", fallback: "sailboat.fill")
             .frame(width: boatWidth, height: boatWidth * 1.13)
             .rotationEffect(.radians(sin(s.heading) * 0.13))
             .position(point(s.boat, size)).offset(y: -boatWidth * 1.13 * 0.15)
@@ -131,8 +170,27 @@ struct NativeTreasureBoard: View {
         .overlay(NativeTreasurePointerSurface(enabled: playing,
             down: { p in update { try $0.pointerDown(normalized(p, size)) } },
             move: { p in update { try $0.pointerMove(normalized(p, size)) } },
-            up: { p in update { try $0.pointerUp(normalized(p, size)) } },
+            up: { p in
+                guard playing else { return }
+                update { try NativeTreasureMagnet.release(normalized(p, size), on: $0, powered: harborMagnet) }
+            },
             cancel: { update { try $0.cancelDrawing() } }))
+    }
+
+    private func magnet(_ s: NativeTreasureMotion.Snapshot, size: CGSize) -> some View {
+        let radius = NativeTreasureMagnet.radius(s) * size.width
+        let ready = NativeTreasureMagnet.attracts(s)
+        let gold = Color(red: 1, green: 0.81, blue: 0.18)
+        return ZStack {
+            Circle().fill(gold.opacity(ready ? 0.52 : 0.16))
+                .overlay(Circle().stroke(Color(red: 0.53, green: 0.32, blue: 0.1).opacity(0.65), lineWidth: 4))
+                .overlay(Circle().stroke(gold, style: StrokeStyle(lineWidth: 3, lineCap: .round, dash: ready ? [] : [6, 6])))
+                .frame(width: 2 * radius, height: 2 * radius)
+                .position(point(s.goal, size))
+            if ready, let end = s.draft.last {
+                path([end, s.goal], size).stroke(gold, style: StrokeStyle(lineWidth: 5, lineCap: .round))
+            }
+        }
     }
 
     private func normalized(_ p: CGPoint, _ size: CGSize) -> NativeTreasureMotion.Point {
@@ -253,12 +311,14 @@ private final class TreasureTouchView: UIView {
     }
 }
 
-private struct NativeTreasureAsset: View {
+struct NativeTreasureAsset: View {
     let path: String
+    var fallback: String? = nil
     @State private var image: UIImage? = nil
     var body: some View {
         Group {
             if let image { Image(uiImage: image).resizable().scaledToFit() }
+            else if let fallback { Image(systemName: fallback).resizable().scaledToFit().foregroundStyle(SonaPalette.teal) }
             else { Color.clear }
         }
         .task(id: path) {

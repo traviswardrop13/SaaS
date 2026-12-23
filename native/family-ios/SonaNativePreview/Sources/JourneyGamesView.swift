@@ -13,6 +13,15 @@ enum JourneyGame {
         }
     }
 
+    fileprivate var backgroundName: String? {
+        switch self {
+        case .feed: return nil
+        case .racecar: return "racecar-bg"
+        case .treasure: return "treasure-bg"
+        case .space: return "space-bg"
+        }
+    }
+
     var goal: Int {
         switch self {
         case .feed: return 5
@@ -37,7 +46,7 @@ struct JourneyGamesView: View {
     private var goal: Int { speechGameProgress?.count ?? game.goal }
 
     var body: some View {
-        VStack(spacing: 14) {
+        VStack(spacing: 8) {
             HStack {
                 Button { dismiss() } label: {
                     Image(systemName: "xmark")
@@ -47,30 +56,45 @@ struct JourneyGamesView: View {
                 }
                 .accessibilityLabel("Back to games")
                 .accessibilityIdentifier("journey-close")
-                Spacer()
-                Text(game.title)
-                    .font(.system(.title2, design: .rounded).weight(.heavy))
-                    .accessibilityAddTraits(.isHeader)
-                Spacer()
-                ProgressView(value: Double(turn), total: Double(goal))
-                    .frame(width: 48)
-                    .tint(SonaPalette.teal)
+                VStack(spacing: 5) {
+                    Text(game.title)
+                        .font(.system(.title2, design: .rounded).weight(.heavy))
+                        .accessibilityAddTraits(.isHeader)
+                    HStack(spacing: 4) {
+                        ForEach(0..<goal, id: \.self) { index in
+                            Capsule()
+                                .fill(index < turn ? SonaPalette.teal : index == turn ? Color.orange : SonaPalette.ink.opacity(0.15))
+                                .frame(height: 7)
+                        }
+                    }
+                    .accessibilityElement(children: .ignore)
                     .accessibilityLabel("Round progress")
+                    .accessibilityValue("\(turn) of \(goal)")
+                }
+                .padding(.vertical, 6).padding(.horizontal, 15)
+                .background(.white.opacity(0.96), in: RoundedRectangle(cornerRadius: 19))
             }
             .buttonStyle(SonaPressStyle())
 
             if turn == goal {
-                finishView
+                finishView.background(SonaPalette.paper, in: RoundedRectangle(cornerRadius: 24))
             } else {
                 activity.id(playthrough)
             }
         }
-        .padding(.horizontal, 18)
+        .padding(.horizontal, 10)
         .padding(.vertical, 10)
         .frame(maxWidth: 600)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .foregroundStyle(SonaPalette.ink)
-        .background(SonaPalette.paper.ignoresSafeArea())
+        .background {
+            SonaPalette.paper.overlay {
+                if let name = game.backgroundName,
+                   let image = NativeSetupArtworkLoader.image(path: "/assets/crafted/game/\(name).webp") {
+                    Image(uiImage: image).resizable().scaledToFill().blur(radius: 5)
+                }
+            }.clipped().ignoresSafeArea()
+        }
         .onAppear {
             if game == .space, spaceTrip == nil { spaceTrip = .random() }
         }
@@ -91,7 +115,8 @@ struct JourneyGamesView: View {
     }
 
     private func advance() {
-        guard turn < goal else { return }
+        guard turn < goal, speechGameProgress?.isMoveActive != false,
+              speechGameProgress?.wordIndex.map({ $0 == turn }) != false else { return }
         turn += 1
         speechGameProgress?.advance()
         if turn == goal { onRoundFinished() }
@@ -104,11 +129,20 @@ struct JourneyGamesView: View {
                     .resizable()
                     .scaledToFit()
                     .frame(height: 178)
+                    .overlay(alignment: .bottomTrailing) {
+                        // The map is removed on the final turn. Keep the prize on the win card.
+                        if game == .treasure {
+                            NativeTreasureAsset(path: "/assets/crafted/game/treasure-chest.webp")
+                                .frame(width: 92, height: 92)
+                                .offset(x: 18, y: 6)
+                        }
+                    }
                     .accessibilityHidden(true)
                 if game == .space, let spaceTrip {
                     NativeSpacePlanets(trip: spaceTrip, landed: turn, finale: true)
                 }
-                Text(game == .space ? "A space trip, flown by you!" : "You did it!")
+                Text(game == .space ? "A space trip, flown by you!" : game == .treasure ? "You found the treasure!" : "You did it!")
+                    .multilineTextAlignment(.center)
                     .font(.system(.largeTitle, design: .rounded).weight(.heavy))
                     .accessibilityIdentifier("journey-complete")
                 Button("Play again") {

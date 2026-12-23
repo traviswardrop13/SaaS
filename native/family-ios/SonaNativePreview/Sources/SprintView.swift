@@ -1,13 +1,107 @@
 import Combine
 import SwiftUI
+import UIKit
+
+/// The renderer and contact check read the same three lane positions. Only
+/// the next few rows are materialized. Each replay can take a different road.
+struct SprintCourse {
+    struct Row: Identifiable {
+        let id: Int
+        let arrival: TimeInterval
+        let star: Int
+        let hazard: Int?
+        let extraHazard: Int?
+
+        func blocked(_ lane: Int) -> Bool { lane == hazard || lane == extraHazard }
+    }
+    enum Event { case star, bump, lost }
+
+    private let seed: UInt64
+    private let spacing: Double
+    private var tick: TimeInterval?
+    private var activeSeconds: TimeInterval = 0
+    private(set) var progress: TimeInterval = 0
+    private(set) var lane = 1
+    private(set) var next = 0
+    private(set) var stars = 0
+    private(set) var lives: NativeArcadeLives
+    private(set) var pickupTime: TimeInterval = -1
+    private(set) var tumbleTime: TimeInterval = -1
+    private(set) var started = false
+    var running: Bool { started && lives.hearts > 0 }
+
+    init(seed: UInt64 = .random(in: .min ... .max), level: Int = 1, hearts: Int = 3) {
+        self.seed = seed
+        spacing = 1.40 - 0.07 * Double(NativeArcadeDifficulty.normalized(level) - 1)
+        lives = NativeArcadeLives(startingHearts: hearts)
+    }
+
+    // A stable seeded hash allows rendering ahead without mutating the
+    // generator. A speed change cannot move a target into another lane.
+    private func variation(_ index: Int) -> UInt64 {
+        var word = seed &+ UInt64(index) &* 0x9E3779B97F4A7C15
+        word = (word ^ (word >> 30)) &* 0xBF58476D1CE4E5B9
+        word = (word ^ (word >> 27)) &* 0x94D049BB133111EB
+        return word ^ (word >> 31)
+    }
+
+    func row(_ index: Int) -> Row {
+        let time = 1.75 + Double(index) * spacing
+        let choice = variation(index)
+        guard index >= 2, index.isMultiple(of: 2) else {
+            return Row(id: index, arrival: time, star: index == 0 ? 1 : Int(choice % 3),
+                       hazard: nil, extraHazard: nil)
+        }
+        // Every group of three obstacles tests all three lanes exactly once.
+        // Even at 1.6× there's a full 1.57 seconds between hazard rows.
+        let number = index / 2 - 1
+        let order = variation(number / 3)
+        let direction = order & 1 == 0 ? 1 : 2
+        let blocked = (Int((order >> 1) % 3) + direction * (number % 3)) % 3
+        let open = (blocked + 1 + Int(choice & 1)) % 3
+        let second = index >= 28 && choice % 5 == 0 ? 3 - blocked - open : nil
+        return Row(id: index, arrival: time, star: open, hazard: blocked, extraHazard: second)
+    }
+
+    var visibleRows: [Row] {
+        (next..<(next + 3)).map(row).filter { $0.arrival - progress <= 2.60 }
+    }
+
+    mutating func steer(_ index: Int, at time: TimeInterval) {
+        guard lives.hearts > 0 else { return }
+        lane = min(2, max(0, index))
+        if !started { tick = time; started = true }
+    }
+
+    mutating func suspend() { tick = nil }
+
+    mutating func advance(at now: TimeInterval, speed: Double) -> Event? {
+        guard running, speed > 0 else { suspend(); return nil }
+        let dt = max(0, min(0.10, now - (tick ?? now)))
+        tick = now
+        activeSeconds += dt
+        progress += dt * speed
+        let marker = row(next)
+        guard progress >= marker.arrival else { return nil }
+        next += 1
+        if marker.blocked(lane), lives.miss(at: activeSeconds, protected: false) {
+            tumbleTime = progress
+            return lives.hearts == 0 ? .lost : .bump
+        }
+        if lane == marker.star {
+            stars += 1
+            pickupTime = progress
+            return .star
+        }
+        return nil
+    }
+}
 
 struct SprintView: View {
     let onRoundFinished: () -> Void
     var stage: Int = 0
     var onLifeLost: (() -> Void)?
-    @Environment(\.guidedReplay) private var guidedReplay
     @Environment(\.guidedArcadeExit) private var guidedArcadeExit
-    @Environment(\.guidedArcadeRestoredLives) private var restoredLives
     @Environment(\.arcadePowerEffect) private var power
     @Environment(\.arcadeRoundContext) private var arcadeRound
     @Environment(\.arcadeStartingHearts) private var startingHearts
@@ -15,193 +109,255 @@ struct SprintView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var running = false
-    @State private var motion = NativeArcadeMotionClock()
-    @State private var lives = NativeArcadeLives()
-    @State private var preparedHearts = false
-    @State private var progress: TimeInterval = 0
-    @State private var lane = 1
-    @State private var nextItem = 0
-    @State private var nextRock = 0
-    @State private var stars = 0
-    @State private var helpUntil: TimeInterval = 0
-    @State private var finished = false
+    @Environment(\.arcadeBuddy) private var arcadeBuddy
+    @State private var course = SprintCourse()
+    @State private var prepared = false
+    private var lane: Int { course.lane }
+    private var progress: TimeInterval { course.progress }
+    private var pickupTime: TimeInterval { course.pickupTime }
+    private var tumbleTime: TimeInterval { course.tumbleTime }
+    private let timer = Timer.publish(every: 1.0 / 60, on: .main, in: .common).autoconnect()
 
-    private static let courses = [
-        [1, 0, 2, 1, 2, 0, 0, 2, 1, 2, 1, 0],
-        [0, 1, 2, 2, 0, 1, 0, 2, 1, 1, 0, 2],
-        [2, 1, 0, 2, 2, 1, 0, 0, 2, 1, 0, 1]
-    ]
-    private var rhythm: [Int] { Self.courses[stage] }
-    private var level: Int { arcadeRound?.level ?? 1 }
-    private var runningSpeed: Double {
-        power.speed * NativeArcadeDifficulty.sprintSpeed(level: progress < helpUntil ? 1 : level, stage: stage)
-    }
-    private let rockAfter = [0, 3, 6, 9]
-    private let timer = Timer.publish(every: 1.0 / 30, on: .main, in: .common).autoconnect()
+    @State
+    private var sprintArt: [String: UIImage] = [:]
+    private let cream = Color(red: 1, green: 0.98, blue: 0.92)
+    private let obstacles = ["run-rock-v2", "run-cactus-v2", "run-log-v2", "run-cone-v2"]
+    private var runnerName: String { arcadeBuddy == "fox" ? "fox-runner" : "buddy-\(arcadeBuddy)-run" }
+    private let trees = ["run-tree-v2", "run-palm-v2", "run-pine-v2"]
 
     var body: some View {
-        VStack(spacing: 14) {
-            header
-
-            if finished {
-                ScrollView {
-                    VStack(spacing: 18) {
-                        Image("echo-cheer")
-                            .resizable()
-                            .scaledToFit()
-                            .frame(height: 150)
-                            .accessibilityHidden(true)
-                        Text("You caught \(stars) stars!")
-                            .font(.system(.title, design: .rounded).weight(.heavy))
-                        Button("Play again") {
-                            if let guidedReplay { guidedReplay() }
-                            else { launch() }
-                        }
-                            .buttonStyle(RoundActionStyle())
-                        Button("Back to games", action: close)
-                            .font(.system(.headline, design: .rounded).weight(.bold))
-                            .frame(minHeight: 48)
+        ZStack {
+            track.ignoresSafeArea(edges: [.top, .horizontal])
+            VStack(spacing: 10) {
+                header
+                Spacer()
+                if !course.started {
+                    VStack(spacing: 4) {
+                        Text("Sound Sprint")
+                            .font(.system(size: 26, weight: .heavy, design: .rounded))
+                            .accessibilityAddTraits(.isHeader)
+                        Text("Tap or swipe to dodge and catch stars!")
+                            .font(.system(size: 16, weight: .bold, design: .rounded))
+                            .multilineTextAlignment(.center)
                     }
-                    .padding(20)
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 10)
+                    .background(cream, in: RoundedRectangle(cornerRadius: 18))
+                    .shadow(color: .black.opacity(0.18), radius: 2, y: 3)
+                    .allowsHitTesting(false)
+                    Spacer()
                 }
-            } else {
-                Text(running ? "Tap a lane or swipe to switch." :
-                        onLifeLost == nil ? "Catch the stars in your lane." : "Catch stars and dodge rocks.")
-                    .font(.system(.headline, design: .rounded).weight(.bold))
-                    .multilineTextAlignment(.center)
-
-                track
-                    .frame(minHeight: 140)
-
-                if !running && lives.hearts > 0 {
-                    Button(nextItem == 0 ? "Start run" : "Continue run") { resume() }
-                        .buttonStyle(RoundActionStyle())
-                        .accessibilityIdentifier("sprint-start")
-                } else if running {
-                    laneButtons
-                }
+                laneButtons
             }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
         }
-        .padding(18)
-        .frame(maxWidth: 520)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .foregroundStyle(SonaPalette.ink)
-        .background(SonaPalette.paper.ignoresSafeArea())
+        .background(SonaPalette.teal.ignoresSafeArea())
+        .task(id: arcadeBuddy) {
+            let names = ["sprint-lane", runnerName] + obstacles + trees
+            var images: [String: UIImage] = [:]
+            for name in names {
+                images[name] = try? await NativeArtworkLoader.shared.image(path: "/assets/crafted/\(name).webp")
+                guard !Task.isCancelled else { return }
+            }
+            sprintArt = images
+        }
         .onAppear {
-            if !preparedHearts { lives = NativeArcadeLives(startingHearts: startingHearts); preparedHearts = true }
+            if !prepared {
+                course = SprintCourse(level: arcadeRound?.level ?? 1, hearts: startingHearts)
+                prepared = true
+            }
         }
         .onReceive(timer) { _ in advance() }
-        .onChange(of: scenePhase) { phase in
-            if phase != .active { pause() }
-        }
-        .onChange(of: runningSpeed) { if running { motion.setSpeed($0, at: now) } }
-        .onChange(of: restoredLives) { _ in
-            guard lives.hearts == 0 else { return }
-            lives.restore(at: now)
-            resume()
-        }
+        .onChange(of: scenePhase) { _ in course.suspend() }
+        .onChange(of: power.speed > 0) { _ in course.suspend() }
+        .onDisappear { course.suspend() }
         .preference(key: NativeArcadePowerBoardPreference.self, value: NativeArcadePowerBoard(
-            playing: running && !finished,
-            secondsLeft: max(0, ((arrival(at: rhythm.count - 1) - progress) * 4).rounded() / 4),
-            hearts: lives.hearts))
+            playing: course.running, hearts: course.lives.hearts, score: course.stars))
     }
 
     private var header: some View {
-        HStack {
+        HStack(spacing: 8) {
             Button(action: close) {
                 Image(systemName: "xmark")
-                    .frame(width: 48, height: 48)
+                    .frame(width: 46, height: 46)
                     .font(.system(size: 20, weight: .bold))
-                    .background(.white, in: Circle())
+                    .background(cream, in: Circle())
             }
             .accessibilityLabel("Back to games")
-            Spacer()
-            Text("Sound Sprint")
-                .font(.system(.title2, design: .rounded).weight(.heavy))
-                .accessibilityAddTraits(.isHeader)
-            Spacer()
-            VStack(spacing: 4) {
-                Label("\(stars)", systemImage: "star.fill")
-                    .font(.system(.headline, design: .rounded).weight(.heavy))
-                    .accessibilityLabel("\(stars) stars")
+            if onLifeLost != nil {
+                NativeArcadeHearts(count: course.lives.hearts)
+                    .frame(maxWidth: .infinity, minHeight: 34)
+                    .background(cream, in: Capsule())
+                    .allowsHitTesting(false)
+            } else { Spacer(minLength: 0) }
+            HStack(spacing: 5) {
+                collectible.frame(width: 23, height: 23)
+                    .accessibilityHidden(true)
+                Text("\(course.stars)").monospacedDigit()
+                    .font(.system(size: 18, weight: .heavy, design: .rounded))
+                    .accessibilityLabel("\(course.stars) stars")
                     .accessibilityIdentifier("sprint-stars")
-                if onLifeLost != nil && !finished { NativeArcadeHearts(count: lives.hearts) }
             }
-            .padding(8)
-            .background(SonaPalette.yellow, in: RoundedRectangle(cornerRadius: 13))
+            .padding(.horizontal, 10)
+            .frame(height: 44)
+            .background(cream, in: RoundedRectangle(cornerRadius: 17))
+            .allowsHitTesting(false)
         }
         .buttonStyle(SonaPressStyle())
+        .shadow(color: .black.opacity(0.16), radius: 1, y: 3)
     }
 
     private var track: some View {
         GeometryReader { geometry in
-            let width = geometry.size.width / 3
+            let width = geometry.size.width * 0.74 / 3
+            let verge = geometry.size.width * 0.13
             let height = geometry.size.height
+            let row = height * 0.76
+            let playerX = verge + width * (CGFloat(lane) + 0.5)
 
             ZStack {
-                HStack(spacing: 0) {
-                    ForEach(0..<3) { track in
-                        Rectangle()
-                            .fill(track == lane ? SonaPalette.mint : .white.opacity(0.75))
-                            .overlay(alignment: .trailing) {
-                                if track < 2 { Rectangle().fill(SonaPalette.ink.opacity(0.10)).frame(width: 2) }
-                            }
+                courseSurface(size: geometry.size)
+
+                ForEach(course.visibleRows) { marker in
+                    let fraction = CGFloat(0.76 - (marker.arrival - progress) / 3.55)
+                    let side = min(width * 0.54, reduceMotion ? 44 : 39 + 17 * fraction)
+                    collectible
+                        .frame(width: side, height: side)
+                        .shadow(color: .white.opacity(0.85), radius: 3)
+                        .shadow(color: .black.opacity(0.24), radius: 2, y: 3)
+                        .position(x: verge + width * (CGFloat(marker.star) + 0.5), y: height * fraction)
+                    if let hazard = marker.hazard {
+                        roadBlock(marker.id, lane: hazard, side: side)
+                            .position(x: verge + width * (CGFloat(hazard) + 0.5), y: height * fraction)
+                    }
+                    if let extra = marker.extraHazard {
+                        roadBlock(marker.id, lane: extra, side: side)
+                            .position(x: verge + width * (CGFloat(extra) + 0.5), y: height * fraction)
                     }
                 }
 
-                ForEach(rhythm.indices.filter { $0 >= nextItem }, id: \.self) { index in
-                    let distance = arrival(at: index) - progress
-                    if (0...2.6).contains(distance) {
-                        let fraction = CGFloat(max(0.07, 0.81 - distance / 3.55))
-                        Image(systemName: "star.fill")
-                            .font(.system(size: reduceMotion ? 30 : 29 + 20 * fraction, weight: .heavy))
-                            .foregroundStyle(Color(red: 0.77, green: 0.46, blue: 0.02))
-                            .padding(4)
-                            .background(SonaPalette.yellow, in: Circle())
-                            .position(x: width * (CGFloat(rhythm[index]) + 0.5), y: height * fraction)
-                    }
-                }
+                runner(laneWidth: width, height: height)
+                    .position(x: playerX, y: row)
 
-                if onLifeLost != nil {
-                    ForEach(rockAfter.indices.filter { $0 >= nextRock }, id: \.self) { index in
-                        let distance = rockArrival(index) - progress
-                        if (0...2.6).contains(distance) {
-                            let fraction = CGFloat(max(0.07, 0.81 - distance / 3.55))
-                            Image(systemName: "mountain.2.fill")
-                                .font(.system(size: 26, weight: .heavy))
-                                .foregroundStyle(SonaPalette.ink)
-                                .padding(6)
-                                .background(.white, in: Circle())
-                                .position(x: width * (CGFloat(rockLane(index)) + 0.5), y: height * fraction)
-                        }
-                    }
+                if progress - pickupTime < 0.48 || progress - tumbleTime < 0.48 {
+                    let hit = tumbleTime > pickupTime
+                    let elapsed = progress - max(tumbleTime, pickupTime)
+                    Text(hit ? "Oops!" : "+1")
+                        .font(.system(size: 23, weight: .heavy, design: .rounded))
+                        .foregroundStyle(hit ? .white : SonaPalette.yellow)
+                        .shadow(color: .black.opacity(0.7), radius: 1, y: 2)
+                        .position(x: playerX, y: row - min(76, height * 0.13) - (reduceMotion ? 0 : elapsed * 55))
                 }
-
-                Image("buddy-fox")
-                    .resizable()
-                    .scaledToFit()
-                    .frame(width: min(78, width * 0.83), height: min(78, height * 0.26))
-                    .position(x: width * (CGFloat(lane) + 0.5), y: height * 0.83)
             }
-            .clipShape(RoundedRectangle(cornerRadius: 22))
+            .clipped()
             .contentShape(Rectangle())
             .gesture(DragGesture(minimumDistance: 0).onEnded { value in
-                guard running else { return }
-                if abs(value.translation.width) > 25 {
-                    lane = min(2, max(0, lane + (value.translation.width > 0 ? 1 : -1)))
+                if abs(value.translation.width) > 28 && abs(value.translation.width) > abs(value.translation.height) {
+                    chooseLane(lane + (value.translation.width > 0 ? 1 : -1))
                 } else {
-                    lane = min(2, max(0, Int(value.location.x / max(1, width))))
+                    chooseLane(Int((value.location.x - verge) / max(1, width)))
                 }
             })
             .accessibilityHidden(true)
         }
     }
 
+    private func roadBlock(_ index: Int, lane: Int, side: CGFloat) -> some View {
+        obstacle(index / 2 + lane)
+            .frame(width: side, height: side)
+            .background(Circle().fill(.red.opacity(0.28)).padding(-4))
+            .shadow(color: .black.opacity(0.32), radius: 2, y: 3)
+            .accessibilityHidden(true)
+    }
+
+    private func courseSurface(size: CGSize) -> some View {
+        let width = size.width * 0.74 / 3
+        let verge = size.width * 0.13
+        let distance = reduceMotion ? 0 : CGFloat(progress) * size.height / 3.55
+        return ZStack {
+            SonaPalette.teal
+            if let track = sprintArt["sprint-lane"] {
+                Image(uiImage: track).resizable()
+                    .frame(width: size.width, height: size.height)
+            }
+            LinearGradient(colors: [.white.opacity(0.03), .white.opacity(0.24)],
+                           startPoint: .top, endPoint: .bottom)
+                .frame(width: width)
+                .position(x: verge + (CGFloat(lane) + 0.5) * width, y: size.height / 2)
+            Path { path in
+                for index in 1...2 {
+                    let x = verge + width * CGFloat(index)
+                    path.move(to: CGPoint(x: x, y: 0))
+                    path.addLine(to: CGPoint(x: x, y: size.height))
+                }
+            }
+            .stroke(.white.opacity(0.85), style: StrokeStyle(lineWidth: 5, lineCap: .round, dash: [26, 30], dashPhase: -distance))
+            // A new landscape enters from the top one tree at a time.
+            let rows = Int(size.height / 75) + 5
+            let shift = distance.truncatingRemainder(dividingBy: 150)
+            let pairs = Int(distance / 150)
+            ForEach(0..<rows, id: \.self) { index in
+                let zone = max(0, pairs - index / 2) / 18
+                if let tree = sprintArt[trees[zone % trees.count]] {
+                    let isLeft = index.isMultiple(of: 2)
+                    let side = min(76, verge * 1.35)
+                    Image(uiImage: tree).resizable().scaledToFit()
+                        .frame(width: side, height: side)
+                        .scaleEffect(x: isLeft ? -1 : 1, y: 1)
+                        .shadow(color: .black.opacity(0.22), radius: 2, y: 3)
+                        .position(x: isLeft ? verge * 0.58 : size.width - verge * 0.58,
+                                  y: CGFloat(index) * 75 - 150 + shift)
+                }
+            }
+        }
+        .frame(width: size.width, height: size.height)
+        .clipped()
+    }
+
+    private var collectible: some View {
+        Image("flying-star").resizable().scaledToFit()
+    }
+
+    @ViewBuilder private func obstacle(_ index: Int) -> some View {
+        if let obstacle = sprintArt[obstacles[index % obstacles.count]] ?? sprintArt["run-rock-v2"] {
+            Image(uiImage: obstacle).resizable().scaledToFit()
+        } else {
+            Image(systemName: "octagon.fill").resizable().scaledToFit().foregroundStyle(SonaPalette.ink)
+        }
+    }
+
+    @ViewBuilder private func runner(laneWidth: CGFloat, height: CGFloat) -> some View {
+        let side = min(155, laneWidth * 1.6, height * 0.28)
+        let stride = reduceMotion ? 0 : sin(progress * 23)
+        let tumble = reduceMotion ? 0 : max(0, 1 - (progress - tumbleTime) / 0.47)
+        if let runner = sprintArt[runnerName] ?? sprintArt["fox-runner"] {
+            ZStack {
+                Ellipse().fill(.black.opacity(0.19))
+                    .frame(width: side * 0.37, height: side * 0.10)
+                    .offset(y: side * 0.29)
+                // Fox has transparent margins. The other poses are
+                // already trimmed to the same centre portion of the image.
+                let scale: CGFloat = sprintArt[runnerName] != nil && arcadeBuddy != "fox" ? 0.67 : 1
+                Image(uiImage: runner).resizable().scaledToFit()
+                    .frame(width: side * scale, height: side * scale)
+                    .shadow(color: .black.opacity(0.18), radius: 2, y: 2)
+                    .rotationEffect(.degrees(stride * 3 + tumble * 360))
+                    .offset(y: -abs(stride) * 5 - sin(tumble * .pi) * 18)
+            }
+        } else {
+            Image("buddy-\(arcadeBuddy)").resizable().scaledToFit()
+                .frame(width: side * 0.52, height: side * 0.52)
+                .clipShape(Circle().inset(by: 2))
+        }
+    }
+
     private var laneButtons: some View {
         HStack(spacing: 8) {
             ForEach(Array(["Left", "Middle", "Right"].enumerated()), id: \.offset) { index, title in
-                Button { lane = index } label: {
+                Button { chooseLane(index) } label: {
                     Text(title)
                         .font(.system(.subheadline, design: .rounded).weight(.bold))
                         .frame(maxWidth: .infinity, minHeight: 48)
@@ -210,63 +366,32 @@ struct SprintView: View {
                 }
                 .buttonStyle(SonaPressStyle())
                 .accessibilityAddTraits(lane == index ? .isSelected : [])
+                .accessibilityHint(course.running ? "Move to this lane" : "Run in this lane")
             }
         }
     }
-
-    private func arrival(at index: Int) -> TimeInterval { 1.75 + Double(index) * 1.18 }
 
     private var now: TimeInterval { ProcessInfo.processInfo.systemUptime }
-    private func rockArrival(_ index: Int) -> TimeInterval {
-        let gap = [0.56, 0.47, 0.39][level - 1]
-        return arrival(at: rockAfter[index]) + (progress < helpUntil ? 0.56 : gap)
-    }
-    private func rockLane(_ index: Int) -> Int { (rhythm[rockAfter[index]] + 1) % 3 }
 
     private func advance() {
-        guard running else { return }
-        let time = now
-        progress = motion.position(at: time)
-        if let onLifeLost {
-            while rockAfter.indices.contains(nextRock), progress >= rockArrival(nextRock) {
-                let collision = lane == rockLane(nextRock)
-                nextRock += 1
-                if collision && lives.miss(at: time, protected: power.protectsHearts) {
-                    helpUntil = progress + 4.7
-                    motion.setSpeed(runningSpeed, at: time)
-                    if lives.hearts == 0 {
-                        pause()
-                        onLifeLost()
-                        return
-                    }
-                }
-            }
-        }
-        while rhythm.indices.contains(nextItem), progress >= arrival(at: nextItem) {
-            if lane == rhythm[nextItem] { stars += 1; _ = arcadeRound?.record?.recordStars() }
-            nextItem += 1
-        }
-        if nextItem == rhythm.count {
-            pause()
-            finished = true
-            onRoundFinished()
+        guard scenePhase == .active, course.running, power.speed > 0 else { return }
+        switch course.advance(at: now, speed: power.speed) {
+        case .star:
+            _ = arcadeRound?.record?.recordStars()
+        case .lost:
+            onLifeLost?()
+        case .bump, nil:
+            break
         }
     }
 
-    private func resume() { motion.setSpeed(runningSpeed, at: now); running = true }
-    private func pause() { motion.setSpeed(0, at: now); running = false }
+    /// Resolve a contact that has already happened before changing lanes.
+    /// The first gesture on the road or a lane button starts the same clock.
+    private func chooseLane(_ index: Int) {
+        guard scenePhase == .active, power.speed > 0 else { return }
+        advance()
+        course.steer(index, at: now)
+    }
+
     private func close() { if let guidedArcadeExit { guidedArcadeExit() } else { dismiss() } }
-
-    private func launch() {
-        stars = 0
-        helpUntil = 0
-        nextItem = 0
-        nextRock = 0
-        lane = 1
-        progress = 0
-        motion.restart(at: now, speed: 0)
-        lives = NativeArcadeLives()
-        finished = false
-        resume()
-    }
 }

@@ -23,6 +23,7 @@ function ok(label, pass, detail = "") { if (!pass) fails++; console.log((pass ? 
 async function section(label, run) { try { await run(); } catch (e) { ok(label + " completes", false, e.stack); } }
 
 const posted = [];
+let homeworkStatus = 200;
 let HW_ANSWER = { ok: true, hw: null, games: ["slice", "hoops", "bubbles"] };
 const MIME = { html: "text/html", js: "text/javascript", svg: "image/svg+xml", css: "text/css", png: "image/png", webp: "image/webp", woff2: "font/woff2", json: "application/json", webmanifest: "application/manifest+json", mp4: "video/mp4", wav: "audio/wav", mp3: "audio/mpeg" };
 const server = createServer((req, res) => {
@@ -32,7 +33,7 @@ const server = createServer((req, res) => {
     let body = ""; req.on("data", (c) => { body += c; });
     req.on("end", () => {
       posted.push({ path: url.pathname, body });
-      res.writeHead(200, { "content-type": "application/json" });
+      res.writeHead(url.pathname === "/api/homework" ? homeworkStatus : 200, { "content-type": "application/json" });
       res.end(url.pathname === "/api/homework" ? JSON.stringify(HW_ANSWER) : "{}");
     });
     return;
@@ -56,6 +57,7 @@ function seedScript({ age = 7, premium = true, games, share = true }) {
     ["sona.freeera2.v1", "sona.freeera3.v1", "sona.freeera4.v1", "sona.freeera5.v1"].forEach((k) => localStorage.setItem(k, "done"));
     localStorage.setItem("sona.freever.v1", "kept"); localStorage.setItem("sona.buddyset.v1", "kept");
     localStorage.setItem("sona.pilot.v1", JSON.stringify({ code: "rachel-k4", childId: "phoneG1", consent: true, ver: 1 }));
+    localStorage.setItem("sona.childtickets.v1", JSON.stringify({ childId: "phoneG1", latest: "RACHEL-K4", tickets: { "RACHEL-K4": "tkt" } }));
     localStorage.setItem("sona.slp", "rachel-k4"); localStorage.setItem("sona.slpok", "1"); localStorage.setItem("sona.slpticket", "tkt");
     ${games !== undefined ? `localStorage.setItem("sona.homework.v1", JSON.stringify({ hw: null, games: ${JSON.stringify(games)}, at: Date.now() }));` : ""}
   })();`;
@@ -76,13 +78,44 @@ await section("the list arrives", async () => {
   ok("no list cached: every game, as before", before === null, before);
   const after = await pg.evaluate(async () => { await Sona.syncHomework(true); return { list: Sona.slpGames(), raw: JSON.parse(localStorage.getItem("sona.homework.v1")) }; });
   ok("the homework sync brings the therapist's list and keeps it beside the homework", JSON.stringify(after.list) === '["slice","hoops","bubbles"]' && after.raw && JSON.stringify(after.raw.games) === '["slice","hoops","bubbles"]', after);
-  ok("…and nothing about it is sent up (the sync still sends only the code, the child, the ticket and reps)",
-    posted.some((p) => p.path === "/api/homework") && posted.filter((p) => p.path === "/api/homework").every((p) => Object.keys(JSON.parse(p.body)).every((k) => ["code", "childId", "ticket", "forId", "reps"].includes(k))), posted);
+  ok("…and nothing about it is sent up (the sync still sends only the code, child, ticket, local day and practice totals)",
+    posted.some((p) => p.path === "/api/homework") && posted.filter((p) => p.path === "/api/homework").every((p) => Object.keys(JSON.parse(p.body)).every((k) => ["code", "childId", "ticket", "day", "forId", "reps"].includes(k))), posted);
   HW_ANSWER = { ok: true, hw: null, games: null };
   const cleared = await pg.evaluate(async () => { await Sona.syncHomework(true); return Sona.slpGames(); });
   ok("a therapist who goes back to every game: the next sync clears it", cleared === null, cleared);
   HW_ANSWER = { ok: true, hw: null, games: ["slice", "hoops", "bubbles"] };
   await ctx.close();
+});
+
+await section("interests and the allowed games", async () => {
+  const { ctx, pg } = await open("/__sona", {});
+  try {
+    const games = ["slice", "hoops"];
+    HW_ANSWER = { ok: true, games, hw: { id: "interest-plan", sounds: [], interests: ["food"], repsPerDay: 30 } };
+    const read = () => pg.evaluate(async () => {
+      await Sona.syncHomework(true);
+      return { goal: Sona.repGoal(), sounds: Sona.rotSounds(), interests: Sona.homework()?.interests,
+        games: Sona.slpGames(), hidden: Sona.gameAccess("feed").reason === "therapist" };
+    });
+    let state = await read();
+    ok("an interests-and-goal plan keeps the family's own sounds and the therapist's separate game limits",
+      state.goal === 30 && state.sounds.includes("R") && state.interests?.includes("food") &&
+      JSON.stringify(state.games) === JSON.stringify(games) && state.hidden, state);
+    homeworkStatus = 503;
+    HW_ANSWER = { ok: false };
+    state = await read();
+    ok("a temporary server failure keeps the last confirmed plan and games",
+      state.goal === 30 && state.hidden && JSON.stringify(state.games) === JSON.stringify(games), state);
+    homeworkStatus = 200;
+    HW_ANSWER = { ok: true, hw: null, games };
+    state = await read();
+    ok("ending the assignment removes its goals and interests while keeping the long-lived game choice",
+      !state.interests && state.hidden && JSON.stringify(state.games) === JSON.stringify(games), state);
+  } finally {
+    homeworkStatus = 200;
+    HW_ANSWER = { ok: true, hw: null, games: ["slice", "hoops", "bubbles"] };
+    await ctx.close();
+  }
 });
 
 // ── 2. off the list is off Home ──

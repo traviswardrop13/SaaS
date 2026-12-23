@@ -389,29 +389,35 @@ doing (Travis, 20 Nov 2026: the web app "lags and is jumpy" and the
 keyboard covers things) must make it work first, end to end, with no price
 screen for a covered family.
 
-## Share & earn, and the chat button (REFER1, CHAT1, 20 Nov 2026)
-Travis: every dashboard account gets a link to share with other SLPs and
-earns $8 a month per active paying customer, "so that they get the product
-free as long as they have 3 active paying customers"; asked, he chose **real
-cash payouts**. And "a chat button for them to leave feedback ... use a
+## Refer 3 SLPs, and the chat button (REFER1, CHAT1, 20 Nov 2026; reward changed 10 Dec 2026)
+Travis: every dashboard account gets a link to share with other SLPs.
+From 20 Nov to 10 Dec 2026 that paid **$8 a month cash** per active paying
+customer, by hand from /leads.html (he had chosen cash over a bill credit).
+On 10 Dec 2026 he replaced it: SLPs feel weird earning money off their
+friends. **Refer 3 SLPs who are paying for Sona Pro, and your own Sona Pro
+is free for as long as those 3 keep paying.** No new cash accrual. Nothing
+was stored as a balance, so there is no ledger to pay down; do not delete
+the referral records. And "a chat button for them to leave feedback ... use a
 microphone if they want to just speak"; asked, he chose **the phone's own
 dictation**. (He chose not to have a GoHighLevel app-builder prompt: the
 dashboard works on phones, and the Sona for SLPs app is ready to submit.)
-- **Share & earn** (`lib/referral.ts`, `/api/slp/referral`, the dashboard's
+- **Refer 3 SLPs** (`lib/referral.ts`, `/api/slp/referral`, the dashboard's
   `#refer` page and menu item, both `data-sells`, so web only). Each account
   gets one code (`refCode`, `slpref:<code>`); the link is
-  app.speaksona.com/?ref=<code>. The trial page keeps it 60 days
+  app.speaksona.com/?ref=<code>. The plans page keeps it 60 days
   (`sona.slp.ref`) and sends it with the sign-up; it rides in the signed
   pending sign-up, and **only a brand-new account takes it** (`referredBy`,
   set once in `finishSignIn`), never your own, never an existing account.
-  **Paying** = a referred clinician's Sona Pro (or owned Sona Clinic) in
-  Stripe status `active` (past the free trial); trialing and past_due do
-  not count. **Therapist to therapist only:** nothing a family does is ever
-  read, so the creator-only rule below (no clinician earns on their own
-  caseload) holds by construction.
-- **Paid by hand:** /leads.html's "Referrals" (`/api/founders/referrals`)
-  lists who earns what this month. Travis's to know: a 1099 for anyone paid
-  $600 or more in a year, and a buyer from the GoHighLevel checkout counts
+  **Paying** = a referred clinician's own Sona Pro in Stripe status
+  `active` (past the free trial). Trialing, past_due, and an owned Sona
+  Clinic do not count. At 3, coupon `sona-pro-refer-3` (100% off, forever,
+  made the first time someone qualifies) goes on the referrer's own Sona
+  Pro and comes off again below 3. `proration_behavior: none`. Re-checked
+  on the subscription webhook and the daily cron. **Therapist to therapist
+  only:** nothing a family does is ever read, so the creator-only rule
+  below (no clinician earns on their own caseload) holds by construction.
+- **/leads.html's "Referrals"** lists who is at 3 (Sona Pro free). It no
+  longer totals a payout. A buyer from the GoHighLevel checkout counts
   only if their account was made through a referral link.
 - **The chat button** (`#chatFab`, bottom right, every dashboard page, the
   app too: it sells nothing): "Message the Sona team", Help / Idea / Problem
@@ -3002,7 +3008,7 @@ web dashboard is unchanged). `native/slp-ios/README.md` holds the Mac steps,
 App Store Connect and the review notes; `tests/slpapptest.mjs` pins it all.
 - **A second Capacitor shell** (`native/slp-ios/capacitor.config.json`,
   `com.speaksona.slp`, "Sona for SLPs", Travis's to rename): it loads
-  `https://www.speaksona.com/slp.html` and adds **`SonaSLPApp/1`** to its user
+  `https://app.speaksona.com/slp.html` and adds **`SonaSLPApp/1`** to its user
   agent. That word is the whole switch (`lib/slpApp.ts`): `slp.html` and
   `slp-login.html` render there (the FAMILY app is still sent home from them),
   and every other page goes to the dashboard (the middleware for `.html`,
@@ -3130,11 +3136,11 @@ MAIL1, the CRM webhook, STRIPEHOOK1's events, GHLPRO1's checkout).
     and the own-phone link, a real build.
   - **Sona Pro** keeps its figures, trial terms and button (`best`, "Best
     for your caseload"), with "Everything in Sona Lite" and Share & earn.
-  - **Share & earn** (`#earn`): lib/referral's `REFERRAL_PAY` and three of
-    it ($24), "more than Sona Pro costs", in the dashboard's own rules (a new
-    account through your link, past its trial and paying; therapists only;
-    paid each month, not a discount). `shiptest` holds both figures to
-    lib/referral and every other price to what is charged.
+  - **Refer 3 SLPs** (`#earn`): "Refer 3 SLPs, get Sona Pro free." Three
+    referred clinicians with an active, paid Sona Pro, and the referrer's
+    own Sona Pro is free while they keep paying. No cash figure on the page.
+    `shiptest` holds the line to lib/referral's `REFERRAL_FREE_AT` and every
+    price to what is charged.
 - **`/checkout` serves the plans, opened at `#pricing`**: GoHighLevel's lead
   form and emails sent people there. A Vercel project route (platform
   rewrite) did the same until this shipped; remove it after, since a
@@ -3449,14 +3455,22 @@ optional email from setup's email step, before the price), the parent's optional
 Check. An address a clinician types for a parent never reaches it. That route:
 - **keeps every lead first** in the store (`leads:all`, capped), whether or not
   a list takes it — it once forwarded and forgot, and 26 "leads" were unfindable;
-- makes it a **Resend contact** (`lib/contacts.ts`, `upsertContact`): in the
-  segment **Parents**, **Speech therapists** or **Other** by who they said they
-  are (a lead with no role is a parent), and in **Started Premium** once the
-  phone's plan post says "trial" or "paid"; three properties, `role`, `source`
-  (where it was given) and `plan`. The segments and properties are made the
-  first time (or found, by name, if Travis made them) and kept in the store
-  (`resend:list:<hash of the key>`). A contact Resend already has gets the
-  plan and the segments; **nobody is ever re-subscribed**: `unsubscribed` is
+- makes it a **Resend contact** (`lib/contacts.ts`, `upsertContact`): in
+  **Parents** or **Speech therapists**. Someone who said "other", or who
+  sent no role or a role Sona does not know, is a Parent. There is no Other
+  segment, no General segment, and no Started Premium segment (Travis, 10
+  Dec 2026: contacts live in only those two; he deletes the other three in
+  Resend after this ships, and the code must not create them again). Once
+  the phone's plan post says "trial" or "paid", that word is the contact's
+  `plan` property — not a segment. Three properties, `role`, `source`
+  (where it was given) and `plan`. The two segments and the properties are
+  made the first time (or found, by name, if Travis made them) and kept in
+  the store (`resend:list:v2:<hash of the key>`). The previous key
+  (`resend:list:<hash>`) cached ids for Other and Started Premium; it is
+  never read, and a cache that still carries a retired segment field is
+  looked up again by name, so a deleted id cannot make Resend refuse the
+  contact. A contact Resend already has gets the plan and the segment;
+  **nobody is ever re-subscribed**: `unsubscribed` is
   only ever set to true, and an address in `email:unsub` (or its plain
   mailbox) is made unsubscribed. Only Resend holding the address counts;
 - says `captured` only when a list actually said yes.
@@ -3495,7 +3509,15 @@ for the same address carries it too; purchases first, 50 a day, each tried
 on at most 7 days, and a send-only key or a busy account costs none; an
 address Resend refuses for good is not owed), then a batch of up
 to 150 of the addresses Sona held before (`everyone()`: the ledger, one
-address's rows read together, and every clinician account), paced. It never
+address's rows read together, and every clinician account), paced. The same
+run, once, adds anyone still in the old **Other** segment onto Parents
+(`moveOtherIntoParents`): the backfill skips an address already in
+`resend:synced`, which is how those people would be left in no segment
+once Other is deleted. It does not recreate Other, it does not remove them
+from it, and it does not change whether they unsubscribed. It keeps its
+place (`resend:othermove`) and finishes on a later day if time runs out.
+Started Premium is not moved: those contacts were already in Parents or
+Speech therapists too. The run never
 writes a clinician's account: the leads page's "in the list" and its "In
 Resend" count read `resend:synced`. **The older addresses wait until Kit's
 leavers have been copied once in full (`resend:kitunsub`), and without
@@ -3632,7 +3654,8 @@ Wednesday catching up, as REPORT1; a founder's run with `?weekly=1` sends on
 any day, still once a week).
 - **Who:** every address `everyone()` holds whose role is parent or none
   (the Speech Check, the reminder pledge), never a speech therapist, a
-  clinician account or "Other". Not while their welcome series is on
+  clinician account or "Other". (Resend files "other" in Parents; this
+  email still skips them.) Not while their welcome series is on
   (`nurture:due`) or in their first three days, so the three come first.
   Never anyone in `email:unsub` (exact or plain mailbox). An address that
   joined before Resend took the list from Kit (17 Oct 2026, `KIT_CUTOFF`) or
@@ -3818,8 +3841,8 @@ address is on the phone before they buy; on any child's profile) to
 `/api/lead` with `plan: "trial"`
 (Apple's entitlement says TRIAL, or, when Apple's answer says nothing, the card
 sold free days) or `"paid"`. The route keeps those two words, and only those
-(`planWord` in `lib/contacts.ts`): the contact's `plan` property and the
-Started Premium segment, and the welcome series stops; the ledger keeps the
+(`planWord` in `lib/contacts.ts`): the contact's `plan` property (trial or
+paid — not a segment), and the welcome series stops; the ledger keeps the
 plan too. Once per kind and address on that phone (`sona.plantold.v1`); no
 email, nothing sent; nobody is asked for one at that moment. The privacy page
 says the email list holds this. The note before the free days end
@@ -3842,14 +3865,23 @@ line in `packet.html` and its pins if Travis says no. Meta's `Lead` fires only w
 webhook"; then, asked: show the parent's email in RevenueCat, stop the sales
 emails for buyers, a note before the free days end, and "we miss you too"). Apple never tells an app who bought; RevenueCat does know when
 a purchase starts, renews, is cancelled or ends.
-- **The phone hands RevenueCat the parent's email** (`_rcEmail` in sona.js,
-  once the store is set up on a page: `setEmail` with `parentEmail()`).
+- **The phone hands RevenueCat the parent's email** (`_rcEmail` / `_rcPrepare`
+  in sona.js: `setEmail` with `parentEmail()`). It runs when the store is set
+  up, when an email is saved (setup, Settings' report switch, the plan
+  screen), before a purchase, and on Restore.   If a parent taps buy and no
+  email is known, the plan screen asks "What email should we use for your
+  purchase?" first (the tips line is on that step), then continues. It does
+  not promise a login or a receipt email: Apple sends the receipt.
   RevenueCat's dashboard then shows the parent instead of ANONYMOUS, and
   every message it sends carries the email (`subscriber_attributes.$email`).
-  That address only, never a child's name; nothing when no email was given
-  (that family stays anonymous and gets none of this). Optional like every
-  new native call: missing, throwing or refusing changes nothing, and nothing
-  waits on it (`planwordstest` "RevenueCat hears the email").
+  That address only, never a child's name. While the customer is still
+  anonymous, `logIn` aliases them onto `sona:` + a hash of the first email
+  only when that id is new (RevenueCat merges this phone's anonymous
+  customer). If the id already exists, the phone logs back out and does not
+  unlock from it. An already identified customer is not switched. The purchase waits
+  up to 2.5s for the hand-off; a missing or refusing native call still buys.
+  A purchase from before any email was saved stays anonymous unless that
+  phone opens Sona again with an email on it (`planwordstest` "RevenueCat hears the email").
 - **The webhook** (`/api/revenuecat`, `lib/revenuecat.ts`): RevenueCat's own
   `Authorization` header (`REVENUECAT_WEBHOOK_AUTH`, 16+ characters, `_PREV`
   for a change; constant-time), 64 KB, JSON. A TEST, a type Sona has no use
@@ -3898,9 +3930,9 @@ a purchase starts, renews, is cancelled or ends.
 - **/leads.html** shows a Premium column and counts (free days, paying,
   cancelled, payment problem, ended, moved to another device), from
   `rc:plans`.
-- **Not done here:** RevenueCat's word does not put anyone in Resend's
-  Started Premium segment (the phone's plan post still does that), so a
-  broadcast to that segment misses a buyer whose phone never reported.
+- **Not done here:** RevenueCat's word does not set the contact's `plan`
+  property (the phone's plan post still does that). There is no Started
+  Premium segment to broadcast to.
 - **Defaults Travis did not pick:** a cancelled-then-ended trial also gets
   "We miss you"; no email for a payment problem (he did not pick it); the
   welcome series stops for good once a family started Premium, even after

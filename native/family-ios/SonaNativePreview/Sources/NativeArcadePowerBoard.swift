@@ -7,6 +7,7 @@ struct NativeArcadePowerBoard: Equatable {
     var secondsLeft: Double?
     var clearsPower = false
     var hearts: Int?
+    var score: Int = 0
 }
 
 struct NativeArcadePowerBoardPreference: PreferenceKey {
@@ -20,7 +21,15 @@ struct NativeArcadePowerEffect: Equatable {
     var speed = 1.0
     var suppressesAudio = false
     var revision = 0
-    var protectsHearts: Bool { suppressesAudio || speed < 1 }
+    var live = false
+    var slowing = false
+    var effectsVolume: Float? = nil
+    var boostStrength = 1.0
+
+    // Only legacy boards use the old automatic powers. A live listener and
+    // an earned slowdown both leave the player's controls and hearts active.
+    var earnedBoost: Bool { !live && revision > 0 && speed > 0 && speed < 1 && !suppressesAudio }
+    var protectsHearts: Bool { !live && (suppressesAudio || speed < 1) }
 }
 
 private struct NativeArcadePowerEffectKey: EnvironmentKey {
@@ -75,5 +84,22 @@ struct NativeArcadeHearts: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(count) of 3 hearts")
         .accessibilityIdentifier("guided-arcade-hearts")
+    }
+}
+
+private enum ArcadeBuddyKey: EnvironmentKey {
+    static let defaultValue = "fox"
+}
+
+extension EnvironmentValues {
+    var arcadeBuddy: String {
+        get { self[ArcadeBuddyKey.self] }
+        set {
+            switch newValue {
+            case "fox", "bee", "bunny", "cat", "dino", "dragon", "frog", "lion",
+                 "octopus", "panda", "penguin", "unicorn": self[ArcadeBuddyKey.self] = newValue
+            default: self[ArcadeBuddyKey.self] = "fox"
+            }
+        }
     }
 }

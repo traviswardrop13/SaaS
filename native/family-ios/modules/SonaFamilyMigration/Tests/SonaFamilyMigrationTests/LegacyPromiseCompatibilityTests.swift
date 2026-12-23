@@ -184,9 +184,7 @@ final class LegacyPromiseCompatibilityTests: XCTestCase {
     #if canImport(JavaScriptCore)
     func testSwiftCompatibilityMatchesActualShippingJavaScriptAcrossSyntheticFixtures() throws {
         // Read functions from the shipping file, never a second handwritten oracle.
-        var root = URL(fileURLWithPath: #filePath)
-        for _ in 0..<7 { root.deleteLastPathComponent() }
-        let source = try String(contentsOf: root.appendingPathComponent("public/sona.js"), encoding: .utf8)
+        let source = try legacyWebSource()
         let context = try XCTUnwrap(JSContext())
         var failure: String?
         context.exceptionHandler = { _, exception in failure = exception?.toString() }

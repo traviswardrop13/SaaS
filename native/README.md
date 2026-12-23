@@ -1,4 +1,11 @@
-# Sona — native iOS audio (`SonaAudio` Capacitor plugin)
+# Sona native projects
+
+- [Family app](family-ios/README.md) includes the Swift games, Voice Powers, onboarding and Studio. Start in the family Xcode project for iPhone or iPad work.
+- [Adult Studio review](studio-review/README.md) compares two versions of 50 fictional requests. Its examples and completion records stay separate from family practice.
+- [Clinician app](slp-swift/README.md) has its own Xcode target and account flow.
+- The shared dashboard and Studio server live at the [repository root](../STUDIO.md).
+
+## Capacitor audio (`SonaAudio` Capacitor plugin)
 
 Clean-mic capture for the iOS app so pronunciation scoring sees real fricative
 detail (see `Sona-AppStore-NativeAudio-Spec.md` for the why). `/ios` is generated

@@ -1,6 +1,11 @@
 import Foundation
 import SonaSpeechCore
 
+enum NativeWordCheckHelp {
+    static let unavailable = "Word checking is unavailable on this device."
+    static let grownUps = "In Grown-ups, open Profile and practice, then Audio."
+}
+
 /// A canonical SayPlay word supplied by the original rules. This type never
 /// picks words, changes their order, or treats a finger move as a saying.
 struct GameSpeechGatePlan {

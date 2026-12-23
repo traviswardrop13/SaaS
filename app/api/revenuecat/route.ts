@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { kvConfigured, safeEqualStr } from "@/lib/slpAuth";
-import { MAX_BODY, apply, moveAway, readEvent } from "@/lib/revenuecat";
+import { MAX_BODY, apply, moveAway, readEvent, type RcEvent } from "@/lib/revenuecat";
 import { trialOutcome } from "@/lib/trials";
+import { upsertContact } from "@/lib/contacts";
 
 /**
  * REVENUECAT'S WEBHOOK (RCHOOK1, 16 Oct 2026; lib/revenuecat.ts says what it
@@ -34,6 +35,20 @@ function secrets(): string[] {
 
 const done = (what: string) => NextResponse.json({ ok: true, [what === "ok" ? "applied" : "ignored"]: what === "ok" ? true : what });
 const fail = (error: string, status: number) => NextResponse.json({ ok: false, error }, { status });
+
+/** Purchases the Parents list should hear about. A failed list call is owed by upsertContact; the webhook still answers 200 so RevenueCat does not retry the whole message. */
+const BUYER_TYPES = ["INITIAL_PURCHASE", "NON_RENEWING_PURCHASE", "RENEWAL", "CANCELLATION"];
+async function listBuyer(ev: RcEvent): Promise<void> {
+  if (!ev.email || BUYER_TYPES.indexOf(ev.type) === -1) return;
+  try {
+    await upsertContact({
+      email: ev.email,
+      role: "parent",
+      source: "app-purchase",
+      plan: ev.state === "trial" ? "trial" : "paid",
+    });
+  } catch { /* the contact helper records its own retry */ }
+}
 
 export async function POST(req: NextRequest) {
   const want = secrets();
@@ -77,7 +92,7 @@ export async function POST(req: NextRequest) {
   if (!ev.email) return done("no email");
 
   if (!kvConfigured()) return fail("No data store is connected.", 503);
-  const r = await apply({ ...ev, state: ev.state });
+  const r = await apply({ ...ev, state: ev.state }, undefined, undefined, () => listBuyer(ev));
   if (r === "retry") return NextResponse.json({ ok: false, retry: true }, { status: 503 });
   return done(r);
 }

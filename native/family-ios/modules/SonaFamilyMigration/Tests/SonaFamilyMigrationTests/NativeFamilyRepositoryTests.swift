@@ -191,6 +191,50 @@ final class NativeFamilyRepositoryTests: XCTestCase {
         XCTAssertEqual(store.commits, before + 1)
     }
 
+    func testSiblingClinicianCredentialsStayOnThisPhone() async throws {
+        let key = "sona.childtickets.v1@k4"
+        let repo = NativeFamilyRepository(store: NativeMemoryStore())
+        let doc = try await repo.seed(from: NativeFixture.archive(changes: [key: "local proof"]))
+        let child = try XCTUnwrap(doc.activeChild)
+        XCTAssertEqual(child.keys["sona.childtickets.v1"], "local proof")
+        let portable = try await repo.portableBackup(origin: child.id.origin)
+        XCTAssertNil(portable.data[key])
+        do {
+            _ = try await repo.applyRules(to: child.id) { _ in
+                NativeFamilyRuleMutation(value: Data(), changes: [key: "another proof"], removals: [])
+            }
+            XCTFail("Game rules replaced a clinician credential")
+        } catch NativeFamilyRuleError.invalidKey {}
+    }
+
+    func testLastPlayedGameRoundTripsThroughPortableChildMetadata() async throws {
+        let input = Data(#"{"books":{},"games":[],"lastPlayedGame":"slice"}"#.utf8)
+        let child = try JSONDecoder().decode(NativeFamilyPortableBackup.Child.self, from: input)
+        let output = try JSONEncoder().encode(child)
+        let metadata = try XCTUnwrap(JSONSerialization.jsonObject(with: output) as? [String: Any])
+        XCTAssertEqual(metadata["lastPlayedGame"] as? String, "slice")
+        let older = try JSONDecoder().decode(NativeFamilyPortableBackup.Child.self,
+            from: Data(#"{"books":{},"games":[]}"#.utf8))
+        XCTAssertNil(older.lastPlayedGame)
+
+        let store = NativeMemoryStore(), repository = NativeFamilyRepository(store: store)
+        _ = try await repository.seed(from: NativeFixture.archive())
+        try await repository.recordGameOpened("slice", for: second)
+        try await repository.switchChild(first)
+        try await repository.recordGameOpened("bubbles", for: first)
+        do {
+            try await repository.recordGameOpened("feed", for: second)
+            XCTFail("A stale launch changed a sibling’s game")
+        } catch NativeFamilyRuleError.playerChanged { }
+        let reopened = try await current(NativeFamilyRepository(store: store))
+        XCTAssertEqual(reopened.lastPlayedGame(for: first), "bubbles")
+        XCTAssertEqual(reopened.lastPlayedGame(for: second), "slice")
+        XCTAssertTrue(reopened.completedGames(for: second).isEmpty)
+        let portable = try await repository.portableBackup(origin: first.origin)
+        XCTAssertEqual(portable.native?.children[first.slot]?.lastPlayedGame, "bubbles")
+        XCTAssertEqual(portable.native?.children[second.slot]?.lastPlayedGame, "slice")
+    }
+
     func testVerifiedGameAndCalendarAreCommittedTogetherForTheirPlayer() async throws {
         let store = NativeMemoryStore()
         let repository = NativeFamilyRepository(store: store)
@@ -334,9 +378,7 @@ final class NativeFamilyRepositoryTests: XCTestCase {
         XCTAssertNil(profile["reportId"])
         XCTAssertNil(profile["weeklyReport"])
         #if canImport(JavaScriptCore)
-        var root = URL(fileURLWithPath: #filePath)
-        for _ in 0..<7 { root.deleteLastPathComponent() }
-        let source = try String(contentsOf: root.appendingPathComponent("public/sona.js"), encoding: .utf8)
+        let source = try legacyWebSource()
         let expression = try NSRegularExpression(pattern: "const LEGACY_SET = \\{[\\s\\S]*?\\};")
         let match = try XCTUnwrap(expression.firstMatch(in: source, range: NSRange(source.startIndex..., in: source)))
         let declaration = String(source[try XCTUnwrap(Range(match.range, in: source))])

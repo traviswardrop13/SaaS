@@ -13,7 +13,7 @@ const ok = (n, p, extra) => { if (!p) fails++; console.log((p ? "PASS " : "FAIL 
 const WWW = "https://www.speaksona.com", APP = "https://app.speaksona.com";
 const TYPES = { html: "text/html", js: "application/javascript", css: "text/css", json: "application/json", webp: "image/webp", png: "image/png", svg: "image/svg+xml", webmanifest: "application/manifest+json" };
 
-const browser = await chromium.launch(launchOpts);
+const browser = await chromium.launch(launchOpts());
 
 // Both addresses serve this repo's public/; the API answers nothing; every
 // other host is cut off. `opts.handoff` replaces www's handoff page.
@@ -28,8 +28,11 @@ async function phone(opts = {}) {
       return route.fulfill({ contentType: "text/html", body: "<!doctype html><body><script>window.got=[];addEventListener('message',e=>got.push(e.data));</script><iframe src='" + WWW + "/handoff.html'></iframe></body>" });
     }
     if (u.pathname === "/handoff.html" && u.hostname === "www.speaksona.com" && opts.handoff) return opts.handoff(route);
-    if (u.pathname.startsWith("/api/")) return route.fulfill({ status: 404, contentType: "application/json", body: "{}" });
-    const p = u.pathname === "/" ? "/for-slps.html" : u.pathname;
+    if (u.pathname.startsWith("/api/")) {
+      const answer = opts.api && opts.api(u.pathname, route.request().postDataJSON());
+      return answer ? route.fulfill({ json: answer }) : route.fulfill({ status: 404, contentType: "application/json", body: "{}" });
+    }
+    const p = u.pathname === "/" ? "/start.html" : u.pathname;
     try {
       const body = readFileSync(ROOT + decodeURIComponent(p));
       return route.fulfill({ body, contentType: TYPES[(p.split(".").pop() || "").toLowerCase()] || "application/octet-stream" });
@@ -125,6 +128,91 @@ const FAMILY = {
   await ctx.close();
 }
 
+// The family join screen scrubs credentials before the move begins. The
+// move must preserve their use without forwarding keys in network addresses.
+for (const origin of [APP, WWW]) {
+  const redeemed = [], claimed = [];
+  const { ctx, asked } = await phone({ api: (rel, data) => {
+    if (rel === "/api/slp/redeem") {
+      redeemed.push(data);
+      return { ok: true, valid: true, name: "Test therapist", ticket: "fixture-ticket" };
+    }
+    if (rel === "/api/slp/covered") return { ok: true, covered: true };
+    if (rel === "/api/slp/claim") {
+      claimed.push(data);
+      return { ok: true, claimed: true };
+    }
+  } });
+  const requests = [];
+  ctx.on("request", req => { requests.push({ url: new URL(req.url()), referrer: req.headers().referer || "" }); });
+  const original = origin + "/join.html?slp=TEST-K4&k=FIXTUREKEY&inv=FIXTUREINVITE&me=FIXTUREME";
+  const pg = await open(ctx, original);
+  const label = origin === APP ? "a new family" : "a family using the old address";
+  const consent = await pg.locator("#jConsent").waitFor({ state: "visible", timeout: 2500 }).then(() => true, () => false);
+  ok(`${label} reaches the consent question after the move`,
+    consent && new URL(pg.url()).origin === APP && new URL(pg.url()).search === "" && new URL(pg.url()).hash === "" && (await moved(pg))?.how === "empty" && asked.includes(WWW + "/handoff.html"));
+  ok("…and the server verifies the original code, key and optional self-test token once",
+    redeemed.length === 1 && redeemed[0].code === "TEST-K4" && redeemed[0].key === "FIXTUREKEY" && redeemed[0].me === "FIXTUREME" && !!redeemed[0].childId);
+  ok("…without claim before consent or credentials in any subsequent HTTP request or referrer", claimed.length === 0 &&
+    requests.every(({ url, referrer }) => (url.href === original || !/FIXTURE(?:KEY|INVITE|ME)/.test(url.pathname + url.search)) &&
+      !/FIXTURE(?:KEY|INVITE|ME)/.test(referrer)));
+  if (consent) {
+    await pg.locator(origin === APP ? "#jYes" : "#jNo").click();
+    await pg.locator("#jEmailGo").click({ timeout: 4000 });
+    await pg.waitForURL("**/onboarding.html");
+    await pg.waitForFunction(() => document.body?.dataset.setupScreen === "name");
+    ok("…and goes straight to child setup", (await pg.locator('[data-step="name"] .qh').innerText()) === "You're logged in!");
+    ok("…and the invite is claimed only if the family said yes", origin === APP ?
+      claimed.length === 1 && claimed[0].inv === "FIXTUREINVITE" && claimed[0].childId === redeemed[0].childId : claimed.length === 0);
+    await pg.goto(APP + "/join.html");
+    await pg.locator("#jForm").waitFor({ state: "visible" });
+    ok("…and the link is not replayed on a later visit or left in browser storage", redeemed.length === 1 &&
+      await pg.evaluate(() => ![...Object.values(localStorage), ...Object.values(sessionStorage)].some(v => /FIXTURE(?:KEY|INVITE|ME)/.test(v))));
+  }
+  await ctx.close();
+}
+
+{
+  const { ctx } = await phone();
+  const pg = await open(ctx, APP + "/join.html?login=1");
+  ok("a fresh browser keeps the username and password option after the move",
+    await pg.locator("#jLogin").isVisible() && (await moved(pg))?.how === "empty" && new URL(pg.url()).search === "");
+  await ctx.close();
+}
+
+for (const expired of [true, false]) {
+  const { ctx } = await phone();
+  await ctx.addInitScript((isExpired) => {
+    sessionStorage.setItem("sona.moving", "1");
+    sessionStorage.setItem("sona.join.handoff.v1", JSON.stringify({
+      link: { code: "OLDER", key: "OLDKEY" }, until: Date.now() + (isExpired ? -1 : 20000)
+    }));
+  }, expired);
+  const pg = await ctx.newPage();
+  await pg.goto(APP + (expired ? "/join.html#family-link-resume" : "/join.html?login=1#family-link-resume"));
+  ok(expired ? "an expired handoff falls back to manual entry" : "an explicit login link never uses an earlier handoff",
+    await pg.locator(expired ? "#jForm" : "#jLogin").isVisible() &&
+    await pg.evaluate(() => sessionStorage.getItem("sona.join.handoff.v1") === null && !document.getElementById("jCode").value && !location.hash));
+  await ctx.close();
+}
+
+{
+  const { ctx, asked } = await phone({ api: (rel) => rel === "/api/slp/redeem" ? { ok: true, valid: true, name: "Test therapist", ticket: "fixture-ticket" } : null });
+  await ctx.addInitScript(() => {
+    const setItem = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (key, value) {
+      if (this === sessionStorage && key === "sona.join.handoff.v1") throw new DOMException("Full", "QuotaExceededError");
+      return setItem.call(this, key, value);
+    };
+  });
+  const pg = await ctx.newPage();
+  await pg.goto(APP + "/join.html?slp=TEST-K4&k=FIXTUREKEY");
+  ok("when tab storage cannot hold the link, the original page can still verify it without leaking the key",
+    await pg.locator("#jConsent").waitFor({ state: "visible", timeout: 4000 }).then(() => true, () => false) &&
+    !asked.includes(APP + "/moving.html") && new URL(pg.url()).search === "");
+  await ctx.close();
+}
+
 // 5. www doesn't answer (offline, or speaksona.com is GoHighLevel's already):
 // no loop, two more tries on later opens, then it stops asking.
 {
@@ -171,9 +259,25 @@ const FAMILY = {
 }
 {
   const { ctx } = await phone({ ctx: { userAgent: "Mozilla/5.0 (iPhone) AppleWebKit/605.1.15 SonaSLPApp/1" } });
+  await ctx.route(WWW + "/api/slp**", (route) => {
+    const path = new URL(route.request().url()).pathname;
+    const body = path === "/api/slp/auth/me" ? { ok: true, code: "demo-k4", familyKey: "DEMO1234" }
+      : path === "/api/slp/plan" ? { ok: true, dashboard: { open: true } }
+      : { ok: true, configured: true, kids: [], invites: [{ label: "QZ", token: "DEMO2345" }] };
+    return route.fulfill({ json: body });
+  });
+  await ctx.addInitScript(() => {
+    Object.defineProperty(navigator, "clipboard", { value: { writeText: async (s) => { window.copied = s; } } });
+  });
   const pg = await ctx.newPage();
-  await pg.goto(WWW + "/slp.html"); await pg.waitForTimeout(800);
+  await pg.goto(WWW + "/slp.html#invite");
+  await pg.locator("#generalInvite summary").click();
+  await pg.locator("#copyLink").click();
+  const expected = APP + "/join.html?slp=DEMO-K4&k=DEMO1234";
   ok("the clinicians' app from before the move stays on www (its shell only allows www)", new URL(pg.url()).origin === WWW, pg.url());
+  ok("the general link and the ready-to-send message open the family app", (await pg.evaluate(() => window.copied)) === expected && (await pg.locator("#snip").inputValue()).includes(expected));
+  await pg.locator('[data-copy="DEMO2345"]').click();
+  ok("a waiting family's copied link opens their own invite on the app's address", (await pg.evaluate(() => window.copied)) === expected + "&inv=DEMO2345");
   await ctx.close();
 }
 {

@@ -305,7 +305,7 @@ struct NativeRewardsView: View {
         Button(action: action) {
             Text(title).font(.system(.body, design: .rounded).weight(.bold))
                 .frame(maxWidth: .infinity, minHeight: 51).padding(.horizontal, 12)
-                .foregroundStyle(.white).background(RewardsPalette.teal, in: RoundedRectangle(cornerRadius: 16))
+                .modifier(EchoAction())
         }.buttonStyle(.plain).disabled(busy).accessibilityIdentifier(id)
     }
 

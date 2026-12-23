@@ -30,7 +30,7 @@ struct NativeArcadeCheckpointSelection: Decodable {
     let modelWaitMilliseconds, voiceTailMilliseconds, bareLineWaitMilliseconds, takeStartMilliseconds: Double
 
     var isSupported: Bool {
-        ["slice", "tiles", "stack", "run", "glide", "rise"].contains(gameID)
+        ["slice", "tiles", "stack", "run", "glide", "rise", "dino"].contains(gameID)
             && [0, 1, 2].contains(card) && !sound.isEmpty && volume.isFinite && (0...1).contains(volume)
             && bare.rung == 0 && bare.level == "isolation" && !bare.text.isEmpty
             && bare.clip == "/coach/say-echo/" + sound + "-sound.wav" && bare.modelText.isEmpty

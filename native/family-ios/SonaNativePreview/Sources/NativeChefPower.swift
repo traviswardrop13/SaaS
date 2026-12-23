@@ -13,6 +13,7 @@ enum NativeChefPower {
         powered ? min(base, cos(0.27)) : base
     }
     static func ovenTickNanoseconds(powered: Bool) -> UInt64 {
-        powered ? 720_000_000 : 360_000_000 // source heatRate .14 vs .28
+        // Holding is the whole task here. This oven has no burn window to slow down.
+        powered ? 180_000_000 : 360_000_000
     }
 }

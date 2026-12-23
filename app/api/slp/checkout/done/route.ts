@@ -5,9 +5,10 @@ import { rateLimit } from "@/lib/rateLimit";
 import { foreignOrigin } from "@/lib/origin";
 import { cleanRef } from "@/lib/referral";
 import { linkOrigin } from "@/lib/site";
-import { activateFromSession, PRO_PLAN } from "@/lib/caseload";
+import { activateFromSession, PRO_PLAN, recordActive, recordFromSubscription } from "@/lib/caseload";
 import { plansSignInMail } from "@/lib/plansMail";
 import { claimPlansSub } from "@/lib/plansClaim";
+import { ANNUAL_OFFER } from "@/lib/slpAnnualOffer";
 
 /**
  * BACK FROM STRIPE ON /plans (BUYNOW1, 25 Nov 2026; see /api/slp/checkout).
@@ -36,6 +37,14 @@ function reply(body: Record<string, unknown>, status = 200): NextResponse {
   return NextResponse.json(body, { status, headers: NO_STORE });
 }
 
+function annualPending() {
+  return reply({ ok: false, activated: false, pending: true, retry: true }, 409);
+}
+
+function annualEnded() {
+  return reply({ ok: false, activated: false, ended: true }, 410);
+}
+
 export async function POST(req: NextRequest) {
   if (foreignOrigin(req)) return reply({ ok: false }, 403);
   const rl = await rateLimit(req, { key: "slpcheckout-done", limit: 30, windowSec: 3600, v6prefix: true });
@@ -52,21 +61,32 @@ export async function POST(req: NextRequest) {
   const stripe = new Stripe(key);
   let email = "";
   let ref = "";
+  let annual = false;
   try {
-    const cs = await stripe.checkout.sessions.retrieve(sid);
+    const cs = await stripe.checkout.sessions.retrieve(sid, { expand: ["subscription"] });
     const md = cs.metadata || {};
     // `source: plans` is the first cut of this flow (#317's /api/slp/buy),
     // whose checkouts opened before this build still come back here.
     if ((md.from !== "plans" && md.source !== "plans") || md.plan !== PRO_PLAN) return reply({ ok: false }, 404);
+    annual = md.offer === ANNUAL_OFFER;
+    if (annual && cs.status === "expired") return annualEnded();
+    if (annual && (cs.status !== "complete" || cs.payment_status !== "paid")) return annualPending();
     email = String(md.slp || "").trim().toLowerCase();
     ref = cleanRef(md.ref);
     // A checkout opened with no email (26 Nov 2026, lib/plansClaim): the
     // email is the one Stripe's page asked for, stamped on the subscription.
-    if (!email && cs.status === "complete" && cs.subscription) {
+    if ((annual || !email) && cs.status === "complete") {
       const sub = typeof cs.subscription === "string" ? await stripe.subscriptions.retrieve(cs.subscription) : cs.subscription;
-      const who = await claimPlansSub(stripe, sub, cs.customer_details && cs.customer_details.email);
-      if (who === undefined) return reply({ ok: false, retry: true }, 502);
-      email = who;
+      if (annual) {
+        if (sub?.status === "canceled" || sub?.status === "incomplete_expired") return annualEnded();
+        if (sub?.status !== "active") return annualPending();
+        if (!recordActive(recordFromSubscription(sub))) return annualEnded();
+      }
+      if (!email && sub) {
+        const who = await claimPlansSub(stripe, sub, cs.customer_details && cs.customer_details.email);
+        if (who === undefined) return reply({ ok: false, retry: true }, 502);
+        email = who;
+      }
     }
   } catch {
     return reply({ ok: false, retry: true }, 502);
@@ -77,6 +97,10 @@ export async function POST(req: NextRequest) {
   try { got = await activateFromSession(email, sid, { stripe }); }
   catch { return reply({ ok: false, retry: true }, 502); }
   if (!got.activated) return reply({ ok: false, activated: false }, 409);
+  // Activation re-reads Stripe after an anonymous subscription is claimed.
+  if (annual && got.status !== "active") {
+    return got.status === "canceled" || got.status === "incomplete_expired" ? annualEnded() : annualPending();
+  }
 
   // ONE sign-in email a subscription, however often the page is reloaded.
   const mail = await plansSignInMail({

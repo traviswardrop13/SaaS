@@ -412,7 +412,13 @@ export function phone(cfg) {
   once("sona.freeera.v1", "post"); ["sona.freeera2.v1", "sona.freeera3.v1", "sona.freeera4.v1", "sona.freeera5.v1"].forEach((k) => once(k, "done"));
   if (live.stamp) once("sona.freever.v1", live.stamp);
   const many = Number(live.kids) > 1 ? Number(live.kids) : 0;
-  if (live.setUp || many) once("sona.profile.v1", JSON.stringify({ childName: "Mia", childAge: live.age || "7", focusSounds: ["R"], onboarded: true, voiceOn: false, soundOn: false }));
+  if (live.setUp || many) {
+    const prof = { childName: "Mia", childAge: live.age || "7", focusSounds: ["R"], onboarded: true, voiceOn: false, soundOn: false };
+    // A set-up household gave an email, unless a case says noEmail. The plan
+    // screen asks for one before a purchase when this is missing.
+    if (!live.noEmail) prof.email = "parent@example.com";
+    once("sona.profile.v1", JSON.stringify(prof));
+  }
   // the offer from Home already shown on this phone (13 Oct 2026), as the
   // era stamps are: a set-up seed without it is the stuck household and
   // Home opens the plan screen. homeoffertest asks for that with homeOffer.

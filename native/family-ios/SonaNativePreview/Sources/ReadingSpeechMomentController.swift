@@ -79,7 +79,7 @@ import SonaSpeechCore
         guard !began, let plan, plan.isSupported, current() else { return }
         began = true
         guard plan.eligible else { readOnly(.page); return }
-        if plan.consent == .ask { phase = .primer; status = "Let's get a grown-up" }
+        if plan.consent == .ask { phase = .primer; status = "Ask a grown-up. Can Echo use the microphone?" }
         else { allowMicrophone() }
     }
 
@@ -102,6 +102,10 @@ import SonaSpeechCore
             await self.ask(token, again: false)
         }
         startClock()
+    }
+    func keepReading() {
+        guard phase == .unavailable, foreground, current() else { return }
+        readOnly(.visit)
     }
     func decline() { guard phase == .primer else { return }; readOnly(.visit) }
     func retryAfterTap() {
@@ -171,13 +175,13 @@ import SonaSpeechCore
                 try await driver.playPrompt(prompt)
             }
             guard live(token) else { return }
-            await ask(token, again: false, closedForCaption: true)
+            await ask(token, again: plan.kind == .book && sayings == 1, closedForCaption: true)
         } catch { if live(token) { nudge("quiet") } }
     }
 
     private func authoredPrompt(_ text: String, plan: ReadingSpeechMomentPlan) async throws -> PracticePrompt {
         if let modelPrompt { return try await modelPrompt(text) }
-        return try await voice.authoredPrompt(text, voice: plan.voiceID, volume: plan.volume)
+        return try await voice.authoredPrompt(text, voice: plan.voiceID, volume: plan.volume, timeout: 2.4)
     }
 
     private func ask(_ token: UInt64, again: Bool, closedForCaption: Bool = false) async {
@@ -207,7 +211,7 @@ import SonaSpeechCore
         do {
             try await wait(max(0, lastClosed + 200 - now()))
             guard live(token) else { return }
-            phase = .opening; status = ""
+            phase = .opening; status = sayings > 0 ? leftNote : ""
             try await driver.openMicrophone(onFrame: { [weak self] frame in self?.frame(frame, token) },
                                             onInterruption: { [weak self] in self?.pause() })
             guard live(token) else { await closeInput(); return }
@@ -219,9 +223,9 @@ import SonaSpeechCore
     private func beginRecognition(_ token: UInt64) async {
         guard live(token) else { return }
         phase = .opening
-        let ready = await driver.startRecognition(words: [], maxMilliseconds: 15_000)
+        let ready = await driver.startWordRecognition { [weak self] in self?.wordCheckUnavailable(token) }
         guard live(token) else { return }
-        guard ready else { nudge("unverified"); return }
+        guard ready else { wordCheckUnavailable(token); return }
         wordNeedsGap = false; detector.begin(); phase = .listening; deadline = now() + 12_000
     }
     private func frame(_ value: PracticeAcousticFrame, _ token: UInt64) {
@@ -250,7 +254,7 @@ import SonaSpeechCore
         guard live(token) else { return }
         await closeInput()
         guard live(token) else { return }
-        guard case let .onDevice(text) = result else { nudge("unverified"); return }
+        guard case let .onDevice(text) = result else { wordCheckUnavailable(token); return }
         let verdict = PracticeWordVerdict.evaluate(transcript: text, sound: plan.sound, word: plan.word, level: "word", position: plan.position)
         guard verdict == .pass else { nudge(verdict == .fail ? "word" : "unverified"); return }
         pendingOccurrence = occurrenceNow()
@@ -277,6 +281,13 @@ import SonaSpeechCore
         do { try await wait(plan?.kind == .book ? 1_200 : 1_300) } catch { return }
         guard foreground, current(), generation == token, !advanced else { return }
         advanced = true; clock?.cancel(); releaseAudio(); onAdvance(.heard)
+    }
+    private func wordCheckUnavailable(_ token: UInt64) {
+        guard live(token), [.opening, .listening, .checking].contains(phase) else { return }
+        generation &+= 1
+        work?.cancel(); clock?.cancel(); deadline = .infinity
+        phase = .unavailable; status = NativeWordCheckHelp.unavailable
+        work = Task { [weak self] in await self?.closeInput() }
     }
     private func nudge(_ reason: String) {
         guard current(), ![.closed, .readOnly, .heard].contains(phase) else { return }

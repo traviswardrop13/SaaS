@@ -6,6 +6,10 @@ import UIKit
 struct NativeFeedRound: View {
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.arcadeBuddy) private var buddy
+    @State private var feedArt: [String: UIImage] = [:]
+    @State private var heardBadge = false
     @StateObject private var model: NativeFeedController
     @State private var concertStrum = false
 
@@ -19,163 +23,278 @@ struct NativeFeedRound: View {
     }
 
     var body: some View {
-        ScrollView {
-            VStack(spacing: 16) {
-                header
-                if model.phase == .finished {
-                    finish
-                } else if model.phase == .unavailable || model.phase == .closed {
-                    Text("Feed Echo couldn’t open.").font(.headline)
-                    action("Back home", id: "native-feed-unavailable-exit") { Task { await model.exit() } }
-                } else {
-                    board
-                }
-            }
-            .padding(18).frame(maxWidth: 580)
-            .frame(maxWidth: .infinity, minHeight: 580, alignment: .top)
+        GeometryReader { bounds in
+            content(height: bounds.size.height)
         }
-        .background(FeedPalette.paper.ignoresSafeArea())
+        .background {
+            Color(red: 0.80, green: 0.89, blue: 0.64)
+                .overlay {
+                    if let picnic = feedArt["picnic-game"] {
+                        Image(uiImage: picnic).resizable().scaledToFill()
+                    }
+                }
+                .clipped().ignoresSafeArea().accessibilityHidden(true).allowsHitTesting(false)
+        }
+        .onAppear { if scenePhase == .active && model.phase == .ready { model.start() } }
+        .task(id: buddy) {
+            for name in ["picnic-game", "buddy-\(buddy)-rest", "buddy-\(buddy)-cheer",
+                         "echo-listen", "echo-think", "echo-wave"] {
+                if let image = try? await NativeArtworkLoader.shared.image(path: "/assets/crafted/\(name).webp"),
+                   !Task.isCancelled { feedArt[name] = image }
+            }
+        }
+        .task(id: model.heard) {
+            heardBadge = model.heard
+            guard model.heard else { return }
+            do { try await Task.sleep(nanoseconds: 1_400_000_000) } catch { return }
+            heardBadge = false
+        }
         .foregroundStyle(FeedPalette.ink)
         .preferredColorScheme(.light)
         .allowsHitTesting(!hasOverlay)
         .accessibilityHidden(hasOverlay)
         .overlay { if hasOverlay { startOverlay } }
-        .onChange(of: scenePhase) { model.setForeground($0 == .active) }
+        .onChange(of: scenePhase) { phase in
+            model.setForeground(phase == .active)
+            if phase == .active && model.phase == .ready { model.start() }
+        }
         .nativeReminderAudioOwner(model) { await $0.close() }
         .onDisappear { Task { await model.close() } }
     }
 
-    private var hasOverlay: Bool { [.ready, .permission, .farewell].contains(model.phase) }
+    private func content(height: CGFloat) -> some View {
+        let compact = height < 650
+        return ScrollView {
+            VStack(spacing: compact ? 9 : 12) {
+                header
+                if model.phase == .finished {
+                    finish
+                } else if model.phase == .unavailable || model.phase == .closed {
+                    if let issue = model.audioIssue, model.phase == .unavailable {
+                        Text(model.status).font(.headline)
+                        Text(issue.help).font(.body)
+                            .multilineTextAlignment(.center)
+                        action("Try again", id: "native-feed-audio-retry") { model.listenAgain() }
+                        Button("Back home") { Task { await model.exit() } }
+                            .frame(minHeight: 44)
+                            .accessibilityIdentifier("native-feed-unavailable-exit")
+                    } else {
+                        Text("Feed Echo couldn’t open.").font(.headline)
+                        action("Back home", id: "native-feed-unavailable-exit") { Task { await model.exit() } }
+                    }
+                } else {
+                    board(compact: compact, height: height)
+                }
+            }
+            .padding(.horizontal, compact ? 12 : 16).padding(.vertical, compact ? 10 : 14).frame(maxWidth: 560)
+            .frame(maxWidth: .infinity, minHeight: height, alignment: .top)
+        }
+    }
+
+    private var hasOverlay: Bool { [.permission, .farewell].contains(model.phase) }
 
     private var header: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: 8) {
             Button { Task { await model.exit() } } label: {
-                Image(systemName: "xmark").font(.body.bold()).frame(width: 46, height: 46)
-                    .background(.white, in: Circle())
+                Image(systemName: "xmark").font(.system(size: 19, weight: .heavy))
+                    .frame(width: 44, height: 44).background(FeedPalette.card, in: Circle())
+                    .compositingGroup()
+                    .shadow(color: FeedPalette.rim, radius: 0, y: 3)
             }.accessibilityLabel("Back home").accessibilityIdentifier("native-feed-close")
             Text("Feed Echo · \(model.selection.soundLabel) sound")
-                .font(.system(.headline, design: .rounded).weight(.heavy))
+                .font(.system(.subheadline, design: .rounded).weight(.heavy))
+                .minimumScaleFactor(0.8).padding(10).background(FeedPalette.paper.opacity(0.92), in: Capsule())
                 .accessibilityAddTraits(.isHeader).accessibilityIdentifier("native-feed-title")
             Spacer(minLength: 0)
-            Label(String(model.heardCount), systemImage: "star.fill")
-                .font(.subheadline.bold()).foregroundStyle(FeedPalette.teal)
-                .accessibilityLabel("Echo heard you \(model.heardCount) times")
-                .accessibilityIdentifier("native-feed-heard-count")
+            HStack(spacing: 5) {
+                Image(systemName: "star.fill").foregroundStyle(.orange)
+                Text(String(model.heardCount)).monospacedDigit()
+            }
+            .font(.system(.headline, design: .rounded).weight(.heavy))
+            .padding(.horizontal, 12).padding(.vertical, 9).background(FeedPalette.card, in: Capsule())
+            .compositingGroup()
+            .shadow(color: FeedPalette.rim, radius: 0, y: 3)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Echo heard you \(model.heardCount) times")
+            .accessibilityIdentifier("native-feed-heard-count")
         }.buttonStyle(.plain)
     }
 
-    private var board: some View {
-        VStack(spacing: 17) {
-            VStack(spacing: 8) {
-                if let turn = model.turn, model.phase != .feeding {
-                    (Text("Where’s the ") + markedWord(turn) + Text("?"))
-                        .font(.system(.title2, design: .rounded).weight(.heavy))
-                        .accessibilityIdentifier("native-feed-ask")
-                } else {
-                    Text(model.status).font(.system(.title2, design: .rounded).weight(.heavy))
+    private func board(compact: Bool, height: CGFloat) -> some View {
+        let retry = model.phase == .waiting || model.phase == .paused
+        let room = max(445, height - (retry ? 65 : 0))
+        let echoRoom = min(212, max(86, room * 0.285 - 23))
+        let picture = min(138, max(46, (room - echoRoom - (compact ? 302 : 342)) / 2))
+        let gap: CGFloat = compact ? 9 : 12
+        let columns = Array(repeating: GridItem(.flexible(), spacing: gap), count: dynamicTypeSize.isAccessibilitySize ? 1 : 2)
+        return VStack(spacing: gap) {
+            bubble(compact: compact)
+            if retry {
+                let title = model.phase == .paused ? "Resume" : model.needsSaveRetry ? "Try again" : "Listen again"
+                action(title, id: "native-feed-listen-again") { model.listenAgain() }
+            }
+            picnic(echoRoom: echoRoom, compact: compact)
+            if let turn = shownTurn {
+                let active = model.heard && model.phase == .choosing && scenePhase == .active
+                let sleeping = FeedMatchPower.dimmedIndex(count: turn.choices.count,
+                    target: turn.choices.firstIndex { $0.word == turn.target.word } ?? -1,
+                    turn: model.fed, active: active)
+                LazyVGrid(columns: columns, spacing: gap) {
+                    ForEach(Array(turn.choices.enumerated()), id: \.offset) { index, word in
+                        let target = word.word == turn.target.word
+                        FeedCard(word: word, size: picture, sleeping: sleeping == index,
+                                 glowing: target && active, eaten: target && celebrating,
+                                 locked: !model.heard || !target) { model.pick(word) }
+                            .disabled(model.phase == .feeding || sleeping == index)
+                            .accessibilityHidden(sleeping == index)
+                            .accessibilityLabel(word.word + (model.heard && target ? ", glowing picture" : ""))
+                            .accessibilityIdentifier("native-feed-choice-\(index)")
+                    }
                 }
-                if model.phase != .feeding {
-                    Text(model.status).font(.subheadline.weight(.semibold))
-                        .foregroundStyle(FeedPalette.muted).multilineTextAlignment(.center)
+            }
+        }
+    }
+
+    // The controller advances its durable index before the 900 ms munch.
+    // Keep the completed board visible until the next word is actually asked.
+    private var celebrating: Bool { model.phase == .feeding && !model.heard && model.fed > 0 }
+    private var shownTurn: NativeFeedSelection.Turn? {
+        celebrating ? model.selection.turns[model.fed - 1] : model.turn
+    }
+
+    private func bubble(compact: Bool) -> some View {
+        VStack(spacing: 3) {
+            if let turn = shownTurn, !celebrating {
+                (Text("Where’s the ") + markedWord(turn).font(.system(.title, design: .rounded).weight(.heavy)) + Text("?"))
+                    .font(.system(.title3, design: .rounded).weight(.heavy))
+                    .accessibilityIdentifier("native-feed-ask")
+                HStack(spacing: 6) {
+                    if [.opening, .checking, .saving, .preparing].contains(model.phase) {
+                        ProgressView().scaleEffect(0.7).frame(width: 18, height: 18)
+                    }
+                    Text(model.status).font(.system(.subheadline, design: .rounded).weight(.bold))
+                        .foregroundStyle(FeedPalette.muted)
                         .accessibilityIdentifier("native-feed-status")
                 }
+            } else {
+                Text(model.status).font(.system(.title, design: .rounded).weight(.heavy))
             }
-            .padding(15).frame(maxWidth: .infinity)
-            .background(.white, in: RoundedRectangle(cornerRadius: 22))
+        }
+        .multilineTextAlignment(.center).padding(.horizontal, 18)
+        .frame(minHeight: compact ? 66 : 78)
+        .background(FeedPalette.card, in: RoundedRectangle(cornerRadius: 25))
+        .background(alignment: .bottom) {
+            RoundedRectangle(cornerRadius: 3).fill(FeedPalette.paper)
+                .frame(width: 18, height: 18).rotationEffect(.degrees(45)).offset(y: 7)
+        }
+        .compositingGroup()
+        .shadow(color: FeedPalette.ink.opacity(0.2), radius: 5, y: 5)
+    }
 
-            VStack(spacing: 0) {
-                Image(echoAsset).resizable().scaledToFit().frame(height: 170)
-                    .scaleEffect(reduceMotion ? 1 : echoScale, anchor: .bottom)
-                    .animation(reduceMotion ? nil : .spring(response: 0.35), value: model.fed)
+    private func picnic(echoRoom: CGFloat, compact: Bool) -> some View {
+        VStack(spacing: -3) {
+            HStack(alignment: .bottom, spacing: -6) {
+                let buddySize = min(76, echoRoom * 0.48)
+                let buddyName = "buddy-\(buddy)-" + (celebrating ? "cheer" : "rest")
+                character(buddyName, fallback: "buddy-\(buddy)")
+                    .frame(width: buddySize, height: buddySize)
+                    .modifier(FeedMotion(beat: Double(model.fed), kind: .hop))
+                    .accessibilityHidden(true)
+                character(echoAsset, fallback: "echo-welcome")
+                    .frame(width: echoRoom, height: echoRoom)
+                    .scaleEffect(echoScale, anchor: .bottom)
+                    .modifier(FeedMotion(beat: Double(model.fed), kind: .munch))
                     .accessibilityLabel("Echo")
-                HStack(spacing: 10) {
-                    ForEach(0..<model.selection.turns.count, id: \.self) { index in
-                        ZStack {
-                            Circle().fill(FeedPalette.paper).frame(width: 35, height: 35)
+                Color.clear.frame(width: buddySize, height: 1)
+            }
+            .animation(reduceMotion ? nil : .easeInOut(duration: 0.5), value: model.fed)
+            .compositingGroup()
+            .shadow(color: FeedPalette.ink.opacity(0.2), radius: 6, y: 7)
+            .overlay(alignment: .topTrailing) {
+                if heardBadge && model.heard && !dynamicTypeSize.isAccessibilitySize {
+                    Label("Echo heard you!", systemImage: "star.fill")
+                        .font(.system(.caption, design: .rounded).weight(.heavy))
+                        .padding(8).background(Color.yellow, in: Capsule())
+                        .offset(y: compact ? 5 : 0)
+                        .compositingGroup()
+                        .shadow(color: FeedPalette.ink.opacity(0.18), radius: 1, y: 3)
+                        .transition(reduceMotion ? .opacity : .scale)
+                        .accessibilityHidden(true)
+                }
+            }
+            .animation(reduceMotion ? nil : .spring(response: 0.25), value: heardBadge)
+            HStack(spacing: compact ? 12 : 17) {
+                ForEach(0..<model.selection.turns.count, id: \.self) { index in
+                    Circle().fill(FeedPalette.rim.opacity(0.36))
+                        .frame(width: compact ? 25 : 31, height: compact ? 25 : 31)
+                        .overlay {
                             if model.fedPictures.indices.contains(index) {
-                                Text(model.fedPictures[index].emoji).font(.system(size: 25))
+                                let word = model.fedPictures[index]
+                                DiscoveryWordPicture(word: word.word, emoji: word.emoji, size: compact ? 22 : 27)
+                                    .transition(reduceMotion ? .identity : .scale(scale: 0.15).combined(with: .opacity))
                             }
-                        }.accessibilityHidden(true)
-                    }
-                }
-                .padding(.horizontal, 16).padding(.vertical, 10)
-                .background(.white, in: Capsule())
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel("\(model.fed) of \(model.selection.turns.count) pictures fed")
-                .accessibilityIdentifier("native-feed-plate")
-            }
-
-            if let turn = model.turn {
-                LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
-                    ForEach(Array(turn.choices.enumerated()), id: \.offset) { index, word in
-                        Button { model.pick(word) } label: {
-                            VStack(spacing: 9) {
-                                Text(word.emoji).font(.system(size: 48)).accessibilityHidden(true)
-                                Text(word.word).font(.system(.headline, design: .rounded).weight(.bold))
-                                    .foregroundStyle(FeedPalette.ink)
-                            }
-                            .frame(maxWidth: .infinity, minHeight: 115).padding(6)
-                            .background(.white, in: RoundedRectangle(cornerRadius: 21))
-                            .overlay(RoundedRectangle(cornerRadius: 21).strokeBorder(
-                                model.heard && word.word == turn.target.word ? FeedPalette.teal : .clear, lineWidth: 4))
-                            .opacity(model.heard ? 1 : 0.82)
-                            .contentShape(RoundedRectangle(cornerRadius: 21))
                         }
-                        .buttonStyle(.plain).disabled(model.phase == .feeding)
-                        .accessibilityLabel(word.word + (model.heard && word.word == turn.target.word ? ", glowing picture" : ""))
-                        .accessibilityIdentifier("native-feed-choice-\(index)")
-                    }
                 }
             }
-            if model.phase == .waiting || model.phase == .paused {
-                action(model.needsSaveRetry ? "Try again" : "Listen again", id: "native-feed-listen-again") { model.listenAgain() }
-            } else if [.opening, .checking, .saving, .preparing].contains(model.phase) {
-                ProgressView().accessibilityLabel(model.status)
-            }
+            .animation(reduceMotion ? nil : .spring(response: 0.4, dampingFraction: 0.58), value: model.fed)
+            .padding(.horizontal, compact ? 25 : 29).padding(.vertical, 6)
+            .background(FeedPalette.card, in: Ellipse())
+            .compositingGroup()
+            .shadow(color: FeedPalette.rim, radius: 0, y: 4)
+            .shadow(color: FeedPalette.ink.opacity(0.22), radius: 5, y: 7)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("\(model.fed) of \(model.selection.turns.count) pictures fed")
+            .accessibilityIdentifier("native-feed-plate")
+        }
+    }
+
+    private func character(_ name: String, fallback: String) -> some View {
+        Group {
+            if let image = feedArt[name] { Image(uiImage: image).resizable().scaledToFit() }
+            else { Image(UIImage(named: name) == nil ? fallback : name).resizable().scaledToFit() }
         }
     }
 
     private var startOverlay: some View {
-        ZStack {
-            Color.black.opacity(0.30).ignoresSafeArea().accessibilityHidden(true)
-            VStack(spacing: 17) {
-                Image(model.phase == .permission ? available("echo-listen") : available("echo-welcome"))
-                    .resizable().scaledToFit().frame(width: 100, height: 100).accessibilityHidden(true)
-                if model.phase == .ready {
-                    Text("Feed Echo").font(.system(.title, design: .rounded).weight(.heavy))
-                        .accessibilityIdentifier("native-feed-start-title")
-                    Text("Say the word, then feed Echo the picture!").multilineTextAlignment(.center)
-                    Text("Today’s sound: \(model.selection.soundLabel)").font(.subheadline)
-                    action("Let’s play", id: "native-feed-start") { model.start() }
-                    Button("Back to games") { Task { await model.exit() } }
-                        .font(.body.bold()).frame(minHeight: 44)
-                        .accessibilityIdentifier("native-feed-start-exit")
-                } else if model.phase == .permission {
-                    Text("Let Echo hear you!").font(.system(.title, design: .rounded).weight(.heavy))
-                    Text("Say each word to feed Echo.")
-                    Text(model.selection.microphonePromise).font(.footnote).multilineTextAlignment(.center)
-                    action("Turn on Echo’s ears", id: "native-feed-permission-yes") { model.enableMicrophone() }
-                    Button("Not now") { model.notNow() }.font(.body.bold()).frame(minHeight: 44)
-                        .accessibilityIdentifier("native-feed-permission-no")
-                } else {
-                    Text("That’s okay!").font(.system(.title, design: .rounded).weight(.heavy))
-                    Text("Echo needs to hear you to eat. We’ll ask again next time you’re ready.")
-                        .multilineTextAlignment(.center)
-                    Text("Grown-ups: you can turn the microphone on whenever you like, from this screen or your phone’s Settings.")
-                        .font(.footnote).multilineTextAlignment(.center)
-                    action("Okay", id: "native-feed-not-now-exit") { Task { await model.exit() } }
-                }
+        GeometryReader { bounds in
+            ScrollView {
+                startCard.frame(maxWidth: .infinity, minHeight: bounds.size.height)
             }
-            .padding(25).frame(maxWidth: 360)
-            .background(FeedPalette.paper, in: RoundedRectangle(cornerRadius: 28)).padding(24)
-            .accessibilityElement(children: .contain).accessibilityAddTraits(.isModal)
         }
+        .background(Color(red: 0.11, green: 0.11, blue: 0.17).opacity(0.54).ignoresSafeArea())
+    }
+
+    private var startCard: some View {
+        VStack(spacing: 17) {
+            character(model.phase == .permission ? "echo-listen" : "echo-think", fallback: "echo-welcome")
+                .frame(width: 132, height: 132).accessibilityHidden(true)
+            if model.phase == .permission {
+                Text("Let Echo hear you!").font(.system(.title, design: .rounded).weight(.heavy))
+                Text("Say each word to feed Echo.")
+                action("Turn on Echo’s ears", id: "native-feed-permission-yes") { model.enableMicrophone() }
+                Button("Not now") { model.notNow() }.font(.body.bold()).frame(minHeight: 44)
+                    .accessibilityIdentifier("native-feed-permission-no")
+            } else {
+                Text("That’s okay!").font(.system(.title, design: .rounded).weight(.heavy))
+                Text("Echo needs to hear you to eat. We’ll ask again next time you’re ready.")
+                    .multilineTextAlignment(.center)
+                Text("You can turn the microphone on here or in Settings.")
+                    .font(.footnote).multilineTextAlignment(.center)
+                action("Okay", id: "native-feed-not-now-exit") { Task { await model.exit() } }
+            }
+        }
+        .padding(25).frame(maxWidth: 360)
+        .background(FeedPalette.card, in: RoundedRectangle(cornerRadius: 30))
+        .compositingGroup()
+        .shadow(color: FeedPalette.ink.opacity(0.18), radius: 10, y: 10).padding(22)
+        .accessibilityElement(children: .contain).accessibilityAddTraits(.isModal)
     }
 
     private var finish: some View {
         VStack(spacing: 20) {
             ZStack(alignment: .bottom) {
-                Image(available("echo-cheer")).resizable().scaledToFit().frame(height: 195)
+                FeedNotes(reduceMotion: reduceMotion)
+                Image("echo-cheer").resizable().scaledToFit().frame(height: 185)
                 Image("feed-ukulele").resizable().scaledToFit().frame(width: 50, height: 50)
                     .rotationEffect(.degrees(reduceMotion ? 0 : concertStrum ? 8 : -8), anchor: .bottomLeading)
                     .offset(x: 29, y: -8)
@@ -191,25 +310,27 @@ struct NativeFeedRound: View {
             action("Play again", id: "native-feed-replay") { Task { await model.replay() } }
             Button("Back home") { Task { await model.exit() } }.font(.body.bold()).frame(minHeight: 44)
                 .accessibilityIdentifier("native-feed-home")
-        }.padding(.vertical, 28)
+        }.padding(20).background(FeedPalette.card, in: RoundedRectangle(cornerRadius: 30))
+            .compositingGroup()
+            .shadow(color: FeedPalette.ink.opacity(0.2), radius: 10, y: 10)
     }
 
     private var echoScale: CGFloat {
-        CGFloat(1 + Double(min(max(0, model.lifetimeFed), 80)) * 0.004) * (1 + CGFloat(model.fed) * 0.07)
+        let lifetime = CGFloat(min(max(0, model.lifetimeFed), 80)) * 0.004
+        return min(1, (1 + lifetime) * (1 + CGFloat(model.fed) * 0.07) / 1.43)
     }
     private var echoAsset: String {
-        if [.speaking, .preparing].contains(model.phase) { return available("echo-talk") }
-        if [.listening, .checking].contains(model.phase) { return available("echo-listen") }
-        if model.heard || model.phase == .feeding { return available("echo-cheer") }
-        return available("echo-welcome")
+        if [.speaking, .preparing].contains(model.phase) { return "echo-talk" }
+        if [.listening, .checking].contains(model.phase) { return "echo-listen" }
+        if model.heard || model.phase == .feeding { return "echo-cheer" }
+        return "echo-welcome"
     }
-    private func available(_ name: String) -> String { UIImage(named: name) == nil ? "echo-welcome" : name }
 
     private func action(_ title: String, id: String, run: @escaping () -> Void) -> some View {
         Button(action: run) {
             Text(title).font(.system(.body, design: .rounded).weight(.bold))
                 .frame(maxWidth: .infinity, minHeight: 53).padding(.horizontal, 12)
-                .foregroundStyle(.white).background(FeedPalette.teal, in: Capsule())
+                .modifier(EchoAction())
         }.buttonStyle(.plain).accessibilityIdentifier(id)
     }
 
@@ -230,10 +351,114 @@ struct NativeFeedRound: View {
     }
 }
 
+/// The target and at least one other choice stay playable. A retry never
+/// reshuffles the pictures, and a tap still goes through the same controller.
+enum FeedMatchPower {
+    static func dimmedIndex(count: Int, target: Int, turn: Int, active: Bool) -> Int? {
+        guard active, count >= 3, (0..<count).contains(target), turn >= 0 else { return nil }
+        let candidate = turn % (count - 1)
+        return candidate < target ? candidate : candidate + 1
+    }
+}
+
 private enum FeedPalette {
+    static let rim = Color(red: 0.80, green: 0.71, blue: 0.58)
+    static let card = LinearGradient(colors: [Color(red: 1, green: 0.99, blue: 0.96), paper],
+                                     startPoint: .topLeading, endPoint: .bottomTrailing)
     static let paper = Color(red: 1, green: 0.97, blue: 0.91)
     static let ink = Color(red: 0.29, green: 0.17, blue: 0.08)
     static let muted = Color(red: 0.48, green: 0.40, blue: 0.33)
     static let teal = Color(red: 0.04, green: 0.46, blue: 0.49)
     static let sound = Color(red: 0.86, green: 0.36, blue: 0.12)
+}
+
+private struct FeedCard: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var nudges = 0
+    let word: NativeFeedSelection.Word
+    let size: CGFloat
+    let sleeping, glowing, eaten, locked: Bool
+    let onPick: () -> Void
+
+    var body: some View {
+        Button {
+            if locked && !reduceMotion { withAnimation(.linear(duration: 0.4)) { nudges += 1 } }
+            onPick()
+        } label: {
+            VStack(spacing: 3) {
+                DiscoveryWordPicture(word: word.word, emoji: word.emoji, size: size).accessibilityHidden(true)
+                Text(word.word).font(.system(.title3, design: .rounded).weight(.heavy))
+                    .minimumScaleFactor(0.7).foregroundStyle(FeedPalette.ink)
+            }
+            .frame(maxWidth: .infinity).padding(8)
+            .background(FeedPalette.card, in: RoundedRectangle(cornerRadius: 23))
+            .overlay {
+                RoundedRectangle(cornerRadius: 23).strokeBorder(glowing ? FeedPalette.teal : .white, lineWidth: glowing ? 4 : 1)
+            }
+            .overlay(alignment: .topTrailing) {
+                if sleeping || glowing {
+                    Image(systemName: sleeping ? "moon.zzz.fill" : "bolt.fill")
+                        .font(.system(size: 14, weight: .heavy))
+                        .foregroundStyle(sleeping ? FeedPalette.muted : FeedPalette.ink)
+                        .frame(width: 26, height: 26)
+                        .background(sleeping ? Color.white : Color.yellow, in: Circle())
+                        .padding(7).accessibilityHidden(true)
+                }
+            }
+            .compositingGroup()
+            .shadow(color: FeedPalette.rim.opacity(0.8), radius: 0, y: 4)
+            .shadow(color: glowing ? .mint : FeedPalette.ink.opacity(0.16), radius: glowing ? 8 : 5, y: 5)
+            .opacity(eaten ? 0 : sleeping ? 0.76 : 1)
+            .scaleEffect(eaten && !reduceMotion ? 0.12 : 1)
+            .offset(y: eaten && !reduceMotion ? -80 : 0)
+            .animation(reduceMotion || !eaten ? nil : .easeIn(duration: 0.5), value: eaten)
+            .modifier(FeedMotion(beat: Double(nudges), kind: .wobble))
+            .contentShape(RoundedRectangle(cornerRadius: 23))
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+/// Each integer is a completed action. Only motion between those values
+/// affects appearance, so an interruption never leaves a character tilted.
+private struct FeedMotion: AnimatableModifier {
+    enum Kind { case wobble, hop, munch }
+    var beat: Double
+    let kind: Kind
+    var animatableData: Double {
+        get { beat }
+        set { beat = newValue }
+    }
+
+    func body(content: Content) -> some View {
+        let wave = sin(beat * .pi * 2)
+        let arc = abs(sin(beat * .pi))
+        return content
+            .rotationEffect(.degrees(kind == .wobble ? -2 * wave : -3 * arc))
+            .scaleEffect(kind == .munch ? 1 + wave * 0.08 : 1, anchor: .bottom)
+            .offset(x: kind == .wobble ? -7 * wave : 0, y: kind == .hop ? -16 * arc : 0)
+    }
+}
+
+private struct FeedNotes: View {
+    let reduceMotion: Bool
+    @State private var lifting = false
+    var body: some View {
+        ZStack {
+            ForEach(0..<6, id: \.self) { index in
+                Image(systemName: index.isMultiple(of: 2) ? "music.note" : "music.note.list")
+                    .font(.system(size: 22, weight: .heavy))
+                    .foregroundStyle(index.isMultiple(of: 2) ? FeedPalette.teal : FeedPalette.sound)
+                    .rotationEffect(.degrees(lifting ? 14 : -10))
+                    .offset(x: CGFloat(index.isMultiple(of: 2) ? -1 : 1) * CGFloat(70 + index * 5),
+                            y: reduceMotion ? CGFloat(48 - index * 18) : lifting ? -69 : 41)
+                    .opacity(lifting && !reduceMotion ? 0 : 1)
+                    .animation(reduceMotion ? nil : .easeOut(duration: 1.6).repeatForever(autoreverses: false)
+                        .delay(Double(index) * 0.24), value: lifting)
+            }
+        }
+        .frame(height: 185)
+        .onAppear { lifting = !reduceMotion }
+        .accessibilityHidden(true)
+    }
 }

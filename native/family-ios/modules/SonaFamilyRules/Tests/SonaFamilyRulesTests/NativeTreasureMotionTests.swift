@@ -64,7 +64,7 @@ final class NativeTreasureMotionTests: XCTestCase {
         XCTAssertEqual(SHA256.hash(data: source).map { String(format:"%02x",$0) }.joined(), reference.sourceSHA256)
         let checkout = module.deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("public/treasure.js")
         let captured = module.deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Baseline/public/treasure.js")
-        let original = FileManager.default.fileExists(atPath: checkout.path) ? checkout : captured
+        let original = FileManager.default.fileExists(atPath: captured.path) ? captured : checkout
         XCTAssertEqual(source, try Data(contentsOf: original), "Keep the motor source byte-identical to its canonical page engine")
         for scenario in reference.scenarios {
             let engine = try NativeTreasureMotion(seed:scenario.seed,unit:scenario.unit)

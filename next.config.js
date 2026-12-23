@@ -87,6 +87,7 @@ const nextConfig = {
       { source: "/checkout", headers: noStore },
       { source: "/blackfriday", headers: noStore },
       { source: "/blackfriday/plans", headers: noStore },
+      { source: "/discount", headers: noStore },
       { source: "/for-parents", headers: noStore },
       { source: "/for-slps.css", headers: noStore },
       { source: "/try", headers: noStore },
@@ -113,6 +114,10 @@ const nextConfig = {
       // and the plans page in its Black Friday mode.
       { source: "/blackfriday", destination: "/bf.html" },
       { source: "/blackfriday/plans", destination: "/for-slps.html" },
+      // REDEMPTION WEEKEND (10 Dec 2026): Sona Pro at $9.99 for 3 months,
+      // until Sunday 13 Dec at 11:59 PM Mountain. Its own page, so /plans
+      // stays the ordinary trial.
+      { source: "/discount", destination: "/discount.html" },
       { source: "/for-parents", destination: "/parents.html" },
       // The ad's bridge page (Travis, 9 Oct 2026): a headline, a button, the App Store.
       { source: "/try", destination: "/try.html" },

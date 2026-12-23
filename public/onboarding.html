@@ -760,17 +760,22 @@
     // second child or a clinician), the ready screen is reached through a
     // short build beat and carries the plan card (Day 1's story). Set with
     // the order, which is what decides that walk.
-    var PLAN_MOMENT=false;
+    var PLAN_MOMENT=false,LINKED_SETUP=false;
     function setParentOrder(){
       var asks=!SECOND&&!ASKED&&draft.role!=="slp";   // once per family, never of a clinician
       var mail=false;try{mail=asks&&!(Sona.parentEmail&&Sona.parentEmail());}catch(e){}
-      var sell=asks&&!p.onboarded;
+      // A verified login or link connected this phone already. It still
+      // needs its own child's details, but replaying the hello and sales
+      // screens makes a successful sign-in look as though it was lost.
+      LINKED_SETUP=false;try{LINKED_SETUP=!SECOND&&!p.onboarded&&!AFTER&&draft.role!=="slp"&&!!(Sona.slpVerified&&Sona.slpVerified());}catch(e){}
+      var sell=asks&&!p.onboarded&&!LINKED_SETUP;
       PLAN_MOMENT=sell;
       // the child's name and age come first, right after the hello (Travis,
       // 1 Nov 2026: "we'll ask the child's name and age first, right after
       // the hello"), then the demo and Rachel
-      var o=asks?["welcome","name"].concat(sell?SELL_FIRST:[],sell?SELL_AFTER:[],["therapy","sounds","minutes"],mail?["updates"]:[],["ready"],sell&&remindMay()?["remind"]:[],["mic"])
+      var o=asks?["welcome","name"].concat(sell?SELL_FIRST:[],(sell||LINKED_SETUP)?SELL_AFTER:[],["therapy","sounds","minutes"],mail?["updates"]:[],["ready"],sell&&remindMay()?["remind"]:[],["mic"])
                 :["welcome","name","sounds","ready","mic"];
+      if(LINKED_SETUP)o.shift();
       ORDER_PARENT.length=0; Array.prototype.push.apply(ORDER_PARENT,o);
     }
     setParentOrder();
@@ -985,7 +990,9 @@
       var slp=draft.role==="slp";
       try{
         var nq=document.querySelector('[data-step="name"] .qh');
-        if(nq) nq.textContent = slp ? "Which child is this for?" : "Who's practicing?";
+        if(nq) nq.textContent = slp ? "Which child is this for?" : LINKED_SETUP ? "You're logged in!" : "Who's practicing?";
+        var nh=document.getElementById("nameHint");
+        if(nh)nh.textContent=LINKED_SETUP?"Now set up your child on this phone.":"So Echo knows who to cheer for.";
         var sq=document.querySelector('[data-step="slp"] .qh');
         if(sq) sq.textContent = slp ? "Goals for this child" : "Has your child seen a speech therapist?";
         var sw=document.getElementById("obSlp");
@@ -1271,7 +1278,8 @@
       // plan card is laid out once (planPrep: nothing where no card shows)
       if(key==="minutes"||key==="updates")planPrep();
       if(document.activeElement&&document.activeElement.tagName==="INPUT")document.activeElement.blur();
-      ORDER.forEach(function(k,i){ steps[k].classList.toggle("on", i===idx); });
+      // A shorter path can omit the hello that starts visible in the HTML.
+      Object.keys(steps).forEach(function(k){ steps[k].classList.toggle("on", k===key); });
       document.getElementById("obExploreOption").hidden=ORDER!==ORDER_PARENT;
       window.scrollTo(0,0);
       // the window never scrolls here: .ob is the scroller, and a taller

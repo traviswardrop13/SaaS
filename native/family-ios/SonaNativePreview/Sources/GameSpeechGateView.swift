@@ -4,6 +4,7 @@ import SonaSpeechCore
 /// Inline overlay: the host retains its gameplay scene and controls dismissal.
 /// This gate cannot give a move or a saying through a tap or elapsed time.
 @MainActor struct GameSpeechGateView: View {
+    @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.scenePhase) private var scenePhase
     @StateObject private var model: GameSpeechGateController
     private let markedWord: AttributedString
@@ -26,6 +27,35 @@ import SonaSpeechCore
 
     var body: some View {
         GeometryReader { geometry in
+            if let plan = model.plan, plan.isSupported, !isOptionalHelp,
+               ![.retry, .paused, .unavailable].contains(model.phase),
+               !typeSize.isAccessibilitySize, geometry.size.height >= 455 {
+                WordTurnPanel(word: plan.word, marked: markedWord, emoji: plan.emoji ?? "",
+                    echo: echoArt, status: model.status, heard: model.sayings, required: plan.sayTimes,
+                    listening: model.listeningReady && model.phase == .listening,
+                    canReplay: ![.ready, .permission, .preparing, .saving, .earned, .closed].contains(model.phase),
+                    canPause: ![.ready, .earned, .closed].contains(model.phase),
+                    reward: VoicePower.guide[plan.gameID]?.name,
+                    close: { Task { await model.close(); onExit() } },
+                    pause: { model.pause() }, replay: { model.hearAgain() })
+            } else {
+                expandedGate
+            }
+        }
+        .preferredColorScheme(.light)
+        .onAppear { if scenePhase == .active && model.phase == .ready { model.startAfterConsent() } }
+        .onChange(of: scenePhase) { phase in
+            model.setForeground(phase == .active)
+            if phase == .active && model.phase == .ready { model.startAfterConsent() }
+        }
+        .nativeReminderAudioOwner(model) { await $0.close() }
+        .onDisappear { Task { await model.close() } }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("game-speech-gate")
+    }
+
+    private var expandedGate: some View {
+        GeometryReader { geometry in
             ScrollView {
                 VStack(spacing: 16) {
                     HStack {
@@ -36,7 +66,19 @@ import SonaSpeechCore
                         .accessibilityLabel("Leave game")
                         .accessibilityIdentifier("game-speech-close")
                         Spacer()
-                        Text("Say & play").font(.system(.headline, design: .rounded))
+                        if !isOptionalHelp, let id = model.plan?.gameID, let power = VoicePower.guide[id] {
+                            HStack(spacing: 7) {
+                                VoicePowerSeal(symbol: "bolt.fill", size: 25)
+                                Text(power.name)
+                                    .font(.system(.headline, design: .rounded).weight(.heavy))
+                                    .multilineTextAlignment(.center)
+                            }
+                            .accessibilityElement(children: .ignore)
+                            .accessibilityLabel("Say and play. " + power.name + ". " + power.effect)
+                            .accessibilityIdentifier("voice-power-preview")
+                        } else {
+                            Text("Say & play").font(.system(.headline, design: .rounded))
+                        }
                         Spacer()
                         Button { model.pause() } label: {
                             Image(systemName: "pause.fill").frame(width: 44, height: 44)
@@ -45,13 +87,16 @@ import SonaSpeechCore
                         .accessibilityLabel("Pause")
                         .accessibilityIdentifier("game-speech-pause")
                     }
-                    Image(echoArt).resizable().scaledToFit()
-                        .frame(height: geometry.size.height < 600 ? 92 : 134)
-                        .accessibilityHidden(true)
-                    if let plan = model.plan, plan.isSupported {
+                    if let id = model.plan?.gameID, let game = NativeGame(rawValue: id == "run" ? "sprint" : id) {
+                        GamePracticeArtwork(game: game, echoArt: echoArt, height: geometry.size.height < 600 ? 76 : 110)
+                    } else {
+                        NativeSetupArtworkImage(path: "/assets/crafted/\(echoArt).webp")
+                            .frame(height: geometry.size.height < 600 ? 92 : 134).accessibilityHidden(true)
+                    }
+                    if let plan = model.plan, plan.isSupported, model.phase != .unavailable {
                         VStack(spacing: 12) {
                             if let emoji = plan.emoji, !emoji.isEmpty {
-                                Text(emoji).font(.system(size: 54)).accessibilityHidden(true)
+                                DiscoveryWordPicture(word: plan.word, emoji: emoji, size: 66).accessibilityHidden(true)
                             }
                             Text(markedWord)
                                 .font(.system(size: plan.word.count > 14 ? 32 : 44, weight: .heavy, design: .rounded))
@@ -90,22 +135,12 @@ import SonaSpeechCore
         }
         .foregroundStyle(Color(red: 0.15, green: 0.14, blue: 0.22))
         .background(Color(red: 1, green: 0.96, blue: 0.91).ignoresSafeArea())
-        .preferredColorScheme(.light)
-        .onAppear { if isOptionalHelp { model.startAfterConsent() } }
-        .onChange(of: scenePhase) { model.setForeground($0 == .active) }
-        .nativeReminderAudioOwner(model) { await $0.close() }
-        .onDisappear { Task { await model.close() } }
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("game-speech-gate")
     }
 
     @ViewBuilder private var controls: some View {
         switch model.phase {
         case .ready:
-            Text("Grown-ups: audio is never uploaded or saved.")
-                .font(.footnote).multilineTextAlignment(.center)
-            action("Let's play", symbol: "mic.fill") { model.startAfterConsent() }
-                .accessibilityIdentifier("game-speech-start")
+            EmptyView()
         case .paused:
             action("Resume", symbol: "play.fill") { model.startAfterConsent() }
                 .accessibilityIdentifier("game-speech-resume")
@@ -115,7 +150,17 @@ import SonaSpeechCore
             Button("Hear it") { model.hearAgain() }.frame(minHeight: 44)
                 .accessibilityIdentifier("game-speech-replay")
         case .unavailable:
-            Button("Back to games") { Task { await model.close(); onExit() } }.frame(minHeight: 44)
+            if let issue = model.audioIssue {
+                Text(issue.help).font(.body).multilineTextAlignment(.center)
+                action("Try again", symbol: "mic.fill") { model.startAfterConsent() }
+                    .accessibilityIdentifier("game-speech-audio-retry")
+                Button("Back to games") { Task { await model.close(); onExit() } }
+                    .frame(minHeight: 44)
+                    .accessibilityIdentifier("game-speech-unavailable-exit")
+            } else {
+                action("Back to games", symbol: "arrow.backward") { Task { await model.close(); onExit() } }
+                    .accessibilityIdentifier("game-speech-unavailable-exit")
+            }
         case .earned, .closed:
             EmptyView()
         default:
@@ -139,7 +184,7 @@ import SonaSpeechCore
         Button(action: perform) {
             Label(title, systemImage: symbol).font(.system(.body, design: .rounded).weight(.bold))
                 .frame(maxWidth: .infinity, minHeight: 50).padding(.horizontal, 12)
-                .foregroundStyle(.white).background(teal, in: RoundedRectangle(cornerRadius: 17))
+                .modifier(EchoAction())
         }.buttonStyle(.plain)
     }
 }

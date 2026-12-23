@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { linkOrigin } from "@/lib/site";
 import { readSession, liveSession, kvCmd, kvConfigured, randomToken, sendSelfLinkEmail } from "@/lib/slpAuth";
 import { rateLimit } from "@/lib/rateLimit";
 import { readAccount } from "@/lib/roster";
@@ -109,7 +110,7 @@ export async function POST(req: NextRequest) {
   // The family link every share uses, plus `me` — join.html hands it to
   // redeem, which turns it into a ticket marked as this clinician's own.
   const link =
-    new URL(req.url).origin +
+    linkOrigin(new URL(req.url).origin) +
     "/join.html?slp=" + encodeURIComponent(code.toUpperCase()) +
     "&k=" + encodeURIComponent(familyKey) +
     "&me=" + encodeURIComponent(token);

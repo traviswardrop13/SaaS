@@ -56,7 +56,7 @@ const nativeSayGameConfig = {
   },
   "flower": {
     "title": "Grow a Flower",
-    "intro": "Say each word two times to fill your watering can. Then hold the can over the glowing soil. Tap the water drop for more water.",
+    "intro": "Say each word two times to fill your watering can. Then hold the can over the glowing soil. Tap Refill for more water.",
     "steps": 5,
     "sayings": 2
   },
@@ -98,7 +98,7 @@ const nativeSayGameConfig = {
   },
   "castle": {
     "title": "Castle Builder",
-    "intro": "Say each word two times to get a castle piece. Slide the crane over the glow, then hold Lower.",
+    "intro": "Say each word two times to get a castle piece. Slide the crane over the outline, then tap Drop the block.",
     "steps": 8,
     "sayings": 2
   },

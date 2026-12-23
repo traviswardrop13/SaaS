@@ -118,6 +118,10 @@
         const refundUntil = lastBuy && Number.isFinite(at) && now >= at && now - at <= 10000 ? at + 10000 : null;
         return { coins: Sona.getCoins(), items, refundUntil };
     }
+    const interestIDs = ["sports", "music", "dinosaurs", "animals", "space", "building", "food"];
+    function selectedInterests(profile) {
+        return Array.isArray(profile.interests) ? interestIDs.filter(id => profile.interests.includes(id)) : [];
+    }
     function preferences() {
         const profile = Sona.getProfile(), hw = Sona.homework();
         const sounds = Sona.rotSounds();
@@ -128,9 +132,9 @@
         return { name: String(profile.childName || ""), age: String(profile.childAge || ""),
             position: Sona.FAMILY_POSITIONS.includes(profile.wordPosition) ? profile.wordPosition : "i",
             start: ["syllable", "word", "sentence"].includes(profile.ladderStart) ? profile.ladderStart : "",
-            assignmentPosition: hw ? String(hw.pos || "mix") : null,
+            assignmentPosition: hw && hw.sounds.length && hw.pos ? String(hw.pos) : null,
             sound: profile.soundOn !== false && profile.voiceOn !== false && profile.volume > 0,
-            positions };
+            interests: selectedInterests(profile), positions };
     }
     // The family setup choices come from the same word bank and selection
     // order as onboarding.html. A fresh profile's historical default sounds
@@ -159,7 +163,6 @@
         const held = setupLegacyDraft(profile, slot, isSingleChild);
         const character = held && knownBuddy(held.character) && Sona.owns("characters", held.character) ? held.character
             : knownBuddy(profile.character) ? profile.character : "fox";
-        const interests = ["sports", "music", "dinosaurs", "animals", "space", "building", "food"];
         const first = ["R", "S", "L", "TH"];
         return { name: String(profile.childName || ""), age: String(profile.childAge || ""), character,
             askMinutes: asks, askQuestions: asks, showSales: sell,
@@ -171,7 +174,7 @@
             mode: typeof profile.mode === "string" ? profile.mode : "speech",
             pathReason: typeof profile.pathReason === "string" ? profile.pathReason : "",
             email: typeof profile.email === "string" ? profile.email : "",
-            interests: Array.isArray(profile.interests) ? interests.filter(id => profile.interests.includes(id)) : [],
+            interests: selectedInterests(profile),
             legacyDraftJSON: localStorage.getItem("sona.obdraft.v1"),
             sounds: first.concat(Sona.ALL_SOUNDS.filter(sound => !first.includes(sound))).map(sound => {
                 const words = Sona.WORDS[sound] || [];
@@ -193,7 +196,6 @@
         const legacyPlay = p.pathReason === "" && (form.rewalk && profile.mode === "play" && (profile.pathReason == null || profile.pathReason === "") ||
             held && held.mode === "play" && (held.pathReason == null || held.pathReason === ""));
         const interests = p.interests == null ? [] : p.interests;
-        const interestIDs = ["sports", "music", "dinosaurs", "animals", "space", "building", "food"];
         if (!name || typeof p.age !== "string" || p.age !== "" && (!/^\d{1,2}$/.test(p.age) || Number(p.age) < 2 || Number(p.age) > 14) ||
             typeof p.character !== "string" || !knownBuddy(p.character) || p.character !== currentBuddy && p.character !== legacyBuddy ||
             !Array.isArray(p.focusSounds) || p.focusSounds.some(sound => !Sona.ALL_SOUNDS.includes(sound)) ||
@@ -208,7 +210,10 @@
         const patch = { childName: name, childAge: p.age, character: p.character,
             mode: p.mode, pathReason: p.pathReason, role: form.isClinician ? "slp" : "parent", focusArea: "articulation",
             focusSounds: p.mode === "play" ? Sona.PLAY_ORDER.slice() : p.focusSounds.slice(), onboarded: true };
-        if (form.showSales) patch.interests = interests.slice();
+        if (form.showSales && p.interests != null) {
+            const olderInterests = Array.isArray(profile.interests) ? profile.interests.filter(id => !interestIDs.includes(id)) : [];
+            patch.interests = olderInterests.concat(interests);
+        }
         if (p.minutes != null) {
             patch.dailyMinutes = p.minutes;
             patch.dailyGoal = { 3: 18, 5: 30, 10: 60 }[p.minutes];
@@ -246,7 +251,7 @@
                 pieces.push({ text: caption.slice(token.index + token[0].length), marked: false });
             }
         }
-        return { word, sound: p.sound || "", position: "", sayings: book ? 1 : Sona.STORY_SAY_TIMES,
+        return { word, sound: p.sound || "", position: "", sayings: book ? 2 : Sona.STORY_SAY_TIMES,
             promptPieces: word ? soundSegments(word, p.sound, "i") : [], captionPieces: pieces,
             voiceID: profile.voiceId || "", voiceOn: profile.voiceOn !== false && profile.soundOn !== false,
             volume: profile.volume == null ? 0.8 : Number(profile.volume) };
@@ -301,6 +306,7 @@
         const booksTag = Sona.isFree() ? "Free" : booksOpen ? "Included" : freeBooks ?
             (freeBooks === 1 ? "1 free book" : freeBooks + " free books") : "Premium";
         function game(key) {
+            if (!key) return null;
             const act = Sona.gameAct(key);
             return act && !act.comingSoon && act.available !== false ? act : null;
         }
@@ -341,17 +347,22 @@
         gameHistory = gameHistory || {};
         return {
             sound,
+            // Explicit homework words may sit in a different position from the saved setting.
+            sessionFocus: Sona.posPhrase(sound, Sona.sylPos(sound)),
             bookSound: chosen ? sound : "",
             pinnedSound: profile.targetSound || "",
             soundChoices: Sona.targetSoundOptions(),
+            preferredGameIDs: Sona.homeworkGames(),
             homework: hw ? { id: String(hw.id || ""), title: String(hw.title || ""), note: String(hw.note || ""),
                 pos: String(hw.pos || ""), start: String(hw.start || ""), due: String(hw.due || ""), by: String(hw.by || ""),
                 sounds: Array.isArray(hw.sounds) ? hw.sounds.map(String) : [],
+                interests: Array.isArray(hw.interests) ? hw.interests : undefined,
                 repsPerDay: Number.isFinite(Number(hw.repsPerDay)) ? Math.trunc(Number(hw.repsPerDay)) : 0,
                 words: Array.isArray(hw.words) ? hw.words.map(String) : undefined } : null,
             playStyle: Sona.playStyle(),
             buddy: Sona.buddyId(),
             goal: Sona.dayGoal(),
+            practiceDates: Sona.practiceDates(),
             ring: Sona.todayRing(),
             weekReps: Sona.weekReps(0),
             parentProgress: parentProgress(),
@@ -377,8 +388,11 @@
             }
             return summary();
         case "enrollmentSnapshot": {
-            const profile = Sona.getProfile(), progress = Sona.getProgress();
-            return { childName: String(profile.childName || "").slice(0, 60), age: String(profile.childAge || ""),
+            const profile = Sona.getProfile(), progress = Sona.getProgress(), hw = Sona.homework();
+            const reps = Sona.repsToday(); // Practice only, unlike the family goal ring which includes play.
+            return { homeworkProgress: hw && hw.repsPerDay > 0 && reps > 0
+                    ? { forId: hw.id, day: Sona.localDay(), reps } : undefined,
+                childName: String(profile.childName || "").slice(0, 60), age: String(profile.childAge || ""),
                 focusSounds: profile.focusSounds || [], dailyGoal: Number(profile.dailyGoal) || null,
                 outcomes: Sona.outcomes(), sessions: progress.totals && progress.totals.sessions || 0,
                 streak: progress.streak && progress.streak.count || 0 };
@@ -471,10 +485,20 @@
             const before = preferences();
             const age = String(p.age || "");
             if (age && (!/^\d{1,2}$/.test(age) || Number(age) < 2 || Number(age) > 14)) throw new Error("Invalid child age");
-            const patch = { childName: String(p.name || "").trim().slice(0, 24), childAge: age };
+            const name = String(p.name || "").trim().slice(0, 24);
+            const patch = {};
+            if (name !== before.name) patch.childName = name;
+            if (age !== before.age) patch.childAge = age;
+            if (p.interests != null) {
+                if (!Array.isArray(p.interests) || p.interests.some(id => !interestIDs.includes(id)) ||
+                    new Set(p.interests).size !== p.interests.length) throw new Error("Invalid child interests");
+                const old = Sona.getProfile().interests;
+                const legacy = Array.isArray(old) ? old.filter(id => !interestIDs.includes(id)) : [];
+                patch.interests = selectedInterests(p).concat(legacy);
+            }
             if (!before.assignmentPosition) {
-                if (before.positions.some(position => position.enabled && position.value === p.pos)) patch.wordPosition = p.pos;
-                if (["", "syllable", "word", "sentence"].includes(p.start)) patch.ladderStart = p.start;
+                if (p.pos !== before.position && before.positions.some(position => position.enabled && position.value === p.pos)) patch.wordPosition = p.pos;
+                if (p.start !== before.start && ["", "syllable", "word", "sentence"].includes(p.start)) patch.ladderStart = p.start;
             }
             Sona.saveProfile(patch);
             return preferences();

@@ -76,8 +76,7 @@ struct PracticeModelsView: View {
         Label(title, systemImage: icon)
             .font(.system(.headline, design: .rounded).weight(.heavy))
             .frame(maxWidth: .infinity, minHeight: 54)
-            .foregroundStyle(.white)
-            .background(SonaPalette.teal, in: RoundedRectangle(cornerRadius: 16))
+            .modifier(EchoAction())
     }
 }
 

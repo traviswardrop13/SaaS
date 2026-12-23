@@ -635,7 +635,10 @@ await section("the demonstration window", async () => {
     /function storyOpen\(\) \{[\s\S]{0,200}libraryPreview\(\)\) return previewPlan\(\)\.state === "trial";[\s\S]{0,40}return isFree\(\) \|\| premium\(\) \|\| trialActive\(\);/.test(SONA)
     && /function storyShown\(\) \{ try \{ return storyOpen\(\) \|\| offerOnLock\(\);/.test(SONA));
   ok("gameAccess and gameBounce know the story keys before the catalog's check", /function gameAccess\(key, options\) \{[\s\S]{0,600}if \(_storyKey\(key\)\) \{[\s\S]{0,400}\}\s*key = gameKey\(key\);/.test(SONA) && /_storyKey\(key\)( \|\| _slpHidden\(gameKey\(key\)\))? \? "\/today\.html"/.test(SONA));
-  ok("the story readers are on the one-line export", /global\.Sona = \{[^\n]*\bSTORY_DAYS, storyOpen, storyShown, storyEnding, storySeen\b/.test(SONA));
+  const exportLine = SONA.match(/^\s*global\.Sona = \{ ([^\n]+) \};/m);
+  const exported = new Set(exportLine ? exportLine[1].split(",").map(name => name.trim()) : []);
+  ok("the story readers are on the one-line export",
+    ["STORY_DAYS", "STORY_TALK_MORE", "storyOpen", "storyShown", "storyEnding", "storySeen"].every(name => exported.has(name)));
 }
 
 // ── 10. subscribe.html?from=adventure: the offer a locked story card opens ──

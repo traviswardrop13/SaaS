@@ -30,17 +30,20 @@ import SonaSpeechCore
         let text: String
         let content: PracticeFlowContent?
         let slow: Bool
+        var canUseWholeLine = true
         switch request {
-        case let .turn(turn, mode):
+        case let .turn(turn, mode, remaining):
+            let count = remaining ?? plan.requiredReps
+            canUseWholeLine = remaining == nil || count == 5
             content = turn.content
             slow = mode == .slow
             switch mode {
             case .initial: text = turn.prompt
             case .replay:
-                text = turn.content.initialPrompt(requiredReps: plan.requiredReps, includeFirstCue: false)
+                text = turn.content.initialPrompt(requiredReps: count, includeFirstCue: false)
             case .slow:
                 text = turn.content.rung == .isolation
-                    ? turn.content.initialPrompt(requiredReps: plan.requiredReps, includeFirstCue: false)
+                    ? turn.content.initialPrompt(requiredReps: count, includeFirstCue: false)
                     : [turn.content.say, turn.content.display, turn.content.text].compactMap { $0 }.first(where: { !$0.isEmpty }) ?? turn.content.text
             }
         case let .feedback(feedback):
@@ -102,9 +105,16 @@ import SonaSpeechCore
             try Task.checkCancellation()
             // Shipping charge prefers the original bundled whole-line take
             // when the voice service is unavailable. It is model output only.
-            if let content, content.rung == .isolation, plan.humanClipsEnabled,
-               let file = approvedWholeLine(content.target.sound) {
-                return .init(text: text, parts: [.init(fileURL: file)], volume: plan.volume, playbackRate: rate)
+            if let content, content.rung == .isolation, plan.humanClipsEnabled {
+                if canUseWholeLine, let file = approvedWholeLine(content.target.sound) {
+                    return .init(text: text, parts: [.init(fileURL: file)], volume: plan.volume, playbackRate: rate)
+                }
+                // The whole take asks for five. When only a few are left,
+                // play the real sound alone and keep the count on screen.
+                if !canUseWholeLine, let sound = try? recordedSound(content.target.sound) {
+                    return .init(text: text, encodedAudio: try GuidedPracticePCM.wave(sound),
+                                 volume: plan.volume, playbackRate: rate)
+                }
             }
             // Keep the exact authored words; optional Go is never replaced by
             // installed speech. Rate/pitch mirror speakFallback, not a new cue.

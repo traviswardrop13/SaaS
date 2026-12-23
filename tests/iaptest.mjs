@@ -117,7 +117,7 @@ await page.addInitScript(() => {
       },
     },
   };
-  localStorage.setItem("sona.freeera.v1","post"); localStorage.setItem("sona.freeera2.v1","done"); localStorage.setItem("sona.freeera3.v1","done");localStorage.setItem("sona.freeera4.v1","done");localStorage.setItem("sona.freeera5.v1","done"); localStorage.setItem("sona.profile.v1", JSON.stringify({ childName: "Milo", focusSounds: ["R"], onboarded: true }));
+  localStorage.setItem("sona.freeera.v1","post"); localStorage.setItem("sona.freeera2.v1","done"); localStorage.setItem("sona.freeera3.v1","done");localStorage.setItem("sona.freeera4.v1","done");localStorage.setItem("sona.freeera5.v1","done"); localStorage.setItem("sona.profile.v1", JSON.stringify({ childName: "Milo", focusSounds: ["R"], onboarded: true, email: "parent@example.com" }));
   sessionStorage.setItem("sona.gate.v1", String(Date.now()));
   sessionStorage.setItem("sona.paidui", "1");   // reveal the purchase rails; grants nothing
 });
@@ -496,7 +496,7 @@ await web.close();
     if (!sessionStorage.getItem("iap.free.seed")) {
       sessionStorage.setItem("iap.free.seed", "1");
       ["", "2", "3", "4", "5"].forEach((n) => localStorage.setItem("sona.freeera" + n + ".v1", n ? "done" : "post"));
-      localStorage.setItem("sona.profile.v1", JSON.stringify({ childName: "Milo", focusSounds: ["R"], onboarded: true }));
+      localStorage.setItem("sona.profile.v1", JSON.stringify({ childName: "Milo", focusSounds: ["R"], onboarded: true, email: "parent@example.com" }));
       sessionStorage.setItem("sona.gate.v1", String(Date.now()));
       sessionStorage.setItem("sona.paidui", "1");
     }
@@ -1076,18 +1076,22 @@ ok("no pageerrors", errs.length === 0, errs.join(" | "));
     /_grandfatherFreeEra4\(\); \} catch \(e\) \{\}[\s\S]{0,400}_grandfatherFreeEra5\(\); \} catch \(e\) \{\}/.test(src));
 }
 
-// ── THERE IS NO LIFETIME PRODUCT, AND THERE MUST NOT BE ONE ───────────
+// ── A ONE-TIME PURCHASE IS A RECORDED GRANT, NEVER A SESSION SCAN ──────
 // /api/subscription used to scan Checkout Sessions for a one-time purchase and
-// answer kind: "lifetime". Nothing in this codebase has ever SOLD one —
-// /api/checkout opens subscription mode and only that — so the scan could only
-// match something bought outside the app, and in its original form it matched
-// paid SUBSCRIPTION sessions too, which is exactly how a cancelled subscriber
-// restored permanent access. Travis retired the idea outright on 19 Sep 2026.
-// Access comes from a live subscription: the one thing that can expire.
-// (ON THE WEB. The iPhone's one payment, 22 Oct 2026, is Apple's own
-// non-consumable in RevenueCat's "full" entitlement: Apple's record and a
-// restore through it are what grant it, never a Stripe Checkout Session, so
-// everything below still holds.)
+// answer kind: "lifetime". Nothing /api/checkout sells is one-time — it opens
+// subscription mode and only that — so the scan could only match something
+// bought outside the app, and in its original form it matched paid
+// SUBSCRIPTION sessions too, which is exactly how a cancelled subscriber
+// restored permanent access. That scan stays gone (19 Sep 2026).
+//
+// The $27 parent payment link (10 Dec 2026) is a real one-time purchase. The
+// webhook records it under parentlife:<email> after the signature checks out
+// and the configured price, product, payment link or metadata matches.
+// Restore reads that grant and answers kind "once". It still must not walk
+// Checkout Sessions, and it still must not answer kind "lifetime".
+// (The iPhone's one payment, 22 Oct 2026, is Apple's own non-consumable in
+// RevenueCat's "full" entitlement. Apple's record and a restore through it
+// are what grant that one. A Stripe Checkout Session never does.)
 {
   // CODE, not commentary. The route's header explains WHY lifetime is gone and
   // therefore contains the very string being banned — the same describing-vs-
@@ -1103,14 +1107,19 @@ ok("no pageerrors", errs.length === 0, errs.join(" | "));
   ok("…and no longer walks Checkout Sessions looking for one",
     !/checkout\.sessions\.list/.test(sub),
     "a paid session is a receipt for something that happened once, not live access");
-  ok("…so access can only come from a subscription that is currently alive",
+  const lifeSrc = strip(readFileSync(ROOT + "/../lib/stripePurchase.ts", "utf8"));
+  ok("…a one-time parent purchase is the webhook's grant for a configured price, read here",
+    /parentLifeKey/.test(sub) && /isLifetimeGrant/.test(sub) && /kind:\s*"once"/.test(sub) &&
+    /paymentLinkLifetime/.test(sub) && /paid_by/.test(lifeSrc) &&
+    /parentlife:/.test(lifeSrc) && /price_1Ugr3MEg0RAWkp6ZqwJq9gQt/.test(lifeSrc) && /plink_1UlFeaEg0RAWkp6ZTdItxVnH/.test(lifeSrc));
+  ok("…and a live subscription still restores, on any billing interval",
     /kind:\s*"subscription"/.test(sub) && /status === "active" \|\| s\.status === "trialing"/.test(sub));
   ok("checkout sells a subscription and nothing else",
     /mode:\s*"subscription"/.test(chk) && !/mode:\s*"payment"/.test(chk),
     "a one-time mode here is how a lifetime product would come back");
   const sj = readFileSync(ROOT + "/sona.js", "utf8");
   ok("the iPhone's one payment is Apple's alone: its id sits beside the subscriptions for restore, and Restore grants only what Apple's \"full\" entitlement says",
-    /lifetime: "com\.speaksona\.app\.lifetime"/.test(sj) && /function iapRestore\(\) \{\s*return iapConfigure\(\)\.then\(\(P\) => P\.restorePurchases\(\)\)\.then\(\(info\) => \{\s*const active = _iapActive\(info\);/.test(sj) && /const IAP_ENTITLEMENT = "full";/.test(sj));
+    /lifetime: "com\.speaksona\.app\.lifetime"/.test(sj) && /function iapRestore\(\) \{\s*return iapConfigure\(\)\.then\(\(P\) => _rcWait\(_rcPrepare\(\), 2500\)\.then\(\(\) => P\.restorePurchases\(\)\)\)\.then\(\(info\) => \{\s*const active = _iapActive\(info\);/.test(sj) && /const IAP_ENTITLEMENT = "full";/.test(sj));
   // the retired monthly plan is a different thing and must survive: those
   // people are still billed, and a reinstall has to come back paid
   ok("…while an existing monthly subscriber still restores",
@@ -1193,6 +1202,8 @@ ok("no pageerrors", errs.length === 0, errs.join(" | "));
     const reply = await pg.evaluate(() => window.__subReply);
     if (!reply) return route.fulfill({ status: 500, body: "{}" });
     if (reply.boom) return route.abort("failed");
+    if (reply.html) return route.fulfill({ status: reply.status || 500, contentType: "text/html", body: "<html>nope</html>" });
+    if (reply.status) return route.fulfill({ status: reply.status, contentType: "application/json", body: JSON.stringify({ ok: false, error: reply.error || "" }) });
     await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(reply) });
   });
 
@@ -1215,6 +1226,27 @@ ok("no pageerrors", errs.length === 0, errs.join(" | "));
   r = await webSays(false, { reply: { boom: true } });
   ok("a failed request is not a cancellation on the web rail either",
     r.r.ok === false && r.sub.active === true, JSON.stringify(r));
+
+  r = await webSays(false, { reply: { html: true, status: 500 }, sub: { active: true, source: "stripe", email: "parent@example.com" } });
+  ok("a server page instead of an answer names the error and does not blame the connection",
+    r.r.ok === false && /500/.test(r.r.error || "") && !/network|internet|connection/i.test(r.r.error || "") && r.sub.active === true, JSON.stringify(r));
+
+  r = await webSays(false, { reply: { status: 401, error: "Sign in to restore." }, sub: { active: true, source: "stripe", email: "parent@example.com" } });
+  ok("a refused check shows the reason it was refused",
+    r.r.ok === false && r.r.error === "Sign in to restore." && r.sub.active === true, JSON.stringify(r));
+
+  r = await pg.evaluate(() => {
+    localStorage.setItem("sona.sub.v1", JSON.stringify({ active: true, source: "revenuecat", email: "parent@example.com", exp: Date.now() - 1000, checked: Date.now() }));
+    const on = Sona.isSubscribed();
+    return { on, sub: JSON.parse(localStorage.getItem("sona.sub.v1") || "{}") };
+  });
+  ok("a restored App Store plan past its end is no longer Premium",
+    r.on === false && r.sub.active === false, JSON.stringify(r));
+  r = await pg.evaluate((exp) => {
+    localStorage.setItem("sona.sub.v1", JSON.stringify({ active: true, source: "revenuecat", email: "parent@example.com", exp: exp, checked: Date.now() }));
+    return Sona.isSubscribed();
+  }, Date.now() + 86400000);
+  ok("a restored App Store plan still inside its period stays on", r === true);
 
   await ctx.close();
 }

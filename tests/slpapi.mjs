@@ -218,7 +218,11 @@ if (R) {
     await R.finishClaim("rachel-k4", mine.token, "kid1", kv);
     const other = await R.createInvite("rachel-k4", { ...good, label: "B." }, kv);
     ok("nobody is gone to begin with", (await R.isGone("rachel-k4", "kid1", kv)) === false);
+    await kv(["HSET", "slpfollowup:rachel-k4", "kid1", "2028-02-29"]);
+    await kv(["HSET", "slpfollowup:rachel-k4", "kid2", "2028-03-01"]);
     const r = await R.removeChild("rachel-k4", "kid1", kv);
+    ok("removing a child or withdrawing consent removes only their private follow-up date",
+      !kv.H.get("slpfollowup:rachel-k4").has("kid1") && kv.H.get("slpfollowup:rachel-k4").has("kid2"));
     ok("removeChild reports the child it removed", r && r.removed === "kid1", JSON.stringify(r));
     ok("…the roster row is gone, and the sibling's is not", !kv.H.get("slp:rachel-k4").has("kid1") && kv.H.get("slp:rachel-k4").has("kid2"));
     ok("…the homework row is gone", !kv.H.get("hw:rachel-k4").has("kid1"));
@@ -366,7 +370,6 @@ if (A) {
   const claim = read("app/api/slp/claim/route.ts");
   const pilot = read("app/api/pilot/route.ts");
   const forget = read("app/api/pilot/forget/route.ts");
-  const devHw = read("app/api/homework/route.ts");
   const account = read("app/api/slp/account/route.ts");
   const join = read("public/join.html");
   const pilotHtml = read("public/pilot.html");
@@ -400,7 +403,7 @@ if (A) {
   ok("claim closes by marking the index row and DELETING the data key, and lifts the gone mark",
     /finishClaim\(code, inv, childId\)/.test(claim) && /unmarkGone\(code, childId\)/.test(claim) &&
     /export async function finishClaim[\s\S]{0,700}"DEL", invDataKey/.test(roster));
-  ok("claim returns { ok, claimed:true, sounds, pos }", /claimed: true, sounds: data\.sounds, pos: data\.pos/.test(claim));
+  // familylogintest calls the claim route with an existing assignment and checks the returned sounds and position.
 
   // the clinician routes: session, never a query param
   for (const [name, src] of [["child", child], ["invite", invite], ["dashboard", dash]]) {
@@ -426,12 +429,9 @@ if (A) {
     const check = pilot.indexOf("isGone(");
     const write = pilot.indexOf('"HSET"');
     ok("the pilot route checks the mark BEFORE the roster write and answers a plain ok WITHOUT writing",
-      check > -1 && write > -1 && check < write && /isGone\(code, childId\)\) \{\s*return NextResponse\.json\(\{ ok: true, captured \}\);/.test(pilot) && !/removed by clinician/.test(pilot),
+      check > -1 && write > -1 && check < write && /isGone\(code, childId, rosterCommand\)\) \{\s*return NextResponse\.json\(\{ ok: true, captured \}\);/.test(pilot) && !/removed by clinician/.test(pilot),
       "a 2xx keeps the device's logs quiet; the row simply never comes back");
-    const hwCheck = devHw.indexOf("isGone(");
-    const hwWrite = devHw.indexOf("writeHomework(");
-    ok("the homework read answers a gone child { ok:true, hw:null } and never writes their progress",
-      hwCheck > -1 && hwWrite > -1 && hwCheck < hwWrite && /isGone\(code, childId\)\) return NextResponse\.json\(\{ ok: true, hw: null \}\)/.test(devHw));
+    // familylogintest submits reps with the removed child's original ticket and inspects both the response and storage.
   }
 
   // 4. the family's own delete
@@ -472,7 +472,7 @@ if (A) {
       />Stop sharing<\/button>/.test(setHtml) && />Keep sharing<\/button>/.test(setHtml) && /Sona\.slpStopSharing\(\)\.then/.test(setHtml));
     ok("Progress offers 'Send progress to my SLP' only while sharing", /if \(Sona\.slpSharing \? Sona\.slpSharing\(\)/.test(progHtml));
     ok("join.html's No thanks, on a phone already sharing with that clinician, stops sharing",
-      /wasSharing = [\s\S]{0,200}Sona\.slpSharing\(\)/.test(join) && /if \(wasSharing && Sona\.slpStopSharing\) Sona\.slpStopSharing\(\);/.test(join));
+      /wasSharing = [\s\S]{0,200}Sona\.slpSharing\(\)/.test(join) && /wasSharing \? Sona\.slpStopSharing\(\)/.test(join));
   }
 
   // 5. the roster row: consent recorded, and never a sliced string
@@ -503,7 +503,7 @@ if (A) {
   ok("DELETE /api/slp/invite removes by token: data key and index row", /export async function DELETE/.test(invite) && /deleteInvite\(/.test(invite)
     && /export async function deleteInvite[\s\S]{0,300}"DEL", invDataKey[\s\S]{0,200}"HDEL", invIndexKey/.test(roster));
   ok("each invite is its own key with SET … EX 30 days, and the index holds no child data",
-    /"SET", invDataKey\(code, inv\.token\), JSON\.stringify\(inv\), "EX", INVITE_TTL/.test(roster) &&
+    /const dataKey = invDataKey\(code, inv\.token\)/.test(roster) && /"SET", dataKey, JSON\.stringify\(inv\), "NX", "EX", INVITE_TTL/.test(roster) &&
     /const entry: InviteIndexEntry = \{ createdAt: inv\.createdAt, expiresAt: inv\.expiresAt \}/.test(roster));
   ok("a listing walks the index, MGETs the data keys and drops rows whose data is gone",
     /export async function readInvites[\s\S]{0,900}"MGET"[\s\S]{0,600}"HDEL", invIndexKey/.test(roster));
@@ -535,15 +535,15 @@ if (A) {
     ok("join.html reads ?inv beside ?slp and ?k, BEFORE the URL is stripped",
       /inv: q\.get\("inv"\)/.test(head) && head.indexOf('q.get("inv")') < head.indexOf("history.replaceState"),
       "the strip is what keeps the key out of captured pageview URLs; the token rides the same strip");
-    const yes = (join.match(/getElementById\("jYes"\)\.onclick = function \(\) \{([\s\S]*?)\n\s*\};/) || ["", ""])[1];
-    const no = (join.match(/getElementById\("jNo"\)\.onclick = function \(\) \{([\s\S]*?)\n\s*\};/) || ["", ""])[1];
-    ok("saying Yes enrols first, then claims the invite", /slpJoinCaseload\(code\)/.test(yes) && yes.indexOf("slpJoinCaseload") < yes.indexOf("claimInvite("));
+    const yes = (join.match(/yes\.onclick = function \(\) \{([\s\S]*?)\n\s*\};/) || ["", ""])[1];
+    const no = (join.match(/no\.onclick = function \(\) \{([\s\S]*?)\n\s*\};/) || ["", ""])[1];
+    ok("saying Yes waits for the first plan before enrolling", /slpJoinCaseload\(code\)/.test(yes) && yes.indexOf("claimInvite(") >= 0 && yes.indexOf("claimInvite(") < yes.indexOf("slpJoinCaseload"));
     ok("saying No never claims — a family that declined sharing is not put on the roster by a token",
       !!no && !/claim/i.test(no));
     ok("the claim carries the ticket and the device's own child id, and nothing typed on the device",
       /\/api\/slp\/claim/.test(join) && /sona\.slpticket/.test(join) && /pilotInfo\(\)/.test(join) &&
-      /JSON\.stringify\(\{ code: code, ticket: ticket, childId: childId, inv: inv \}\)/.test(join));
-    ok("…and is fire-and-forget: the unlock and enrolment never wait on it", /claim[\s\S]{0,600}\.catch\(function \(\) \{\}\)/.test(join));
+      /JSON\.stringify\(\{ code: code, ticket: ticket, childId: childId, inv: inv, day: day \}\)/.test(join));
+    ok("a failed claim offers a retry", yes.includes('yes.textContent = "Try again"'));
     ok("the consent copy names the clinician and says what they see, what they can send, what never leaves, and that stopping deletes",
       /"If you say yes, " \+ \(name \|\| "your child's speech therapist"\) \+ " will see your child's first name and age as you entered them, "/.test(join) &&
       /which sounds they are practicing, practice days and how many tries each day, and a rough pass rate per sound\. /.test(join) &&
@@ -847,6 +847,42 @@ if (A) {
   ok("a parent's plan arrives only as one of planWord's two words, rides in the safe copy, and goes to the list",
     /plan: planWord\(body\?\.plan\),/.test(lead) &&
     /plan: lead\.plan,/.test(lead) && /source: safeLead\.source, plan: safeLead\.plan \}\)/.test(lead) && /plan: safeLead\.plan,/.test(lead));
+}
+
+// Private, clinician-chosen dates belong only to the authenticated roster.
+{
+  ok("the clinician can set a calendar follow-up without writing the family's homework or account",
+    !!(R && R.validFollowUpDate && R.readFollowUpDates && R.setFollowUpDate));
+  if (R && R.validFollowUpDate && R.readFollowUpDates && R.setFollowUpDate) {
+    ok("follow-ups accept real calendar dates including leap days",
+      R.validFollowUpDate("2028-02-29") && R.validFollowUpDate("2027-12-31"));
+    ok("follow-ups reject rolled-over dates, timestamps, missing values, and surplus characters",
+      [null, undefined, "", "2026-02-29", "2026-02-31", "0000-01-01", "2027-2-9", "2026-12-10T00:00:00Z", "2026-12-10 "]
+        .every(value => !R.validFollowUpDate(value)));
+    const kv = fakeKv();
+    await kv(["HSET", "slpfollowup:rachel-k4", "kid1", "2028-02-29"]);
+    await kv(["HSET", "slpfollowup:rachel-k4", "kid2", "invalid"]);
+    await kv(["HSET", "slpfollowup:another-slp", "kid1", "2028-03-01"]);
+    const dates = await R.readFollowUpDates("RACHEL-K4", kv);
+    ok("the clinician roster only reads its own valid dates", dates.get("kid1") === "2028-02-29" && !dates.has("kid2"));
+    let call;
+    const save = async cmd => { call = cmd; return 1 };
+    ok("setting a date uses a single atomic scoped write and a bounded retention period",
+      await R.setFollowUpDate("RACHEL-K4", "kid1", "2028-03-01", save) === true &&
+        call[0] === "EVAL" && call.includes("slpfollowup:rachel-k4") && call.includes("slpgone:rachel-k4") &&
+        call.includes("slp:rachel-k4") && call.includes("slpmeta:rachel-k4") && call.includes(R.HASH_TTL));
+    ok("clearing a date uses the same deletion-aware ownership guard",
+      await R.setFollowUpDate("RACHEL-K4", "kid1", null, save) === true && call.includes(""));
+    ok("a missing or withdrawn family cannot be updated",
+      await R.setFollowUpDate("our-code", "someone-else", "2027-01-01", async () => 0) === false);
+    let rejected = false;
+    try { await R.setFollowUpDate("our-code", "kid", null, async () => undefined); } catch { rejected = true; }
+    ok("a failed storage operation is never reported as a successful follow-up", rejected);
+  }
+  ok("the private follow-up leaves with a deleted clinician account", /followUpKey\(code\)/.test(read("lib/slpDelete.ts")));
+  ok("only the session-scoped clinician roster returns the date",
+    /followUpDate: followUps\.get\(childId\)/.test(read("app/api/slp/route.ts")) &&
+    ["app/api/pilot/route.ts", "app/api/homework/route.ts", "app/api/slp/team/route.ts"].every(p => !read(p).includes("followUpDate")));
 }
 
 console.log(fails ? fails + " FAILURES" : "ALL GREEN");
