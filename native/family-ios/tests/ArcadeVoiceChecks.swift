@@ -458,6 +458,20 @@ private struct Fixture: Decodable {
             await wait("a held \(f.cards[0].bare.text) at speaking volume while Apple writes '\(heard)'") { a.credits.count == n + 1 }
         }
         check(a.checked == 0, "a held sound never waits for the word check")
+        // The moving games' sounds give way to the child.
+        a.emit(60)
+        check(power.mayPlayCue(duration: 0.12, minor: true), "a tap may make a sound in the quiet")
+        check(!power.mayPlayCue(duration: 0.12, minor: true), "taps in a row must leave the mic a gap")
+        check(power.mayPlayCue(duration: 0.24, minor: false), "a crash is heard over a tap")
+        var ran = 0
+        while ran < 30, power.mayPlayCue(duration: 0.15, minor: false) { a.emit(6); ran += 1 }
+        check(ran < 10, "a long run of sounds must end so the child can be heard, ran \(ran)")
+        a.emit(60)
+        for i in 0..<6 {
+            let k = (i % 4) * 800
+            a.emit(1, extra: Input.signal[k..<(k + 800)].map { Float(Double($0) * level) })
+        }
+        check(power.hearing && !power.mayPlayCue(duration: 0.24, minor: false), "nothing plays over a child's voice")
         await power.interrupt()
     }
 

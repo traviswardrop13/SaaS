@@ -36,6 +36,7 @@ scenes = "\n".join([
     fixtures,
     read("NativeArcadeMotionClock"),
     read("NativeArcadeDifficulty"),
+    read("ArcadeCue"),
     segment(read("NativeArcadePowerBoard"), "struct NativeArcadePowerEffect:", "private struct NativeArcadePowerEffectKey"),
     segment(flight, "enum FlyingGame {", "struct FlyingGamesView:"),
     segment(flight, "private final class FlyingScene:"),
@@ -104,6 +105,20 @@ checks = r"""
             glide.balloon.position.y = glide.gates[2].middle
             for _ in 0...8 { glide.updateGlide(0, worldSeconds: 0) }
             require(stars == 4, "Golden star should award exactly three")
+            let noisy = FlyingScene(game: .glide)
+            noisy.size = size
+            var cues = [ArcadeCue]()
+            noisy.onCue = { cues.append($0) }
+            noisy.prepareLaunch(hearts: 3)
+            for frame in 0...120 { noisy.update(Double(frame) / 60) }
+            require(cues.isEmpty, "A waiting balloon must be silent, or it covers the child's voice")
+            noisy.beginInput()
+            for frame in 121...218 { noisy.update(Double(frame) / 60) }
+            require(cues == [.flap, .star(0)], "A tap and a caught star each make one sound, got \(cues)")
+            noisy.bump(); noisy.bump()
+            require(cues.filter { $0 == .bump }.count == 1 && noisy.hearts == 2 && noisy.starRun == 0,
+                    "One crash: one heart, one sound, and the star notes start again")
+            require(noisy.world.position == .zero, "A shake must not leave the gates out of place")
             // A small child's tap should work without finding the shield first.
             let rise = FlyingScene(game: .rise)
             rise.size = size
@@ -127,12 +142,15 @@ checks = r"""
             rise.touchesEnded([finger], with: nil)
             require(!rise.blocks[0].pushed && rise.blocks[1].pushed && rise.progress == 1 && tally.currentCount == 1,
                     "Tap must bat only the block at the destination")
+            var bats = [ArcadeCue]()
+            rise.onCue = { bats.append($0) }
             rise.touchesBegan([finger], with: nil)
             require(rise.progress == 1 && tally.currentCount == 1, "Tapping a cleared block must not award twice")
             finger.point = CGPoint(x: 0, y: y)
             rise.touchesMoved([finger], with: nil)
             require(rise.blocks[0].pushed && rise.progress == 2 && tally.currentCount == 2 && rise.shield.position.x == 36,
                     "Fast drag should sweep blocks along the segment and clamp to the edge")
+            require(bats == [.push], "A pushed block makes one sound, got \(bats)")
             finger.point = CGPoint(x: middle, y: 0)
             rise.touchesMoved([finger], with: nil)
             require(rise.shield.position == CGPoint(x: middle, y: rise.balloon.position.y + 72),

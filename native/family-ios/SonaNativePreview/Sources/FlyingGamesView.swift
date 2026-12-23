@@ -24,7 +24,9 @@ struct FlyingGamesView: View {
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.arcadeBuddy) private var arcadeBuddy
+    @Environment(\.mayPlayArcadeCue) private var mayPlayCue
     @StateObject private var round: FlyingRound
+    @StateObject private var cues = ArcadeCuePlayer()
 
     init(game: FlyingGame, stage: Int = 0, onLifeLost: (() -> Void)? = nil,
          onRoundFinished: @escaping () -> Void = {}) {
@@ -64,6 +66,7 @@ struct FlyingGamesView: View {
     var body: some View {
         ZStack {
             interactiveScene
+            ArcadeSlowGlow(on: power.slowing && round.phase == .playing, reduceMotion: reduceMotion)
 
             VStack {
                 HStack(spacing: 8) {
@@ -137,11 +140,16 @@ struct FlyingGamesView: View {
             round.scene.configure(level: arcadeRound?.level ?? 1, record: arcadeRound?.record)
             round.scene.configureBuddy(arcadeBuddy)
             round.scene.reduceMotion = reduceMotion
+            let scene = round.scene, player = cues, allowed = mayPlayCue
+            scene.onCue = { [weak scene, weak player] cue in
+                player?.play(cue, volume: scene?.power.effectsVolume, allowed: allowed)
+            }
             round.scene.resetClock()
             round.scene.power = power
             round.scene.isPaused = scenePhase != .active || power.speed <= 0
             if round.phase == .ready { round.start(hearts: startingHearts) }
         }
+        .task { await cues.prepare() }
         .task {
             guard game == .rise else { return }
             for sky in ["rise-clouds", "rise-stars"] {
@@ -183,18 +191,15 @@ private final class FlyingRound: ObservableObject {
     @Published var stars = 0
     @Published var hearts = 3
     let scene: FlyingScene
-    private let haptic = UIImpactFeedbackGenerator(style: .light)
 
     init(game: FlyingGame) {
         scene = FlyingScene(game: game)
         scene.onLaunch = { [weak self] in self?.phase = .playing }
         scene.onStar = { [weak self] value in
             self?.stars += value
-            self?.haptic.impactOccurred(intensity: 0.4)
         }
         scene.onProgress = { [weak self] count in
             self?.progress = count
-            self?.haptic.impactOccurred(intensity: 0.65)
         }
         scene.onStreak = { [weak self] current in
             guard let self else { return }
@@ -212,7 +217,6 @@ private final class FlyingRound: ObservableObject {
         bestStreak = 0
         progress = 0
         hearts = initialHearts
-        haptic.prepare()
         scene.prepareLaunch(hearts: initialHearts)
     }
 
@@ -244,6 +248,7 @@ private final class FlyingScene: SKScene {
     var onHearts: ((Int) -> Void)?
     var onStreak: ((Int) -> Void)?
     var onStop: (() -> Void)?
+    var onCue: ((ArcadeCue) -> Void)?
     var reduceMotion = false
     var boardFrame = CGRect.zero
     var counterFrame = CGRect.zero
@@ -255,6 +260,7 @@ private final class FlyingScene: SKScene {
     private let game: FlyingGame
     private var level = 1
     private var streak = 0
+    private var starRun = 0
     private var record: NativeArcadeRoundRecord?
     private let world = SKNode()
     private let background: SKSpriteNode
@@ -392,6 +398,8 @@ private final class FlyingScene: SKScene {
 
     private func layoutBoard() {
         layoutSky()
+        balloon.removeAction(forKey: "pop")
+        balloon.setScale(1)
         if game == .glide {
             balloon.size = CGSize(width: 104, height: 104)
             balloon.anchorPoint = CGPoint(x: 0.5, y: 0.5)
@@ -466,6 +474,8 @@ private final class FlyingScene: SKScene {
     func start(hearts initialHearts: Int) {
         awaitingInput = false
         world.removeAllChildren()
+        world.removeAllActions()
+        world.position = .zero
         balloon.removeAllActions()
         balloon.alpha = 1
         balloon.zRotation = 0
@@ -474,6 +484,7 @@ private final class FlyingScene: SKScene {
         playing = true
         progress = 0
         streak = 0
+        starRun = 0
         hearts = initialHearts
         spawned = 0
         groups = 0
@@ -547,7 +558,10 @@ private final class FlyingScene: SKScene {
                 star.removeFromParent()
                 sparks(at: at)
                 starTrail(from: at)
+                pop()
                 onStar?(gates[index].gold ? 3 : 1)
+                onCue?(gates[index].gold ? .gold : .star(starRun % 5))
+                starRun += 1
             }
             if !gates[index].crossed && origin + 26 < balloon.position.x - 25 {
                 gates[index].crossed = true
@@ -556,6 +570,7 @@ private final class FlyingScene: SKScene {
                     onStreak?(streak)
                     _ = record?.recordMove(qualifies: true)
                     advance()
+                    if streak.isMultiple(of: 5) { cheer("\(streak) in a row!") }
                 }
             }
         }
@@ -752,9 +767,62 @@ private final class FlyingScene: SKScene {
         }
     }
 
+    /// A quick squeeze of the balloon. Contacts use fixed sizes, not this.
+    private func pop() {
+        guard !reduceMotion else { return }
+        balloon.run(.sequence([.scale(to: 1.13, duration: 0.07), .scale(to: 1, duration: 0.14)]), withKey: "pop")
+    }
+
+    private func cheer(_ words: String) {
+        onCue?(.cheer)
+        let label = SKLabelNode(text: words)
+        label.fontName = "AvenirNext-Heavy"
+        label.fontSize = 24
+        label.fontColor = SKColor(red: 0.20, green: 0.17, blue: 0.15, alpha: 1)
+        label.verticalAlignmentMode = .center
+        let card = SKShapeNode(rectOf: CGSize(width: CGFloat(words.count) * 14 + 34, height: 44), cornerRadius: 22)
+        card.fillColor = SKColor(red: 1, green: 0.86, blue: 0.35, alpha: 1)
+        card.strokeColor = .white
+        card.lineWidth = 3
+        card.position = CGPoint(x: size.width / 2, y: size.height * 0.80)
+        card.zPosition = 20
+        label.zPosition = 1
+        card.addChild(label)
+        world.addChild(card)
+        let leave = SKAction.sequence([.wait(forDuration: 0.8), .fadeOut(withDuration: 0.25), .removeFromParent()])
+        guard !reduceMotion else { card.run(leave); return }
+        card.setScale(0.5)
+        card.run(.sequence([.scale(to: 1.1, duration: 0.10), .scale(to: 1, duration: 0.08), leave]))
+    }
+
+    /// Cloud puffs and a short shake. Only the world moves, and it always
+    /// comes back to zero, so nothing the child has to hit is out of place.
+    private func crash(at point: CGPoint) {
+        guard !reduceMotion else { return }
+        for index in 0..<5 {
+            let puff = SKSpriteNode(imageNamed: "flying-cloud")
+            let angle = CGFloat(index) * 2 * .pi / 5
+            puff.size = CGSize(width: 42, height: 28)
+            puff.position = point
+            puff.zPosition = 13
+            world.addChild(puff)
+            puff.run(.sequence([.group([
+                .moveBy(x: 62 * cos(angle), y: 62 * sin(angle), duration: 0.4),
+                .fadeOut(withDuration: 0.4)
+            ]), .removeFromParent()]))
+        }
+        world.run(.sequence([
+            .move(to: CGPoint(x: -8, y: 3), duration: 0.04), .move(to: CGPoint(x: 7, y: -3), duration: 0.05),
+            .move(to: CGPoint(x: -5, y: 2), duration: 0.05), .move(to: .zero, duration: 0.06)
+        ]), withKey: "shake")
+    }
+
     private func bump() {
         guard playing && activeTime >= invulnerableUntil else { return }
         invulnerableUntil = activeTime + 1.5
+        starRun = 0
+        onCue?(.bump)
+        crash(at: balloon.position)
         if game == .glide {
             streak = 0
             onStreak?(0)
@@ -791,6 +859,7 @@ private final class FlyingScene: SKScene {
     private func lift() {
         if game == .glide {
             verticalSpeed = min(165, sqrt(220 * (ceilingY - floorY) * 0.68))
+            onCue?(.flap)
             if !reduceMotion {
                 let puff = SKSpriteNode(imageNamed: "flying-cloud")
                 puff.size = CGSize(width: 45, height: 30)
@@ -839,7 +908,9 @@ private final class FlyingScene: SKScene {
                 let side: CGFloat = abs(dx) > 1 ? (dx < 0 ? -1 : 1) : (blocks[index].node.position.x < shield.position.x ? -1 : 1)
                 blocks[index].velocity = CGVector(dx: side * min(390, 190 + travel * 3), dy: 110)
                 blocks[index].node.run(.sequence([.wait(forDuration: 0.9), .fadeOut(withDuration: 0.2), .removeFromParent()]))
+                onCue?(.push)
                 advance()
+                if progress.isMultiple(of: 10) { cheer("\(progress) blocks!") }
                 guard playing else { return }
             }
         }

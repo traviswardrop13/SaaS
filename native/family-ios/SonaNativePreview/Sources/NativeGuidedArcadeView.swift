@@ -242,6 +242,7 @@ extension EnvironmentValues {
                     .environment(\.guidedArcadeExit, { run.leave(onExit) })
                     .environment(\.arcadePowerEffect, effect)
                     .environment(\.willPlayArcadeGameAudio, { run.ear.willPlayGameAudio(duration: $0) })
+                    .environment(\.mayPlayArcadeCue, { run.ear.mayPlayCue(duration: $0, minor: $1) })
                     .allowsHitTesting(active)
                     .accessibilityHidden(!active)
                     .safeAreaInset(edge: .bottom, spacing: 0) {

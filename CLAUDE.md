@@ -55,6 +55,12 @@ So:
   different word is heard.
 - **The charge-up is the website's again:** big Echo over five places that
   fill (fruit counter, keys, road, balloon, dig).
+- **Flappy Glide, Rise Up and Sound Sprint have sounds and effects**
+  (`ArcadeCue`, made on the phone). The mic cannot listen through our own
+  sounds, so they give way to the child (`mayPlayCue`): none plays over a
+  voice, taps wait for a 0.4 s gap, and a run of them ends after 0.9 s. A new
+  sound in these games must go through it. A gold edge shows while the child's
+  sound is slowing the game.
 
 **The grown-ups' pages, simplified (Travis, 5 Nov 2026: "simplify drastically
 the settings").** This supersedes every older note below that puts a goal
