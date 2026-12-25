@@ -7,6 +7,7 @@ Paste these in App Store Connect when 1.0.20 is submitted, not before: 1.0.19 do
 Your child's voice works better in the games!
 
 - Say the sound in a normal voice and the game slows right down.
+- Games speed up every 15 seconds, and Echo reminds your child to say their sound.
 - The charge-up before each game is back, with a big Echo.
 - Flappy Glide, Rise Up and Sound Sprint have new sounds and effects.
 - Fruit Slice has a sunny new orchard and its own fruit stand.

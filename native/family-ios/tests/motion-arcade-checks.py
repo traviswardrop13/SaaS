@@ -190,7 +190,7 @@ checks = r"""
                 for frame in 0...10800 {
                     if frame == 1800 { scene.power = .init(speed: 0.75, revision: 1, live: true) }
                     if frame == 2100 { scene.power = .init(speed: 1.4, revision: 1, live: true) }
-                    if frame == 7200 { scene.power = .init(speed: 1.6, revision: 1, live: true) }
+                    if frame == 6000 { scene.power = .init(speed: 2, revision: 1, live: true) }
                     scene.update(Double(frame) / 60)
                     if !scene.playing { break }
                     if game == .glide {

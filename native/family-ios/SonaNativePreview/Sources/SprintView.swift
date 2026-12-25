@@ -55,7 +55,7 @@ struct SprintCourse {
                        hazard: nil, extraHazard: nil)
         }
         // Every group of three obstacles tests all three lanes exactly once.
-        // Even at 1.6× there's a full 1.57 seconds between hazard rows.
+        // Hazard rows are 1.57 seconds apart at 1.6×, and still 0.93 at the top 2.7×.
         let number = index / 2 - 1
         let order = variation(number / 3)
         let direction = order & 1 == 0 ? 1 : 2
