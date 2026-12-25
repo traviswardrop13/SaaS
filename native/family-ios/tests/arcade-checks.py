@@ -56,6 +56,8 @@ def make_source():
     cue = SRC / "ArcadeCue.swift"
     result += "\n" + (cue.read_text() if cue.exists() else "enum ArcadeCue: Hashable { case star(Int), lane }")
     result += "\n" + block(flying, "enum FlyingGame {")
+    if "enum RiseSight:" in flying:
+        result += "\n" + block(flying, "enum RiseSight:")
     # SpriteKit's geometry, nodes and actions run natively on macOS. UIKit
     # touches and the bundled textures are the only scene substitutions.
     scene = block(flying, "private final class FlyingScene:")

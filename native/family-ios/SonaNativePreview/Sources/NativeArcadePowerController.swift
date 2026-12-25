@@ -147,13 +147,17 @@ import SonaSpeechCore
 
     /// The moving games' cues give way to the child. We cannot listen through
     /// our own sound, so nothing plays over a voice we can hear, a minor cue
-    /// waits for a real gap, and a run of cues ends after 0.9 seconds.
+    /// waits for a real gap, and a run of cues ends after 0.9 seconds. A quick
+    /// sound ("k", "ch") is over before a gap comes, so its games skip minor
+    /// cues and keep a longer gap after the rest.
     func mayPlayCue(duration: TimeInterval, minor: Bool) -> Bool {
         guard isCurrent(), let selection, selection.volume > 0, !hearing,
               duration.isFinite, duration > 0 else { return false }
         let time = now(), end = time + duration * 1_000 + 120
         let rest = time - speakerUntil
-        if minor && rest < 400 { return false }
+        let quick = !HeldSoundMeter.sounds.contains(selection.sound)
+        if minor && (quick || rest < 400) { return false }
+        if quick && rest >= 0 && rest < 1_500 { return false }
         if rest >= 250 { cueRunStart = time } else if end - cueRunStart > 900 { return false }
         speakerUntil = max(speakerUntil, end)
         return true

@@ -458,28 +458,23 @@ private extension ArcadeChargeScene {
     }
 }
 
-/// A single static layer behind the basket and the moving SpriteKit board.
-/// The empty sky keeps the play area clear. Haze at the sides softens the
-/// painted oranges so they don't compete with fruit a child can actually cut.
+/// The sunny orchard behind Fruit Slice: the painting the charge screen uses,
+/// at full colour. It hangs a little below the screen, where the game's
+/// counter hides it, so the hills and trees sit in the middle of play.
 struct FruitOrchardBackdrop: View {
     var body: some View {
         let color = NativeSetupArtworkStyle.color
-        LinearGradient(colors: [color(0x94c6e3), color(0xffedc5)], startPoint: .top, endPoint: .bottom)
+        LinearGradient(colors: [color(0x5fc0f5), color(0xf6cf8c)], startPoint: .top, endPoint: .bottom)
             .overlay {
-                if let painting = NativeSetupArtworkLoader.image(path: "/assets/crafted/fruit-market-v3.webp") {
-                    Image(uiImage: painting).resizable().scaledToFill()
-                        .saturation(0.72).contrast(0.86)
-                        .scaleEffect(1.025).blur(radius: 1.4, opaque: true)
+                GeometryReader { area in
+                    if let painting = NativeSetupArtworkLoader.image(path: "/assets/crafted/orchard-game.webp") {
+                        Image(uiImage: painting).resizable().scaledToFill()
+                            .frame(width: area.size.width, height: area.size.height * 1.18)
+                            .frame(height: area.size.height, alignment: .top)
+                    }
                 }
             }
             .clipped()
-            .overlay {
-                let mist = color(0xfff1cf).opacity(0.26)
-                LinearGradient(stops: [
-                    .init(color: mist, location: 0), .init(color: .clear, location: 0.26),
-                    .init(color: .clear, location: 0.74), .init(color: mist, location: 1)
-                ], startPoint: .leading, endPoint: .trailing)
-            }
             .ignoresSafeArea()
             .allowsHitTesting(false)
             .accessibilityHidden(true)

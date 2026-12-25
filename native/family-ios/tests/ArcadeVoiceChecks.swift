@@ -7,6 +7,7 @@ private struct Fixture: Decodable {
     let round: NativePracticeSelection
     let cards: [NativeArcadeCheckpointSelection]
     let hiss: NativeArcadeCheckpointSelection
+    let quick: NativeArcadeCheckpointSelection
 }
 
 @MainActor private final class Input: PracticeAudioDriver, GuidedPracticePromptProviding,
@@ -447,7 +448,8 @@ private struct Fixture: Decodable {
         power.poll(playing: true)
         guard await wait("ordinary voice opens", { power.phase == .listening }) else { return }
         a.emit(45)
-        let level = 0.042 / sqrt(Input.signal.reduce(0.0) { $0 + Double($1) * Double($1) } / Double(Input.signal.count))
+        let energy: Double = Input.signal.reduce(0.0) { sum, sample in sum + Double(sample) * Double(sample) }
+        let level: Double = 0.042 / sqrt(energy / Double(Input.signal.count))
         for (n, heard) in ["", "Go", "Well", "Your turn"].enumerated() {
             a.transcript = heard
             for i in 0..<45 {
@@ -472,6 +474,24 @@ private struct Fixture: Decodable {
             a.emit(1, extra: Input.signal[k..<(k + 800)].map { Float(Double($0) * level) })
         }
         check(power.hearing && !power.mayPlayCue(duration: 0.24, minor: false), "nothing plays over a child's voice")
+        await power.interrupt()
+    }
+
+    /// A "k" is over in a moment, so its games leave the microphone longer gaps.
+    static func quickSound(_ selection: NativeArcadeCheckpointSelection) async {
+        let a = Input()
+        let power = NativeArcadePowerController(isCurrent: { a.current }, credit: { _ in false },
+            driver: a, nowMilliseconds: { a.now })
+        power.install(selection)
+        power.poll(playing: true)
+        guard await wait("quick sound opens", { power.phase == .listening }) else { return }
+        a.emit(60)
+        check(!power.mayPlayCue(duration: 0.12, minor: true), "a tap stays silent for a quick sound")
+        check(power.mayPlayCue(duration: 0.20, minor: false), "a star may still ding")
+        a.emit(60)
+        check(!power.mayPlayCue(duration: 0.20, minor: false), "a second after a ding is too soon for a quick sound")
+        a.emit(60)
+        check(power.mayPlayCue(duration: 0.20, minor: false), "and then a star may ding again")
         await power.interrupt()
     }
 
@@ -574,6 +594,7 @@ private struct Fixture: Decodable {
         let muted = try JSONDecoder().decode(NativeArcadeCheckpointSelection.self,
             from: JSONSerialization.data(withJSONObject: silent))
         await boostAudio(muted)
+        await quickSound(fixtures[0].quick)
         print("\(checks) checks, \(failures) failures")
         if failures != 0 { exit(1) }
     }

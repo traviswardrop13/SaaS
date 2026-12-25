@@ -13,6 +13,32 @@ enum FlyingGame {
     var balloonAsset: String { self == .glide ? "flying-glide-balloon" : "flying-rise-balloon" }
 }
 
+/// What Rise Up's balloon climbs past, by how high it is.
+enum RiseSight: String, CaseIterable {
+    case cloud = "game/cloud", balloon = "balloon-craft", bee = "buddy-bee-cheer"
+    case mint = "game/rocket-planet-mint-v1", ring = "game/space-planet-ring"
+    case purple = "game/rocket-planet-lavender-v1", rocket = "game/rocket-ship"
+
+    static func seen(in zone: Int) -> [RiseSight] {
+        switch zone {
+        case 0: return [.cloud, .bee, .cloud, .balloon]
+        case 1: return [.balloon, .cloud, .bee, .cloud]
+        default: return [.mint, .rocket, .ring, .purple]
+        }
+    }
+
+    /// Share of the board's width.
+    var width: CGFloat {
+        switch self {
+        case .cloud: return 0.32
+        case .balloon, .ring: return 0.27
+        case .mint, .purple: return 0.20
+        case .bee: return 0.17
+        case .rocket: return 0.13
+        }
+    }
+}
+
 struct FlyingGamesView: View {
     let game: FlyingGame
     let onLifeLost: (() -> Void)?
@@ -157,6 +183,11 @@ struct FlyingGamesView: View {
                       !Task.isCancelled else { return }
                 round.scene.installSky(SKTexture(image: image))
             }
+            for sight in RiseSight.allCases {
+                guard let image = try? await NativeArtworkLoader.shared.image(path: "/assets/crafted/\(sight.rawValue).webp") else { continue }
+                guard !Task.isCancelled else { return }
+                round.scene.install(sight, texture: SKTexture(image: image))
+            }
         }
         .onDisappear { round.scene.isPaused = true }
         .onChange(of: scenePhase) { phase in
@@ -270,6 +301,10 @@ private final class FlyingScene: SKScene {
     private var skyTextures: [SKTexture] = []
     private var skyIndex = 0
     private let nextSky = SKSpriteNode()
+    private let sights = SKNode()
+    private var sightTextures: [RiseSight: SKTexture] = [:]
+    private var nextSight: TimeInterval = 1
+    private var sightCount = 0
     private var gates: [Gate] = []
     private var blocks: [Block] = []
     private var playing = false
@@ -319,6 +354,8 @@ private final class FlyingScene: SKScene {
             nextSky.zPosition = -19
             nextSky.alpha = 0
             addChild(nextSky)
+            sights.zPosition = -10
+            addChild(sights)
             addChild(shield)
         }
         layoutBoard()
@@ -382,18 +419,49 @@ private final class FlyingScene: SKScene {
         let period = 32.0
         let phase = elapsed.truncatingRemainder(dividingBy: period) / period
         if skyTextures.count == 3 {
-            let zone = Int(elapsed / period) % 3
+            // The balloon only ever goes up: garden, clouds, then the stars.
+            let zone = min(2, Int(elapsed / period))
             if zone != skyIndex || nextSky.texture == nil {
                 skyIndex = zone
                 background.texture = skyTextures[zone]
-                nextSky.texture = skyTextures[(zone + 1) % 3]
+                nextSky.texture = skyTextures[min(2, zone + 1)]
                 layoutSky()
+                if elapsed > 1 { cheer(zone == 1 ? "Up in the clouds!" : "Hello, stars!") }
             }
             nextSky.alpha = max(0, (phase - 0.88) / 0.12)
         }
         let shift = reduceMotion ? 0.5 : phase
         background.position.y = size.height * (0.65 - 0.30 * shift)
         nextSky.position.y = size.height * (reduceMotion ? 0.5 : 0.65)
+    }
+
+    func install(_ sight: RiseSight, texture: SKTexture) { sightTextures[sight] = texture }
+
+    /// Friends and planets the balloon climbs past. They are scenery: smaller
+    /// and paler than play, at the sides, behind everything a child can hit,
+    /// and slower than the blocks. Saying the sound slows them too.
+    private func passSights(_ seconds: CGFloat) {
+        guard !reduceMotion else { sights.removeAllChildren(); return }
+        for sight in sights.children {
+            sight.position.y -= fallSpeed * 0.42 * seconds
+            if sight.position.y < -90 { sight.removeFromParent() }
+        }
+        guard elapsed >= nextSight else { return }
+        nextSight = elapsed + 2.4
+        let here = RiseSight.seen(in: min(2, Int(elapsed / 32))).filter { sightTextures[$0] != nil }
+        guard !here.isEmpty else { return }
+        let sight = here[sightCount % here.count]
+        guard let texture = sightTextures[sight] else { return }
+        let shape = texture.size(), left = sightCount.isMultiple(of: 2)
+        sightCount += 1
+        let width = min(130, size.width * sight.width)
+        let node = SKSpriteNode(texture: texture, size: CGSize(width: width, height: width * shape.height / max(1, shape.width)))
+        node.alpha = 0.82
+        node.position = CGPoint(x: size.width * (left ? 0.13 : 0.87), y: size.height + node.size.height / 2)
+        sights.addChild(node)
+        let sway = SKAction.sequence([.moveBy(x: left ? 14 : -14, y: 0, duration: 1.6), .moveBy(x: left ? -14 : 14, y: 0, duration: 1.6)])
+        sway.timingMode = .easeInEaseOut
+        node.run(.repeatForever(sway))
     }
 
     private func layoutBoard() {
@@ -481,6 +549,9 @@ private final class FlyingScene: SKScene {
         balloon.zRotation = 0
         gates.removeAll()
         blocks.removeAll()
+        sights.removeAllChildren()
+        nextSight = 1
+        sightCount = 0
         playing = true
         progress = 0
         streak = 0
@@ -643,6 +714,7 @@ private final class FlyingScene: SKScene {
 
     private func updateRise(_ seconds: CGFloat) {
         scrollSky()
+        passSights(seconds)
         balloon.position.x = balloonX(at: elapsed)
         if elapsed >= nextSpawn {
             addPattern()

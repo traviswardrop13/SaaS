@@ -179,6 +179,11 @@ checks = r"""
                 scene.size = size
                 var ends = 0
                 scene.onStop = { ends += 1 }
+                if game == .rise {
+                    scene.prepare()
+                    while scene.skyTextures.count < 3 { scene.installSky(SKTexture()) }
+                    for sight in RiseSight.allCases { scene.install(sight, texture: SKTexture()) }
+                }
                 scene.prepareLaunch(hearts: 3)
                 let drag = UITouch()
                 scene.touchesBegan([drag], with: nil)
@@ -210,6 +215,13 @@ checks = r"""
                         }
                     }
                     require(scene.gates.count <= 12 && scene.blocks.count <= 24, "Unbounded active objects")
+                    require(scene.sights.children.count <= 8, "Scenery must leave the board, \(scene.sights.children.count) held")
+                }
+                if game == .rise {
+                    require(scene.skyTextures.count == 3 && scene.skyIndex == 2, "Three minutes up, the balloon must still be among the stars")
+                    require(scene.sightCount > 50, "Something should float by the whole climb, saw \(scene.sightCount)")
+                    require(scene.sights.zPosition < 0 && scene.sights.children.allSatisfy {
+                        $0.position.x < size.width * 0.2 || $0.position.x > size.width * 0.8 }, "Scenery belongs at the sides, behind play")
                 }
                 require(ends == 0 && scene.playing && scene.progress > 40,
                         "\(game.title) stopped or stalled during three minutes at \(size) with \(scene.progress) and \(scene.hearts) hearts")

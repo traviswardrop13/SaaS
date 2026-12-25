@@ -61,6 +61,18 @@ So:
   voice, taps wait for a 0.4 s gap, and a run of them ends after 0.9 s. A new
   sound in these games must go through it. A gold edge shows while the child's
   sound is slowing the game.
+- **Fruit Slice is a sunny orchard with a fruit stand (25 Dec 2026).** The
+  charge screen's painting at full colour (the pale, blurred market is gone),
+  a counter the fruit jump out from behind with Echo and the child's buddy on
+  it, and a white edge round each fruit so it stands out.
+- **Rise Up climbs past things and never starts over:** clouds, a bee and a
+  hot-air balloon, then planets and a rocket (`RiseSight`), at the sides and
+  behind play, slowed by the child's sound too, none under Reduce Motion. The
+  sky goes garden, clouds, stars, and stays in the stars.
+- **Quick sounds (K, G, CH, P...) get longer quiet:** taps make no sound and
+  1.5 seconds pass between the game's other sounds (`mayPlayCue`), because a
+  "k" is over before a short gap comes.
+- App Store words for 1.0.20: `native/family-ios/Review/APP-STORE-1.0.20.md`.
 
 **The grown-ups' pages, simplified (Travis, 5 Nov 2026: "simplify drastically
 the settings").** This supersedes every older note below that puts a goal
