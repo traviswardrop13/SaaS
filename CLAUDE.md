@@ -72,6 +72,17 @@ So:
 - **Quick sounds (K, G, CH, P...) get longer quiet:** taps make no sound and
   1.5 seconds pass between the game's other sounds (`mayPlayCue`), because a
   "k" is over before a short gap comes.
+- **Games speed up every 15 seconds, the same for every age (Travis, 25 Dec
+  2026; `ArcadePace`).** 20% faster at 15 seconds, then 10% more every 15
+  seconds, up to three times the starting speed (nearly five minutes in).
+  Saying the sound still drops it to 55% for 6 seconds. Not Dino Dig.
+- **Echo says it: "It's getting faster! Say rrrr to slow it down!"**, at the
+  first speed-up and then every other one (`saySpeedUp`), never over the
+  child or while their sound is slowing the game. His voice says the words and
+  Rachel's own recording the sound; all three parts or nothing (never the
+  robot voice). **The mic is closed while he talks**, so he can never count as
+  the child. The bar under the game says "Faster!" at every speed-up.
+  **For Rachel:** how often he asks, and the same speed for ages 2 to 4.
 - App Store words for 1.0.20: `native/family-ios/Review/APP-STORE-1.0.20.md`.
 
 **The grown-ups' pages, simplified (Travis, 5 Nov 2026: "simplify drastically

@@ -12,6 +12,14 @@ import SonaSpeechCore
     @Published private(set) var hearing = false
     /// Heard a clear different word. The bar asks again; nothing is taken away.
     @Published private(set) var askAgain = false
+    /// Echo is saying the game got faster. The mic is off and the board silent.
+    @Published private(set) var talking = false
+
+    private static let voice = NativeArcadeCheckpointAudio()
+    private let speedUpLine: (NativeArcadeCheckpointSelection) async -> [PracticePrompt]
+    private var speedUp: [PracticePrompt] = []
+    private var fetching: Task<Void, Never>?
+    private var fetchAgainAt = -Double.infinity
 
     private let isCurrent: () -> Bool
     // True only on transition into a newly earned boost. Repeated practice
@@ -42,10 +50,12 @@ import SonaSpeechCore
 
     init(isCurrent: @escaping () -> Bool, credit: @escaping (GameSayingCredit) async throws -> Bool,
          driver: PracticeAudioDriver? = nil,
+         speedUpLine: ((NativeArcadeCheckpointSelection) async -> [PracticePrompt])? = nil,
          nowMilliseconds: @escaping () -> Double = { ProcessInfo.processInfo.systemUptime * 1_000 },
          occurrenceNow: @escaping () -> NativePracticeOccurrence = { .capture() }) {
         self.isCurrent = isCurrent
         self.credit = credit
+        self.speedUpLine = speedUpLine ?? { await Self.speedUpPrompts($0) }
         self.now = nowMilliseconds
         self.occurrenceNow = occurrenceNow
         #if os(iOS)
@@ -111,7 +121,50 @@ import SonaSpeechCore
         if current(id) { phase = .listening }
     }
 
+    /// Echo's words around Rachel's own recording of the sound, because a
+    /// computer voice bends a bare "rrrr". All three parts or nothing.
+    private static func speedUpPrompts(_ selection: NativeArcadeCheckpointSelection) async -> [PracticePrompt] {
+        guard let take = voice.bareTake(selection: selection),
+              let first = await voice.lead("It's getting faster! Say", selection: selection),
+              let last = await voice.lead("to slow it down!", selection: selection) else { return [] }
+        return [first, take, last]
+    }
+
+    /// Fetch the line before it is needed. A slow voice service never holds the game.
+    func prepareSpeedUp() {
+        guard speedUp.isEmpty, fetching == nil, now() >= fetchAgainAt,
+              let selection, selection.voiceOn, selection.volume > 0 else { return }
+        fetchAgainAt = now() + 10_000
+        fetching = Task { [weak self] in
+            guard let line = await self?.speedUpLine(selection), let self else { return }
+            self.speedUp = line
+            self.fetching = nil
+        }
+    }
+
+    /// "It's getting faster! Say rrrr to slow it down!" False when it is not
+    /// the moment: the child is talking or a try is still being checked. The
+    /// mic is closed while Echo talks, so his voice can never count as the
+    /// child's, and it opens again right after.
+    func saySpeedUp() -> Bool {
+        guard phase == .listening, let id = capture, current(id), !hearing, recognizing == nil,
+              !detector.hasBurst, let selection else { return false }
+        guard !speedUp.isEmpty else { prepareSpeedUp(); return false }
+        let line = speedUp
+        talking = true
+        recognizing = Task { [weak self] in
+            guard let self, self.current(id) else { return }
+            await self.play(line, tail: min(250, selection.voiceTailMilliseconds), for: id)
+            if self.current(id) { self.recognizing = nil }
+        }
+        return true
+    }
+
     private func playCue(_ id: UUID, volume: Float) async {
+        await play([.init(text: "", encodedAudio: PianoSound.boostChime, volume: volume * 0.6)], for: id)
+    }
+
+    private func play(_ prompts: [PracticePrompt], tail: Double = 0, for id: UUID) async {
         // Keep the board moving. Detach the tap for one short local chime,
         // then resume the original gate and sequence. Never treat time off
         // the mic as the quiet needed between two distinct attempts.
@@ -122,10 +175,15 @@ import SonaSpeechCore
         hearing = false
         held.reset()
         _ = await driver.closeMicrophone()
-        guard current(id) else { return }
-        try? await driver.playPrompt(.init(text: "", encodedAudio: PianoSound.boostChime, volume: volume * 0.6))
+        for prompt in prompts {
+            guard current(id) else { return }
+            try? await driver.playPrompt(prompt)
+        }
+        if tail > 0 { try? await Task.sleep(nanoseconds: UInt64(tail * 1_000_000)) }
         guard current(id) else { return }
         await startInput(id)
+        // A stop while the mic was opening has already cleared this.
+        if current(id), talking { talking = false }
     }
 
     func retry() {
@@ -136,7 +194,7 @@ import SonaSpeechCore
 
     /// Always let the game play. The capture side filters our own sounds.
     func willPlayGameAudio(duration: TimeInterval) -> Bool {
-        guard isCurrent(), let selection, selection.volume > 0 else { return false }
+        guard isCurrent(), !talking, let selection, selection.volume > 0 else { return false }
         if duration.isFinite && duration > 0 {
             let end = now() + duration * 1_000 + 120
             overlapUntil = max(overlapUntil, min(end, speakerUntil))
@@ -151,7 +209,7 @@ import SonaSpeechCore
     /// sound ("k", "ch") is over before a gap comes, so its games skip minor
     /// cues and keep a longer gap after the rest.
     func mayPlayCue(duration: TimeInterval, minor: Bool) -> Bool {
-        guard isCurrent(), let selection, selection.volume > 0, !hearing,
+        guard isCurrent(), let selection, selection.volume > 0, !hearing, !talking,
               duration.isFinite, duration > 0 else { return false }
         let time = now(), end = time + duration * 1_000 + 120
         let rest = time - speakerUntil
@@ -186,6 +244,7 @@ import SonaSpeechCore
         if phase != next { phase = next }
         if hearing { hearing = false }
         if askAgain { askAgain = false }
+        if talking { talking = false }
         held.reset()
         guard capture != nil else { return }
         capture = nil
