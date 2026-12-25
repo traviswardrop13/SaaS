@@ -376,22 +376,47 @@ struct StudioOriginalBrief: Codable, Equatable {
         return i<length ? "\(m.left) · Page \(i+1)" : "\(m.right) · Page \(i-length+3)"
     }
 }
-/// Only these local sequences can be selected or reopened. The stock catalog
-/// remains the wire format for existing projects and remote writers. Both
-/// branches of a book use the same sequence. A revision keeps its own words.
+/// Only authored choices may occupy each page. Both paths use the same
+/// targets. A revision reopens the exact sequence saved in the activity.
 enum StudioWordRotation {
-    static func groups(_ sound: String) -> [[StudioWord]] {
-        guard let bank = StudioCatalog.shared.words[sound], bank.count >= 6 else { return [] }
-        let first = Array(bank.prefix(4))
-        if sound == "R", bank.count >= 7 {
-            // Additional initial R targets already used by Rory and the Rainbow.
-            let ribbon = StudioWord(word: "ribbon", emoji: "🎀")
-            let raccoon = StudioWord(word: "raccoon", emoji: "🦝")
-            let river = StudioWord(word: "river", emoji: "🏞️")
-            return [first, [bank[4], bank[5], bank[6], ribbon], [raccoon, river, bank[2], bank[3]]]
+    private static let packs = Dictionary(uniqueKeysWithValues: StudioCatalog.shared.words.map { sound, words in
+        (sound, makeGroups(sound: sound, words: words))
+    })
+
+    private static func makeGroups(sound: String, words: [StudioWord]) -> [[StudioWord]] {
+        // The manuscript filter reserves "video". Keep the original
+        // catalog intact for existing six-step and guided projects.
+        var bank = words.filter { $0.word != "video" }
+        guard bank.count >= 6 else { return [] }
+        var result = [Array(bank.prefix(4))]
+        if sound == "R", bank.count == 7 {
+            // Existing extra targets from Rory and the Rainbow.
+            bank += [StudioWord(word: "ribbon", emoji: "🎀"),
+                     StudioWord(word: "raccoon", emoji: "🦝"),
+                     StudioWord(word: "river", emoji: "🏞️")]
+            result += [Array(bank[4...7]), [bank[8], bank[9], bank[2], bank[3]]]
+        } else {
+            result.append([bank[4], bank[5], bank[2], bank[3]])
         }
-        return [first, [bank[4], bank[5], bank[2], bank[3]]]
+
+        // Keep legacy indices above. The four columns correspond to the
+        // arrival, turn, help and ending in Review/imagine-book.js. Small
+        // banks have a second line for a word in a different story role.
+        let columns = [[0,4,8], [1,5,9], [2, bank.count >= 7 ? 6 : 4], [3, bank.count >= 8 ? 7 : 5]]
+        var choices = [[StudioWord]()]
+        for column in columns {
+            choices = choices.flatMap { prefix in
+                column.compactMap { i -> [StudioWord]? in
+                    guard bank.indices.contains(i), !prefix.contains(bank[i]) else { return nil }
+                    return prefix + [bank[i]]
+                }
+            }
+        }
+        result += choices.filter { !result.contains($0) }
+        return result
     }
+
+    static func groups(_ sound: String) -> [[StudioWord]] { packs[sound] ?? [] }
 
     static func index(of item: StudioActivity) -> Int {
         guard item.isOriginal, item.steps.count == 4 else { return 0 }
@@ -400,19 +425,32 @@ enum StudioWordRotation {
 
     // The active profile's shelf is newest first. No extra practice history,
     // child identifier, or prompt has to be written to disk.
-    static func next(sound: String, saved: [StudioActivity], assignedWords: [String]) -> Int {
+    static func next(sound: String, saved: [StudioActivity], assignedWords: [String], privateLabel: String = "") -> Int {
         let sets = groups(sound)
-        guard let last = saved.first(where: { $0.isOriginal && $0.sound == sound && $0.steps.count == 4 }),
-              !sets.isEmpty else { return 0 }
         let allowed = Set(assignedWords.map { $0.lowercased() })
-        let prior = index(of: last)
-        for offset in 1...sets.count {
-            let i = (prior + offset) % sets.count
-            if allowed.isEmpty || sets[i].allSatisfy({ allowed.contains($0.word) }) { return i }
+        let recent = saved.filter { $0.isOriginal && $0.sound == sound }.map { Set($0.steps.map(\.word)) }
+        var best = 0
+        var bestRank: [Int] = []
+        for (index, pack) in sets.enumerated() {
+            let words = Set(pack.map(\.word))
+            guard allowed.isEmpty || words.isSubset(of: allowed) else { continue }
+            // A profile called Rose or River must not get stuck requesting
+            // a draft that will always fail the final identity check.
+            if !privateLabel.isEmpty && StudioManuscript.mentions(privateLabel, in: words.joined(separator: " ")) {
+                continue
+            }
+            // Prefer unseen packs, then the least recently saved one.
+            // Break ties by avoiding words from the newest activity first.
+            let rank = [recent.firstIndex(of: words) ?? recent.count] +
+                recent.map { -words.intersection($0).count }
+            if bestRank.lexicographicallyPrecedes(rank) {
+                best = index
+                bestRank = rank
+            }
         }
-        // Games with custom lists take speech cues from the active plan.
-        // Book creation already requires the entire default bank to be allowed.
-        return 0
+        // Games with no matching pack still take their spoken targets from
+        // the active assignment. Books require the full stock bank.
+        return best
     }
 
     static func catalog(sound: String, set: Int) -> StudioCatalog? {

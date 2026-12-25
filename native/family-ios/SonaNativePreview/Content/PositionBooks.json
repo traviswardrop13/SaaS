@@ -1,0 +1,1823 @@
+{
+  "version": 1,
+  "initialIDs": [
+    "rory-rainbow",
+    "rosie-red-wagon",
+    "ray-lost-ring",
+    "boo-bat-halloween",
+    "rory-halloween",
+    "sid-halloween",
+    "leon-halloween",
+    "zoe-halloween",
+    "finn-halloween",
+    "penny-pebble-party",
+    "bo-beach-day",
+    "mia-makes-muffins",
+    "ned-needs-a-net",
+    "toby-tiny-tuba",
+    "dot-digs-a-pool",
+    "kip-kite",
+    "goldie-guitar",
+    "finn-finds-a-feather",
+    "val-the-van",
+    "sid-the-seagull",
+    "sam-sailboat",
+    "sophie-silly-soup",
+    "zoe-and-the-zipper",
+    "shay-the-shy-shark",
+    "shane-shiny-shell",
+    "shawn-shadow",
+    "chip-the-chipmunk",
+    "jax-and-the-jam-jar",
+    "leo-lucky-leaf",
+    "libby-lemon",
+    "leon-lantern",
+    "theo-thunder-day",
+    "thor-thank-you",
+    "thelma-thirsty-plant",
+    "this-bear-that-bee",
+    "painted-rory",
+    "painted-reba",
+    "painted-ruby",
+    "painted-remy",
+    "painted-rex",
+    "painted-sunny",
+    "painted-lily",
+    "painted-kiki",
+    "painted-shelly",
+    "painted-charlie",
+    "painted-gus",
+    "painted-fifi",
+    "bear-lost-ball",
+    "rabbit-rocket-rescue",
+    "seal-sandy-sock",
+    "lion-locked-box",
+    "sheep-ship-rescue",
+    "chicken-picnic",
+    "thumb-paint-gift",
+    "runaway-ribbon",
+    "robot-sleepy-giant",
+    "where-did-the-seed-go",
+    "show-behind-the-sofa",
+    "ladybug-ferry",
+    "ladder-for-the-moon"
+  ],
+  "descriptions": {
+    "bo-beach-day": [
+      "A brown bear in a sailor hat waves beside a red rowboat.",
+      "The bear sets a picnic basket in the boat.",
+      "A banana, berries and buns lie on a red checkered blanket.",
+      "The bear rows the red boat through small blue waves.",
+      "The bear looks up from the boat at a bee with a pink bow.",
+      "The smiling bee hovers close to the bear’s nose.",
+      "The bear sits on a picnic blanket as the bee hovers nearby.",
+      "A striped beach ball bounces across the sand beside the red boat.",
+      "A white bunny reaches for the ball as the bear rests a paw on it.",
+      "The ball sails through the air between the bear and the bunny.",
+      "The bear holds a berry and the bunny holds a bun beneath the hovering bee.",
+      "The bear and bunny wave with the bee beside them at sunset."
+    ],
+    "mia-makes-muffins": [
+      "A gray mouse in a chef’s hat imagines a muffin.",
+      "The mouse holds a carton of milk beside a mixing bowl.",
+      "Batter splatters across the table as the mouse stirs with a wooden spoon.",
+      "A brown mole in glasses holds up a milk carton in the doorway.",
+      "The mole holds a slice of watermelon over the bowl as the mouse pours syrup.",
+      "The mouse carries a tray of muffins toward a glowing oven.",
+      "A full moon lights the hills and a cottage with glowing windows.",
+      "The mouse and mole cheer over a tray of steaming muffins.",
+      "The mouse and mole close their eyes as they bite into muffins.",
+      "A moose waves through the kitchen window as the mole holds a muffin.",
+      "The moose holds a muffin in the moonlight while the mole waves.",
+      "The mouse, mole and moose share muffins and milk outside under the full moon."
+    ],
+    "toby-tiny-tuba": [
+      "An orange tiger cub hugs a little golden tuba.",
+      "The tiger taps one foot on the grass beside the tuba.",
+      "Colorful notes float out of the tuba as the tiger plays.",
+      "A toucan with a bright orange beak swoops over the tiger.",
+      "The toucan perches on a post as a ribbon of notes curls from the tuba.",
+      "The tiger and toucan perform on a wooden stage in the village.",
+      "Ten brown turkeys gather in two rows beside the tiger.",
+      "Four turkeys lift their feet in time with the music.",
+      "A little green toad sits in the wide opening of the tuba.",
+      "The toad sings on a rock while four turkeys listen.",
+      "The tiger bows as two turkeys cheer and the toucan flies overhead.",
+      "The tiger, toucan and toad gather around a pink teapot and cups."
+    ],
+    "dot-digs-a-pool": [
+      "A yellow duck with a pink bow imagines a little round pool.",
+      "The duck digs a hole with a shovel, sending dirt flying.",
+      "A brown and white dog runs toward the waving duck.",
+      "The duck and dog dig side by side in a cloud of dust.",
+      "The duck and dog peer down into a deep round hole.",
+      "The duck lifts both wings as rain falls into the hole.",
+      "Raindrops make ripples in the water filling the hole.",
+      "The duck cheers on a stone in the pool as the dog watches.",
+      "The duck dips both orange feet into the water.",
+      "The duck and dog crouch at the edge of the pool.",
+      "The duck and dog jump into the water with two big splashes.",
+      "The duck floats beside the paddling dog in the sunny pool."
+    ],
+    "kip-kite": [
+      "A tan kangaroo waves beside a red and yellow kite in the grass.",
+      "Blue and green bows flutter along the kite’s long tail.",
+      "The kangaroo hops uphill with the kite tucked under one arm.",
+      "A gust lifts the kite as the kangaroo grips the string.",
+      "The kite soars high above the little kangaroo.",
+      "A spotted cow walks toward the kangaroo under the flying kite.",
+      "The cow points up at the kite beside the smiling kangaroo.",
+      "The cow holds the string in both hooves as the wind swirls.",
+      "The kite lifts the cow’s feet clear of the grass.",
+      "The kangaroo calls up to the cow drifting toward the cornfield.",
+      "The cow sits among tall cornstalks with the kite nearby.",
+      "The kangaroo offers the smiling cow a big orange carrot."
+    ],
+    "goldie-guitar": [
+      "A golden goose in a red bow spreads her wings beside a purple gift box.",
+      "A little wooden guitar sticks out of the open box.",
+      "The goose carries the guitar down a garden path past two gophers.",
+      "The goose closes her eyes and strums as colorful notes float up.",
+      "A white goat peeks over the garden gate at the goose.",
+      "The goat reaches a hoof toward the guitar in the goose’s wings.",
+      "The goat holds the guitar while the goose watches.",
+      "The goat frowns as gray squiggles rise from the guitar.",
+      "The goose points a wing toward the strings while the goat looks down.",
+      "The goose cheers as colorful notes float above the smiling goat.",
+      "Four gophers peek out of the ground while the goose plays.",
+      "Under colorful flags, the goose sings and the goat plays guitar."
+    ],
+    "finn-finds-a-feather": [
+      "An orange fish with white stripes swims above a smooth gray rock.",
+      "The fish darts past green seaweed, leaving a trail of bubbles.",
+      "A long white feather floats down toward the wide-eyed fish.",
+      "The fish studies the feather near the sandy bottom.",
+      "The fish races through the water carrying the white feather.",
+      "An orange fox waves from shore as the fish holds up the feather.",
+      "The fox shrugs with both paws up while the fish looks on.",
+      "The fish meets a white duck with three yellow ducklings in tow.",
+      "The ducks face the fish and the tall white feather.",
+      "A seagull swoops low over the fish with its wings spread wide.",
+      "The gull leans down from a rock to take the feather in its beak.",
+      "The smiling fish swims in a loop of sparkling bubbles."
+    ],
+    "val-the-van": [
+      "A smiling pink van follows a winding road through a green valley.",
+      "The van rolls toward two children and a vet beside the village road.",
+      "Little curved lines show the pink van beeping.",
+      "A girl in a purple dress holds a blue vase above her head.",
+      "The girl reaches toward a purple flower in the vase by a window.",
+      "The van carries a crate of vegetables on its roof to the vet’s cottage.",
+      "The vet offers a rabbit a carrot beside a duck and a dog.",
+      "A boy on a bench holds a little brown violin beside the van.",
+      "Colorful notes float up as the boy plays with his eyes closed.",
+      "The girl, the vet, a dog and a duck gather around the violin player.",
+      "The girl scrubs the van with a yellow sponge amid soap bubbles.",
+      "The shiny van smiles under colorful flags with the children on either side."
+    ],
+    "sid-the-seagull": [
+      "A white seagull in a sailor cap stands beside a wooden post on the beach.",
+      "The seagull and a girl in a sun hat stand on golden sand beside the sea.",
+      "The seagull looks up at a thick sandwich on a wooden bench.",
+      "The seagull raises one wing toward the girl holding the sandwich.",
+      "The girl holds out a bite of sandwich for the seagull.",
+      "Colorful notes float above the singing seagull as the girl claps.",
+      "The girl and the seagull sit together on the sand beside a pink pail.",
+      "The girl piles up sand with a red shovel while the seagull cheers.",
+      "The seagull sets a large shell on top of the sand hill.",
+      "A foamy blue wave rolls toward the hill as the pair watch wide-eyed.",
+      "The girl kneels beside the drooping seagull and the shell on the flat sand.",
+      "The seagull balances on one foot with a pink pail upside down on its head."
+    ],
+    "zoe-and-the-zipper": [
+      "A little zebra with a pink bow stretches beneath the zoo arch.",
+      "Snow falls as the zebra hugs herself in a puffy purple coat.",
+      "The zebra grips the yellow zipper pull on the front of her coat.",
+      "The zebra looks down at the stuck zipper and the gap in her coat.",
+      "The zebra and a zookeeper in a green cap wave to each other.",
+      "The zookeeper kneels to tug the yellow zipper pull.",
+      "The zebra throws up her arms with her coat zipped to her chin.",
+      "Pink hearts float above the zebra as she hugs the zookeeper.",
+      "The zebra races past a giraffe peeking out beside the zookeeper.",
+      "The zebra runs along the sunny, winding path through the zoo.",
+      "The zookeeper hands the zebra a big green zucchini.",
+      "The zebra closes her eyes and hugs herself as pink hearts float around her."
+    ],
+    "shay-the-shy-shark": [
+      "A blue-gray shark blushes beside a rock with red crabs and a purple seahorse.",
+      "The shark peeks out from behind a sunken wooden ship.",
+      "Three red crabs raise their claws and call to the shark.",
+      "The shark closes her eyes and shakes her head.",
+      "A purple seahorse swims past the shark, trailing bubbles.",
+      "The seahorse waves a fin at the wide-eyed shark.",
+      "The shark holds a fin to her cheek while the seahorse waits.",
+      "The seahorse offers the shark a shiny pink shell.",
+      "The seahorse shakes the shell above three cheering crabs.",
+      "Musical notes float beside the pink shell as the shark shakes it.",
+      "The shark grins on a flat rock while two crabs cheer.",
+      "The smiling shark glows gold above the seahorse and a crab."
+    ],
+    "chip-the-chipmunk": [
+      "A striped chipmunk with puffy cheeks stands among falling orange leaves.",
+      "The chipmunk nibbles a chestnut beside a pile of shiny brown nuts.",
+      "The chipmunk hugs himself as leaves blow past.",
+      "On a red tile roof, the chipmunk peers down a brick chimney.",
+      "A yellow chick pops out of the chimney as the chipmunk waves.",
+      "The chick opens its beak wide and lifts both wings.",
+      "The chick huddles on the chimney while the chipmunk looks up.",
+      "The chipmunk holds out a shiny chestnut to the chick.",
+      "The chipmunk and chick sit on the roof, each nibbling a chestnut.",
+      "The chipmunk points to a big pink armchair beside a glowing fire.",
+      "The chipmunk and chick snuggle under a purple quilt in the chair.",
+      "The chick raises its wings and the chipmunk lifts both paws."
+    ],
+    "jax-and-the-jam-jar": [
+      "A golden jaguar cub with brown spots smiles on a leafy jungle path.",
+      "The cub leaps over a fallen log.",
+      "The cub spots a jar of red jam on a tree stump.",
+      "The cub jumps with both paws up beside the big jar.",
+      "The cub squeezes his eyes shut as he twists the red lid.",
+      "A giraffe joins the cub at a picnic blanket.",
+      "The giraffe twists the lid while the cub holds the jar steady.",
+      "The red lid pops into the air between the cub and the giraffe.",
+      "The cub waves beside the open jar of jam on the picnic blanket.",
+      "The cub and the giraffe sip orange and pink juice through straws.",
+      "The giraffe winks and the cub laughs with his eyes shut.",
+      "A colorful parrot flies overhead as the cub and giraffe cheer at sunset."
+    ],
+    "leo-lucky-leaf": [
+      "A fluffy white lamb hops through a meadow by a blue lake.",
+      "The lamb leaps high beside a green lizard on a log.",
+      "A big green leaf lands on the woolly head of the startled lamb.",
+      "The lamb laughs and holds the leaf high overhead.",
+      "The lamb carries the leaf toward a lizard sleeping on a log.",
+      "The green lizard naps on the log beside the lake.",
+      "The lamb holds the leaf out to the smiling lizard.",
+      "The lizard sticks out a pink tongue toward the leaf.",
+      "The lamb lifts the leaf high while the lizard watches from the log.",
+      "The lamb and lizard watch the leaf float like a boat on the lake.",
+      "A red ladybug with black spots rides the leaf across the water.",
+      "The lamb and lizard wave as the ladybug floats away."
+    ],
+    "theo-thunder-day": [
+      "A brown sloth stands in a meadow with a smiling sun in a thought bubble.",
+      "The sloth sips water through a pink straw.",
+      "The sloth looks up as lightning flashes between two dark clouds.",
+      "The sloth covers his head with both paws in the pouring rain.",
+      "The worried sloth hugs himself in the rain.",
+      "A second sloth wearing a pink flower waves as she walks over.",
+      "The first sloth touches his chin as his friend points to her head.",
+      "A folded purple quilt appears in a thought bubble above the sloth.",
+      "The two sloths snuggle under a thick purple quilt by the window.",
+      "Musical notes float beside the humming sloth as her friend raises a thumb.",
+      "A rainbow shines through the window behind the two sloths.",
+      "Under the rainbow, one sloth gives the other a thumbs-up."
+    ],
+    "this-bear-that-bee": [
+      "A big brown bear waves beside a tiny yellow bee in a sunny meadow.",
+      "The bear lifts both paws as the bee flies in a loop.",
+      "The bear points to a blue pond down the path.",
+      "The bear and bee approach a round pond nestled among green hills.",
+      "The bear and bee spot three yellow ducklings in the pond.",
+      "The bee points toward the three ducklings as the bear watches.",
+      "A white duck leads three yellow ducklings in a line across the pond.",
+      "The bear holds a bag of seeds beside the bee and a tall sunflower.",
+      "The bear tosses seeds toward two ducklings as the bee flies alongside.",
+      "Three ducklings open their beaks wide above the floating seeds.",
+      "The bear and bee sit by the pond facing the setting sun.",
+      "The bear hugs the bee close to his cheek beneath two pink hearts."
+    ]
+  },
+  "books": [
+    {
+      "id": "words-a-picnic-for-two",
+      "title": "A Picnic for Two",
+      "sound": "P",
+      "position": "i",
+      "source": "chicken-picnic",
+      "coverPage": 2,
+      "pages": [
+        {"scene": 1, "key": "picnic", "text": "Hen had a picnic date. But what did Bunny like?"},
+        {"scene": 2, "key": "pack", "text": "“I know! I’ll pack a bit of cheese.”"},
+        {"scene": 3, "key": "pair", "text": "“And a pair of cherries. One each!”"},
+        {"scene": 4, "key": "piece", "text": "“And one little piece of chocolate. Just in case.”"},
+        {"scene": 5, "key": "perfect", "text": "Hen set the bag on a chair. “Perfect!”"},
+        {"scene": 6, "key": "pardon", "text": "The chair gave a wiggle. “I beg your pardon!”"},
+        {"scene": 7, "key": "picnic", "text": "Hen caught the bag. “Did I pack the right picnic?”"},
+        {"scene": 8, "key": "picnic", "text": "“Know what I like?” said Bunny. “A picnic with you.”"}
+      ]
+    },
+    {
+      "id": "words-the-sleepy-zipper",
+      "title": "The Sleepy Zipper",
+      "sound": "P",
+      "position": "m",
+      "source": "zoe-and-the-zipper",
+      "coverPage": 2,
+      "pages": [
+        {"scene": 1, "key": "sleepy", "text": "Zoe woke with a sleepy yawn."},
+        {"scene": 2, "key": "nippy", "text": "Brrr! It was a nippy day for a zebra."},
+        {"scene": 3, "key": "zipper", "text": "Zoe tugged on her zipper. It went halfway."},
+        {"scene": 4, "key": "sleepy", "text": "“Oh dear. My zipper is still sleepy.”"},
+        {"scene": 5, "key": "open", "text": "“Zack! My coat wants to stay open!”"},
+        {"scene": 6, "key": "zipper", "text": "Zack gave the zipper a little wiggle. “Good morning!”"},
+        {"scene": 7, "key": "zipping", "text": "Zing! It went zipping right to her chin."},
+        {"scene": 9, "key": "zipping", "text": "Then Zoe went zipping down the path!"}
+      ]
+    },
+    {
+      "id": "words-can-you-copy-this",
+      "title": "Can You Copy This?",
+      "sound": "P",
+      "position": "m",
+      "source": "shawn-shadow",
+      "coverPage": 3,
+      "pages": [
+        {"scene": 2, "key": "copy", "text": "Shawn dared his shadow to copy him."},
+        {"scene": 3, "key": "copy", "text": "“Anyone can copy a wave,” said Shawn."},
+        {"scene": 4, "key": "hopping", "text": "Shawn went hopping. So did the shadow."},
+        {"scene": 5, "key": "copy", "text": "“Bet you can’t copy my jelly wiggle!” It could."},
+        {"scene": 7, "key": "napping", "text": "At dusk the wall went bare. “Are you napping?”"},
+        {"scene": 9, "key": "happy", "text": "On went the light. “There you are!” Shawn gave a happy yell."},
+        {"scene": 10, "key": "copy", "text": "“Now copy this!” Shawn made a dog."},
+        {"scene": 11, "key": "copy", "text": "The tail wagged. “Hey! How do I copy THAT?”"}
+      ]
+    },
+    {
+      "id": "words-one-drop-at-a-time",
+      "title": "One Drop at a Time",
+      "sound": "P",
+      "position": "f",
+      "source": "dot-digs-a-pool",
+      "coverPage": 2,
+      "pages": [
+        {"scene": 1, "key": "dip", "text": "Dot wanted a dip. All she had was dirt."},
+        {"scene": 2, "key": "scoop", "text": "She dug a hole. Scoop after scoop."},
+        {"scene": 5, "key": "deep", "text": "It was deep enough for a duck. Still dry!"},
+        {"scene": 6, "key": "drop", "text": "One little drop fell in. “More!” called Dot."},
+        {"scene": 7, "key": "drip", "text": "Drip, drip, drip. Then a whole sky of water!"},
+        {"scene": 9, "key": "dip", "text": "First, a tiny dip for one toe."},
+        {"scene": 10, "key": "leap", "text": "“Ready for a big leap, Dan?”"},
+        {"scene": 11, "key": "up", "text": "Down went two friends, and up went the water!"}
+      ]
+    },
+    {
+      "id": "words-a-cow-in-the-sky",
+      "title": "A Cow in the Sky",
+      "sound": "P",
+      "position": "f",
+      "source": "kip-kite",
+      "coverPage": 5,
+      "pages": [
+        {"scene": 3, "key": "hop", "text": "Kip took his kite for a hop on the hill."},
+        {"scene": 5, "key": "up", "text": "“How high can it go?” Up, up, up!"},
+        {"scene": 7, "key": "grip", "text": "“My turn!” said Cody. “I have a good grip.”"},
+        {"scene": 8, "key": "keep", "text": "The wind tugged hard. “Can you keep hold, Cody?”"},
+        {"scene": 9, "key": "up", "text": "Way up in the sky went the kite. And the cow!"},
+        {"scene": 10, "key": "drop", "text": "“Where shall I drop?” called Cody. “In the corn!”"},
+        {"scene": 11, "key": "flop", "text": "With a soft little flop, Cody landed."},
+        {"scene": 12, "key": "trip", "text": "Kip offered a carrot. “For your next trip!”"}
+      ]
+    },
+    {
+      "id": "words-a-song-with-a-hole-in-it",
+      "title": "A Song with a Hole in It",
+      "sound": "B",
+      "position": "m",
+      "source": "toby-tiny-tuba",
+      "coverPage": 3,
+      "pages": [
+        {"scene": 1, "key": "tuba", "text": "Toby knew a song for his little tuba."},
+        {"scene": 3, "key": "tuba", "text": "“Toot, toot…” The tuba needed one more note."},
+        {"scene": 5, "key": "maybe", "text": "“A tick, maybe?” Tia tried her toes."},
+        {"scene": 7, "key": "nobody", "text": "Ten turkeys listened. Still, nobody knew the note."},
+        {"scene": 8, "key": "tuba", "text": "“Tap, tap, tap!” Too many notes for one tiny tuba!"},
+        {"scene": 9, "key": "tuba", "text": "Then a toad landed right on the tuba."},
+        {"scene": 10, "key": "ribbit", "text": "“Toot, toot, ribbit!” There was the missing note!"},
+        {"scene": 11, "key": "everybody", "text": "Now everybody knew the song. Can you sing it?"}
+      ]
+    },
+    {
+      "id": "words-one-leaf-two-lunches",
+      "title": "One Leaf, Two Lunches",
+      "sound": "B",
+      "position": "m",
+      "source": "libby-lemon",
+      "coverPage": 3,
+      "pages": [
+        {"scene": 1, "key": "nibble", "text": "Libby felt a growl in her tummy. Time for a nibble!"},
+        {"scene": 3, "key": "maybe", "text": "“Does a lemon taste like sunshine? Well, maybe!”"},
+        {"scene": 4, "key": "nibble", "text": "One nibble made her whole face wrinkle."},
+        {"scene": 6, "key": "nibble", "text": "She tried a nibble of lettuce. Crunch! Much sweeter."},
+        {"scene": 7, "key": "ladybug", "text": "A tiny ladybug looked at her lunch. Growl!"},
+        {"scene": 8, "key": "cabbage", "text": "“I could eat a whole cabbage!” squeaked a tiny voice."},
+        {"scene": 9, "key": "table", "text": "“Here,” said Libby. “A leaf as wide as a table!”"},
+        {"scene": 12, "key": "ladybug", "text": "All quiet now. Except for one little ladybug snore."}
+      ]
+    },
+    {
+      "id": "words-a-knock-at-the-shell",
+      "title": "A Knock at the Shell",
+      "sound": "B",
+      "position": "f",
+      "source": "shane-shiny-shell",
+      "coverPage": 3,
+      "pages": [
+        {"scene": 2, "key": "knob", "text": "Shane found a little pink house with no door or knob."},
+        {"scene": 3, "key": "rub", "text": "He gave the shell a gentle rub. Knock, knock."},
+        {"scene": 6, "key": "crab", "text": "Out came a little red crab!"},
+        {"scene": 7, "key": "crab", "text": "The crab hid his eyes. “No visitors today.”"},
+        {"scene": 8, "key": "job", "text": "Shane sat down. His job was to wait."},
+        {"scene": 9, "key": "crab", "text": "One eye peeked out. The crab had a question."},
+        {"scene": 10, "key": "club", "text": "“Can I join your snack club?” Shane held out a cracker."},
+        {"scene": 11, "key": "club", "text": "The crab waved. “Snack club meets at my house tomorrow!”"}
+      ]
+    },
+    {
+      "id": "words-lucky-finds-a-lion",
+      "title": "Lucky Finds a Lion",
+      "sound": "B",
+      "position": "f",
+      "source": "leon-lantern",
+      "coverPage": 3,
+      "pages": [
+        {"scene": 2, "key": "cub", "text": "Leon was a lion cub with a missing dog."},
+        {"scene": 3, "key": "job", "text": "Click! His lantern had a job to do."},
+        {"scene": 6, "key": "cub", "text": "“Lucky?” called the cub. No dog in the logs."},
+        {"scene": 7, "key": "grub", "text": "“Lucky?” Not even a grub under that leaf."},
+        {"scene": 8, "key": "sob", "text": "Leon felt a sob coming. Then he heard a woof."},
+        {"scene": 9, "key": "cub", "text": "A wet tongue found the little cub first!"},
+        {"scene": 10, "key": "rub", "text": "Lucky got a hug and a long ear rub."},
+        {"scene": 11, "key": "job", "text": "Now Lucky had a job. Get Leon home!"}
+      ]
+    },
+    {
+      "id": "words-does-the-moon-follow-me",
+      "title": "Does the Moon Follow Me?",
+      "sound": "M",
+      "position": "i",
+      "source": "ladder-for-the-moon",
+      "coverPage": 2,
+      "pages": [
+        {"scene": 1, "key": "moon", "text": "Last night the moon followed Moss all the way to bed."},
+        {"scene": 2, "key": "moon", "text": "“Can the moon see me down here?”"},
+        {"scene": 3, "key": "me", "text": "“How about up here? Can you see me now?”"},
+        {"scene": 4, "key": "moss", "text": "Moss hid behind a leaf. “Bet you can’t!”"},
+        {"scene": 5, "key": "me", "text": "“I see you,” said a tiny voice. “It’s me, Liz!”"},
+        {"scene": 6, "key": "moon", "text": "Over his shoulder, the moon was peeking, too."},
+        {"scene": 7, "key": "move", "text": "“What if I move really fast?” Whee!"},
+        {"scene": 8, "key": "moon", "text": "Back in bed, Moss winked. “You win, Moon. Good night.”"}
+      ]
+    },
+    {
+      "id": "words-the-sock-that-wanted-soup",
+      "title": "The Sock That Wanted Soup",
+      "sound": "M",
+      "position": "m",
+      "source": "sophie-silly-soup",
+      "coverPage": 2,
+      "pages": [
+        {"scene": 1, "key": "steamy", "text": "In Sophie’s make-believe kitchen, a sock wanted a steamy bath."},
+        {"scene": 2, "key": "swimming", "text": "A carrot went swimming in the pot."},
+        {"scene": 3, "key": "swimming", "text": "Then a potato went swimming too."},
+        {"scene": 4, "key": "coming", "text": "“Sock coming through!” In went the sock."},
+        {"scene": 5, "key": "swimming", "text": "“Since when do socks go swimming in soup?” Sophie giggled."},
+        {"scene": 6, "key": "steaming", "text": "Out it went, dripping and steaming."},
+        {"scene": 10, "key": "tummy", "text": "One taste. “Ooh, that tickles all the way to the tummy!”"},
+        {"scene": 12, "key": "yummy", "text": "“What a yummy soup!” All the socks stayed under the table."}
+      ]
+    },
+    {
+      "id": "words-the-sea-wants-a-bite",
+      "title": "The Sea Wants a Bite",
+      "sound": "M",
+      "position": "m",
+      "source": "sid-the-seagull",
+      "coverPage": 3,
+      "pages": [
+        {"scene": 2, "key": "summer", "text": "On a hot summer day, the sea went growl, growl."},
+        {"scene": 3, "key": "tummy", "text": "Sid heard a growl in his tummy too."},
+        {"scene": 5, "key": "yummy", "text": "Sadie shared a yummy bite. The sea still growled."},
+        {"scene": 8, "key": "yummy", "text": "“Let’s bake the sea a yummy cake out of sand!”"},
+        {"scene": 9, "key": "creamy", "text": "A shell on top looked like creamy icing."},
+        {"scene": 10, "key": "coming", "text": "“Here it is, coming for a bite!”"},
+        {"scene": 11, "key": "tummy", "text": "The whole cake was in the sea’s tummy."},
+        {"scene": 12, "key": "coming", "text": "“Look, Sid! It’s coming for seconds!”"}
+      ]
+    },
+    {
+      "id": "words-room-for-three",
+      "title": "Room for Three",
+      "sound": "M",
+      "position": "f",
+      "source": "bo-beach-day",
+      "coverPage": 3,
+      "pages": [
+        {"scene": 2, "key": "room", "text": "Bo had just enough room for lunch."},
+        {"scene": 3, "key": "yum", "text": "“Berries, buns, and a banana. Oh, yum!”"},
+        {"scene": 5, "key": "him", "text": "A tiny buzz caught up with him."},
+        {"scene": 6, "key": "come", "text": "“Could I come along?” asked a bee."},
+        {"scene": 7, "key": "room", "text": "“There’s always room for a bee,” said Bo."},
+        {"scene": 8, "key": "zoom", "text": "Then a ball went zoom across the sand."},
+        {"scene": 9, "key": "him", "text": "A bunny ran after it. Was there room for him?"},
+        {"scene": 11, "key": "room", "text": "Just enough room for three! And one very long banana."}
+      ]
+    },
+    {
+      "id": "words-the-lid-that-said-no",
+      "title": "The Lid That Said No",
+      "sound": "M",
+      "position": "f",
+      "source": "jax-and-the-jam-jar",
+      "coverPage": 5,
+      "pages": [
+        {"scene": 3, "key": "jam", "text": "Jax found a jar of jam in the jungle."},
+        {"scene": 5, "key": "rim", "text": "He held the rim and twisted. The lid said, “No.”"},
+        {"scene": 6, "key": "him", "text": "“Need a hand?” Jill asked him."},
+        {"scene": 7, "key": "team", "text": "They twisted as a team. The lid said, “Nnnnn…”"},
+        {"scene": 8, "key": "them", "text": "“Oh!” The lid popped off and surprised them both."},
+        {"scene": 9, "key": "jam", "text": "“You get the first taste of jam,” said Jax."},
+        {"scene": 10, "key": "yum", "text": "One lick each. “Yum, yum!”"},
+        {"scene": 11, "key": "jam", "text": "“Guess what?” said Jill. “That lid was in a jam!”"}
+      ]
+    },
+    {
+      "id": "words-who-lost-a-smile",
+      "title": "Who Lost a Smile?",
+      "sound": "N",
+      "position": "i",
+      "source": "ladder-for-the-moon",
+      "coverPage": 1,
+      "pages": [
+        {"scene": 1, "key": "near", "text": "Nell saw a smile stuck near the top of a tree."},
+        {"scene": 2, "key": "night", "text": "“Who lost a smile so late at night?”"},
+        {"scene": 3, "key": "need", "text": "“Need a lift?” Dad held the ladder."},
+        {"scene": 4, "key": "nudge", "text": "Nell gave a leaf a nudge. “Is it yours?”"},
+        {"scene": 5, "key": "no", "text": "“No,” said a lizard. “Ask the sky!”"},
+        {"scene": 6, "key": "near", "text": "“Sky, I see your smile! It’s right near that twig.”"},
+        {"scene": 7, "key": "now", "text": "Nell leaped sideways. Now the whole sky was smiling!"},
+        {"scene": 8, "key": "night", "text": "“Night, sky.” Nell gave that smile a wink."}
+      ]
+    },
+    {
+      "id": "words-two-tummy-growls",
+      "title": "Two Tummy Growls",
+      "sound": "N",
+      "position": "m",
+      "source": "libby-lemon",
+      "coverPage": 1,
+      "pages": [
+        {"scene": 1, "key": "funny", "text": "Libby heard a funny growl. Her tummy!"},
+        {"scene": 3, "key": "shiny", "text": "Would this shiny yellow fruit taste sweet?"},
+        {"scene": 4, "key": "funny", "text": "Ooh! It made her lips go funny."},
+        {"scene": 6, "key": "many", "text": "Libby ate so many ruffly leaves!"},
+        {"scene": 7, "key": "tiny", "text": "Grrr! A tiny growl came from a leaf."},
+        {"scene": 8, "key": "any", "text": "“Any for me?” asked a little red bug."},
+        {"scene": 9, "key": "tiny", "text": "Libby gave her a tiny leaf to eat."},
+        {"scene": 12, "key": "tiny", "text": "Two full tummies. Two tiny burps."}
+      ]
+    },
+    {
+      "id": "words-the-smile-collector",
+      "title": "The Smile Collector",
+      "sound": "N",
+      "position": "m",
+      "source": "thor-thank-you",
+      "coverPage": 2,
+      "pages": [
+        {"scene": 1, "key": "sunny", "text": "Bear woke up with a sunny smile."},
+        {"scene": 2, "key": "many", "text": "How many more could he collect?"},
+        {"scene": 5, "key": "sunny", "text": "A flower for Fox. A sunny smile for Bear!"},
+        {"scene": 6, "key": "tiny", "text": "Bear filled a tiny cup. Just a drop."},
+        {"scene": 7, "key": "honey", "text": "“My favorite honey!” Bee gave a big smile."},
+        {"scene": 9, "key": "another", "text": "Could Bear collect another smile?"},
+        {"scene": 10, "key": "funny", "text": "Owl gave a funny little wave. A smile, too!"},
+        {"scene": 12, "key": "many", "text": "How many smiles? Four! Bear had his, too."}
+      ]
+    },
+    {
+      "id": "words-a-crown-that-floats",
+      "title": "A Crown That Floats",
+      "sound": "N",
+      "position": "f",
+      "source": "leo-lucky-leaf",
+      "coverPage": 4,
+      "pages": [
+        {"scene": 3, "key": "down", "text": "A big leaf came down right on Leo."},
+        {"scene": 4, "key": "crown", "text": "“A crown! Just my size!”"},
+        {"scene": 5, "key": "green", "text": "Leo took his green prize to Lucy."},
+        {"scene": 8, "key": "can", "text": "Lucy licked her lips. “Can I have a bite?”"},
+        {"scene": 9, "key": "crown", "text": "“Wait! Do you think a crown will float?”"},
+        {"scene": 10, "key": "on", "text": "Leo laid it on the lake. It did!"},
+        {"scene": 11, "key": "in", "text": "A bug hopped in. “My very own ship!”"},
+        {"scene": 12, "key": "soon", "text": "“Come back soon, Captain!”"}
+      ]
+    },
+    {
+      "id": "words-is-that-a-tail",
+      "title": "Is That a Tail?",
+      "sound": "N",
+      "position": "f",
+      "source": "leon-lantern",
+      "coverPage": 2,
+      "pages": [
+        {"scene": 2, "key": "ten", "text": "“Ten!” called the lion. “Here I come!”"},
+        {"scene": 3, "key": "on", "text": "Click! His little lamp came on."},
+        {"scene": 6, "key": "brown", "text": "Was that a tail? Just a brown log."},
+        {"scene": 7, "key": "green", "text": "Was that an ear? Just a green leaf."},
+        {"scene": 8, "key": "then", "text": "Then came a very small woof."},
+        {"scene": 9, "key": "on", "text": "Slurp! A big wet kiss right on his cheek!"},
+        {"scene": 10, "key": "again", "text": "“You hid so well! Shall we play again?”"},
+        {"scene": 12, "key": "yawn", "text": "A little yawn. A big yawn. Game over."}
+      ]
+    },
+    {
+      "id": "words-a-case-of-chilly-toes",
+      "title": "A Case of Chilly Toes",
+      "sound": "T",
+      "position": "i",
+      "source": "chip-the-chipmunk",
+      "coverPage": 4,
+      "pages": [
+        {"scene": 3, "key": "toes", "text": "Brrr! Chip had chilly toes."},
+        {"scene": 4, "key": "tap", "text": "Tap, tap, tap! Who was up on the roof?"},
+        {"scene": 5, "key": "tiny", "text": "Up came a tiny yellow head."},
+        {"scene": 7, "key": "too", "text": "“My toes are chilly, too!”"},
+        {"scene": 8, "key": "tummy", "text": "“Here, Chick. A snack for your tummy.”"},
+        {"scene": 9, "key": "toes", "text": "“My tummy is warm now. My toes? Brrr!”"},
+        {"scene": 10, "key": "two", "text": "“My cozy chair!” said Chip. “Room for two?”"},
+        {"scene": 11, "key": "toes", "text": "Room for two. Even for all those toes."}
+      ]
+    },
+    {
+      "id": "words-can-a-guitar-quack",
+      "title": "Can a Guitar Quack?",
+      "sound": "T",
+      "position": "m",
+      "source": "goldie-guitar",
+      "coverPage": 4,
+      "pages": [
+        {"scene": 2, "key": "guitar", "text": "Goldie found a guitar in a purple box."},
+        {"scene": 4, "key": "pretend", "text": "“I’ll pretend I’m a bee.” Bzz, bzz, bzz!"},
+        {"scene": 6, "key": "guitar", "text": "Gus was curious. “Can your guitar quack?”"},
+        {"scene": 7, "key": "pretend", "text": "“Here, Gus. You pretend you’re a duck.”"},
+        {"scene": 8, "key": "guitar", "text": "The guitar gave a very loud squeak."},
+        {"scene": 9, "key": "retune", "text": "“We can retune my guitar. Here, like this.”"},
+        {"scene": 10, "key": "guitar", "text": "Gus gave the guitar a pluck. Quack, quack!"},
+        {"scene": 12, "key": "pretend", "text": "A real goose sang along with a pretend duck."}
+      ]
+    },
+    {
+      "id": "words-the-puffy-purple-hotel",
+      "title": "The Puffy Purple Hotel",
+      "sound": "T",
+      "position": "m",
+      "source": "theo-thunder-day",
+      "coverPage": 6,
+      "pages": [
+        {"scene": 3, "key": "return", "text": "Boom! “Will my sunshine ever return?”"},
+        {"scene": 6, "key": "pretend", "text": "“Come play pretend,” called Thea."},
+        {"scene": 7, "key": "hotel", "text": "“We could open a hotel. Where will we sleep?”"},
+        {"scene": 8, "key": "hotel", "text": "Theo knew. “Our hotel needs a puffy purple roof!”"},
+        {"scene": 9, "key": "pretend", "text": "“We can pretend we’re bears in a cozy cave.”"},
+        {"scene": 10, "key": "hotel", "text": "Thea hummed a lullaby for the sleepy hotel."},
+        {"scene": 11, "key": "return", "text": "“Look! I knew my sunshine would return!”"},
+        {"scene": 12, "key": "hotel", "text": "“Thea, can we play hotel again on sunny days?”"}
+      ]
+    },
+    {
+      "id": "words-a-drink-for-the-floor",
+      "title": "A Drink for the Floor",
+      "sound": "T",
+      "position": "f",
+      "source": "thelma-thirsty-plant",
+      "coverPage": 5,
+      "pages": [
+        {"scene": 2, "key": "pot", "text": "The leaves hung low over the pot."},
+        {"scene": 5, "key": "what", "text": "“I know what you need. A big drink!”"},
+        {"scene": 6, "key": "got", "text": "Splash! The floor got a drink."},
+        {"scene": 7, "key": "wet", "text": "“You’re wet enough, floor. This one’s for my flower.”"},
+        {"scene": 8, "key": "pot", "text": "Glug, glug, glug. A whole cup for the pot."},
+        {"scene": 9, "key": "sat", "text": "She sat by the leaves. “How do you feel?”"},
+        {"scene": 10, "key": "out", "text": "Out came a plump green bud."},
+        {"scene": 12, "key": "got", "text": "The floor got a drink. She got a pink surprise!"}
+      ]
+    },
+    {
+      "id": "words-who-said-quack",
+      "title": "Who Said Quack?",
+      "sound": "T",
+      "position": "f",
+      "source": "this-bear-that-bee",
+      "coverPage": 4,
+      "pages": [
+        {"scene": 3, "key": "what", "text": "“Quack!” Bear froze. “What was that?”"},
+        {"scene": 4, "key": "quiet", "text": "Bee heard only a quiet pond."},
+        {"scene": 5, "key": "out", "text": "Out came three yellow ducks."},
+        {"scene": 7, "key": "neat", "text": "They swam in a neat row. All quiet."},
+        {"scene": 8, "key": "bite", "text": "Bear had a bag of seeds. “Who would like a bite?”"},
+        {"scene": 9, "key": "out", "text": "Out flew a few seeds."},
+        {"scene": 10, "key": "racket", "text": "“QUACK! QUACK! QUACK!” What a racket!"},
+        {"scene": 12, "key": "night", "text": "“Good night,” said Bear. “Quack!” said Bee."}
+      ]
+    },
+    {
+      "id": "words-what-can-two-dots-do",
+      "title": "What Can Two Dots Do?",
+      "sound": "D",
+      "position": "i",
+      "source": "thumb-paint-gift",
+      "coverPage": 2,
+      "pages": [
+        {"scene": 1, "key": "day", "text": "Mom loves surprises. This is her lucky day!"},
+        {"scene": 2, "key": "down", "text": "Down goes my thumb. Hello, blue!"},
+        {"scene": 3, "key": "dot", "text": "Up comes my thumb. Hello, blue dot!"},
+        {"scene": 4, "key": "does", "text": "Does my dot look lonely?"},
+        {"scene": 5, "key": "dip", "text": "One quick dip in pink…"},
+        {"scene": 6, "key": "dots", "text": "Two dots! A pair of eyes, maybe?"},
+        {"scene": 7, "key": "dots", "text": "Nope! Those dots are wings!"},
+        {"scene": 8, "key": "delivery", "text": "“Special delivery for Mom!”"}
+      ]
+    },
+    {
+      "id": "words-a-pet-for-my-shell",
+      "title": "A Pet for My Shell",
+      "sound": "D",
+      "position": "m",
+      "source": "shane-shiny-shell",
+      "coverPage": 2,
+      "pages": [
+        {"scene": 1, "key": "today", "text": "What treasure will I see today?"},
+        {"scene": 2, "key": "adore", "text": "A shell! I adore pink."},
+        {"scene": 4, "key": "idea", "text": "“Mom, I have an idea.”"},
+        {"scene": 5, "key": "adopt", "text": "“Can we adopt a pet to live in my shell?”"},
+        {"scene": 6, "key": "idea", "text": "Pop! Someone else has the same idea."},
+        {"scene": 7, "key": "today", "text": "“Oh, hello! Are you feeling shy today?”"},
+        {"scene": 10, "key": "adore", "text": "“I adore crackers. Care for half?”"},
+        {"scene": 11, "key": "adopt", "text": "He waves! Maybe he’ll adopt me."}
+      ]
+    },
+    {
+      "id": "words-my-copycat",
+      "title": "My Copycat",
+      "sound": "D",
+      "position": "m",
+      "source": "shawn-shadow",
+      "coverPage": 2,
+      "pages": [
+        {"scene": 2, "key": "today", "text": "A new pal comes to play today."},
+        {"scene": 3, "key": "idea", "text": "I wave. My pal has the same idea."},
+        {"scene": 5, "key": "adore", "text": "We both adore a silly wiggle!"},
+        {"scene": 7, "key": "redo", "text": "My pal is gone! Can we have a redo?"},
+        {"scene": 8, "key": "idea", "text": "Click! Mom has a bright idea."},
+        {"scene": 10, "key": "idea", "text": "My turn for a bright idea. Woof!"},
+        {"scene": 11, "key": "adore", "text": "Oh, I adore that waggy tail!"},
+        {"scene": 12, "key": "today", "text": "Two new pals today. One sleepy me."}
+      ]
+    },
+    {
+      "id": "words-the-wagon-with-a-roof",
+      "title": "The Wagon With a Roof",
+      "sound": "D",
+      "position": "f",
+      "source": "rosie-red-wagon",
+      "coverPage": 5,
+      "pages": [
+        {"scene": 1, "key": "red", "text": "Rosie ran a little red bus."},
+        {"scene": 5, "key": "ride", "text": "“May I have a ride?” asked a rabbit."},
+        {"scene": 6, "key": "said", "text": "“Hop right in,” said Rosie."},
+        {"scene": 7, "key": "road", "text": "A raccoon gave a wave by the road."},
+        {"scene": 8, "key": "ride", "text": "Room for two on the bumpy ride!"},
+        {"scene": 9, "key": "cloud", "text": "A big gray cloud came along. Splish, splash!"},
+        {"scene": 10, "key": "good", "text": "“Good thing my bus has a roof!”"},
+        {"scene": 12, "key": "red", "text": "Three cheers for the little red bus!"}
+      ]
+    },
+    {
+      "id": "words-where-can-a-ball-hide",
+      "title": "Where Can a Ball Hide?",
+      "sound": "D",
+      "position": "f",
+      "source": "bear-lost-ball",
+      "coverPage": 2,
+      "pages": [
+        {"scene": 1, "key": "red", "text": "Bear took his red ball to the park."},
+        {"scene": 2, "key": "hide", "text": "Boing! Off it went to hide."},
+        {"scene": 3, "key": "hide", "text": "Can a ball hide by a bus?"},
+        {"scene": 4, "key": "red", "text": "Or roll away in a red boat?"},
+        {"scene": 5, "key": "red", "text": "Bee gave a buzz. “I spy something red!”"},
+        {"scene": 6, "key": "ahead", "text": "“Go ahead, ball. Bounce away!”"},
+        {"scene": 7, "key": "good", "text": "With Bee on his team, Bear was good at this."},
+        {"scene": 8, "key": "bed", "text": "One last place to hide. In bed with Bear."}
+      ]
+    },
+    {
+      "id": "words-the-mud-pulled-too",
+      "title": "The Mud Pulled Too",
+      "sound": "K",
+      "position": "m",
+      "source": "rabbit-rocket-rescue",
+      "coverPage": 2,
+      "pages": [
+        {"scene": 1, "key": "rocket", "text": "Rabbit had a rocket that loved to land."},
+        {"scene": 2, "key": "sticky", "text": "Today it landed in sticky mud."},
+        {"scene": 3, "key": "mucky", "text": "Rabbit pulled. The mucky mud pulled too!"},
+        {"scene": 4, "key": "looking", "text": "Beep! A little blue robot was looking on."},
+        {"scene": 5, "key": "making", "text": "“Try this,” said the robot, making a step out of a stone."},
+        {"scene": 6, "key": "mucky", "text": "Up hopped Rabbit. No more mucky toes!"},
+        {"scene": 7, "key": "rocket", "text": "They pulled together. Was that a little wiggle from the rocket?"},
+        {"scene": 8, "key": "rocket", "text": "Pop! One free rocket and two proud pilots."}
+      ]
+    },
+    {
+      "id": "words-a-hat-sets-sail",
+      "title": "A Hat Sets Sail",
+      "sound": "K",
+      "position": "m",
+      "source": "leo-lucky-leaf",
+      "coverPage": 3,
+      "pages": [
+        {"scene": 3, "key": "looking", "text": "Leo was looking for a hat. Plop!"},
+        {"scene": 4, "key": "lucky", "text": "“How lucky! A green one, just my size!”"},
+        {"scene": 7, "key": "waking", "text": "“A hat?” said Lucy, just waking up."},
+        {"scene": 8, "key": "licking", "text": "Now Lucy was licking her lips. “Or is it salad?”"},
+        {"scene": 9, "key": "making", "text": "“It was a hat,” said Leo. “Now I’m making a boat!”"},
+        {"scene": 10, "key": "rocking", "text": "Soon the hat was rocking on the water."},
+        {"scene": 11, "key": "looking", "text": "“Oh, good!” said a ladybug. “I was looking for a ride.”"},
+        {"scene": 12, "key": "lucky", "text": "“Bye, lucky hat! Send us a letter!”"}
+      ]
+    },
+    {
+      "id": "words-a-beach-on-my-head",
+      "title": "A Beach on My Head",
+      "sound": "K",
+      "position": "f",
+      "source": "seal-sandy-sock",
+      "coverPage": 2,
+      "pages": [
+        {"scene": 1, "key": "sock", "text": "One bare flipper. One yellow sock."},
+        {"scene": 2, "key": "sock", "text": "Oh! My sock is full of sand."},
+        {"scene": 3, "key": "shake", "text": "I’ll give it one little shake."},
+        {"scene": 4, "key": "look", "text": "Now I look like a beach!"},
+        {"scene": 5, "key": "soak", "text": "Into the tub for a nice long soak."},
+        {"scene": 6, "key": "rock", "text": "Drip, drop. It weighs as much as a rock!"},
+        {"scene": 7, "key": "sock", "text": "Up on the line, little sock."},
+        {"scene": 8, "key": "sock", "text": "The sock fits! Now who will wash my head?"}
+      ]
+    },
+    {
+      "id": "words-where-are-you-teddy",
+      "title": "Where Are You, Teddy?",
+      "sound": "K",
+      "position": "f",
+      "source": "lion-locked-box",
+      "coverPage": 2,
+      "pages": [
+        {"scene": 1, "key": "lock", "text": "“Teddy? Are you hiding behind that lock?”"},
+        {"scene": 2, "key": "look", "text": "A tiny voice said, “Take a look!”"},
+        {"scene": 3, "key": "peek", "text": "I’ll peek in my bag. What might fit?"},
+        {"scene": 4, "key": "snack", "text": "A lemon? Oh, there’s my snack!"},
+        {"scene": 5, "key": "luck", "text": "Under the leaf? No luck."},
+        {"scene": 6, "key": "look", "text": "“Too dim! Let’s have a look with the lamp on.”"},
+        {"scene": 7, "key": "lock", "text": "There! A bit of gold to fit the lock!"},
+        {"scene": 8, "key": "seek", "text": "“Boo!” “Oh, Teddy! You’re good at hide and seek!”"}
+      ]
+    },
+    {
+      "id": "words-a-roof-for-two",
+      "title": "A Roof for Two",
+      "sound": "G",
+      "position": "m",
+      "source": "rosie-red-wagon",
+      "coverPage": 1,
+      "pages": [
+        {"scene": 1, "key": "wagon", "text": "“All aboard my red wagon! Next stop, the hilltop!”"},
+        {"scene": 5, "key": "eager", "text": "A bunny raises one eager paw."},
+        {"scene": 6, "key": "wagon", "text": "Hop! One rider in the wagon."},
+        {"scene": 8, "key": "together", "text": "Now two! Up the hill we roll together."},
+        {"scene": 9, "key": "soggy", "text": "Plip. Plop. Two soggy riders!"},
+        {"scene": 10, "key": "wagon", "text": "One wide leaf makes a roof for the wagon."},
+        {"scene": 11, "key": "again", "text": "Out peeps the sun again. We made it!"},
+        {"scene": 12, "key": "again", "text": "“Next stop, the bottom! Who wants to ride again?”"}
+      ]
+    },
+    {
+      "id": "words-warm-all-over",
+      "title": "Warm All Over",
+      "sound": "G",
+      "position": "m",
+      "source": "zoe-and-the-zipper",
+      "coverPage": 1,
+      "pages": [
+        {"scene": 1, "key": "eager", "text": "Zoe woke up eager to race the wind."},
+        {"scene": 2, "key": "hugging", "text": "Brrr! In the snow, she was hugging herself for warmth."},
+        {"scene": 3, "key": "began", "text": "Zoe began to zip her coat."},
+        {"scene": 4, "key": "tugging", "text": "Halfway up, it stuck. No use tugging!"},
+        {"scene": 5, "key": "together", "text": "“Zack, will you help?” “Let’s try it together!”"},
+        {"scene": 6, "key": "again", "text": "Zack eased the zipper down, then pulled up again."},
+        {"scene": 7, "key": "again", "text": "Zip! Zoe was warm again, right up to her chin."},
+        {"scene": 8, "key": "hugging", "text": "This time, Zoe was hugging Zack!"}
+      ]
+    },
+    {
+      "id": "words-just-add-rain",
+      "title": "Just Add Rain",
+      "sound": "G",
+      "position": "f",
+      "source": "dot-digs-a-pool",
+      "coverPage": 1,
+      "pages": [
+        {"scene": 1, "key": "big", "text": "Dot wanted a pool. A big one!"},
+        {"scene": 2, "key": "dig", "text": "She found a shovel and started to dig."},
+        {"scene": 3, "key": "dog", "text": "Here came Dan, the fastest dog in the meadow."},
+        {"scene": 4, "key": "dig", "text": "“I dig with my shovel!” “I dig with my toes!”"},
+        {"scene": 5, "key": "big", "text": "They had a big hole. Where was the water?"},
+        {"scene": 6, "key": "dog", "text": "Plip! Plop! Rain fell on a duck and a dog."},
+        {"scene": 9, "key": "leg", "text": "Soon Dot dipped in a toe. Then a whole leg."},
+        {"scene": 11, "key": "dog", "text": "Then in went a whole duck and a whole dog!"}
+      ]
+    },
+    {
+      "id": "words-one-berry-please",
+      "title": "One Berry, Please",
+      "sound": "G",
+      "position": "f",
+      "source": "ladybug-ferry",
+      "coverPage": 2,
+      "pages": [
+        {"scene": 1, "key": "bug", "text": "One little bug wanted one sweet red berry."},
+        {"scene": 2, "key": "big", "text": "One hop for Kit. A big trip for a bug."},
+        {"scene": 3, "key": "bug", "text": "“Try a leaf!” said Kit. “My toes are wet!” said the bug."},
+        {"scene": 4, "key": "log", "text": "A yellow lid floated as well as a log."},
+        {"scene": 5, "key": "log", "text": "“All aboard!” The little traveler stepped off the log."},
+        {"scene": 6, "key": "tug", "text": "One little tug and the boat was on its way."},
+        {"scene": 7, "key": "frog", "text": "Who rocked the boat? A leaping frog!"},
+        {"scene": 8, "key": "log", "text": "At last, a berry! Who’s next in line on the log?"}
+      ]
+    },
+    {
+      "id": "words-one-moose-sized-muffin",
+      "title": "One Moose-Sized Muffin",
+      "sound": "F",
+      "position": "m",
+      "source": "mia-makes-muffins",
+      "coverPage": 3,
+      "pages": [
+        {"scene": 1, "key": "muffin", "text": "Mia wanted to bake a muffin as big as Molly Moose."},
+        {"scene": 3, "key": "puffy", "text": "Round went the spoon. Up came a puffy cloud!"},
+        {"scene": 5, "key": "before", "text": "“Quick, Max! Stir in the melon before it rains!”"},
+        {"scene": 6, "key": "muffin", "text": "“How can I bake one big muffin in all these tiny cups?”"},
+        {"scene": 8, "key": "puffy", "text": "Ding! Out came a dozen puffy little ones."},
+        {"scene": 10, "key": "muffin", "text": "“A muffin this small?” Max held one up. “What will Molly think?”"},
+        {"scene": 11, "key": "muffin", "text": "“I ate a giant muffin once,” said Molly. “It took a week!”"},
+        {"scene": 12, "key": "muffins", "text": "“I like little muffins better. Everybody gets one!”"}
+      ]
+    },
+    {
+      "id": "words-who-ate-the-moon",
+      "title": "Who Ate the Moon?",
+      "sound": "F",
+      "position": "m",
+      "source": "show-behind-the-sofa",
+      "coverPage": 2,
+      "pages": [
+        {"scene": 1, "key": "sofa", "text": "Come peek behind my sofa. The show is about to start!"},
+        {"scene": 2, "key": "awful", "text": "That little lamp makes an awful lot of light!"},
+        {"scene": 3, "key": "sofa", "text": "One pot lid, and up comes the moon behind my sofa."},
+        {"scene": 4, "key": "puffy", "text": "One striped sock, and up pops a puffy dragon!"},
+        {"scene": 5, "key": "before", "text": "“Stop him, Seal! Quick, before he eats the moon!”"},
+        {"scene": 6, "key": "goofy", "text": "Gulp! The moon went dark. Oh, my goofy dog sat on the cord!"},
+        {"scene": 7, "key": "sofa", "text": "Dad sang, “Come back, Moon!” Up it came behind the sofa."},
+        {"scene": 8, "key": "goofy", "text": "Dad gave the dragon a goofy paper hat. “Eat that instead!”"}
+      ]
+    },
+    {
+      "id": "words-the-wagon-that-grew-a-roof",
+      "title": "The Wagon That Grew a Roof",
+      "sound": "F",
+      "position": "f",
+      "source": "rosie-red-wagon",
+      "coverPage": 3,
+      "pages": [
+        {"scene": 1, "key": "off", "text": "Rosie gave her empty wagon a pat. “And off we go!”"},
+        {"scene": 3, "key": "puff", "text": "Up the hill. Puff, puff. “I could use some company.”"},
+        {"scene": 6, "key": "laugh", "text": "Rabbit hopped in with a little laugh."},
+        {"scene": 8, "key": "enough", "text": "Raccoon squeezed in. Just enough room!"},
+        {"scene": 9, "key": "roof", "text": "Pitter, patter, splat! “Our wagon needs a roof!”"},
+        {"scene": 10, "key": "leaf", "text": "Rosie held up one great big leaf. “How about this?”"},
+        {"scene": 11, "key": "roof", "text": "Out came the sun. A drop rolled off the roof, right onto Rosie!"},
+        {"scene": 12, "key": "laugh", "text": "That made all three laugh. “Next time, a bigger leaf!”"}
+      ]
+    },
+    {
+      "id": "words-a-woof-in-the-dark",
+      "title": "A Woof in the Dark",
+      "sound": "F",
+      "position": "f",
+      "source": "leon-lantern",
+      "coverPage": 1,
+      "pages": [
+        {"scene": 1, "key": "off", "text": "“Run off and hide, Lucky. I’ll count to ten!”"},
+        {"scene": 3, "key": "sniff", "text": "Leon lit his lamp. “I can sniff you out!”"},
+        {"scene": 6, "key": "sniff", "text": "A sniff by the logs. Just wood."},
+        {"scene": 7, "key": "leaf", "text": "A tickle under a leaf. Just grass."},
+        {"scene": 8, "key": "woof", "text": "Then the dark let out a little woof."},
+        {"scene": 9, "key": "off", "text": "Slurp! “Lucky, you nearly licked my nose off!”"},
+        {"scene": 10, "key": "laugh", "text": "Leon gave a big laugh. “My turn to hide!”"},
+        {"scene": 12, "key": "woof", "text": "Lucky cuddled close. One sleepy woof meant “Got you.”"}
+      ]
+    },
+    {
+      "id": "words-the-very-first-voyage",
+      "title": "The Very First Voyage",
+      "sound": "V",
+      "position": "i",
+      "source": "ladybug-ferry",
+      "coverPage": 1,
+      "pages": [
+        {"scene": 1, "key": "violet", "text": "Violet could see the berries. If only she could swim!"},
+        {"scene": 2, "key": "very", "text": "Kit could hop across. But Kit had very long legs."},
+        {"scene": 3, "key": "voyage", "text": "“My first voyage!” said Violet. “Oh. My boat leaks.”"},
+        {"scene": 4, "key": "vessel", "text": "“Try this,” said Kit. “It’s a fine little vessel.”"},
+        {"scene": 5, "key": "view", "text": "Violet climbed in. “What a view!”"},
+        {"scene": 6, "key": "voyage", "text": "One tug on the string and the voyage began."},
+        {"scene": 7, "key": "very", "text": "Boing! A very big splash rocked the little boat."},
+        {"scene": 8, "key": "visitor", "text": "“A visitor!” called Violet. “Send the boat back for him!”"}
+      ]
+    },
+    {
+      "id": "words-the-rainbow-taxi",
+      "title": "The Rainbow Taxi",
+      "sound": "V",
+      "position": "m",
+      "source": "rory-rainbow",
+      "coverPage": 4,
+      "pages": [
+        {"scene": 2, "key": "over", "text": "A rainbow stretched over the hills. Rory wanted a ride to the end."},
+        {"scene": 4, "key": "river", "text": "But the road stopped at a big, wet river."},
+        {"scene": 6, "key": "river", "text": "Rory made a raft. “All aboard the river taxi!”"},
+        {"scene": 7, "key": "over", "text": "“Room for me?” called Remy. Rory scooted over."},
+        {"scene": 8, "key": "waving", "text": "A robot was waving both arms. “Taxi! I’m stuck!”"},
+        {"scene": 9, "key": "heavy", "text": "They tugged on a ribbon. How heavy could one robot be? Pop!"},
+        {"scene": 10, "key": "driver", "text": "“My turn to be the driver!” The robot had a rocket."},
+        {"scene": 11, "key": "over", "text": "Up, over the hills, and down among the roses. “Last stop, Rainbow!”"}
+      ]
+    },
+    {
+      "id": "words-the-blanket-that-went-boom",
+      "title": "The Blanket That Went Boom",
+      "sound": "V",
+      "position": "m",
+      "source": "theo-thunder-day",
+      "coverPage": 4,
+      "pages": [
+        {"scene": 3, "key": "over", "text": "A big boom rolled over the house."},
+        {"scene": 4, "key": "cover", "text": "Theo ducked for cover. The sky did it again!"},
+        {"scene": 5, "key": "shiver", "text": "A little shiver ran all the way down to his toes."},
+        {"scene": 6, "key": "over", "text": "Thea came over. “Do you think the sky needs a drum buddy?”"},
+        {"scene": 8, "key": "clever", "text": "Theo had a clever idea. “I know a drum we can hide under!”"},
+        {"scene": 9, "key": "cover", "text": "They pulled a thick cover up to their chins. Boom!"},
+        {"scene": 10, "key": "even", "text": "Thea hummed. Theo tapped along. Why, even his thumb could drum!"},
+        {"scene": 11, "key": "over", "text": "When the storm was over, the blanket played one last little boom."}
+      ]
+    },
+    {
+      "id": "words-just-one-drop",
+      "title": "Just One Drop",
+      "sound": "V",
+      "position": "f",
+      "source": "dot-digs-a-pool",
+      "coverPage": 5,
+      "pages": [
+        {"scene": 1, "key": "dive", "text": "Dot wanted a pool big enough for one little dive."},
+        {"scene": 2, "key": "move", "text": "“I’ll just move a little dirt.” Dig, dig, dig."},
+        {"scene": 3, "key": "give", "text": "“Can I give you a paw?” asked Dan."},
+        {"scene": 5, "key": "dive", "text": "Soon the hole was big enough for a dive. But where was the water?"},
+        {"scene": 6, "key": "love", "text": "“I’d love just one drop,” said Dot. Plip!"},
+        {"scene": 7, "key": "gave", "text": "The sky gave her another. Then a whole pool!"},
+        {"scene": 9, "key": "five", "text": "Dot dipped a toe. “I’ll jump when I count to five. One...”"},
+        {"scene": 11, "key": "wave", "text": "Splash! They made one big wave. What happened to two?"}
+      ]
+    },
+    {
+      "id": "words-a-wave-for-mama",
+      "title": "A Wave for Mama",
+      "sound": "V",
+      "position": "f",
+      "source": "sam-sailboat",
+      "coverPage": 4,
+      "pages": [
+        {"scene": 2, "key": "wave", "text": "Sam sailed out to sea. He knew each wave by name."},
+        {"scene": 4, "key": "wave", "text": "“Hello, little wave!” A tiny orange face looked up."},
+        {"scene": 5, "key": "live", "text": "“I’m a fish! I can’t find the reef where I live.”"},
+        {"scene": 6, "key": "give", "text": "“Hop in my bucket. I’ll give you a ride.”"},
+        {"scene": 8, "key": "cove", "text": "“Try the little cove!” called Gull. “Just past the big blue swell!”"},
+        {"scene": 10, "key": "dive", "text": "Pink coral! “That’s my roof! Time to dive!”"},
+        {"scene": 11, "key": "wave", "text": "Mama came swimming up. She gave Sam a wave."},
+        {"scene": 12, "key": "love", "text": "Sam sang all the way home. “That’s the wave I love best!”"}
+      ]
+    },
+    {
+      "id": "words-anything-missing",
+      "title": "Anything Missing?",
+      "sound": "S",
+      "position": "m",
+      "source": "runaway-ribbon",
+      "coverPage": 2,
+      "pages": [
+        {"scene": 1, "key": "missing", "text": "Jo tied a ribbon by the gate. “Now nothing is missing.”"},
+        {"scene": 2, "key": "racing", "text": "Whoosh! The ribbon went racing with the wind."},
+        {"scene": 3, "key": "chasing", "text": "Jo waved at the roof. “I’m done chasing you!”"},
+        {"scene": 4, "key": "racing", "text": "Rain came racing down the roof. The ribbon hitched a ride."},
+        {"scene": 5, "key": "racing", "text": "Plop! It landed on a raft. Off went Jo, racing along the bank."},
+        {"scene": 6, "key": "lasso", "text": "A rock held the raft. Jo needed a lasso."},
+        {"scene": 7, "key": "lasso", "text": "Jo threw a loop. The lasso caught the peg!"},
+        {"scene": 8, "key": "missing", "text": "Dad waved. “Anything missing?” “Only you, Dad!”"}
+      ]
+    },
+    {
+      "id": "words-two-dabs-of-paint",
+      "title": "Two Dabs of Paint",
+      "sound": "S",
+      "position": "m",
+      "source": "thumb-paint-gift",
+      "coverPage": 1,
+      "pages": [
+        {"scene": 1, "key": "messy", "text": "I want to make Mom a gift. It might get messy."},
+        {"scene": 2, "key": "messy", "text": "One dip. One messy blue thumb."},
+        {"scene": 3, "key": "pressing", "text": "I’m pressing it down. One blue dot!"},
+        {"scene": 4, "key": "missing", "text": "I tip my head. What am I missing?"},
+        {"scene": 5, "key": "messy", "text": "Time to get messy with pink!"},
+        {"scene": 6, "key": "beside", "text": "A pink dot goes right beside the blue one."},
+        {"scene": 7, "key": "guessing", "text": "Are you guessing yet? A body, two feelers and…"},
+        {"scene": 8, "key": "messy", "text": "“A butterfly!” Mom hugs me, messy thumb and all."}
+      ]
+    },
+    {
+      "id": "words-a-race-to-the-moon",
+      "title": "A Race to the Moon",
+      "sound": "S",
+      "position": "f",
+      "source": "rabbit-rocket-rescue",
+      "coverPage": 1,
+      "pages": [
+        {"scene": 1, "key": "race", "text": "My rocket could win a race to the moon."},
+        {"scene": 2, "key": "mess", "text": "Plop! It landed in a muddy mess."},
+        {"scene": 3, "key": "face", "text": "I tugged. I even made my tugging face."},
+        {"scene": 4, "key": "voice", "text": "“Need a hand?” I knew that friendly voice!"},
+        {"scene": 5, "key": "place", "text": "My buddy found a place to put a big rock."},
+        {"scene": 6, "key": "nice", "text": "I hopped up. Now my feet were nice and dry."},
+        {"scene": 7, "key": "this", "text": "“One big pull,” I told my buddy. “Like this!”"},
+        {"scene": 8, "key": "race", "text": "My rocket won the race to my arms!"}
+      ]
+    },
+    {
+      "id": "words-a-tiny-voice",
+      "title": "A Tiny Voice",
+      "sound": "S",
+      "position": "f",
+      "source": "shane-shiny-shell",
+      "coverPage": 6,
+      "pages": [
+        {"scene": 2, "key": "this", "text": "What a pink, shiny shell! Who made this?"},
+        {"scene": 3, "key": "voice", "text": "I held it to my ear. Was that a tiny voice?"},
+        {"scene": 4, "key": "this", "text": "“Mom, can you hear this?”"},
+        {"scene": 6, "key": "face", "text": "Out popped a little red face!"},
+        {"scene": 7, "key": "face", "text": "Two big claws hid that little face."},
+        {"scene": 9, "key": "voice", "text": "Then I heard the tiny voice again. “Hello?”"},
+        {"scene": 10, "key": "piece", "text": "“Hello! Want a piece of my cracker?”"},
+        {"scene": 11, "key": "nice", "text": "One claw waved. “That would be very nice!”"}
+      ]
+    },
+    {
+      "id": "words-zero-claps",
+      "title": "Zero Claps",
+      "sound": "Z",
+      "position": "i",
+      "source": "robot-sleepy-giant",
+      "coverPage": 2,
+      "pages": [
+        {"scene": 1, "key": "zero", "text": "My first concert! One sleeping giant. So far, zero claps."},
+        {"scene": 2, "key": "zip", "text": "I tapped my red tin cup. I got zip."},
+        {"scene": 3, "key": "zip", "text": "Bunny put a little zip in the beat."},
+        {"scene": 4, "key": "zip", "text": "One peck from Robin made an eyelid zip up!"},
+        {"scene": 5, "key": "zippy", "text": "Raccoon shook out a zippy tune. I spotted a grin!"},
+        {"scene": 6, "key": "zoom", "text": "One tap from Rhino made my red cup zoom!"},
+        {"scene": 7, "key": "zip", "text": "I lifted my flower. “All together! Give it some zip!”"},
+        {"scene": 8, "key": "zero", "text": "We got zero claps. We got a giant drummer instead!"}
+      ]
+    },
+    {
+      "id": "words-a-hop-in-the-song",
+      "title": "A Hop in the Song",
+      "sound": "Z",
+      "position": "m",
+      "source": "toby-tiny-tuba",
+      "coverPage": 1,
+      "pages": [
+        {"scene": 1, "key": "music", "text": "Toby wanted to make music you could hop to."},
+        {"scene": 3, "key": "noisy", "text": "Toot, toot, toot! Plenty noisy. But where did the hop go?"},
+        {"scene": 5, "key": "easy", "text": "Tia tapped along. “It’s easy to tap to. But hard to hop to.”"},
+        {"scene": 6, "key": "music", "text": "They took the music to town. Maybe someone could help."},
+        {"scene": 8, "key": "busy", "text": "The whole turkey band got busy tapping. Not one hop."},
+        {"scene": 9, "key": "amazing", "text": "Then came an amazing jump. A toad landed on the tuba!"},
+        {"scene": 10, "key": "noisy", "text": "“Toot, toot, RIBBIT!” What a noisy little team!"},
+        {"scene": 11, "key": "music", "text": "Toby took a bow. At last, the music had a hop in it."}
+      ]
+    },
+    {
+      "id": "words-two-pockets-and-a-chair",
+      "title": "Two Pockets and a Chair",
+      "sound": "Z",
+      "position": "m",
+      "source": "chip-the-chipmunk",
+      "coverPage": 2,
+      "pages": [
+        {"scene": 1, "key": "fuzzy", "text": "Chip had a fuzzy coat and a pocket in each cheek."},
+        {"scene": 2, "key": "busy", "text": "He kept busy packing each pocket with a snack."},
+        {"scene": 3, "key": "freezing", "text": "Brrr! The wind felt freezing cold."},
+        {"scene": 4, "key": "cozy", "text": "Could the old chimney make a cozy bed?"},
+        {"scene": 5, "key": "fuzzy", "text": "A little ball of fuzzy yellow fluff peeked out."},
+        {"scene": 7, "key": "freezing", "text": "“I’m freezing too,” peeped the chick."},
+        {"scene": 8, "key": "easy", "text": "It felt easy to share. Chip had a whole cheek to spare!"},
+        {"scene": 11, "key": "cozy", "text": "Curled up in one cozy chair, they made a warm little pocket for two."}
+      ]
+    },
+    {
+      "id": "words-the-ring-that-sang",
+      "title": "The Ring That Sang",
+      "sound": "Z",
+      "position": "f",
+      "source": "ray-lost-ring",
+      "coverPage": 3,
+      "pages": [
+        {"scene": 2, "key": "noise", "text": "When Ray tapped the gem on his ring, it made a tiny noise. Ting!"},
+        {"scene": 3, "key": "eyes", "text": "Ray blinked his eyes. The ring had slipped away!"},
+        {"scene": 4, "key": "noise", "text": "He heard a noise by the river. Just a splash."},
+        {"scene": 5, "key": "please", "text": "“One little ting, please!” Nothing on the roof."},
+        {"scene": 7, "key": "trees", "text": "“By the trees!” a ladybug called. “I heard it too!”"},
+        {"scene": 9, "key": "noise", "text": "Ting! A raccoon held up the ring. That was the noise!"},
+        {"scene": 10, "key": "whose", "text": "“Do you know whose ring this is?”"},
+        {"scene": 11, "key": "noise", "text": "“Mine!” sang Ray. The ring sang too. What a happy noise!"}
+      ]
+    },
+    {
+      "id": "words-one-more-for-lunch",
+      "title": "One More for Lunch",
+      "sound": "Z",
+      "position": "f",
+      "source": "bo-beach-day",
+      "coverPage": 4,
+      "pages": [
+        {"scene": 3, "key": "berries", "text": "Bo packs lunch for one. A banana, buns and berries."},
+        {"scene": 4, "key": "rows", "text": "Off he rows to a quiet beach."},
+        {"scene": 5, "key": "buzz", "text": "Just as he gets hungry, he hears a little buzz."},
+        {"scene": 6, "key": "please", "text": "“Could I come to lunch, please?” asks Bee."},
+        {"scene": 7, "key": "berries", "text": "“Plenty of berries for two,” Bo tells her."},
+        {"scene": 8, "key": "toes", "text": "Boing! A ball skips right past his toes."},
+        {"scene": 10, "key": "please", "text": "“Here you go, Bunny! And please stay for lunch.”"},
+        {"scene": 11, "key": "berries", "text": "One lunch for three, with berries to spare!"}
+      ]
+    },
+    {
+      "id": "words-what-does-a-van-want",
+      "title": "What Does a Van Want?",
+      "sound": "SH",
+      "position": "m",
+      "source": "val-the-van",
+      "coverPage": 3,
+      "pages": [
+        {"scene": 2, "key": "rushing", "text": "Val was rushing into town for the party."},
+        {"scene": 3, "key": "wishing", "text": "Beep, beep! “What are you wishing for?”"},
+        {"scene": 4, "key": "ocean", "text": "“A vase!” Val had one as blue as the ocean."},
+        {"scene": 6, "key": "delicious", "text": "“Lunch!” Val had a whole crate of delicious things."},
+        {"scene": 8, "key": "musician", "text": "“Music!” Val had a violin for the village musician."},
+        {"scene": 10, "key": "wishing", "text": "“Now, Val, what are you wishing for?”"},
+        {"scene": 11, "key": "washing", "text": "“Bubbles!” Soon Vicky was washing Val from top to tires."},
+        {"scene": 12, "key": "wishes", "text": "“Beep, beep! I love it when wishes come true!”"}
+      ]
+    },
+    {
+      "id": "words-sid-sings-to-the-sea",
+      "title": "Sid Sings to the Sea",
+      "sound": "SH",
+      "position": "m",
+      "source": "sid-the-seagull",
+      "coverPage": 6,
+      "pages": [
+        {"scene": 1, "key": "ocean", "text": "Sid wanted to sing for the whole ocean."},
+        {"scene": 6, "key": "splashing", "text": "He tried out a tune about splashing waves. Sadie clapped."},
+        {"scene": 7, "key": "wishing", "text": "“Now I’m wishing for a stage,” Sid told her."},
+        {"scene": 8, "key": "pushing", "text": "Soon they were pushing sand into a hill."},
+        {"scene": 9, "key": "finishing", "text": "“One finishing touch!” Sid put a pink swirl on top."},
+        {"scene": 10, "key": "rushing", "text": "A wave came rushing in for a front row seat!"},
+        {"scene": 11, "key": "ocean", "text": "“Oh,” sighed Sid. “The ocean took my stage.”"},
+        {"scene": 12, "key": "musician", "text": "“But it still has a musician in a very fine hat!”"}
+      ]
+    },
+    {
+      "id": "words-who-lost-a-feather",
+      "title": "Who Lost a Feather?",
+      "sound": "SH",
+      "position": "f",
+      "source": "finn-finds-a-feather",
+      "coverPage": 4,
+      "pages": [
+        {"scene": 3, "key": "fish", "text": "A feather floated down to Finn, a little fish."},
+        {"scene": 4, "key": "wish", "text": "“I wish I knew whose tail this fell out of.”"},
+        {"scene": 5, "key": "swish", "text": "With one swish of his tail, off he went."},
+        {"scene": 7, "key": "fish", "text": "“Yours?” asked the fish. “No,” said Fox. “My tail is all fluff!”"},
+        {"scene": 9, "key": "fish", "text": "“Yours?” “We have all our feathers, little fish.”"},
+        {"scene": 10, "key": "whoosh", "text": "Then Finn heard a whoosh. A tail with a gap!"},
+        {"scene": 11, "key": "fish", "text": "“It fits!” cried the gull. “Thank you, little fish!”"},
+        {"scene": 12, "key": "swish", "text": "Finn did a loop with one last swish of his own tail."}
+      ]
+    },
+    {
+      "id": "words-a-song-for-sam",
+      "title": "A Song for Sam",
+      "sound": "SH",
+      "position": "f",
+      "source": "sam-sailboat",
+      "coverPage": 3,
+      "pages": [
+        {"scene": 2, "key": "wish", "text": "All alone in his boat, Sam made a wish."},
+        {"scene": 3, "key": "wish", "text": "“I wish I had a pal to sing with.”"},
+        {"scene": 5, "key": "fish", "text": "“I can sing, but I’m lost,” said a little fish."},
+        {"scene": 6, "key": "splash", "text": "“I’ll take you home!” In went the fish with a splash."},
+        {"scene": 8, "key": "fish", "text": "“Try the reef!” called a gull. “I saw a big orange fish!”"},
+        {"scene": 10, "key": "flash", "text": "By the reef, Sam spotted a flash of orange."},
+        {"scene": 11, "key": "fish", "text": "“Mama!” Then two happy fish began to sing."},
+        {"scene": 12, "key": "wish", "text": "Sam sang along all the way home. He got his wish."}
+      ]
+    },
+    {
+      "id": "words-two-horns-at-the-gate",
+      "title": "Two Horns at the Gate",
+      "sound": "CH",
+      "position": "m",
+      "source": "goldie-guitar",
+      "coverPage": 5,
+      "pages": [
+        {"scene": 4, "key": "watching", "text": "I played a tune for the roses. Was anybody watching?"},
+        {"scene": 5, "key": "watching", "text": "Two little horns at the gate! A goat was watching."},
+        {"scene": 6, "key": "itching", "text": "“I’ve been itching to try that!”"},
+        {"scene": 8, "key": "catching", "text": "Twang! “My hooves keep catching on the strings!”"},
+        {"scene": 9, "key": "touching", "text": "“Try touching just one string at a time.”"},
+        {"scene": 10, "key": "matching", "text": "One note, two notes. Now our tunes were matching!"},
+        {"scene": 11, "key": "watching", "text": "Up popped four fuzzy heads. More friends were watching!"},
+        {"scene": 12, "key": "teaching", "text": "“They want a turn too! This time, you do the teaching.”"}
+      ]
+    },
+    {
+      "id": "words-room-for-one-more",
+      "title": "Room for One More?",
+      "sound": "CH",
+      "position": "m",
+      "source": "mia-makes-muffins",
+      "coverPage": 1,
+      "pages": [
+        {"scene": 1, "key": "kitchen", "text": "Mia had a big idea for her little kitchen. Muffins!"},
+        {"scene": 3, "key": "catching", "text": "Stir, stir! Her apron was catching the batter too!"},
+        {"scene": 4, "key": "kitchen", "text": "Max peeked into the kitchen. “Room for one more?”"},
+        {"scene": 6, "key": "matching", "text": "In went three muffins in matching pink cups."},
+        {"scene": 9, "key": "kitchen", "text": "Two pals in the kitchen. Three muffins. Who gets the last one?"},
+        {"scene": 10, "key": "watching", "text": "Someone was watching from the meadow!"},
+        {"scene": 11, "key": "twitching", "text": "“Me!” said Molly, her nose twitching with delight."},
+        {"scene": 12, "key": "watching", "text": "“Room for one more?” Even the moon was watching!"}
+      ]
+    },
+    {
+      "id": "words-one-picnic-three-pals",
+      "title": "One Picnic, Three Pals",
+      "sound": "CH",
+      "position": "f",
+      "source": "bo-beach-day",
+      "coverPage": 2,
+      "pages": [
+        {"scene": 2, "key": "beach", "text": "Bo packed his boat for a day at the beach."},
+        {"scene": 3, "key": "much", "text": "How much can one bear eat?"},
+        {"scene": 4, "key": "each", "text": "With a dip of each oar, Bo was off."},
+        {"scene": 6, "key": "much", "text": "“Any berries for a bee?” “Of course! How much can you eat?”"},
+        {"scene": 8, "key": "beach", "text": "Boing! A ball bounced down the beach."},
+        {"scene": 9, "key": "reach", "text": "A bunny ran after it. It was just out of reach."},
+        {"scene": 10, "key": "catch", "text": "“Here you go!” said Bo. “Ready, set, catch!”"},
+        {"scene": 11, "key": "each", "text": "Three pals. A bite for each. What a day at the beach!"}
+      ]
+    },
+    {
+      "id": "words-the-flying-lid",
+      "title": "The Flying Lid",
+      "sound": "CH",
+      "position": "f",
+      "source": "jax-and-the-jam-jar",
+      "coverPage": 4,
+      "pages": [
+        {"scene": 3, "key": "peach", "text": "Jax found a jar of jam. Berry or peach?"},
+        {"scene": 4, "key": "much", "text": "“Berry! I love berry jam so much!”"},
+        {"scene": 5, "key": "ouch", "text": "He gave the lid one hard twist and... ouch!"},
+        {"scene": 6, "key": "watch", "text": "“I have an idea,” said Jill. “Hold tight and watch.”"},
+        {"scene": 7, "key": "each", "text": "Jax held the jar with one paw on each side."},
+        {"scene": 8, "key": "catch", "text": "Jill twisted. Pop! The lid flew too high to catch!"},
+        {"scene": 9, "key": "each", "text": "“We each did half the work,” said Jax."},
+        {"scene": 10, "key": "each", "text": "“So we each get half the jam!”"}
+      ]
+    },
+    {
+      "id": "words-a-rocket-to-planet-mud",
+      "title": "A Rocket to Planet Mud",
+      "sound": "J",
+      "position": "i",
+      "source": "rabbit-rocket-rescue",
+      "coverPage": 4,
+      "pages": [
+        {"scene": 1, "key": "jump", "text": "“Ready for a jump to the moon?” Rabbit asked her rocket."},
+        {"scene": 2, "key": "just", "text": "Plop! It went just far enough to reach Planet Mud."},
+        {"scene": 3, "key": "jammed", "text": "Rabbit pulled. “Help! My rocket is jammed!”"},
+        {"scene": 4, "key": "join", "text": "“May I join your crew?” beeped a little blue bot."},
+        {"scene": 5, "key": "just", "text": "“I have just the thing!” He rolled a rock over."},
+        {"scene": 6, "key": "jump", "text": "Rabbit hopped up. “One small jump for a bunny…”"},
+        {"scene": 7, "key": "giant", "text": "“And one giant tug for the crew!”"},
+        {"scene": 8, "key": "just", "text": "“Liftoff!” And just like that, they landed on Planet Grass."}
+      ]
+    },
+    {
+      "id": "words-the-wiggle-on-my-wall",
+      "title": "The Wiggle on My Wall",
+      "sound": "J",
+      "position": "m",
+      "source": "shawn-shadow",
+      "coverPage": 6,
+      "pages": [
+        {"scene": 2, "key": "magic", "text": "My wall can do magic. Watch!"},
+        {"scene": 3, "key": "imagine", "text": "I wave and my shadow waves back. Can you imagine?"},
+        {"scene": 5, "key": "magic", "text": "I do my magic wiggle. My pal knows it, too!"},
+        {"scene": 6, "key": "edges", "text": "At sunset the edges of my pal go fuzzy."},
+        {"scene": 7, "key": "magic", "text": "Oh, no. My wall is out of magic!"},
+        {"scene": 8, "key": "magic", "text": "Mom knows a magic trick. Click!"},
+        {"scene": 10, "key": "imagine", "text": "“Now imagine a puppy,” I say. Woof!"},
+        {"scene": 11, "key": "magic", "text": "Look at that tail. The magic still wiggles!"}
+      ]
+    },
+    {
+      "id": "words-soup-in-pajamas",
+      "title": "Soup in Pajamas",
+      "sound": "J",
+      "position": "m",
+      "source": "sophie-silly-soup",
+      "coverPage": 1,
+      "pages": [
+        {"scene": 1, "key": "magic", "text": "In my pretend kitchen, I have a magic pot."},
+        {"scene": 2, "key": "vegetables", "text": "It loves vegetables. “A carrot, please!”"},
+        {"scene": 3, "key": "vegetables", "text": "“More vegetables!” In goes a potato."},
+        {"scene": 4, "key": "imagine", "text": "“Now a sock!” Can you imagine?"},
+        {"scene": 5, "key": "pajamas", "text": "My soup is wearing striped pajamas!"},
+        {"scene": 6, "key": "pajamas", "text": "“Wake up, soup! Off come your pajamas.”"},
+        {"scene": 11, "key": "magic", "text": "“Who wants a bowl of magic soup?”"},
+        {"scene": 12, "key": "vegetables", "text": "“We’ll take the vegetables. You keep the socks!”"}
+      ]
+    },
+    {
+      "id": "words-a-song-as-small-as-shh",
+      "title": "A Song as Small as Shh",
+      "sound": "J",
+      "position": "f",
+      "source": "shay-the-shy-shark",
+      "coverPage": 3,
+      "pages": [
+        {"scene": 2, "key": "huge", "text": "Shay had a tiny song and a huge hiding spot."},
+        {"scene": 3, "key": "stage", "text": "“Come sing on our stage!” called the crabs."},
+        {"scene": 4, "key": "huge", "text": "Shay shook her head. “It’s so huge!”"},
+        {"scene": 8, "key": "ridge", "text": "A friend held out a shell. “See this pink ridge?”"},
+        {"scene": 9, "key": "edge", "text": "“Hold it by the edge. Give it a shake.”"},
+        {"scene": 10, "key": "huge", "text": "Shh, shh! A tiny sound. Shay gave a huge smile."},
+        {"scene": 11, "key": "stage", "text": "Her little shh filled the whole stage."},
+        {"scene": 12, "key": "huge", "text": "And the cheer that came back was huge!"}
+      ]
+    },
+    {
+      "id": "words-one-bug-aboard",
+      "title": "One Bug Aboard",
+      "sound": "J",
+      "position": "f",
+      "source": "ladybug-ferry",
+      "coverPage": 4,
+      "pages": [
+        {"scene": 1, "key": "edge", "text": "Pip peered over the edge. Berries on the far bank!"},
+        {"scene": 2, "key": "huge", "text": "One hop for Kit. One huge lake for Pip."},
+        {"scene": 3, "key": "bridge", "text": "“Could a leaf be a bridge?” Glug. Wet feet!"},
+        {"scene": 4, "key": "nudge", "text": "Kit gave a yellow lid a little nudge. It floated!"},
+        {"scene": 5, "key": "edge", "text": "Pip stepped off the edge of a log. “One bug aboard!”"},
+        {"scene": 6, "key": "budge", "text": "The lid wouldn’t budge. Kit tugged. Away they went!"},
+        {"scene": 7, "key": "huge", "text": "Then a frog made a huge wave. Wheeee!"},
+        {"scene": 8, "key": "edge", "text": "Pip picked a berry. An ant piped up from the edge. “Next!”"}
+      ]
+    },
+    {
+      "id": "words-whos-in-my-sock",
+      "title": "Who’s in My Sock?",
+      "sound": "L",
+      "position": "m",
+      "source": "seal-sandy-sock",
+      "coverPage": 1,
+      "pages": [
+        {"scene": 1, "key": "yellow", "text": "“What a fine yellow sock! I can make a puppet.”"},
+        {"scene": 2, "key": "hello", "text": "I peeked in to say hello."},
+        {"scene": 3, "key": "yellow", "text": "Nobody answered. I tipped the yellow sock upside down."},
+        {"scene": 4, "key": "silly", "text": "“Oh, you silly sock!” I had sand on my head."},
+        {"scene": 5, "key": "chilly", "text": "Time for a chilly bath. In went my puppet."},
+        {"scene": 6, "key": "belly", "text": "Drip, drop. My puppet had a soggy belly."},
+        {"scene": 7, "key": "yellow", "text": "I hung my yellow puppet up to dry."},
+        {"scene": 8, "key": "hello", "text": "I put my fin in. A tiny voice said, “Why, hello!”"}
+      ]
+    },
+    {
+      "id": "words-the-missing-drummer",
+      "title": "The Missing Drummer",
+      "sound": "L",
+      "position": "m",
+      "source": "robot-sleepy-giant",
+      "coverPage": 1,
+      "pages": [
+        {"scene": 1, "key": "silly", "text": "Our drummer was taking a nap. I had a silly idea."},
+        {"scene": 2, "key": "solo", "text": "Tap, tap. I tried a tiny solo."},
+        {"scene": 3, "key": "silly", "text": "Bunny joined in with a silly dance."},
+        {"scene": 4, "key": "hello", "text": "A beak went ting! One eye opened to say hello."},
+        {"scene": 5, "key": "belly", "text": "Shake, shake! Those beans got his belly shaking."},
+        {"scene": 6, "key": "belly", "text": "One big toe went THUMP. The cup bounced up to my belly."},
+        {"scene": 7, "key": "follow", "text": "I waved a rose. “Everybody, follow me!”"},
+        {"scene": 8, "key": "solo", "text": "Our drummer sat up. “Did I miss my solo?”"}
+      ]
+    },
+    {
+      "id": "words-the-shoe-that-could-sail",
+      "title": "The Shoe That Could Sail",
+      "sound": "L",
+      "position": "f",
+      "source": "sheep-ship-rescue",
+      "coverPage": 2,
+      "pages": [
+        {"scene": 1, "key": "sail", "text": "“Today my ship is going to sail!”"},
+        {"scene": 2, "key": "pool", "text": "I set it in a muddy pool. Off it went!"},
+        {"scene": 3, "key": "still", "text": "I stretched out a hoof. My ship was still too far away."},
+        {"scene": 4, "key": "heel", "text": "Then I spotted a shoe with a big, wide heel."},
+        {"scene": 5, "key": "heel", "text": "I gave the heel a push. Off went my shoe!"},
+        {"scene": 6, "key": "sail", "text": "With a bump, my ship began to sail back to me!"},
+        {"scene": 7, "key": "pull", "text": "I gave it a pull. “Got you!”"},
+        {"scene": 8, "key": "sail", "text": "Tomorrow I’m taking two boats out to sail."}
+      ]
+    },
+    {
+      "id": "words-a-trip-for-two",
+      "title": "A Trip for Two",
+      "sound": "L",
+      "position": "f",
+      "source": "bear-lost-ball",
+      "coverPage": 1,
+      "pages": [
+        {"scene": 1, "key": "ball", "text": "My ball wanted to go on a trip."},
+        {"scene": 2, "key": "roll", "text": "One bounce and off it went! How far could it roll?"},
+        {"scene": 3, "key": "wheel", "text": "Did it go by bus? I checked behind a wheel."},
+        {"scene": 4, "key": "all", "text": "Did it go by boat? No sign of it at all."},
+        {"scene": 5, "key": "small", "text": "A small bee buzzed, “It took a nap in the grass!”"},
+        {"scene": 6, "key": "ball", "text": "“Wake up, ball!” Boing! Up it went."},
+        {"scene": 7, "key": "ball", "text": "“My turn!” The bee gave the ball a tap."},
+        {"scene": 8, "key": "ball", "text": "That night my ball and I took a trip in my dreams."}
+      ]
+    },
+    {
+      "id": "words-the-berry-ferry",
+      "title": "The Berry Ferry",
+      "sound": "R",
+      "position": "m",
+      "source": "ladybug-ferry",
+      "coverPage": 3,
+      "pages": [
+        {"scene": 1, "key": "berry", "text": "Pip could see a juicy berry way beyond the pond."},
+        {"scene": 2, "key": "very", "text": "Kit hopped all the way. Pip had a very tiny hop."},
+        {"scene": 3, "key": "carry", "text": "“I can carry you,” said a leaf. Glub, glub!"},
+        {"scene": 4, "key": "ferry", "text": "Kit found a yellow lid. “We can make a ferry!”"},
+        {"scene": 5, "key": "hurry", "text": "Pip took one tiny step. “No hurry,” said Kit."},
+        {"scene": 6, "key": "ferry", "text": "Tug by tug, Kit pulled the ferry along."},
+        {"scene": 7, "key": "worry", "text": "A big splash spun the lid. “Don’t worry! I’ve got you!”"},
+        {"scene": 8, "key": "berry", "text": "Pip picked a berry. An ant called, “Taxi!”"}
+      ]
+    },
+    {
+      "id": "words-a-picnic-in-a-hurry",
+      "title": "A Picnic in a Hurry",
+      "sound": "R",
+      "position": "m",
+      "source": "chicken-picnic",
+      "coverPage": 1,
+      "pages": [
+        {"scene": 1, "key": "hurry", "text": "Hen had a picnic to pack in a hurry."},
+        {"scene": 2, "key": "very", "text": "In went a very smelly bit of cheese."},
+        {"scene": 3, "key": "cherry", "text": "In went a cup of juicy cherry halves."},
+        {"scene": 4, "key": "carry", "text": "“I can carry a bit of chocolate, too.”"},
+        {"scene": 5, "key": "very", "text": "Hen put the bag down. “Oof! That’s very heavy.”"},
+        {"scene": 6, "key": "hurry", "text": "Tip! The bag was in a hurry, too!"},
+        {"scene": 7, "key": "carry", "text": "“Got you! How can I carry all this food?”"},
+        {"scene": 8, "key": "carry", "text": "“Easy!” said Bunny. “I can carry half in my tummy!”"}
+      ]
+    },
+    {
+      "id": "words-sit-ball-sit",
+      "title": "Sit, Ball, Sit!",
+      "sound": "R",
+      "position": "f",
+      "source": "bear-lost-ball",
+      "coverPage": 4,
+      "pages": [
+        {"scene": 1, "key": "bear", "text": "One day a bear taught his ball to sit."},
+        {"scene": 2, "key": "air", "text": "“Sit!” Up in the air it went."},
+        {"scene": 3, "key": "here", "text": "Did it get on the bus? No ball here."},
+        {"scene": 4, "key": "here", "text": "Did it take a boat? No ball here."},
+        {"scene": 5, "key": "here", "text": "“Down here!” buzzed a bee. “It’s sitting!”"},
+        {"scene": 6, "key": "more", "text": "“Can you bounce?” Boing! “Do it once more!”"},
+        {"scene": 7, "key": "bear", "text": "The bee tapped it to the bear. He tapped it back."},
+        {"scene": 8, "key": "bear", "text": "At bedtime the bear said, “Stay.” And it did."}
+      ]
+    },
+    {
+      "id": "words-one-more-peekaboo",
+      "title": "One More Peekaboo",
+      "sound": "R",
+      "position": "f",
+      "source": "ladder-for-the-moon",
+      "coverPage": 4,
+      "pages": [
+        {"scene": 1, "key": "there", "text": "A twig had caught the moon! I had to get up there."},
+        {"scene": 2, "key": "hear", "text": "I took my little light. “Can you hear me, Moon?”"},
+        {"scene": 3, "key": "ladder", "text": "Dad held the ladder. Up I went."},
+        {"scene": 4, "key": "clear", "text": "I pushed a leaf aside. “Can you get clear?”"},
+        {"scene": 5, "key": "helper", "text": "A tiny helper gave the twig a tug. The moon got away!"},
+        {"scene": 6, "key": "there", "text": "I tipped my head. Oh! The moon was stuck up there again."},
+        {"scene": 7, "key": "clear", "text": "I hopped to the side. The moon was in the clear!"},
+        {"scene": 8, "key": "more", "text": "“Oh, you want to play! One more peekaboo.”"}
+      ]
+    },
+    {
+      "id": "words-a-hat-for-a-dragon",
+      "title": "A Hat for a Dragon",
+      "sound": "TH",
+      "position": "m",
+      "source": "show-behind-the-sofa",
+      "coverPage": 1,
+      "pages": [
+        {"scene": 1, "key": "author", "text": "I’m the author of a play about a hat."},
+        {"scene": 2, "key": "anything", "text": "Lights on! Can you see anything yet?"},
+        {"scene": 3, "key": "something", "text": "Here comes something round. It’s the moon!"},
+        {"scene": 4, "key": "toothless", "text": "“I want it for a hat!” roars a toothless dragon."},
+        {"scene": 5, "key": "anything", "text": "“Pick anything but the moon!” begs a seal."},
+        {"scene": 6, "key": "nothing", "text": "Oops! My dog sits on the cord. Now I see nothing."},
+        {"scene": 7, "key": "something", "text": "Dad sings, “I know something just your size!”"},
+        {"scene": 8, "key": "toothless", "text": "A paper hat, a toothless grin, and a seal clapping wildly!"}
+      ]
+    },
+    {
+      "id": "words-what-does-a-rainbow-smell-like",
+      "title": "What Does a Rainbow Smell Like?",
+      "sound": "TH",
+      "position": "m",
+      "source": "rory-rainbow",
+      "coverPage": 2,
+      "pages": [
+        {"scene": 2, "key": "anything", "text": "“Do rainbows smell like anything?” Rory wanted a sniff."},
+        {"scene": 4, "key": "nothing", "text": "A river blocked his way. He had nothing to float on."},
+        {"scene": 6, "key": "something", "text": "So he made something out of reeds. A raft!"},
+        {"scene": 7, "key": "anything", "text": "“Got room for anything furry?” called Remy."},
+        {"scene": 8, "key": "something", "text": "“Help!” cried something blue and stuck in the mud."},
+        {"scene": 9, "key": "everything", "text": "Rory and Remy pulled with everything they had. Pop!"},
+        {"scene": 10, "key": "something", "text": "“My turn to help!” beeped Robot. “I have something fast!”"},
+        {"scene": 11, "key": "anything", "text": "Sniff, sniff. “Does it smell like anything?” “Yes! Roses!”"}
+      ]
+    },
+    {
+      "id": "words-who-said-brr",
+      "title": "Who Said Brr?",
+      "sound": "TH",
+      "position": "f",
+      "source": "chip-the-chipmunk",
+      "coverPage": 3,
+      "pages": [
+        {"scene": 2, "key": "mouth", "text": "Chip popped a nut into his mouth."},
+        {"scene": 3, "key": "teeth", "text": "“Brrr!” went his chattering teeth."},
+        {"scene": 4, "key": "beneath", "text": "“Brrr!” came a squeak from beneath the chimney rim."},
+        {"scene": 5, "key": "mouth", "text": "Up popped a chick. What a tiny mouth!"},
+        {"scene": 7, "key": "both", "text": "One cold gust rattled them both."},
+        {"scene": 8, "key": "teeth", "text": "“Want a nut?” asked Chip. “It keeps my teeth busy.”"},
+        {"scene": 10, "key": "both", "text": "“Or how about a chair big enough for both of us?”"},
+        {"scene": 11, "key": "underneath", "text": "One quilt on top. Two little snores underneath."}
+      ]
+    },
+    {
+      "id": "words-lunch-on-legs",
+      "title": "Lunch on Legs",
+      "sound": "TH",
+      "position": "f",
+      "source": "where-did-the-seed-go",
+      "coverPage": 2,
+      "pages": [
+        {"scene": 1, "key": "cloth", "text": "Pop! A golden seed bounced out of my cloth bag."},
+        {"scene": 2, "key": "both", "text": "I checked both ends of my sock. Just a button."},
+        {"scene": 3, "key": "underneath", "text": "I lifted my wagon seat. A marble lay underneath."},
+        {"scene": 4, "key": "path", "text": "Wait a minute. Tiny tracks crossed the path."},
+        {"scene": 5, "key": "beneath", "text": "A speck of gold peeked out from beneath my shoe."},
+        {"scene": 6, "key": "mouth", "text": "An ant carried my seed to the mouth of a tunnel!"},
+        {"scene": 7, "key": "beneath", "text": "I tucked my seeds beneath a blanket of dirt."},
+        {"scene": 8, "key": "both", "text": "Lunch for both of us! Mine took a little longer."}
+      ]
+    },
+    {
+      "id": "words-a-roar-in-a-box",
+      "title": "A Roar in a Box",
+      "sound": "THV",
+      "position": "i",
+      "source": "lion-locked-box",
+      "coverPage": 1,
+      "pages": [
+        {"scene": 1, "key": "that", "text": "“Did that box just roar?”"},
+        {"scene": 2, "key": "there", "text": "Lion peered in. “Is there a lion in here?”"},
+        {"scene": 3, "key": "this", "text": "“I keep my key in this bag.”"},
+        {"scene": 4, "key": "that", "text": "“A lemon? How did that get in here?”"},
+        {"scene": 5, "key": "then", "text": "“Well then, are you under here, little key?” RRRR!"},
+        {"scene": 6, "key": "this", "text": "“Hang on! Let me try this little lamp.”"},
+        {"scene": 7, "key": "there", "text": "A glint of gold! “Aha, there you are!”"},
+        {"scene": 8, "key": "that", "text": "“Teddy! Was that you roaring?” “No. It was my tummy!”"}
+      ]
+    },
+    {
+      "id": "words-who-lost-a-wiggle",
+      "title": "Who Lost a Wiggle?",
+      "sound": "THV",
+      "position": "m",
+      "source": "finn-finds-a-feather",
+      "coverPage": 3,
+      "pages": [
+        {"scene": 3, "key": "feather", "text": "A white feather tickled Finn."},
+        {"scene": 4, "key": "other", "text": "“I bet a tail belongs on its other end!”"},
+        {"scene": 6, "key": "feather", "text": "“Fox, did you lose a feather?”"},
+        {"scene": 7, "key": "rather", "text": "“I’m rather furry at both ends!”"},
+        {"scene": 8, "key": "mother", "text": "Finn spotted a mother duck and her little ones."},
+        {"scene": 9, "key": "together", "text": "“Wiggle together, babies! See? No gaps here!”"},
+        {"scene": 10, "key": "other", "text": "Gull flew by. A gap between her other feathers!"},
+        {"scene": 11, "key": "together", "text": "“One tail back together! Now give it a wiggle!”"}
+      ]
+    },
+    {
+      "id": "words-pink-tips-for-pip",
+      "title": "Pink Tips for Pip",
+      "sound": "THV",
+      "position": "m",
+      "source": "sam-sailboat",
+      "coverPage": 5,
+      "pages": [
+        {"scene": 4, "key": "feather", "text": "Sam met Pip, a fish as light as a feather."},
+        {"scene": 5, "key": "mother", "text": "“I lost my mother! We live by pink coral.”"},
+        {"scene": 6, "key": "together", "text": "Sam made room. “We can look together.”"},
+        {"scene": 7, "key": "another", "text": "“Here comes another helper! Hello, Gull!”"},
+        {"scene": 8, "key": "gather", "text": "“Try over where pink corals gather!” called Gull."},
+        {"scene": 10, "key": "another", "text": "“A pink tip!” cried Pip. “And another! And another!”"},
+        {"scene": 11, "key": "mother", "text": "Out from a pink branch swam Pip’s mother."},
+        {"scene": 12, "key": "together", "text": "Sam sailed home singing, “We found her together!”"}
+      ]
+    },
+    {
+      "id": "words-a-tub-for-two",
+      "title": "A Tub for Two",
+      "sound": "THV",
+      "position": "f",
+      "source": "dot-digs-a-pool",
+      "coverPage": 4,
+      "pages": [
+        {"scene": 1, "key": "bathe", "text": "Dot had no tub. Where could a duck bathe?"},
+        {"scene": 2, "key": "smooth", "text": "She dug a hole, round and smooth."},
+        {"scene": 4, "key": "breathe", "text": "Dan dug, too. “Phew! Let’s stop to breathe.”"},
+        {"scene": 5, "key": "bathe", "text": "“We can’t bathe in a hole full of air!”"},
+        {"scene": 6, "key": "bathe", "text": "Plip! Cool drops began to bathe two dusty noses."},
+        {"scene": 8, "key": "smooth", "text": "Soon a pool lay smooth as glass."},
+        {"scene": 9, "key": "breathe", "text": "Dot dipped one toe. “Brrr! I’ll just sit and breathe.”"},
+        {"scene": 12, "key": "bathe", "text": "Now two pals could bathe in one big tub!"}
+      ]
+    },
+    {
+      "id": "words-hush-little-cloud",
+      "title": "Hush, Little Cloud",
+      "sound": "THV",
+      "position": "f",
+      "source": "theo-thunder-day",
+      "coverPage": 5,
+      "pages": [
+        {"scene": 3, "key": "smooth", "text": "Boom! Who put a bump in my smooth blue sky?"},
+        {"scene": 5, "key": "breathe", "text": "I hug myself and breathe. In and out."},
+        {"scene": 6, "key": "soothe", "text": "My pal knows a song to soothe me."},
+        {"scene": 8, "key": "smooth", "text": "I picture my purple quilt. So soft, so smooth."},
+        {"scene": 9, "key": "breathe", "text": "We tuck in close. I can breathe easy now."},
+        {"scene": 10, "key": "soothe", "text": "Hum, hum. Could our song soothe a cloud, too?"},
+        {"scene": 11, "key": "breathe", "text": "No more booms. We hear one little cloud breathe out."},
+        {"scene": 12, "key": "soothe", "text": "We did soothe a cloud! It sent us a rainbow."}
+      ]
+    }
+  ]
+}

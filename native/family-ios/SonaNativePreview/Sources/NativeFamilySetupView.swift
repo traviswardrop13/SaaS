@@ -232,7 +232,7 @@ import SonaFamilyMigration
             }
             Text("Sona practices — it doesn't test or diagnose.").font(.footnote).foregroundStyle(NativeSetupArtworkStyle.muted)
         case .demo:
-            NativeSetupDemoView(kind: .fruit, compact: compact, previewTarget: previewTarget)
+            NativeSetupDemoView(kind: .fruit, compact: compact)
         case .minutes:
             heading("How long each day?")
             ForEach([3, 5, 10], id: \.self) { minutes in

@@ -75,6 +75,42 @@ import Foundation
             precondition(StudioOriginal.request(scoped)!.system.contains("ONLY"))
             total+=1
         }
+        // The first page can contain two legal targets (e.g. a jar of jam).
+        // Re-import must preserve the chosen pack, not the earliest match.
+        func portable(_ sound: String, _ kind: String, _ pack: [String], _ at: Int, _ caption: String) throws {
+            let sets = StudioWordRotation.groups(sound)
+            let index = sets.firstIndex { $0.map(\.word) == pack }!
+            let brief = StudioOriginalBrief(localSet: index, kind: kind, sound: sound, length: 4, idea: "An adventure")
+            var draft = docs.first { $0.brief.kind == kind && $0.brief.length == 4 }!.manuscript
+            for (i, word) in StudioOriginal.words(brief).enumerated() {
+                draft.pages[i].text = i < 4 ? "Here is the \(word)." : "There is the \(word)."
+            }
+            draft.pages[at].text = caption
+            let original = StudioOriginal.compile(brief, draft)!
+            let data = try StudioPortable.encode(original, privateLabel: "Player")
+            let again = try StudioPortable.check(data, replyTo: nil, privateLabel: "Player")
+            guard again.steps == original.steps && again.fork == original.fork else {
+                print("FAIL imported \(pack) as \(again.steps.map(\.word))")
+                exit(1)
+            }
+            var obj = try JSONSerialization.jsonObject(with: data) as! [String: Any]
+            precondition(obj["wordPack"] as? String == pack.joined(separator: "-"))
+            var wrong = brief
+            wrong.localSet = 0
+            reject(data, brief: wrong)
+            for invalid in ["wrong", "rabbit-rocket-ring-rain", NSNull()] as [Any] {
+                obj["wordPack"] = invalid
+                reject(try JSONSerialization.data(withJSONObject: obj))
+            }
+            if index == 1 {
+                obj.removeValue(forKey: "wordPack")
+                let legacy = try StudioPortable.check(JSONSerialization.data(withJSONObject: obj), replyTo: nil, privateLabel: "Player")
+                precondition(legacy.steps == original.steps && legacy.fork == original.fork)
+            }
+        }
+        try portable("J", "game", ["jam", "jacket", "jet", "jeep"], 0, "Here is a jar of jam.")
+        try portable("B", "book", ["bed", "banana", "bear", "bus"], 0, "Soccer Ball hopped on the bed.")
+        try portable("B", "game", ["bed", "book", "bear", "bus"], 0, "Time for bed.")
         let long=StudioManuscript.Page(text:"Try a game.",script:String(repeating:"x",count:3200))
         let link=StudioManuscript.Page(text:"Try again.",script:"=")
         let heavy=StudioManuscript(title:"Test",pages:[long,link,link,link,link,link],left:"",right:"")

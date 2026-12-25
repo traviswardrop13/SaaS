@@ -128,8 +128,8 @@ struct SetupFlowChecks {
         d.name = "James"; d.interests = ["music"]; d.mode = "speech"; d.focusSounds = ["L"]; d.format = "both"
         d.minutes = 5; d.moment = "afterDinner"; d.companion = "me"
         let plan = d.planSummary(using: catalog)
-        check(plan.title == "James’ first session" && plan.paywallTitle == "James’ first session", "personalized titles")
-        check(plan.paywallSubtitle == "L sound · Music · 5 min after dinner", "paywall copy reflects minutes, sound and routine")
+        check(plan.title == "James’ first session", "personalized first session title")
+        check(plan.sound == "L sound" && plan.interest == "Music", "sound and interest stay on the first session screen")
         check(plan.routine == "5 minutes" && plan.moment == "After dinner" && plan.together == "With you", "routine recap")
         check(plan.firstGameID == "tiles" && plan.firstGameTitle == "Piano Tiles" && plan.recommendedBookTitle == "Lion and the Lock", "play then read")
         let games = ["sports":"run", "music":"tiles", "dinosaurs":"dino", "food":"slice"]
@@ -140,7 +140,7 @@ struct SetupFlowChecks {
         }
         d.moment = ""
         d.interests = ["music"]
-        check(d.planSummary(using: catalog).paywallSubtitle == "L sound · Music · 5 min", "no invented practice time")
+        check(d.planSummary(using: catalog).moment.isEmpty, "no invented practice time")
         d.format = "story"
         d.interests = ["dinosaurs"]
         check(d.planSummary(using: catalog).firstGameID == "dino", "a legacy format does not suppress the first game")
@@ -149,7 +149,7 @@ struct SetupFlowChecks {
         let changedCatalog = NativeSetupBookCatalog(books: [.init(id: "lion-locked-box", sound: "L", title: "Updated title")])
         check(d.planSummary(using: changedCatalog).recommendedBookTitle == "Updated title", "recommendation uses current bundled title")
         let missing = d.planSummary(using: .init(books: []))
-        check(missing.recommendedBookID.isEmpty && !missing.paywallSubtitle.contains("Lion"),
+        check(missing.recommendedBookID.isEmpty && missing.recommendedBookTitle == "Sound books",
               "missing resource cannot promise a specific book")
         for id in sounds {
             d.focusSounds = [id]; let summary = d.planSummary(using: catalog)
@@ -160,7 +160,7 @@ struct SetupFlowChecks {
         let skipped = d.planSummary(using: catalog)
         check(skipped.title == "Your family’s first session" && skipped.routine.isEmpty && skipped.together.isEmpty, "optional answer fallbacks")
         check(skipped.bookSoundID == nil && skipped.recommendedBookID == "rory-rainbow" && skipped.firstGameID == "slice", "unsure and skipped interest recommendations")
-        check(!skipped.paywallSubtitle.lowercased().contains("whenever") && skipped.paywallSubtitle == "Explore different sounds", "flexible/unsure phrasing")
+        check(skipped.sound == "different sounds" && skipped.interest.isEmpty, "unsure sound and skipped interest")
     }
 
     static func main() throws {

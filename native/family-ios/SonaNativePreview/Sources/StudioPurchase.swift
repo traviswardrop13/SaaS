@@ -31,8 +31,12 @@ extension StudioCreatorProof {
 final class StudioPurchase: ObservableObject {
     @Published private(set) var busy = true
     @Published private var familyAccess = false
-    @Published private var serverReady = false
-    var onlineReady: Bool { serverReady && transaction != nil }
+    private enum WriterState { case localOnly, checking, ready, unavailable }
+    @Published private var writerState: WriterState = .localOnly
+    private(set) var refreshID = UUID()
+    var checkingWriter: Bool { busy || writerState == .checking }
+    var onlineReady: Bool { !busy && writerState == .ready && transaction != nil }
+    var canRetryWriter: Bool { !busy && writerState == .unavailable && transaction != nil }
 
     #if SONA_STUDIO_SALES
     @Published private var proof: StudioCreatorProof?
@@ -41,7 +45,6 @@ final class StudioPurchase: ObservableObject {
     private var updates: Task<Void, Never>?
     private var expiryCheck: Task<Void, Never>?
     private var readiness: Task<Void, Never>?
-    private var refreshID = UUID()
 
     deinit { updates?.cancel(); expiryCheck?.cancel(); readiness?.cancel() }
 
@@ -136,26 +139,28 @@ final class StudioPurchase: ObservableObject {
 
     func refresh() async {
         #if SONA_STUDIO_SALES
-        guard available else { busy = false; return }
+        // Invalidate the previous offer before the first suspension. A
+        // foreground refresh can race a slow StoreKit or HTTP response.
         let id = UUID()
         refreshID = id
+        readiness?.cancel()
+        writerState = .localOnly
+        guard available else { proof = nil; familyAccess = false; busy = false; return }
         busy = true
         watchChanges()
         let current = await currentProof()
         guard refreshID == id else { return }
-        busy = false
         expiryCheck?.cancel()
         if let expiry = current?.expiry { scheduleExpiry(expiry) }
-        readiness?.cancel()
-        // Never offer a stale remote action during a new readiness check.
-        serverReady = false
         proof = current
-        guard transaction != nil else { serverReady = false; return }
+        busy = false
+        guard transaction != nil else { return }
         // The network cannot delay access to on-device creation.
+        writerState = .checking
         readiness = Task { [weak self] in
             let ready = (try? await Self.checkWriter()) == true
             guard !Task.isCancelled, self?.refreshID == id else { return }
-            self?.serverReady = ready
+            self?.writerState = ready ? .ready : .unavailable
         }
         #else
         busy = false

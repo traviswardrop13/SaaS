@@ -11,8 +11,9 @@ assert not any(s in offer for s in ('ScrollView', 'Billed today', 'Renews at'))
 assert offer.count('No commitment · Cancel anytime') == 1
 assert offer.index('Unlock every game') < offer.index('benefits') < offer.index('planRows') < offer.index('No commitment · Cancel anytime') < offer.index('purchaseButton') < offer.index('footerLinks')
 assert '.accessibilityHint(offer.purchaseDisclosure)' in view and 'family-store-restore' in view
-assert '.privacySensitive()' in offer and 'setupCopy' in offer
+assert 'family-store-setup-summary' not in view, 'The first-session summary belongs on the plan screen only'
+assert 'setupGameCover' in view and 'familyArtwork' in offer, 'Keep the selected game in the artwork'
 for file in ('NativeFamilySetupView','NativeSetupContinuationView','DailyStoryView','FamilySettingsStyle','ArcadeRoundView','BookShelfView','FamilyLoginViews','HomeView'):
     assert 'EchoAction' in (app/(file+'.swift')).read_text(), file
 assert 'EchoAction' in view
-print('PASS shared actions, personalized family offer, Restore and one-screen subscription layout')
+print('PASS shared actions, game artwork, Restore and one-screen subscription layout without a recap')

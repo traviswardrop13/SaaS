@@ -219,20 +219,36 @@ extension NativeFamilyState {
         if !isCurrent {
             Text("Reopen Studio for your selected child.")
         } else if library.storageFailed {
-            Text(StudioFailure.storage.localizedDescription).padding()
+            VStack(spacing:16) {
+                Text(StudioFailure.storage.localizedDescription)
+                Button("Try again") {
+                    guard isCurrent, library.storageFailed else { return }
+                    library.bind(library.context)
+                }
+                .buttonStyle(.borderedProminent)
+                .accessibilityIdentifier("studio-retry-shelf")
+            }.padding()
         } else {
             StudioEditorView(childLabel: label, sound: sound, focus: focus, allowedSounds: sounds,
                 saved: library.parent, shared: library.shared, checkSound: checkSound,
                 createOriginal: { original, transaction in
                     guard isCurrent, sounds.contains(original.sound),
                           focus.allowsCreation(kind:original.kind, sound:original.sound) else { throw StudioFailure.changed }
-                    return try await library.createOriginal(original,transaction:transaction,owner:owner)
+                    let result = try await library.createOriginal(original,transaction:transaction,owner:owner)
+                    guard isCurrent else { throw StudioFailure.changed }
+                    return result
                 }, save: { activity, offlinePlan in
+                    guard isCurrent else { throw StudioFailure.changed }
                     guard sounds.contains(activity.sound) else { throw StudioFailure.invalid }
                     try library.save(activity, owner: owner, offlinePlan: offlinePlan)
-                }, remove: { id in try library.remove(id, owner: owner) }, privateArt: { activity, page in
-                    library.privateArt(for:activity,owner:owner,page:page)
+                }, remove: { id in
+                    guard isCurrent else { throw StudioFailure.changed }
+                    try library.remove(id, owner: owner)
+                }, privateArt: { activity, page in
+                    guard isCurrent else { return nil }
+                    return library.privateArt(for:activity,owner:owner,page:page)
                 }, savePrivateArt: { bytes, activity, page in
+                    guard isCurrent else { throw StudioFailure.changed }
                     try library.savePrivateArt(bytes,for:activity,owner:owner,page:page)
                 }, premiumAccess: records.studioPremiumAccess(for: owner),
                 openPremium: openPremium, premiumVisit: premiumVisit)

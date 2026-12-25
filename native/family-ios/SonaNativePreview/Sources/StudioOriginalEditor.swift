@@ -40,6 +40,7 @@ private typealias Ink = StudioEditorInk
     private struct Approval: Identifiable {
         let id = UUID()
         let request: StudioOriginalBrief
+        let reviewed: StudioOriginalBrief
     }
 
     private enum Writer { case online, apple, builder }
@@ -223,13 +224,14 @@ private typealias Ink = StudioEditorInk
         }
         .privacySensitive()
         .sheet(item:$approval) { checked in
-            OriginalApproval(request:localBrief(checked.request), paid:paid, onlineReady:purchase.onlineReady && localBrief(checked.request).localSet == 0,
+            OriginalApproval(request:checked.reviewed, purchase:purchase,
                              writeHere:localAction(checked.request), buildOffline:builderAction(checked.request),
                              offerTheme:checked.request.previous == nil && checked.request.idea == catalogSession?.start.idea,
                              cancel:{ approval=nil }) {
                 approval=nil
-                send(checked.request, using: .online)
+                send(checked.request, using: .online, reviewed:checked.reviewed)
             }
+            .id(checked.id)
         }
         .confirmationDialog("Start over? Unsaved changes will be lost.",isPresented:$confirmReset,titleVisibility:.visible) {
             Button("Start over",role:.destructive) { project.clear(); moveTo("studio-mode") }
@@ -395,8 +397,12 @@ private typealias Ink = StudioEditorInk
                 .font(.system(.title3,design:.rounded).bold())
                 .accessibilityAddTraits(.isHeader)
             scopePicker
+            WriterAvailability(purchase:purchase)
             if canReview {
-                if appleReady && (draft == nil ? project.length == 4 : project.revisionIndex != nil) {
+                if purchase.onlineReady {
+                    Label("Online writer ready. Review your idea before sharing it.", systemImage:"sparkles")
+                        .font(.footnote).foregroundStyle(Ink.teal)
+                } else if appleReady && (draft == nil ? project.length == 4 : project.revisionIndex != nil) {
                     Label("Apple Intelligence can write this on your device.", systemImage:"sparkles")
                         .font(.footnote).foregroundStyle(Ink.muted)
                 } else if builderOnly {
@@ -487,7 +493,7 @@ private typealias Ink = StudioEditorInk
                     switch primaryWriter {
                     case .apple: send(brief, using: .apple)
                     case .builder: send(brief, using: .builder)
-                    case .review: approval = Approval(request:brief)
+                    case .review: approval = Approval(request:brief, reviewed:localBrief(brief))
                     }
                 } catch { project.error = error.localizedDescription }
             } label: {
@@ -495,10 +501,13 @@ private typealias Ink = StudioEditorInk
             }.buttonStyle(StudioAction(fullWidth:true))
                 .disabled(submitDisabled)
                 .accessibilityIdentifier("original-review-request")
-            if primaryWriter == .apple && (purchase.onlineReady || canBuildLocally) {
+            if primaryWriter == .apple && canBuildLocally {
                 Button("Other ways to create") {
                     typing = false
-                    do { approval = Approval(request:try checkedRequest()) }
+                    do {
+                        let brief = try checkedRequest()
+                        approval = Approval(request:brief, reviewed:localBrief(brief))
+                    }
                     catch { project.error = error.localizedDescription }
                 }
                 .frame(minHeight:44)
@@ -511,8 +520,11 @@ private typealias Ink = StudioEditorInk
     // A local draft never requires a connection or waits for cloud readiness.
     // The online action only opens the disclosure. Sending requires consent.
     private var primaryWriter: PrimaryAction {
+        // Review offers every available writer. Keep that action stable
+        // while checking the connection, including on Apple AI devices.
+        if purchase.onlineReady || purchase.checkingWriter { return .review }
         if appleReady && (draft == nil ? project.length == 4 : project.revisionIndex != nil) { return .apple }
-        if !purchase.onlineReady, canBuildLocally, draft != nil || catalogSession == nil { return .builder }
+        if canBuildLocally, draft != nil || catalogSession == nil { return .builder }
         return .review
     }
     private var canBuildLocally: Bool {
@@ -651,17 +663,18 @@ private typealias Ink = StudioEditorInk
     private func localBrief(_ brief: StudioOriginalBrief) -> StudioOriginalBrief {
         guard brief.previous == nil, brief.length == 4 else { return brief }
         var result = brief
-        result.localSet = StudioWordRotation.next(sound:brief.sound, saved:saved, assignedWords:focus.assignedWords)
+        result.localSet = StudioWordRotation.next(sound:brief.sound, saved:saved, assignedWords:focus.assignedWords, privateLabel:privateLabel)
         return result
     }
 
-    private func send(_ brief:StudioOriginalBrief, using writer: Writer, fallbackTheme: String? = nil) {
+    private func send(_ brief:StudioOriginalBrief, using writer: Writer,
+                      fallbackTheme: String? = nil, reviewed: StudioOriginalBrief? = nil) {
         typing=false
-        let writing = writer == .online ? brief : localBrief(brief)
+        let writing = localBrief(brief)
         let proof = writer == .online ? purchase.transaction : nil
         let session = project.tokenForReset
         guard paid, editing, catalogSession?.isCurrent() != false,
-              writer != .online || (purchase.onlineReady && proof != nil && brief.localSet == 0),
+              writer != .online || (purchase.onlineReady && proof != nil && reviewed == writing),
               (try? project.proposal(defaultSound:defaultSound,choices:choices,privateLabel:privateLabel)) == brief,
               compatible, saved.count<16 else {
             project.error = paid ? StudioFailure.changed.localizedDescription : StudioFailure.subscription.localizedDescription
@@ -712,7 +725,7 @@ private typealias Ink = StudioEditorInk
                     #endif
                 case .online:
                     guard let proof, purchase.onlineReady else { throw StudioFailure.subscription }
-                    let created=try await create(brief,proof)
+                    let created=try await create(writing,proof)
                     activity=created.activity
                     usage=created.usage
                 }
@@ -738,16 +751,23 @@ private typealias Ink = StudioEditorInk
 
 /// An explicit last look at the exact idea and any previous version that
 /// would reach the writing service. A swipe down is always a cancellation.
-private struct OriginalApproval: View {
+@MainActor private struct OriginalApproval: View {
     let request: StudioOriginalBrief
-    let paid: Bool
-    let onlineReady: Bool
+    @ObservedObject var purchase: StudioPurchase
+    private var paid: Bool { purchase.unlocked }
+    private var onlineReady: Bool { purchase.onlineReady }
     let writeHere: (() -> Void)?
     let buildOffline: ((String?) -> Void)?
     let offerTheme: Bool
     let cancel: () -> Void
     let send: () -> Void
-    @State private var consent = false
+    // A receipt change or retry requires fresh consent, even if the
+    // same review sheet stayed open throughout a foreground refresh.
+    @State private var consentID: UUID?
+    private var consent: Binding<Bool> {
+        Binding(get:{ onlineReady && consentID == purchase.refreshID },
+                set:{ consentID = $0 && onlineReady ? purchase.refreshID : nil })
+    }
     @State private var themeIndex = 0
 
     var body: some View {
@@ -787,21 +807,22 @@ private struct OriginalApproval: View {
                         }
                     }
                     if paid {
+                        WriterAvailability(purchase:purchase)
+                        if onlineReady {
+                            online
+                            if writeHere != nil || buildOffline != nil { Divider() }
+                        } else if !purchase.checkingWriter && buildOffline == nil && writeHere == nil {
+                            Label("Go back to keep editing.", systemImage:"pencil")
+                        }
                         if let writeHere {
                             Button(request.previous == nil ? "Create on this device" : "Revise on this device", action: writeHere)
                                 .buttonStyle(StudioAction(fullWidth:true))
                                 .accessibilityIdentifier("original-on-device")
                             Text("Apple Intelligence writes on this device. Your idea stays here.")
                                 .font(.footnote).foregroundStyle(Ink.muted)
-                            Divider()
-                        }
-                        if onlineReady {
-                            online
-                        } else if buildOffline == nil && writeHere == nil {
-                            Label("Go back to keep editing.", systemImage:"pencil")
+                            if buildOffline != nil { Divider() }
                         }
                         if let buildOffline {
-                            if onlineReady { Divider() }
                             if offerTheme {
                                 Picker("Backup theme", selection:$themeIndex) {
                                     ForEach(StudioCatalogIdeas.themes.indices, id:\.self) { index in
@@ -842,12 +863,36 @@ private struct OriginalApproval: View {
         Text("Create online with Sona").font(.headline)
         Text("Sona shares this idea, your choices, practice words and any version shown above with Anthropic to write your draft. Your child’s profile and recordings stay out of the request.")
         Text("Online requests count toward your creation allowance. Playing a saved activity doesn’t use it.")
-        Toggle("I’ve left out personal details and agree to share this request with Anthropic.", isOn:$consent)
+        Toggle("I’ve left out personal details and agree to share this request with Anthropic.", isOn:consent)
             .accessibilityIdentifier("original-consent")
-        Button(request.previous == nil ? "Send and create" : "Send and revise", action:send)
-            .buttonStyle(StudioAction(fullWidth:true))
-            .disabled(!consent)
-            .accessibilityIdentifier("original-confirm")
+        Button(request.previous == nil ? "Send and create" : "Send and revise") {
+            guard consent.wrappedValue else { return }
+            send()
+        }
+        .buttonStyle(StudioAction(fullWidth:true))
+        .disabled(!consent.wrappedValue)
+        .accessibilityIdentifier("original-confirm")
+    }
+}
+
+@MainActor private struct WriterAvailability: View {
+    @ObservedObject var purchase: StudioPurchase
+
+    var body: some View {
+        if purchase.checkingWriter {
+            HStack {
+                ProgressView()
+                Text("Checking the online writer…")
+            }.font(.footnote).foregroundStyle(Ink.muted)
+        } else if purchase.canRetryWriter {
+            VStack(alignment:.leading,spacing:0) {
+                Text("The online writer is unavailable right now.")
+                    .font(.footnote).foregroundStyle(Ink.muted)
+                Button("Check again") { Task { await purchase.refresh() } }
+                    .font(.subheadline.bold()).frame(minHeight:44)
+                    .accessibilityIdentifier("original-retry-writer")
+            }
+        }
     }
 }
 

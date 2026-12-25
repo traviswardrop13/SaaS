@@ -5,6 +5,7 @@ struct NativeReadingPageInput: Equatable {
     let title, sound, caption: String
     let word: String?
     var captions: [String] = []
+    var position: String?
 }
 
 struct NativeReadingSelection: Decodable {

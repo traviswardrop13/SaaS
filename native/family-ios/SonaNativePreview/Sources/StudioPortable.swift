@@ -50,6 +50,9 @@ struct StudioPortable: Codable, Equatable {
     let kind, sound: String
     let length: Int
     let manuscript: StudioManuscript
+    // A caption like “a jar of jam” cannot distinguish two valid targets.
+    // Stock and older documents omit this field and keep their original shape.
+    var wordPack: String?
 
     enum Failure: LocalizedError {
         case format, size, context, privacy, invalid, word(Int,String), scene(Int,String)
@@ -107,8 +110,10 @@ struct StudioPortable: Codable, Equatable {
             }
             return item
         }
-        if let obj=shape(raw,keys:["kind","sound","length","manuscript"]) {
-            guard let doc=try? JSONDecoder().decode(Self.self,from:body) else {throw Failure.format}
+        let fields: Set<String> = ["kind","sound","length","manuscript"]
+        if let obj = shape(raw, keys: fields) ?? shape(raw, keys: fields.union(["wordPack"])) {
+            guard let doc=try? JSONDecoder().decode(Self.self,from:body),
+                  obj["wordPack"] == nil || doc.wordPack != nil else {throw Failure.format}
             project=doc
             value=obj["manuscript"]
         } else {
@@ -126,7 +131,15 @@ struct StudioPortable: Codable, Equatable {
         if let replyTo {
             guard b.kind == replyTo.kind, b.sound == replyTo.sound, b.length == replyTo.length else { throw Failure.context }
             b.localSet = replyTo.localSet
-        } else if b.length == 4 {
+        }
+        if let pack = project.wordPack {
+            guard b.length == 4,
+                  let index = StudioWordRotation.groups(b.sound).firstIndex(where: {
+                      $0.map(\.word).joined(separator: "-") == pack
+                  }),
+                  replyTo == nil || b.localSet == index else { throw Failure.context }
+            b.localSet = index
+        } else if replyTo == nil, b.length == 4 {
             // A portable export contains no profile metadata. Match only a full,
             // locally authored sequence, then validate all scenes as usual.
             b.localSet = StudioWordRotation.groups(b.sound).firstIndex { group in
@@ -160,7 +173,8 @@ struct StudioPortable: Codable, Equatable {
         guard !m.containsProfile(privateLabel) else {throw Failure.privacy}
         let encoder=JSONEncoder()
         encoder.outputFormatting=[.prettyPrinted,.sortedKeys,.withoutEscapingSlashes]
-        let data=try encoder.encode(Self(kind:item.kind,sound:item.sound,length:item.steps.count,manuscript:m))
+        let pack = StudioWordRotation.index(of: item) == 0 ? nil : item.steps.map(\.word).joined(separator: "-")
+        let data=try encoder.encode(Self(kind:item.kind,sound:item.sound,length:item.steps.count,manuscript:m,wordPack:pack))
         guard data.count<limit else {throw Failure.size}
         return data
     }

@@ -31,6 +31,26 @@ import Foundation
         privateData.idea = "My child is named Miriam. Email parent@example.com."
         await reject { _ = try StudioAPI.originalRequest(privateData, transaction: "signed") }
 
+        // Only the public targets reviewed by the parent cross the boundary.
+        // A book has two endings but the same four targets on either path.
+        for format in ["game", "book"] {
+            let rotated = StudioOriginalBrief(localSet:1, kind:format, sound:"R", length:4, idea:"A friendly forest adventure.")
+            let request = try StudioAPI.originalRequest(rotated, transaction:"signed")
+            let wire = try JSONSerialization.jsonObject(with:request.httpBody!) as! [String:Any]
+            let prompt = wire["original"] as! [String:Any]
+            guard Set(wire.keys) == ["transaction", "original", "wordPack"],
+                  Set(prompt.keys) == ["idea", "kind", "sound", "length"],
+                  wire["wordPack"] as? String == "robot-rose-rock-ribbon",
+                  wire["wordPack"] as? String == StudioOriginal.words(rotated).prefix(4).joined(separator:"-")
+            else { print("FAIL rotated words must match the reviewed request"); exit(1) }
+            var wrong = rotated
+            wrong.localSet = Int.max
+            await reject { _ = try StudioAPI.originalRequest(wrong,transaction:"signed") }
+            wrong = rotated
+            wrong.length = 6
+            await reject { _ = try StudioAPI.originalRequest(wrong,transaction:"signed") }
+        }
+
         let current = StudioOwner(origin:"app",slot:"one",fingerprint:"local",preview:true)
         let other = StudioOwner(origin:"app",slot:"two",fingerprint:"local",preview:true)
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)

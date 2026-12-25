@@ -129,7 +129,11 @@ protocol StudioOriginalRemote: StudioRemote {
 struct StudioAPI: StudioOriginalRemote {
     private static let host = "https://app.speaksona.com"
     private struct ParentBody: Encodable { let transaction: String; let brief: StudioBrief }
-    private struct OriginalBody: Encodable { let transaction: String; let original: StudioOriginalBrief }
+    private struct OriginalBody: Encodable {
+        let transaction: String
+        let original: StudioOriginalBrief
+        let wordPack: String?
+    }
     private struct OriginalReply: Decodable {
         let ok: Bool
         let activity: StudioActivity
@@ -199,7 +203,19 @@ struct StudioAPI: StudioOriginalRemote {
 
     static func originalRequest(_ original: StudioOriginalBrief, transaction: String) throws -> URLRequest {
         try checkOriginal(original,transaction:transaction)
-        var message = try request("/api/studio", OriginalBody(transaction: transaction, original: original))
+        // A revision keeps its original targets. Only send canonical words
+        // shown at review, never local indices, assignments or shelf history.
+        var pack: String?
+        if original.localSet != 0 {
+            let groups = StudioWordRotation.groups(original.sound)
+            guard original.length == 4, groups.indices.contains(original.localSet) else { throw StudioFailure.invalid }
+            let targets = groups[original.localSet].map(\.word)
+            guard targets.count == 4, Set(targets).count == 4,
+                  StudioOriginal.words(original).prefix(4).elementsEqual(targets) else { throw StudioFailure.invalid }
+            pack = targets.joined(separator: "-")
+        }
+        let body = OriginalBody(transaction: transaction, original: original, wordPack: pack)
+        var message = try request("/api/studio", body)
         message.timeoutInterval = 160
         return message
     }
@@ -570,7 +586,12 @@ private struct StudioArchive: Codable {
     }
 
     func bind(_ next: StudioContext?) {
-        guard context != next || storageFailed else { return }
+        if context == next {
+            // Retrying protected local storage must not discard a current
+            // therapist assignment, its progress, or an in-flight refresh.
+            if storageFailed, let owner = next?.owner { loadShelf(owner) }
+            return
+        }
         requestID = UUID()
         authorSession = UUID()
         #if (DEBUG && !SONA_STUDIO_SALES) || (SONA_STUDIO && SONA_STUDIO_SALES && SONA_STUDIO_JOURNEYS)
@@ -581,7 +602,10 @@ private struct StudioArchive: Codable {
         localSeats = [:]; guestSeats = [:]; guestPages = [:]; awarded = []
         passport = StudioPassport(); passportSaveFailed = false; latestIsland = nil
         parent = []; shared = []; needsLogin = false; syncFailed = false; storageFailed = false
-        guard let owner = next?.owner else { return }
+        if let owner = next?.owner { loadShelf(owner) }
+    }
+
+    private func loadShelf(_ owner: StudioOwner) {
         let file = root.appendingPathComponent(owner.file)
         do {
             let data = try Data(contentsOf: file)
@@ -602,7 +626,11 @@ private struct StudioArchive: Codable {
             }
         } catch CocoaError.fileReadNoSuchFile {
             // New profile. An unreadable or corrupt file instead blocks overwrite.
-        } catch { storageFailed = true }
+        } catch {
+            storageFailed = true
+            return
+        }
+        storageFailed = false
     }
 
     func refresh(_ scope: StudioContext) async {
@@ -664,7 +692,12 @@ private struct StudioArchive: Codable {
 
     func save(_ activity: StudioActivity, owner: StudioOwner, offlinePlan: String? = nil) throws {
         guard owner == context?.owner else { throw StudioFailure.changed }
-        guard activity.isValid else { throw StudioFailure.invalid }
+        guard !storageFailed else { throw StudioFailure.storage }
+        // Repeating the same save is safe. A revision needs a new identity,
+        // or it would replace the original and discard its art and practice.
+        guard activity.isValid,
+              !shared.contains(where: { $0.id == activity.id }),
+              !parent.contains(where: { $0.id == activity.id && $0 != activity }) else { throw StudioFailure.invalid }
         if let offlinePlan {
             guard activity.isOriginal, offlinePlan.utf8.count < 2048 else { throw StudioFailure.invalid }
         }

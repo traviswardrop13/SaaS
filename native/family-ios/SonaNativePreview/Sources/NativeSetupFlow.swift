@@ -215,10 +215,10 @@ struct NativeSetupDraft: Codable, Equatable {
     }
 }
 
-/// Rendering data for the grown-up's local plan and store screen. Never a
+/// Rendering data for the grown-up's local plan. Never a
 /// receipt, a login credential, or a transaction/analytics payload.
 struct NativeSetupPlanSummary: Equatable {
-    let title, paywallTitle, paywallSubtitle, sound, routine, moment, together, interest: String
+    let title, sound, routine, moment, together, interest: String
     let firstGameID, firstGameTitle, bookSoundID: String?
     let recommendedBookID, recommendedBookTitle: String
 
@@ -276,18 +276,11 @@ extension NativeSetupDraft {
         let favorite = interests.compactMap { id in Self.favorites.first { $0.id == id } }.first
         let time = minutes.map { "\($0) minutes" }
         let momentTitle = Self.momentOptions.first(where: { $0.id == moment })?.label ?? ""
-        let when = moment == "flexible" ? "" : momentTitle
         let together = ["me": "With you", "grownup": "With another grown-up",
                         "sibling": "With you and a sibling", "turns": "Take turns as a family"][companion] ?? ""
         let bookTitle = book?.title ?? "Sound books"
-        // Never put these on-device strings into product metadata or analytics.
-        let duration = minutes.map { "\($0) min" } ?? ""
-        let schedule = duration.isEmpty ? when : (duration + (when.isEmpty ? "" : " " + when.lowercased()))
-        let details = [chosenSound == nil ? "Explore different sounds" : sound,
-                       favorite?.label ?? "", schedule].filter { !$0.isEmpty }
-        let title = family + " first session"
         return NativeSetupPlanSummary(
-            title: title, paywallTitle: title, paywallSubtitle: details.joined(separator: " · "),
+            title: family + " first session",
             sound: sound, routine: time ?? "",
             moment: momentTitle, together: together, interest: favorite?.label ?? "",
             firstGameID: favorite?.gameID ?? "slice", firstGameTitle: favorite?.title ?? "Fruit Slice",
