@@ -573,7 +573,7 @@ private struct Fixture: Decodable {
     static func main() async throws {
         setbuf(stdout, nil)
         let fixtures = try JSONDecoder().decode([Fixture].self, from: Data(contentsOf: URL(fileURLWithPath: CommandLine.arguments[1])))
-        check(fixtures.count == 6, "All six games")
+        check(fixtures.count == 12 && Set(fixtures.map(\.game)).count == 12, "All twelve games")
         let tasks = fixtures.map { f in
             Task { @MainActor in
                 await charge(f)

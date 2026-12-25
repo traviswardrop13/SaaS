@@ -34,8 +34,9 @@ for (const name of ['host', 'sona', 'gamecontent', 'story-game-copy', 'charge-se
 vm.runInContext('Math.random = () => 0.7', context);
 context.Sona.saveProfile({focusSounds:['R'], targetSound:'R', childAge:'7', wordPosition:'i'});
 const read = (operation, input) => JSON.parse(context.nativeRun(JSON.stringify({operation,input}))).result;
-const fixtures = ['slice','glide','run','rise','dino','tiles'].map(game => {
+const fixtures = ['slice','glide','run','rise','dino','tiles','bubbles','feed','soccer','hoops','stack','train'].map(game => {
     const round = read('practiceTarget', {game:'arcade-' + game + '.html'});
+    if (round.gameTitle !== context.Sona.gameAct(game).name) throw Error(game + " charged as " + round.gameTitle);
     const cards = (game==='slice'?[0,1]:[0]).map(card => read('arcadeCheckpoint', {
         game,card,sound:round.sound,boostLevel:round.target.level,boostAsk:round.target.t,
         boostPosition:round.practicePosition

@@ -45,8 +45,9 @@ struct SportCamera {
     }
 }
 
-/// Owns just one earned move. A miss recovers the same ball. Only the
-/// transition from celebrating to done may hand control back to speech.
+/// Shared flight, contact and net physics. The original turn-based caller
+/// predicts a moving target. In the live arcade, release commits to exactly
+/// the opening the player saw, even if the voice boost expires in flight.
 struct SportMatch {
     enum Phase { case arriving, ready, flying, deflected, returning, celebrating, done }
     enum Sound: String { case roll, kick, whoosh, clank, bounce, save, net, swish }
@@ -60,6 +61,9 @@ struct SportMatch {
 
     let soccer: Bool
     let level, goals: Int
+    let live: Bool
+    private(set) var assisted = false
+    private var bend = 0.0
     private(set) var phase = Phase.arriving
     private(set) var misses = 0
     private(set) var target = 0.0
@@ -79,13 +83,23 @@ struct SportMatch {
     private var kick = Kick.goal
     private var board = false, rim = false, bounces = 0
 
-    init(soccer: Bool, level: Int, goals: Int) {
+    init(soccer: Bool, level: Int, goals: Int, live: Bool = false) {
         self.soccer = soccer
+        self.live = live
         self.level = max(1, min(3, level))
         self.goals = goals
         start = soccer ? [goals.isMultiple(of: 2) ? -2.6 : 2.6, 0.11, 1.7] : [0, -0.35, 0.3]
         ball = start
         target = desired(at: 0)
+        if live && goals == 0 {
+            phase = .ready
+            ball = SportCamera(size: .zero, soccer: soccer).home
+        }
+    }
+
+    mutating func track(_ x: Double) {
+        guard live, dive == nil, phase == .ready || phase == .arriving || phase == .returning else { return }
+        target = x
     }
 
     private func desired(at t: Double) -> Double {
@@ -110,6 +124,7 @@ struct SportMatch {
     // Aim at the actual easing rim the ball will meet, not the leading
     // sinusoid. Bo starts a dive on release and commits to his prediction.
     var predicted: Double {
+        if live { return target }
         if soccer { return desired(at: clock + 0.85) }
         var x = target
         for frame in 1...63 { x += (desired(at: clock + Double(frame) / 60) - x) * 0.1 }
@@ -126,6 +141,8 @@ struct SportMatch {
         age = 0
         start = origin
         ball = origin
+        assisted = live && powered
+        bend = 0
         if soccer { shootSoccer(aim, power, powered) }
         else { shootBasket(aim, power, powered) }
         return true
@@ -133,13 +150,14 @@ struct SportMatch {
 
     private mutating func shootBasket(_ aim: Double, _ power: Double, _ powered: Bool) {
         let arrival = predicted, help = min(2, misses)
-        let tolerance = [0.55, 0.8, 1.4][help] + (powered ? 0.23 : 0)
+        let tolerance = live ? (0.39 + 0.045 * Double(help) + (powered ? 0.34 : 0))
+                             : [0.55, 0.8, 1.4][help] + (powered ? 0.23 : 0)
         let low = [0.45, 0.35, 0.25][help], high = [2.0, 2.6, 3.2][help]
         let offset = min(abs(aim - arrival), abs(aim - target))
         let aligned = offset < tolerance
         var x = aim + arrival - target
         var strength = min(1.9, max(0.35, power))
-        if misses >= 3 || (aligned && (low...high).contains(power)) {
+        if (!live && misses >= 3) || (aligned && (low...high).contains(power)) {
             x = arrival + (misses >= 3 || powered ? 0 : max(-0.12, min(0.12, (aim - target) * 0.18)))
             strength = 1
         } else if aligned && power >= low * 0.7 && power < low {
@@ -162,22 +180,26 @@ struct SportMatch {
 
     private mutating func shootSoccer(_ aim: Double, _ power: Double, _ powered: Bool) {
         let keeper = predicted, help = min(2, misses)
-        let reach = [level == 3 ? 0.85 : 0.78, 0.6, 0.45][help]
+        let reach = live ? (level == 3 ? 0.91 : 0.78) : [level == 3 ? 0.85 : 0.78, 0.6, 0.45][help]
         var x = aim, y = 0.45 + min(1, max(0, (power - 0.6) / 1.4)) * 1.1
         kick = .goal
-        if misses >= 3 {
+        if !live && misses >= 3 {
             if abs(x - keeper) < 1 || abs(x) > 1.9 { x = keeper >= 0 ? -1.4 : 1.4 }
             y = 0.6
         } else {
             if abs(x) > 1.95 {
-                if abs(x) < 1.95 + [0.35, 0.6, 1.2][help] { x = x > 0 ? 1.75 : -1.75 }
+                let edge = live ? (powered ? 0.48 : 0.16) : [0.35, 0.6, 1.2][help]
+                if abs(x) < 1.95 + edge { x = x > 0 ? 1.75 : -1.75 }
                 else { kick = .wide }
             }
             if kick == .goal && power > [3.4, 4.2, 6.0][help] { kick = .high; y = 2.6 }
             if power < [0.35, 0.28, 0.2][help] { y = 0.25 }
             if kick == .goal && abs(x - keeper) < reach {
                 let bent = keeper + (x < keeper ? -1.0 : 1.0) * (reach + 0.15)
-                if powered && abs(x - bent) <= 0.48 && abs(bent) <= 1.95 { x = bent }
+                if powered && abs(x - bent) <= 0.48 && abs(bent) <= 1.95 {
+                    if live { bend = bent - x }
+                    x = bent
+                }
                 else { kick = .save }
             }
         }
@@ -210,13 +232,14 @@ struct SportMatch {
         if let current = dive {
             dive?.time += dt
             if current.time >= 1.4 { target = current.to; dive = nil }
-        } else if phase != .celebrating {
+        } else if !live && phase != .celebrating {
             if misses < 2 && phase != .deflected { clock += dt }
             target += (desired(at: clock) - target) * min(1, dt * (soccer ? 5 : 6))
         }
         switch phase {
         case .arriving, .returning:
-            let duration = soccer ? (misses == 0 ? 0.7 : 0.8) : (misses == 0 ? 0.55 : 0.6)
+            let duration = live ? (phase == .returning ? 0.62 : 0.40)
+                                : soccer ? (misses == 0 ? 0.7 : 0.8) : (misses == 0 ? 0.55 : 0.6)
             let k = min(1, age / duration)
             let home = SportCamera(size: .zero, soccer: soccer).home
             ball = home + (start - home) * pow(1 - k, 3)
@@ -291,11 +314,12 @@ struct SportMatch {
         case .flying:
             let k = min(1, age / (kick == .goal ? 0.85 : 0.85 * 5.85 / 6.3))
             ball = start + (destination - start) * k
+            ball.x -= bend * 2 * k * (1 - k)
             ball.y += loft * 4 * k * (1 - k)
             spin += dt * 14
             guard k >= 1 else { return }
             if kick == .goal {
-                score(abs(ball.x) > 1.5 ? "Top corner!" : "GOAL!")
+                score(bend != 0 ? "Curve kick!" : abs(ball.x) > 1.5 && ball.y > 1.2 ? "Top corner!" : "GOAL!")
                 velocity.y = 0.5
             } else {
                 phase = .deflected

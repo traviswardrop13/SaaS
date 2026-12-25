@@ -1,5 +1,7 @@
-// Native practice selection mirrors charge.html. Dino Dig now uses this opening too.
+// Native practice selection mirrors charge.html. Use catalog titles for all arcade boards.
 function nativeChargeTarget(options) {
+    var match = /^arcade-([a-z]+)\.html$/.exec(options.game || "");
+    var game = match && Sona.gameAct(match[1]);
     var S = Sona, SOUND = options.sound || Sona.targetSound();
     var run = options.run || null, isDaily = !!run;
     var _runLen = Math.min(Sona.ROT_LEN || 5, Sona.adventureGames().length);
@@ -65,6 +67,6 @@ function nativeChargeTarget(options) {
         voiceVolume: Sona.getProfile().volume == null ? 0.8 : Number(Sona.getProfile().volume),
         humanClipsEnabled: Sona.humanClipsOn(),
         praiseLine: Sona.praiseLine(),
-        gameTitle: options.game === "arcade-dino.html" ? Sona.gameAct("dino").name : options.game ? Sona.gameMeta(options.game).name : ""
+        gameTitle: game ? game.name : options.game ? Sona.gameMeta(options.game).name : ""
     };
 }

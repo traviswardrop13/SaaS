@@ -46,13 +46,13 @@ struct Road {
         return games.map(\.key)
     }
 }
-let ids = ["glide", "run", "tiles", "slice", "rise", "dino"]
+let ids = ["glide", "run", "tiles", "slice", "rise", "dino", "bubbles", "feed", "soccer", "hoops", "stack", "train"]
 precondition(NativeGame(rawValue:"rise") == .rise, "Old saves must stay readable")
 precondition(NativeGame.featured.contains(.rise), "Rise Up must be offered")
 precondition(Road().shown() == ids, "Trophy Road must use the featured list even with stale records")
 precondition(NativeGame.featured.map(\.shippingID) == ids)
 precondition(NativeGame.sprint.rawValue == "sprint")
-precondition(NativeGame.featured.filter(\.gentle) == [.dino])
+precondition(NativeGame.featured.filter(\.gentle) == [.dino, .feed])
 var paid = FamilyEntitlementState()
 paid.grants.insert(.apple)
 let premium = FamilyLibraryAccess(link:nil, state:paid, canSellHere:true)
@@ -62,30 +62,30 @@ precondition(premium.selectedGameCount == nil && premium.firstGame == .slice)
 precondition(locked.offersLockedContent && locked.firstGame == nil)
 precondition(noStore.firstGame == .slice && noStore.allows(.tiles))
 for access in [locked, premium] {
-    let ordered = Shelf(access:access, preferredGameIDs:["rise", "dino"]).games
+    let ordered = Shelf(access:access, preferredGameIDs:["rise", "dino", "bubbles", "feed", "soccer", "hoops", "stack", "train"]).games
     precondition(ordered.first == .rise && Set(ordered.map(\.shippingID)) == Set(ids))
 }
 for game in NativeGame.allCases {
     let visible = ids.contains(game.shippingID)
     precondition(premium.shows(game) == visible && premium.allows(game) == visible)
     precondition(locked.shows(game) == visible && !locked.allows(game))
-    precondition(noStore.allows(game) == [.tiles,.slice].contains(game))
+    precondition(noStore.allows(game) == [.tiles,.slice,.bubbles,.feed].contains(game))
     precondition(noStore.shows(game) == noStore.allows(game), "A locked tile cannot open on a device without sales")
     precondition(game.guidedPracticeFile == (visible ? "arcade-\(game.shippingID).html" : nil))
-    let single = FamilyLibraryAccess(link:nil, state:paid, games:["stack", game.shippingID, game.shippingID])
+    let single = FamilyLibraryAccess(link:nil, state:paid, games:["rocket", game.shippingID, game.shippingID])
     precondition(single.selectedGameCount == (visible ? 1 : 0))
     precondition(single.firstGame == (visible ? game : nil))
     precondition(NativeGame.allCases.filter(single.allows) == (visible ? [game] : []))
 }
-for legacy in [[], ["stack","rocket"], ["removed","parked"]] {
+for legacy in [[], ["peekaboo","rocket"], ["removed","parked"]] {
     let limited = FamilyLibraryAccess(link:nil, state:paid, games:legacy)
     precondition(limited.selectedGameCount == 0 && limited.firstGame == nil)
     precondition(!NativeGame.allCases.contains(where: limited.shows))
     precondition(limited.allowsStory && limited.allowsPractice && limited.allowsBook(named:"Rory and the Rainbow"))
 }
-let mixed = FamilyLibraryAccess(link:nil, games:["rise","stack","tiles"])
+let mixed = FamilyLibraryAccess(link:nil, games:["rise","rocket","tiles"])
 precondition(mixed.selectedGameCount == 2 && mixed.firstGame == .tiles && !mixed.allows(.rise))
-print("PASS six featured games, preferred picks, Trophy Road, all historical IDs, blocked/paid/free, mixed and empty assignments")
+print("PASS twelve featured games, preferred picks, Trophy Road, all historical IDs, blocked/paid/free, mixed and empty assignments")
 '''
 with tempfile.TemporaryDirectory(prefix='sona-curation-') as tmp:
     folder = Path(tmp)

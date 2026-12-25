@@ -1,6 +1,6 @@
 import Foundation
 
-/// Authored card content from the original six charge-start pages. Selection
+/// The same game IDs opt into five-rep charging and the live in-game listener. Selection
 /// grants no move/rep and never chooses a sound after the charge sound rotated.
 struct NativeArcadeCheckpointSelection: Decodable {
     struct Request: Encodable {
@@ -29,9 +29,12 @@ struct NativeArcadeCheckpointSelection: Decodable {
     let desired, bare: Ask
     let modelWaitMilliseconds, voiceTailMilliseconds, bareLineWaitMilliseconds, takeStartMilliseconds: Double
 
+    private static let legacyCards: Set<String> = ["slice", "tiles", "stack", "run", "glide", "rise"]
+    static let liveGames = legacyCards.union(["dino", "bubbles", "feed", "hoops", "soccer", "train"])
+
     var isSupported: Bool {
-        ["slice", "tiles", "stack", "run", "glide", "rise", "dino"].contains(gameID)
-            && [0, 1, 2].contains(card) && !sound.isEmpty && volume.isFinite && (0...1).contains(volume)
+        Self.liveGames.contains(gameID)
+            && (card == 0 || (Self.legacyCards.contains(gameID) && (1...2).contains(card))) && !sound.isEmpty && volume.isFinite && (0...1).contains(volume)
             && bare.rung == 0 && bare.level == "isolation" && !bare.text.isEmpty
             && bare.clip == "/coach/say-echo/" + sound + "-sound.wav" && bare.modelText.isEmpty
             && (0...2).contains(desired.rung) && !desired.text.isEmpty

@@ -57,7 +57,7 @@ with tempfile.TemporaryDirectory() as temp:
         let d="2026-12-17"
         let id = UUID()
         precondition(first.board(d).total == 0)
-        for game in ["glide","run","tiles","slice","rise","dino"] {
+        for game in ["glide","run","tiles","slice","rise","dino","bubbles","feed","soccer","hoops","stack","train"] {
             let one = first.start(game:game, id:id, day:d)
             precondition(one.number==1 && first.start(game:game,id:id,day:d)==one)
             first.update(one,reps:11)
@@ -71,9 +71,9 @@ with tempfile.TemporaryDirectory() as temp:
             precondition(first.board(d).best(game)==11)
         }
         let restored = ArcadeLedger(owner:"a",defaults:prefs)
-        precondition(restored.board(d).total == 66 && second.board(d).total == 0)
+        precondition(restored.board(d).total == 132 && second.board(d).total == 0)
         let midnight = restored.start(game:"glide",id:UUID(),day:"2026-12-18")
-        precondition(midnight.number==1 && restored.board(d).total==66)
+        precondition(midnight.number==1 && restored.board(d).total==132)
         let days:Set<String>=["2026-03-07","2026-03-08","2026-03-09"]
         precondition(ArcadeCalendar.streak(days,on:"2026-03-09")==3)
         precondition(ArcadeCalendar.streak(days,on:"2026-03-10")==3)
@@ -83,7 +83,7 @@ with tempfile.TemporaryDirectory() as temp:
         precondition(ranked.map(\.rank) == [1,2,2])
         restored.erase()
         precondition(first.board(d).total==0 && !first.joinsFamilyBoard)
-        print("PASS 6 boards, daily tries/replay/midnight, owner and deletion, streak, ties, motion at 30/60/120 Hz")
+        print("PASS 12 boards, daily tries/replay/midnight, owner and deletion, streak, ties, motion at 30/60/120 Hz")
     }
 }
 """)

@@ -55,7 +55,7 @@ import SonaSpeechCore
         self.driver = driver
         #endif
         self.provider = provider ?? (try? GuidedPracticeNarration())
-        let arcade = ["glide", "run", "tiles", "slice", "rise", "dino"].contains(arcadeGameID ?? "")
+        let arcade = NativeArcadeCheckpointSelection.liveGames.contains(arcadeGameID ?? "")
         guard let plan, plan.hasSupportedEvidence, self.driver != nil, self.provider != nil,
               !plan.content.text.isEmpty, !plan.content.cueTip.isEmpty,
               let value = try? PracticeFlowMachine(content: plan.content, masteredRung: plan.masteredRung,

@@ -8,7 +8,10 @@ enum NativeGame: String, CaseIterable, Identifiable {
 
     // Keep historical cases decodable for old saves. Only these titles can be
     // offered or routed into a new arcade run.
-    static let featured: [NativeGame] = [.glide, .sprint, .tiles, .slice, .rise, .dino]
+    static let featured: [NativeGame] = [
+        .glide, .sprint, .tiles, .slice, .rise, .dino,
+        .bubbles, .feed, .soccer, .hoops, .stack, .train
+    ]
 
     var id: String { rawValue }
     var shippingID: String { self == .sprint ? "run" : rawValue }
@@ -51,17 +54,17 @@ enum NativeGame: String, CaseIterable, Identifiable {
     var instruction: String {
         switch self {
         case .slice: "Swipe through the fruit."
-        case .bubbles: "Pop the bubbles."
+        case .bubbles: "Tap or swipe through the bubbles."
         case .peekaboo: "Find the picture behind its door."
         case .tiles: "Tap each bright key to play a song."
-        case .stack: "Drop the blocks to build a tower."
+        case .stack: "Tap when the block lines up."
         case .sprint: "Switch lanes to catch stars."
         case .glide: "Tap to fly through the gaps."
         case .rise: "Tap or drag to protect your balloon."
         case .hoops: "Swipe the ball toward the hoop."
         case .soccer: "Swipe past the keeper to score."
         case .dino: "Brush away the sand to find bones."
-        case .feed: "Find the matching picture."
+        case .feed: "Tap the matching fruit or drag it to Echo."
         case .racecar: "Steer to each glowing gate."
         case .treasure: "Sail through the islands."
         case .space: "Guide your rocket to a landing pad."
@@ -69,7 +72,7 @@ enum NativeGame: String, CaseIterable, Identifiable {
         case .flower: "Hold the can over the glowing soil."
         case .rocket: "Pull the rocket back. Let it fly!"
         case .snowman: "Roll and stack snowballs."
-        case .train: "Hold to drive. Let go at each station."
+        case .train: "Hold to drive. Let go at the station, then help a friend aboard."
         case .stars: "Follow the glowing star with your finger."
         case .cake: "Stir the bowl, then decorate your cake."
         case .robot: "Turn the tiles to power your robot."
@@ -80,7 +83,7 @@ enum NativeGame: String, CaseIterable, Identifiable {
 
     var gentle: Bool {
         switch self {
-        case .bubbles, .peekaboo, .dino, .feed, .treasure, .space,
+        case .peekaboo, .dino, .feed, .treasure, .space,
              .balloon, .flower, .rocket, .snowman, .stars, .cake, .robot, .castle, .pizza:
             return true
         default:
@@ -111,7 +114,8 @@ struct GamesView: View {
     }
 
     private var canFilter: Bool {
-        access.shows(.dino) && NativeGame.featured.contains { !$0.gentle && access.shows($0) }
+        NativeGame.featured.contains { $0.gentle && access.shows($0) }
+            && NativeGame.featured.contains { !$0.gentle && access.shows($0) }
     }
 
     private var quietOnly: Bool { quietGames && canFilter }

@@ -24,7 +24,7 @@ struct SportScene {
     func draw(_ c: GraphicsContext) {
         guard w > 1, h > 1 else { return }
         if soccer { stadium(c) } else { gym(c) }
-        if match.phase == .ready || (match.phase == .arriving && match.age == 0) { guides(c) }
+        if !match.live && (match.phase == .ready || (match.phase == .arriving && match.age == 0)) { guides(c) }
         fans(c)
         if !match.feedback.isEmpty { feedback(c) }
     }
@@ -180,7 +180,7 @@ struct SportScene {
             let height = scale * 1.45, width = height * bo.size.width / bo.size.height
             stamp(layer, "soccer-keeper", CGRect(x: -width / 2, y: -height, width: width, height: height))
         }
-        if match.phase == .ready && match.misses >= 2 {
+        if !match.live && match.phase == .ready && match.misses >= 2 {
             c.draw(Text("Zzz").font(.system(size: 19, weight: .black, design: .rounded)).foregroundColor(.white),
                    at: CGPoint(x: feet.x, y: feet.y - 1.62 * scale))
         }

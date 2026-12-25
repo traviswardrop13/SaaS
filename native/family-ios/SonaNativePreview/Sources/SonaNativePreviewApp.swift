@@ -291,8 +291,8 @@ struct SonaNativePreviewApp: App {
     private var dailyStory: DailyStory? {
         guard records.activeID != nil else { return nil }
         let access = family.libraryAccess
-        let eligible = NativeGame.featured.filter(access.allows)
-        let games = eligible.isEmpty ? NativeGame.featured.filter(access.shows) : eligible
+        let eligible = DailyStory.games.filter(access.allows)
+        let games = eligible.isEmpty ? DailyStory.games.filter(access.shows) : eligible
         return DailyStory.selected(day: ArcadeCalendar.day(today), sound: selectedSound, available: games)
     }
 
@@ -1732,20 +1732,22 @@ struct SonaNativePreviewApp: App {
         case .sprint:
             SprintView(onRoundFinished: onFinish, stage: stage, onLifeLost: onLifeLost)
         case .bubbles:
-            DiscoveryGamesView(game: .bubbles, onRoundFinished: onFinish)
+            LiveBubbleBoard(onLoss: onLifeLost ?? onFinish)
         case .peekaboo:
             DiscoveryGamesView(game: .peekaboo, onRoundFinished: onFinish)
         case .dino:
             DiscoveryGamesView(game: .dino, onRoundFinished: onFinish)
         case .feed:
-            JourneyGamesView(game: .feed, onRoundFinished: onFinish)
+            LiveFeedBoard(onLoss: onLifeLost ?? onFinish)
         case .racecar:
             JourneyGamesView(game: .racecar, onRoundFinished: onFinish)
         case .treasure:
             JourneyGamesView(game: .treasure, onRoundFinished: onFinish)
         case .space:
             JourneyGamesView(game: .space, onRoundFinished: onFinish)
-        case .balloon, .flower, .rocket, .snowman, .train, .stars, .cake:
+        case .train:
+            LiveTrainBoard(onLoss: onLifeLost ?? onFinish)
+        case .balloon, .flower, .rocket, .snowman, .stars, .cake:
             if let meadow = MeadowGame(rawValue: game.rawValue) {
                 MeadowGamesView(game: meadow, onRoundFinished: onFinish)
             }
@@ -1755,7 +1757,11 @@ struct SonaNativePreviewApp: App {
             MakerGamesView(game: .castle, onRoundFinished: onFinish)
         case .pizza:
             MakerGamesView(game: .pizza, onRoundFinished: onFinish)
-        case .tiles, .stack, .hoops, .soccer:
+        case .stack:
+            LiveStackBoard(onLoss: onLifeLost ?? onFinish)
+        case .hoops, .soccer:
+            LiveSportBoard(soccer: game == .soccer, onLoss: onLifeLost ?? onFinish)
+        case .tiles:
             ArcadeRoundView(game: game, onRoundFinished: onFinish, stage: stage, onLifeLost: onLifeLost)
         }
     }

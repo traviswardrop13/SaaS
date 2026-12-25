@@ -4,7 +4,7 @@ import sys
 root = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(__file__).resolve().parents[1]
 sources = root / "SonaNativePreview/Sources"
 view = (sources / "GuidedPracticeView.swift").read_text()
-assert 'ArcadeChargeScene(' in view, "The six Arcade entries still show the generic Practice card"
+assert 'ArcadeChargeScene(' in view, "The twelve Arcade entries still show the generic Practice card"
 for path in sources.glob('*.swift'):
     text = path.read_text()
     assert 'Grown-ups: audio is never uploaded or saved.' not in text and 'Text(model.selection.microphonePromise)' not in text, path
@@ -17,7 +17,7 @@ orchard = stage.split('struct FruitOrchardBackdrop:', 1)[1]
 assert 'NativeSetupArtworkLoader.image(' in orchard, 'The basket and live board should use the same painted scene'
 assert any(name in orchard and (root / 'Artwork/crafted' / (name+'.webp')).is_file()
            for name in ('fruit-market-v3','orchard-game'))
-for game in ('glide', 'rise', 'sprint', 'tiles', 'slice', 'dino'):
+for game in ('glide', 'rise', 'sprint', 'tiles', 'slice', 'dino', 'bubbles', 'feed', 'soccer', 'hoops', 'stack', 'train'):
     assert 'case .' + game + ':' in stage, game
 for image in ('flying-rise-balloon', 'flying-shield'):
     assert image in stage and (root / 'SonaNativePreview/Assets.xcassets' / (image + '.imageset')).is_dir(), image
@@ -32,4 +32,4 @@ for screen in ('GuidedPracticeView', 'GameSpeechGateView', 'NativeFeedRound'):
     assert '.onAppear' in text and 'scenePhase == .active' in text
     assert not any(x in text for x in ('"guided-start"', '"game-speech-start"', '"native-feed-start"'))
     assert 'phase == .active && model.' in text and '== .ready { model.start' in text
-print('All six native charge scenes use the packaged illustrations and live rep counts. Speech controls retained.')
+print('All twelve native charge scenes use the packaged illustrations and live rep counts. Speech controls retained.')

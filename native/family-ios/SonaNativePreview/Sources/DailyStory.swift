@@ -10,7 +10,9 @@ struct DailyStory: Identifiable, Equatable {
         let art: String
     }
 
-    static let games: [NativeGame] = NativeGame.featured
+    // Only games with a written chapter and a mission can follow the story.
+    // Preserve the calendar and existing bookmarks as the arcade grows.
+    static let games: [NativeGame] = [.glide, .sprint, .tiles, .slice, .rise, .dino]
     static let gameBreak = 8
     let day, sound, title, mission: String
     let game: NativeGame
