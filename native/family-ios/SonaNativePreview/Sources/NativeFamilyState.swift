@@ -66,6 +66,7 @@ struct NativePracticeSelection: Decodable {
     struct Cue: Decodable { let tip: String }
     let sound: String
     let practicePosition: String
+    let homeworkID: String
     let masteredRung: Int
     let selectedRung: Int
     let requiredReps: Int
@@ -102,6 +103,7 @@ struct NativeRuleFields: Encodable, Sendable {
     var pos: String?
     var pass: Bool?
     var reps: Int?
+    var homeworkID: String?
     var rung: Int?
     var advance: Bool?
     var sessionTries: Int?

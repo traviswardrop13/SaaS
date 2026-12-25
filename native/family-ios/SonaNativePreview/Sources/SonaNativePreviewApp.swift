@@ -1698,7 +1698,8 @@ struct SonaNativePreviewApp: App {
                 let content = attempt.content, result = attempt.result
                 guard result.reps > 0, result.verdict != .unknown else { return }
                 let input = NativeRuleFields(sound: content.target.sound, word: content.target.word, level: content.rung.rawValue,
-                                             pos: content.position, pass: result.verdict == .pass, reps: result.reps)
+                                             pos: content.position, pass: result.verdict == .pass, reps: result.reps,
+                                             homeworkID: destination.selection.homeworkID)
                 let _: NativePracticeSummary = try await records.write(.attempt, input: input, owner: owner,
                     receipt: "\(destination.id.uuidString)/attempt/\(attempt.id.sequence)")
                 Task { await syncPracticeProgress(owner: owner) }

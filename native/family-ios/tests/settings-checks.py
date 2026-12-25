@@ -116,11 +116,19 @@ swift += r'''
         let user = PreviewPlayer(id:"1",number:1,targetSound:"R",displayName:"Avery")
         let other = PreviewPlayer(id:"2",number:2,buddy:.fox,targetSound:"S",displayName:"Taylor")
         let summary = ParentProgressSummary(thisWeek:83,lastWeek:53,gameWeek:55,days:[true,true,true,true,false,false,false],daysPracticed:4,todayIndex:3,sounds:[])
+        let assigned = ParentProgressSummary(thisWeek:5,lastWeek:12,gameWeek:5,homeworkToday:.init(n:5,goal:10),
+            days:[true,false,false,false,false,false,false],daysPracticed:1,todayIndex:0,
+            sounds:[.init(id:"R",title:"R",count:5,steps:[])])
+        let story = ParentProgressSummary(thisWeek:0,lastWeek:0,gameWeek:12,
+            days:[true,false,false,false,false,false,false],daysPracticed:1,todayIndex:0,sounds:[])
+        precondition(assigned.totalWeek == 10 && assigned.homeworkToday?.n == 5 && story.totalWeek == 12)
         let screen = GrownUpsView(targetSound:.constant("R"),player:user,players:[user,other],onSwitchPlayer:{_ in},onAddPlayer:{},familyUsername:nil,sharingProgress:false,homework:nil,displayedSound:"R",practice:NativePracticeSummary(parentProgress:summary),focusOptions:["R","S","L","THV"],playerSettings:{AnyView(EmptyView())},onFamilyLogin:{},onChangePassword:{_,_ in},onStopSharing:{},storefront:{AnyView(EmptyView())},parentPremiumRestore:{AnyView(EmptyView())},movingPhones:{AnyView(EmptyView())},weeklyReport:{AnyView(EmptyView())})
         let profiles = PreviewPlayersView(players:[user,other],activeID:user.id,onSelect:{_ in},onAdd:{},onRemove:{_ in true})
         let pages = [("settings",AnyView(screen)), ("sounds",AnyView(screen.soundPage)), ("players",AnyView(profiles)),
                      ("gate",AnyView(GrownUpsCodeCheck{})), ("preferences",AnyView(NativeFamilyPreferencesView(assigned:false))),
                      ("assigned",AnyView(NativeFamilyPreferencesView(assigned:true))),
+                     ("homework",AnyView(ParentProgressView(selectedSound:"R",snapshot:assigned,onSendProgress:{true}))),
+                     ("story",AnyView(ParentProgressView(selectedSound:"R",snapshot:story))),
                      ("progress",AnyView(ParentProgressView(selectedSound:"R",snapshot:summary,onSendProgress:{true})))]
         for (width, size, suffix) in [(CGFloat(320), DynamicTypeSize.large, "320"),(390,.large,"390"),(320,.accessibility2,"320-ax")] {
             for (name,view) in pages {
