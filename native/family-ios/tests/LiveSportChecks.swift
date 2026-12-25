@@ -6,7 +6,7 @@ import Foundation
                      .init(width: 640, height: 860), .init(width: 402, height: 720)]
         for soccer in [false, true] {
             for size in sizes {
-                let camera = SportCamera(size: size, soccer: soccer)
+                let camera = SportCamera(size: size, soccer: soccer, live: true)
                 let home = camera.project(0, camera.home.y, camera.home.z).point
                 precondition(CGRect(origin: .zero, size: size).contains(home))
                 precondition(camera.liveAim(from: home, delta: .zero) == nil)
@@ -15,6 +15,32 @@ import Foundation
                     let end = camera.aimPoint(goal)
                     let swipe = CGSize(width: end.x - home.x, height: end.y - home.y)
                     precondition(abs((camera.liveAim(from: home, delta: swipe) ?? 10) - goal) < 0.001)
+                }
+                for assisted in [false, true] {
+                    var shot = LiveSportRun(soccer: soccer, level: 2)
+                    let end = camera.aimPoint(soccer ? shot.match.openSide : shot.match.target)
+                    let swipe = CGSize(width: end.x - home.x, height: end.y - home.y)
+                    precondition(shot.guide(camera: camera, delta: .zero, assisted: assisted).isEmpty)
+                    let guide = shot.guide(camera: camera, delta: swipe, assisted: assisted)
+                    precondition(guide.count >= 6 && !shot.playing && shot.ready)
+                    precondition(guide.allSatisfy { CGRect(origin: .zero, size: size).contains($0) })
+                    let aim = camera.liveAim(from: home, delta: swipe)!
+                    precondition(shot.shoot(aim: aim, from: camera.held(swipe),
+                                            assisted: assisted, lift: camera.lift(swipe)))
+                    if soccer {
+                        guard let dive = shot.match.dive else { preconditionFailure("No goalkeeper") }
+                        precondition(abs(dive.to - aim) < abs(dive.from - aim))
+                    }
+                    for _ in 0..<100 {
+                        let b = shot.match.ball
+                        let (point, scale) = camera.project(b.x, b.y, b.z)
+                        precondition(point.y >= scale * (soccer ? 0.11 : 0.12))
+                        if shot.step(1.0/60, speed: 1) == .scored { break }
+                    }
+                    precondition(shot.score == 1 && shot.hearts == 3)
+                    let b = shot.match.impact
+                    let impact = camera.project(b.x, b.y, b.z).point
+                    precondition(hypot(impact.x - guide.last!.x, impact.y - guide.last!.y) < 6)
                 }
             }
 
@@ -59,6 +85,10 @@ import Foundation
             var silent = LiveSportRun(soccer: soccer, level: 1)
             var assisted = silent
             let near = silent.match.target + 0.60
+            var faded = silent
+            precondition(faded.shoot(aim: near, from: home, assisted: true, strength: 0.12))
+            for _ in 0..<360 { _ = faded.step(1.0/60, speed: 1) }
+            precondition(faded.score == 0 && faded.hearts == 2)
             for power in [false, true] {
                 var trial = power ? assisted : silent
                 precondition(trial.shoot(aim: near, from: home, assisted: power))
@@ -70,6 +100,7 @@ import Foundation
             for remaining in [2, 1, 0] {
                 let blocked = soccer ? assisted.match.target : 4
                 precondition(assisted.shoot(aim: blocked, from: home, assisted: true))
+                if soccer { precondition(assisted.match.dive?.direction == 0) }
                 var misses = 0
                 for _ in 0..<360 {
                     if assisted.step(1.0/60, speed: 1) == .missed { misses += 1 }
@@ -78,6 +109,6 @@ import Foundation
             }
             precondition(!assisted.playing && !assisted.shoot(aim: 0, from: home, assisted: true))
         }
-        print("Soccer and Hoops passed. 4 sizes, 3 levels, 102 moving shots, pauses, assists, misses and game over.")
+        print("Soccer and Hoops passed. 4 sizes, 3 levels, 16 guided swipes, 102 moving shots, pauses, assists, misses and game over.")
     }
 }

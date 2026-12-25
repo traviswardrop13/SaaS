@@ -5,6 +5,8 @@ import UIKit
 
 private extension NativeGame {
     /// The picture behind the charge-up, and how "2 more and we slice!" ends.
+    var darkWarmup: Bool { self == .tiles || self == .stack }
+
     var chargeScene: (image: String, action: String) {
         switch self {
         case .tiles: return ("piano-stage", "we play!")
@@ -13,6 +15,12 @@ private extension NativeGame {
         case .rise: return ("game/rise-garden", "we rise!")
         case .dino: return ("game/dino-site", "we dig!")
         case .slice: return ("orchard-game", "we slice!")
+        case .bubbles: return ("game/bubbles-sky", "we pop!")
+        case .feed: return ("picnic-game", "we feed Echo!")
+        case .soccer: return ("game/soccer-stadium", "we kick!")
+        case .hoops: return ("game/hoops-gym", "we shoot!")
+        case .stack: return ("stack-workshop-v3", "we stack!")
+        case .train: return ("game/train-countryside-v1", "we ride!")
         default: return ("moon-village", "we play!")
         }
     }
@@ -22,11 +30,14 @@ struct ArcadePracticeBackdrop: View {
     let game: NativeGame
     var body: some View {
         Group {
-            Rectangle().fill(NativeSetupArtworkStyle.color(game == .tiles ? 0x33286a : 0xf1e3c4))
+            Rectangle().fill(NativeSetupArtworkStyle.color(game.darkWarmup ? 0x33286a : 0xf1e3c4))
                 .overlay {
                     if let image = NativeSetupArtworkLoader.image(path: "/assets/crafted/\(game.chargeScene.image).webp") {
                         if game == .sprint { Image(uiImage: image).resizable() }
-                        else { Image(uiImage: image).resizable().scaledToFill() }
+                        else if game == .stack {
+                            // Keep only the skyline. Echo is already in the foreground.
+                            Image(uiImage: image).resizable().scaledToFill().scaleEffect(1.75, anchor: .top)
+                        } else { Image(uiImage: image).resizable().scaledToFill() }
                     }
                 }.clipped()
         }
@@ -137,8 +148,8 @@ struct ArcadeChargeScene<Controls: View>: View {
             Spacer(minLength: 0)
             Text(game.title)
                 .font(.system(size: 23, weight: .heavy, design: .rounded)).lineLimit(1).minimumScaleFactor(0.68)
-                .foregroundStyle(game == .tiles ? .white : color(0x4a2c1c))
-                .shadow(color: game == .tiles ? .clear : .white.opacity(0.55), radius: 5)
+                .foregroundStyle(game.darkWarmup ? .white : color(0x4a2c1c))
+                .shadow(color: game.darkWarmup ? .clear : .white.opacity(0.55), radius: 5)
                 .accessibilityAddTraits(.isHeader).accessibilityIdentifier("practice-game-title")
             Spacer(minLength: 0)
             roundButton("pause.fill", pause)
@@ -256,7 +267,7 @@ struct ArcadeChargeScene<Controls: View>: View {
             }
             Text("Tap Echo to hear it again")
                 .font(.system(.footnote, design: .rounded).weight(.bold))
-                .foregroundStyle(game == .tiles ? .white : color(0x4a2c1c))
+                .foregroundStyle(game.darkWarmup ? .white : color(0x4a2c1c))
                 .opacity(canReplay ? 1 : 0).accessibilityHidden(true)
         }
     }
@@ -286,8 +297,94 @@ private extension ArcadeChargeScene {
         case .tiles: keys(width, height)
         case .dino: digSite(width, height)
         case .slice: counter(width, height)
+        case .bubbles: collectibles(width, height, ["game/bubble"])
+        case .feed: collectibles(width, height, ["fruit-strawberry", "fruit-grapes", "fruit-orange", "fruit-watermelon", "fruit-lemon"])
+        case .soccer: collectibles(width, height, ["game/soccer-ball"])
+        case .hoops: collectibles(width, height, ["game/ball"])
+        case .stack: practiceTower(width, height)
+        case .train: stationRoute(width, height)
         default: progress
         }
+    }
+
+    /// A new object appears for every accepted rep. No game timers run in the warmup.
+    func collectibles(_ width: CGFloat, _ height: CGFloat, _ images: [String]) -> some View {
+        let size = min(width * 0.88 / CGFloat(max(1, total)), height * 0.48)
+        return HStack(spacing: 0) {
+            ForEach(0..<total, id: \.self) { i in
+                let on = i < earned
+                ZStack {
+                    Circle().fill(on ? color(0xffd04d) : Color.black.opacity(0.14))
+                        .overlay(Circle().strokeBorder(Color.white.opacity(0.88), lineWidth: 2))
+                    chargeArt(images[i % images.count])
+                        .padding(on ? 2 : size * 0.14)
+                        .saturation(on ? 1 : 0.3).opacity(on ? 1 : 0.4)
+                    if on && game == .bubbles {
+                        Image(systemName: "star.fill").font(.system(size: size * 0.48, weight: .bold))
+                            .foregroundStyle(.white)
+                    }
+                }
+                .frame(width: size, height: size)
+                .shadow(color: .black.opacity(0.22), radius: 3, y: 4)
+                .offset(y: tokenHeight(i, height))
+                .scaleEffect(bounce && i == earned - 1 ? 1.14 : 1)
+                .frame(maxWidth: .infinity)
+            }
+        }
+        .animation(pop, value: earned)
+        .animation(pop, value: bounce)
+    }
+
+    func tokenHeight(_ i: Int, _ height: CGFloat) -> CGFloat {
+        let x = 2 * CGFloat(i) / CGFloat(max(total - 1, 1)) - 1
+        switch game {
+        case .hoops: return (x * x - 0.5) * height * 0.32
+        case .bubbles: return height * (i.isMultiple(of: 2) ? 0.08 : -0.08) - (i < earned ? height * 0.09 : 0)
+        default: return bounce && i == earned - 1 ? -height * 0.12 : 0
+        }
+    }
+
+    func practiceTower(_ width: CGFloat, _ height: CGFloat) -> some View {
+        let paint = ["coral", "blue", "gold", "purple", "green"]
+        let row = height * 0.9 / CGFloat(max(1, total))
+        return VStack(spacing: 0) {
+            ForEach((0..<total).reversed(), id: \.self) { i in
+                let on = i < earned
+                chargeArt("stack-block-\(paint[i % paint.count])-v2")
+                    .frame(width: min(width * 0.66, row * 5), height: row)
+                    .opacity(on ? 1 : 0.30)
+                    .saturation(on ? 1 : 0)
+                    .offset(x: on ? 0 : (i.isMultiple(of: 2) ? row : -row) * 0.5)
+                    .scaleEffect(bounce && i == earned - 1 ? 1.12 : 1)
+            }
+        }
+        .shadow(color: .black.opacity(0.20), radius: 2, y: 3)
+        .animation(pop, value: earned)
+        .animation(pop, value: bounce)
+    }
+
+    func stationRoute(_ width: CGFloat, _ height: CGFloat) -> some View {
+        let engine = min(height * 0.84, width * 0.32)
+        let track = max(1, width - engine)
+        let dot = min(height * 0.18, track / CGFloat(max(1, total)) * 0.5)
+        return ZStack(alignment: .bottomLeading) {
+            Capsule().fill(color(0x634130)).frame(width: track, height: 7)
+                .overlay(alignment: .leading) {
+                    Capsule().fill(color(0xffc344)).frame(width: track * fraction)
+                }
+                .offset(x: engine / 2, y: -dot / 2)
+            ForEach(0..<total, id: \.self) { i in
+                Circle().fill(i < earned ? color(0xffc344) : Color.white)
+                    .overlay(Circle().strokeBorder(color(0x794e2e), lineWidth: 2))
+                    .frame(width: dot, height: dot)
+                    .offset(x: (engine - dot) / 2 + track * CGFloat(i + 1) / CGFloat(max(1, total)))
+            }
+            chargeArt("game/train-engine-coach-v1")
+                .frame(width: engine, height: engine, alignment: .bottom)
+                .offset(x: track * fraction, y: -dot * 0.6)
+        }
+        .frame(width: width, alignment: .leading)
+        .animation(pop, value: earned)
     }
 
     /// The balloon grows with every try until it fills its ring.

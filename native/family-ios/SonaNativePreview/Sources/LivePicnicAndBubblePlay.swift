@@ -31,7 +31,9 @@ struct PicnicLayout {
         echo = CGPoint(x: w * (sideBySide ? 0.175 : 0.364),
                        y: h * (sideBySide ? 0.88 : 0.532) - echoSize * 0.5)
         wishSize = min(echoSize * 0.66, w * (sideBySide ? 0.174 : 0.35))
-        wish = CGPoint(x: w * (sideBySide ? 0.375 : 0.759), y: h * (sideBySide ? 0.28 : 0.202))
+        let belowHint = max(21, h * 0.053) + 25 + wishSize * 0.5
+        wish = CGPoint(x: w * (sideBySide ? 0.375 : 0.759),
+                       y: sideBySide ? h * 0.28 : max(h * 0.202, belowHint))
     }
 
     var beak: CGPoint { CGPoint(x: echo.x + echoSize * 0.039, y: echo.y + echoSize * 0.035) }
@@ -107,12 +109,11 @@ struct PicnicWheel {
         self.response = nil
         guard response.served else { return }
         let count = score >= 10 ? 5 : (score >= 4 ? 4 : 3)
-        if count > plates.count {
-            let extra = PicnicFruit.allCases.filter { !plates.contains($0) }.randomElement()!
+        if count > plates.count, let extra = PicnicFruit.allCases.filter({ !plates.contains($0) }).randomElement() {
             plates.append(extra)
             request = extra
-        } else {
-            request = plates.filter { $0 != request }.randomElement()!
+        } else if let next = plates.filter({ $0 != request }).randomElement() {
+            request = next
         }
     }
 }
@@ -151,13 +152,18 @@ struct BubbleLayout {
     func hit(_ group: BubbleGroup, from a: CGPoint, to b: CGPoint) -> Bool {
         let dx = b.x - a.x, dy = b.y - a.y
         let lengthSquared = dx * dx + dy * dy
-        for center in centers(group) {
+        func near(_ center: CGPoint, within radius: CGFloat) -> Bool {
             let projection = (center.x - a.x) * dx + (center.y - a.y) * dy
             let fraction = lengthSquared > 0 ? min(1, max(0, projection / lengthSquared)) : 0
             let point = CGPoint(x: a.x + fraction * dx, y: a.y + fraction * dy)
-            if distance(center, point) <= diameter * 0.59 { return true }
+            return distance(center, point) <= radius
         }
-        return false
+        let targets = centers(group)
+        if targets.contains(where: { near($0, within: diameter * 0.59) }) { return true }
+        // The gold bridge is visible, so catching it counts too.
+        guard group.twins else { return false }
+        let bridge = CGPoint(x: (targets[0].x + targets[1].x) / 2, y: targets[0].y)
+        return near(bridge, within: diameter * 0.20)
     }
 }
 

@@ -6,11 +6,15 @@ extension SportCamera {
         soccer ? project(x, 0.8, 6.3).point : project(x, 3.05, 2.7).point
     }
 
+    func canAim(from start: CGPoint) -> Bool {
+        size.width > 0 && size.height > 0 && start.y >= size.height * (soccer ? 0.45 : 0.38)
+    }
+
     /// Measure a short flick and a long drag against exactly the same line as
     /// the painted guide. A child can pause to aim without losing the shot.
     func liveAim(from start: CGPoint, delta: CGSize) -> Double? {
         let up = -delta.height
-        guard size.width > 0, size.height > 0, start.y >= size.height * (soccer ? 0.45 : 0.38),
+        guard canAim(from: start),
               up.isFinite, delta.width.isFinite, up >= max(19, min(42, size.height * 0.06)) else { return nil }
         let homeY = project(0, home.y, home.z).point.y
         let line = aimPoint(0)
@@ -46,12 +50,14 @@ struct LiveSportRun {
     }
 
     @discardableResult
-    mutating func shoot(aim: Double, from start: SIMD3<Double>, assisted: Bool, lift: Double = 1) -> Bool {
-        guard ready, aim.isFinite, lift.isFinite, start.x.isFinite, start.y.isFinite, start.z.isFinite else { return false }
+    mutating func shoot(aim: Double, from start: SIMD3<Double>, assisted: Bool, lift: Double = 1,
+                        strength: Double = 1) -> Bool {
+        guard ready, aim.isFinite, lift.isFinite, strength.isFinite,
+              start.x.isFinite, start.y.isFinite, start.z.isFinite else { return false }
         let side = match.soccer ? 3.35 : 2.1
-        let strength = match.soccer ? max(0.65, min(2, lift)) : 1
-        guard match.fire(aim: min(side, max(-side, aim)), power: strength, from: start,
-                         powered: assisted, active: true) else { return false }
+        let power = match.soccer ? max(0.65, min(2, lift)) : 1
+        guard match.fire(aim: min(side, max(-side, aim)), power: power, from: start,
+                         powered: assisted, active: true, boost: strength) else { return false }
         started = true
         trail = [start]
         trailTime = 0
@@ -60,17 +66,38 @@ struct LiveSportRun {
 
     /// Project dots using a copy of the real ball. This keeps the drawn
     /// bend or magnet assist faithful to the shot at release.
-    func guide(camera: SportCamera, delta: CGSize, assisted: Bool) -> [CGPoint] {
+    func guide(camera: SportCamera, delta: CGSize, assisted: Bool, strength: Double = 1) -> [CGPoint] {
         let home = camera.project(0, camera.home.y, camera.home.z).point
         guard let aim = camera.liveAim(from: home, delta: delta) else { return [] }
         var shot = self
-        guard shot.shoot(aim: aim, from: camera.held(delta), assisted: assisted, lift: camera.lift(delta)) else { return [] }
+        guard shot.shoot(aim: aim, from: camera.held(delta), assisted: assisted,
+                         lift: camera.lift(delta), strength: strength) else { return [] }
+        // Equal time intervals leave a large empty gap by the hand and a
+        // pile of dots near the apex. Space them on the projected path.
+        let spacing = min(24, max(16, camera.size.width * 0.05))
+        let start = shot.match.ball
+        let (center, scale) = camera.project(start.x, start.y, start.z)
+        var previous = center, distance = scale * 0.12 + 12
         var dots: [CGPoint] = []
-        for index in 1...(match.soccer ? 16 : 20) {
-            _ = shot.match.tick(0.05, active: true)
-            guard shot.match.phase == .flying else { break }
+        for _ in 0..<70 {
+            _ = shot.match.tick(1.0 / 60, active: true)
             let b = shot.match.ball
-            if index.isMultiple(of: 2) { dots.append(camera.project(b.x, b.y, b.z).point) }
+            let next = camera.project(b.x, b.y, b.z).point
+            let length = hypot(next.x - previous.x, next.y - previous.y)
+            while length >= distance {
+                let f = distance / length
+                let dot = CGPoint(x: previous.x + f * (next.x - previous.x),
+                                  y: previous.y + f * (next.y - previous.y))
+                if !dots.contains(where: { hypot($0.x - dot.x, $0.y - dot.y) < 10 }) { dots.append(dot) }
+                distance += spacing
+            }
+            distance -= length
+            previous = next
+            if shot.match.phase != .flying || (!match.soccer && (b.z >= 2.69 || shot.match.sound == .clank)) {
+                dots.removeAll { hypot($0.x - next.x, $0.y - next.y) < 13 }
+                dots.append(next)
+                break
+            }
         }
         return dots
     }

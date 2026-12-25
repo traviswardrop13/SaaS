@@ -6,10 +6,13 @@ import CoreGraphics
 struct SportCamera {
     let size: CGSize
     let soccer: Bool
+    var live = false
 
     func project(_ x: Double, _ y: Double, _ z: Double) -> (point: CGPoint, scale: Double) {
         let w = Double(size.width), h = Double(size.height)
-        let f = soccer ? min(w * 1.45, h * 1.14) : min(h, w * 1.25)
+        // The live header and microphone leave a shorter court. Pull back
+        // enough to show the top of the arc even from a fully lifted ball.
+        let f = soccer ? min(w * 1.45, h * 1.14) : min(h * (live ? 0.82 : 1), w * 1.25)
         let cy = soccer ? h * 0.27 : h * 0.05 + 0.293 * f + max(0, h * 0.92 - f * 0.88) / 2
         let pitch = (soccer ? -3.0 : 10.0) * Double.pi / 180
         // In the full-height phone layout step closer to the spot so
@@ -134,23 +137,26 @@ struct SportMatch {
     var openSide: Double { predicted < 0 ? 1.6 : -1.6 }
 
     @discardableResult
-    mutating func fire(aim: Double, power: Double, from origin: SIMD3<Double>, powered: Bool, active: Bool) -> Bool {
+    mutating func fire(aim: Double, power: Double, from origin: SIMD3<Double>, powered: Bool, active: Bool,
+                       boost: Double = 1) -> Bool {
         guard active, phase == .ready, aim.isFinite, power.isFinite, power > 0 else { return false }
         phase = .flying
         feedback = ""
         age = 0
         start = origin
         ball = origin
-        assisted = live && powered
+        let help = powered ? min(1, max(0, boost)) : 0
+        assisted = live && help > 0
         bend = 0
-        if soccer { shootSoccer(aim, power, powered) }
-        else { shootBasket(aim, power, powered) }
+        if soccer { shootSoccer(aim, power, help) }
+        else { shootBasket(aim, power, help) }
         return true
     }
 
-    private mutating func shootBasket(_ aim: Double, _ power: Double, _ powered: Bool) {
+    private mutating func shootBasket(_ aim: Double, _ power: Double, _ boost: Double) {
+        let powered = boost > 0
         let arrival = predicted, help = min(2, misses)
-        let tolerance = live ? (0.39 + 0.045 * Double(help) + (powered ? 0.34 : 0))
+        let tolerance = live ? (0.39 + 0.045 * Double(help) + 0.34 * boost)
                              : [0.55, 0.8, 1.4][help] + (powered ? 0.23 : 0)
         let low = [0.45, 0.35, 0.25][help], high = [2.0, 2.6, 3.2][help]
         let offset = min(abs(aim - arrival), abs(aim - target))
@@ -178,7 +184,7 @@ struct SportMatch {
         sound = .whoosh
     }
 
-    private mutating func shootSoccer(_ aim: Double, _ power: Double, _ powered: Bool) {
+    private mutating func shootSoccer(_ aim: Double, _ power: Double, _ boost: Double) {
         let keeper = predicted, help = min(2, misses)
         let reach = live ? (level == 3 ? 0.91 : 0.78) : [level == 3 ? 0.85 : 0.78, 0.6, 0.45][help]
         var x = aim, y = 0.45 + min(1, max(0, (power - 0.6) / 1.4)) * 1.1
@@ -188,7 +194,7 @@ struct SportMatch {
             y = 0.6
         } else {
             if abs(x) > 1.95 {
-                let edge = live ? (powered ? 0.48 : 0.16) : [0.35, 0.6, 1.2][help]
+                let edge = live ? 0.16 + 0.32 * boost : [0.35, 0.6, 1.2][help]
                 if abs(x) < 1.95 + edge { x = x > 0 ? 1.75 : -1.75 }
                 else { kick = .wide }
             }
@@ -196,7 +202,7 @@ struct SportMatch {
             if power < [0.35, 0.28, 0.2][help] { y = 0.25 }
             if kick == .goal && abs(x - keeper) < reach {
                 let bent = keeper + (x < keeper ? -1.0 : 1.0) * (reach + 0.15)
-                if powered && abs(x - bent) <= 0.48 && abs(bent) <= 1.95 {
+                if boost > 0 && abs(x - bent) <= 0.48 * boost && abs(bent) <= 1.95 {
                     if live { bend = bent - x }
                     x = bent
                 }
@@ -207,7 +213,17 @@ struct SportMatch {
         loft = 0.25 + min(0.5, power * 0.15)
         let direction = x >= keeper ? 1.0 : -1.0
         if kick == .save {
-            dive = Dive(from: target, to: min(1.6, max(-1.6, x)), direction: direction, time: -0.85 * 0.45)
+            // A straight shot lands in Bo's hands. Lean only for the ones
+            // to either side so a centered save doesn't look like a miss.
+            let lean = live ? (x - keeper) / reach * 0.4 : direction
+            dive = Dive(from: target, to: min(1.6, max(-1.6, x)), direction: lean, time: -0.85 * 0.45)
+        } else if live && kick == .goal {
+            // Reach toward the flight path, leaving space for the ball
+            // beyond the outstretched glove. Bo lands there for the next kick.
+            let opening = abs(x - keeper)
+            let travel = min(0.75, max(0, opening - 1.5))
+            let lean = min(1, max(0, (opening - 0.8) / 0.65))
+            dive = Dive(from: target, to: keeper + direction * travel, direction: direction * lean, time: -0.425)
         } else if kick == .goal {
             dive = Dive(from: target, to: min(1.2, max(-1.2, keeper - direction * 0.9)), direction: -direction, time: -0.425)
         }
@@ -319,7 +335,7 @@ struct SportMatch {
             spin += dt * 14
             guard k >= 1 else { return }
             if kick == .goal {
-                score(bend != 0 ? "Curve kick!" : abs(ball.x) > 1.5 && ball.y > 1.2 ? "Top corner!" : "GOAL!")
+                score(bend != 0 ? "Curve kick!" : abs(ball.x) > 1.5 && (!live || ball.y > 1.2) ? "Top corner!" : "GOAL!")
                 velocity.y = 0.5
             } else {
                 phase = .deflected

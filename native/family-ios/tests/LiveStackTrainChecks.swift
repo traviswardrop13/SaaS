@@ -10,6 +10,8 @@ import Foundation
         stackTower()
         trainStops()
         trainOvershoot()
+        trainWithoutHelp()
+        accessibleTurns()
         print("Block Stacker and Choo-Choo Train checks passed.")
     }
 
@@ -109,7 +111,10 @@ import Foundation
     static func trainOvershoot() {
         var run = LiveTrainRun()
         run.drive()
-        while !run.inStation(help: 1) { _ = run.tick(frame, speed: 1, help: 1) }
+        for _ in 0..<360 {
+            if run.inStation(help: 1) { break }
+            _ = run.tick(frame, speed: 1, help: 1)
+        }
         // The window the child entered cannot shrink out from under them.
         _ = run.tick(frame, speed: 1, help: 0)
         var latched = run
@@ -125,5 +130,44 @@ import Foundation
         }
         run.drive()
         precondition(run.state != .driving)
+    }
+
+    static func trainWithoutHelp() {
+        var train = LiveTrainRun()
+        for i in 1...14 {
+            train.drive()
+            let before = train.progress
+            _ = train.tick(frame, speed: 0, help: 0)
+            precondition(train.progress == before)
+            for _ in 0..<180 {
+                if train.inStation(help: 0) { break }
+                _ = train.tick(frame, speed: 1.6, help: 0)
+            }
+            precondition(train.brake(help: 0))
+            for _ in 0..<600 { _ = train.tick(frame, speed: 1.6, help: 0) }
+            precondition(train.state == .boarding && train.stops == i - 1)
+            precondition(train.board(distance: 24, trainWidth: 320, help: 0))
+            precondition(train.stops == i && train.lives.hearts == 3)
+            for _ in 0..<40 { _ = train.tick(frame, speed: 0, help: 0) }
+            precondition(train.state == .departing)
+            for _ in 0..<40 { _ = train.tick(frame, speed: 0.55, help: 1) }
+            precondition(train.state == .waiting)
+        }
+    }
+
+    static func accessibleTurns() {
+        var train = LiveTrainRun()
+        train.accessibleStop()
+        train.accessibleStop()
+        precondition(train.state == .boarding && train.stops == 0 && train.started)
+        precondition(train.board(distance: 0, trainWidth: 375, help: 0))
+        precondition(train.stops == 1)
+
+        var stack = LiveStackRun()
+        for _ in 0..<44 { stack.tick(frame, speed: 1, level: 1) }
+        precondition(!stack.canLand(help: 0))
+        precondition(stack.drop(level: 1, help: 0, aligned: true) == true)
+        precondition(stack.top.x == 0.5 && stack.releasedAt == stack.top.x)
+        precondition(stack.best == 1 && stack.lives.hearts == 3)
     }
 }

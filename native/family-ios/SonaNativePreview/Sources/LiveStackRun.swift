@@ -24,6 +24,7 @@ struct LiveStackRun {
     private(set) var launched: Double?
     private(set) var elapsed = 0.0
     private(set) var falling: Block?
+    private(set) var releasedAt = 0.5
     private(set) var missed = false
     private var phase = 0.5
     private var droppedAt: Double?
@@ -64,6 +65,7 @@ struct LiveStackRun {
     mutating func drop(level: Int, help: Double, aligned: Bool = false) -> Bool? {
         guard ready else { return nil }
         let piece = moving(level: level)
+        releasedAt = aligned ? top.x : piece.x
         let delta = aligned ? 0 : piece.x - top.x
         let snap = 0.052 + 0.115 * help + (missed ? 0.03 : 0)
         missed = abs(delta) > reach(help: help)

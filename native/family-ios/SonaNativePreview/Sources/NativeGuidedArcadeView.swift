@@ -255,7 +255,7 @@ extension EnvironmentValues {
                     .allowsHitTesting(active)
                     .accessibilityHidden(!active)
                     .safeAreaInset(edge: .bottom, spacing: 0) {
-                        ArcadeMicrophoneBar(ear: run.ear, run: run, dino: game == .dino, mission: mission,
+                        ArcadeMicrophoneBar(ear: run.ear, run: run, game: game, mission: mission,
                                             retry: { loadAttempt += 1 })
                             .disabled(!active)
                     }
@@ -291,16 +291,6 @@ extension EnvironmentValues {
         }
     }
 
-    private var unit: String {
-        switch game {
-        case .sprint: return "stars caught"
-        case .rise: return "blocks pushed"
-        case .glide: return "gates in a row"
-        case .tiles: return "notes in a row"
-        case .slice: return "fruit in a row"
-        default: return "bones found"
-        }
-    }
     @ViewBuilder private var result: some View {
         if let mission {
             // Only a loss arrives here. A win hands control straight back to
@@ -341,8 +331,8 @@ extension EnvironmentValues {
                         .foregroundStyle(SonaPalette.teal)
                     Text("5 to start · \(run.liveReps) while playing").font(.subheadline.bold())
                     Divider().padding(.vertical, 6)
-                    Text("\(count) \(unit)").font(.title3.bold())
-                    if game != .dino { Text("Best ever · \(best)").font(.subheadline) }
+                    Text("\(count) \(game.scoreUnit)").font(.title3.bold())
+                    if round?.record != nil { Text("Best ever · \(best)").font(.subheadline) }
                 }.padding(20).frame(maxWidth: .infinity)
                     .background(.white, in: RoundedRectangle(cornerRadius: 24))
                 if today.best(game.shippingID) > 0 {
@@ -368,7 +358,8 @@ extension EnvironmentValues {
     @ObservedObject var ear: NativeArcadePowerController
     @ObservedObject var run: ArcadeSession
     @Environment(\.arcadeRoundContext) private var round
-    let dino: Bool
+    let game: NativeGame
+    private var dino: Bool { game == .dino }
     let mission: DailyStoryMission?
     let retry: () -> Void
 
@@ -381,7 +372,16 @@ extension EnvironmentValues {
         if ear.title.isEmpty || ear.phase != .listening { return "Getting ready…" }
         if ear.askAgain { return "One more time! Say \(ear.title)" }
         if !dino && !active && run.pace.steppedUp { return "Faster! Say \(ear.title) to slow down" }
-        return dino ? "Say \(ear.title) to brush more" : "Say \(ear.title) to slow down"
+        switch game {
+        case .dino: return "Say \(ear.title) to brush more"
+        case .bubbles: return "Say \(ear.title) to slow the bubbles"
+        case .feed: return "Say \(ear.title) to slow the plates"
+        case .soccer: return "Say \(ear.title) to help your kick"
+        case .hoops: return "Say \(ear.title) to help your shot"
+        case .stack: return "Say \(ear.title) to slow the block"
+        case .train: return "Say \(ear.title) to help you stop"
+        default: return "Say \(ear.title) to slow down"
+        }
     }
     var body: some View {
         VStack(spacing: 4) {
@@ -421,9 +421,18 @@ extension EnvironmentValues {
         .accessibilityIdentifier("daily-story-mission")
     }
 
+    private var boostTarget: String? {
+        switch game {
+        case .bubbles, .feed, .soccer, .hoops, .stack, .train:
+            return ear.title.isEmpty ? nil : ear.title
+        default:
+            return nil
+        }
+    }
+
     private var microphone: some View {
         ArcadeVoiceStrip(
-            remaining: run.state == .playing ? run.pace.remaining : 0, dino: dino,
+            remaining: run.state == .playing ? run.pace.remaining : 0, dino: dino, target: boostTarget,
             listening: ear.phase == .listening, hearing: ear.hearing, reps: run.repCount(for: mission),
             instruction: text, pause: run.pause,
             retry: run.loadFailed || ear.phase == .unavailable ? {
@@ -437,6 +446,7 @@ extension EnvironmentValues {
 private struct ArcadeVoiceStrip: View {
     let remaining: Double
     let dino: Bool
+    let target: String?
     let listening: Bool
     // The mic glows while a voice is loud enough, so a child can see they are heard.
     let hearing: Bool
@@ -485,9 +495,16 @@ private struct ArcadeVoiceStrip: View {
         return HStack(spacing: 7) {
             Image(systemName: dino ? "paintbrush.fill" : "tortoise.fill")
                 .accessibilityHidden(true)
-            Text(dino ? "BIG BRUSH!" : "SLOW-MO!")
-                .font(.system(.title3, design: .rounded).weight(.black))
-                .minimumScaleFactor(0.65).lineLimit(1)
+            VStack(spacing: 0) {
+                Text(dino ? "BIG BRUSH!" : "SLOW-MO!")
+                    .font(.system(.title3, design: .rounded).weight(.black))
+                    .minimumScaleFactor(0.65).lineLimit(1)
+                if let target {
+                    Text(target)
+                        .font(.system(.footnote, design: .rounded).bold())
+                        .minimumScaleFactor(0.7).lineLimit(1)
+                }
+            }
         }
         .foregroundStyle(ink)
         .padding(.horizontal, 8).padding(.bottom, 5)
@@ -505,7 +522,7 @@ private struct ArcadeVoiceStrip: View {
         }
         .clipShape(RoundedRectangle(cornerRadius: 12))
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(dino ? "Big brush active" : "Slow motion active")
+        .accessibilityLabel(dino ? "Big brush active" : (target.map { "Slow motion active. Say \($0) again to keep going." } ?? "Slow motion active"))
         .accessibilityIdentifier("arcade-active-boost")
     }
 }

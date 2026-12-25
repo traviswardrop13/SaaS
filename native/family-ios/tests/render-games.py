@@ -5,8 +5,9 @@ Run on macOS with Xcode and Pillow installed. This uses SwiftUI ImageRenderer on
 macOS. It will catch layout and missing-art issues, but does not run iOS gestures,
 audio, live speech recognition, navigation, permissions or the save flow.
 The harness never changes app files. It renders locally loaded artwork, mirrors
-the first SpriteKit frame, supplies a sample Feed Echo turn, and prepares state
-normally created on appearance. AppKit progress bars, sliders, pickers and
+the first SpriteKit frame, and prepares state normally created on appearance.
+The six restored arcade boards include the live voice strip with sample inputs.
+AppKit progress bars, sliders, pickers and
 steppers are approximated with SwiftUI shapes. Scrollable pages also get
 bottom-aligned images. System symbol coverage is specific to the host OS.
 """
@@ -23,14 +24,14 @@ parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument('--project', type=Path, default=Path(__file__).resolve().parents[1])
 parser.add_argument('--out', type=Path)
 parser.add_argument('--turn', action='store_true', help='Show the live Say & Play panel over each game with one accepted saying')
-parser.add_argument('--charge', type=int, choices=range(6), help='Render the six speech loading scenes after this many reps')
+parser.add_argument('--charge', type=int, choices=range(6), help='Render the twelve speech loading scenes after this many reps')
 parser.add_argument('--powered', action='store_true', help='Show a speech-earned move and the active arcade effects')
 parser.add_argument('--simple', action='store_true', help='Use the younger story paths and motor settings')
 parser.add_argument('--only', nargs='+', help='Render only these board IDs, for example --only hoops soccer')
 parser.add_argument('--dino-find', type=int, choices=range(1, 9), help='Capture the find banner after brushing this many bones')
 parser.add_argument('--fruit-backdrop', choices=('orchard-game', 'fruit-market-v3'), help='Compare a bundled painting on the same board')
 parser.add_argument('--piano-seconds', type=float, default=0, help='Simulate the first few seconds of falling keys at 60 fps')
-parser.add_argument('--stage', type=int, choices=(1,2,3), default=1, help='Starting song for Tiles or stage for legacy Stack')
+parser.add_argument('--stage', type=int, choices=(1,2,3), default=1, help='Starting song for Tiles')
 args = parser.parse_args()
 if not 0 <= args.piano_seconds <= 3:
     parser.error('--piano-seconds must be from 0 to 3')
@@ -40,9 +41,17 @@ root = args.project.resolve()
 app = root / 'SonaNativePreview'
 rules = root / 'modules/SonaFamilyRules/Sources/SonaFamilyRules'
 sizes = [(320, 540), (390, 755)]
-featured = ('glide', 'sprint', 'tiles', 'slice', 'rise', 'dino')
+live = {
+    'bubbles': 'LiveBubbleBoard(onLoss:{})',
+    'feed': 'LiveFeedBoard(onLoss:{})',
+    'soccer': 'LiveSportBoard(soccer:true, onLoss:{})',
+    'hoops': 'LiveSportBoard(soccer:false, onLoss:{})',
+    'stack': 'LiveStackBoard(onLoss:{})',
+    'train': 'LiveTrainBoard(onLoss:{})',
+}
+featured = ('glide', 'sprint', 'tiles', 'slice', 'rise', 'dino', *live)
 arcade_effect = ('NativeArcadePowerEffect(speed:0.76,revision:1,live:true,slowing:true)'
-                 if args.powered else 'NativeArcadePowerEffect(live:true)')
+                 if args.powered else 'NativeArcadePowerEffect(live:true, boostStrength:0)')
 print('Rendering to', out, flush=True)
 
 
@@ -187,10 +196,10 @@ struct PickerFrame: View {
     }
 }
 struct UIImpactFeedbackGenerator {
-    enum Style { case light }
+    enum Style { case light, medium }
     init(style: Style) {}
     func prepare() {}
-    func impactOccurred(intensity: CGFloat) {}
+    func impactOccurred(intensity: CGFloat = 1) {}
 }
 struct UINotificationFeedbackGenerator {
     enum Style { case success }
@@ -277,7 +286,9 @@ struct SceneFrame: View {
 
 arcade = ['ArcadeStage','PianoRoll','PianoSound','PianoKeyboard','ArcadeCue','ArcadeCuePlayer','SportMatch','SportScene','SportEffects']
 discovery = ['DiscoveryMotion','DiscoveryWordPicture','DiscoveryEffects']
-boards = arcade + discovery + [
+live_support = ['ArcadeRunSurface','LivePicnicAndBubblePlay','LiveSportRun','LiveStackRun','LiveTrainRun']
+boards = arcade + discovery + live_support + [
+    'LiveBubbleBoard','LiveFeedBoard','LiveSportBoard','LiveStackBoard','LiveTrainBoard',
     'ArcadeChargeScene', 'WordTurnPanel',
     'NativeSpeechGameProgress', 'NativeArcadePowerBoard', 'NativeArcadeDifficulty',
     'NativeArcadeMotionClock', 'StoryMovePower', 'NativeRobotCircuit', 'NativeChefPower',
@@ -285,7 +296,7 @@ boards = arcade + discovery + [
     'ArcadeRoundView', 'SprintView', 'JourneyGamesView', 'NativeTreasureBoard',
     'NativeRaceBoard', 'NativeSpaceFlightBoard', 'MakerGamesView', 'MeadowGamesView',
     'StoryGamesView', 'StoryVillageGamesView', 'StoryWorkshopGamesView',
-    'DiscoveryGamesView', 'FlyingGamesView', 'FruitSliceView', 'NativeFeedRound',
+    'DiscoveryGamesView', 'FlyingGamesView', 'FruitSliceView',
 ]
 treasure = (rules / 'NativeTreasureMotion.swift').read_text()
 treasure = between(treasure, 'guard let url = Bundle.module.url', 'let text = try?', r'''
@@ -309,14 +320,19 @@ preload = {
     'DiscoveryGamesView': {
         'discoveryArt': ['bubbles-sky','bubble','bubbles-wand','peekaboo-bg','peekaboo-door','peekaboo-door-open','dino-site','echo-wave','bubbles-basket','monster-salon-v1'],
     },
-    'NativeFeedRound': {
-        'feedArt': ['picnic-game','echo-listen','echo-think','echo-wave','buddy-fox-rest','buddy-fox-cheer'],
+    'LiveBubbleBoard': {'bubbleArt': ['bubbles-sky','bubble','bubbles-wand']},
+    'LiveFeedBoard': {'feedArt': ['picnic-game','echo-think']},
+    'LiveTrainBoard': {
+        'passengerArt': sorted(p.stem for p in (root / 'Artwork/crafted').glob('buddy-*-rest.webp')),
     },
     'MakerGamesView': {
         'makerArt': sorted(p.stem for p in (root / 'Artwork/crafted/game').glob('*-v1.webp')
                            if p.stem.split('-')[0] in ('pizza','castle','robot')),
     },
 }
+
+preload['LiveSportBoard'] = {'sportArt': preload['ArcadeRoundView']['sportArt']}
+preload['LiveStackBoard'] = {'art': preload['ArcadeRoundView']['stackArt']}
 
 for name in boards:
     code = src(name).replace('import UIKit', 'import AppKit').replace('import SonaFamilyRules', '')
@@ -328,6 +344,21 @@ for name in boards:
     code = code.replace('ScrollView {', 'VerticalViewport {')
     code = code.replace('Slider(value:', 'SliderFrame(value:').replace('Stepper("Counterweights:', 'StepperFrame("Counterweights:')
     code = re.sub(r'Picker\("[^"]+", selection: \$(\w+)\) \{\s+ForEach\(names\.indices[^\n]+\s+\}\s+\.pickerStyle\(\.segmented\)', r'PickerFrame(names:names, selected:\1)', code)
+    if name == 'ArcadeRunSurface':
+        # The guided host normally reserves this space. Use the same SwiftUI
+        # strip and sample session values without starting the microphone.
+        host = src('NativeGuidedArcadeView')
+        code += '\n' + host[host.index('private struct ArcadeVoiceStrip:'):host.index('private struct GuidedArcadeRestoredLivesKey:')]
+        code = code.replace('        .onReceive(frames.timer)', """
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            ArcadeVoiceStrip(remaining: power.slowing ? 0.75 : 0, dino: false, target: "rrrr",
+                             listening: power.slowing, hearing: false, reps: power.slowing ? 1 : 0,
+                             instruction: "Charged up! Make your first move.", pause: {}, retry: nil)
+                .padding(.horizontal, 14).padding(.vertical, 6).foregroundStyle(.white)
+                .background(power.slowing ? Color(red: 0.01, green: 0.39, blue: 0.39)
+                                          : Color(red: 0.13, green: 0.12, blue: 0.25))
+        }
+        .onReceive(frames.timer)""")
     if name == 'ArcadeChargeScene' and args.fruit_backdrop:
         code = code.replace('/assets/crafted/fruit-market-v3.webp', f'/assets/crafted/{args.fruit_backdrop}.webp')
     if name == 'ArcadeRoundView' and args.piano_seconds:
@@ -422,60 +453,20 @@ private struct NativeTreasurePointerSurface: View {
             precondition(dig.phase == .found && dig.bonesDiscovered == {args.dino_find})
             """)
         code = code.replace('NativeDinoDrawing.scene(motor,', 'var scaled = motor; scaled.resize(size); NativeDinoDrawing.scene(scaled,')
-    if name == 'NativeFeedRound':
-        code = between(code, '@StateObject private var model:', '    var body:', '''
-    let model = SampleFeed()
-    @State private var concertStrum = false
-''')
-        code = code.replace('.nativeReminderAudioOwner(model) { await $0.close() }', '')
-        code += src('NativeFeedSelection').split('struct NativeFeedBurstDetector')[0].replace('import SonaSpeechCore', '')
-        code += '''
-enum NativeWordCheckHelp { static let grownUps = "" }
-class SampleFeed {
-    struct NativeGameAudioIssue { let help: String }
-    let audioIssue: NativeGameAudioIssue? = nil
-    typealias Word = NativeFeedSelection.Word
-    typealias Turn = NativeFeedSelection.Turn
-    struct SampleSelection {
-        let isSupported = true, soundLabel = "R", microphonePromise = ""
-        let turns: [Turn]
-        init() {
-            let words = [("rain","🌧️"),("cat","🐈"),("sun","☀️"),("book","📕")].map { Word(word:$0.0,emoji:$0.1,position:"i") }
-            let first = Turn(target:words[0],choices:words,ask:"",repeatAsk:"",markedWord:words[0].word)
-            turns = Array(repeating:first,count:5)
-        }
-    }
-    let selection = SampleSelection()
-    var turn: Turn? { selection.turns.first }
-    ''' + re.search(r'enum Phase: Equatable .*', src('NativeFeedController')).group() + '''
-    let phase = Phase.choosing, status = "Tap the glowing picture!"
-    let fed = 0, heardCount = 1, lifetimeFed = 0, fedPictures:[Word] = []
-    let heard = true, needsSaveRetry = false
-    func setForeground(_ active:Bool) {}
-    func pick(_ word:Word) {}
-    func listenAgain() {}
-    func start() {}
-    func enableMicrophone() {}
-    func notNow() {}
-    func exit() async {}
-    func close() async {}
-    func replay() async {}
-}
-'''
     write(name, code)
 
 entries = {
     'slice': 'FruitSliceView(onLifeLost:{})',
     'sprint': 'SprintView(onRoundFinished:{}, stage:' + str(args.stage-1) + ', onLifeLost:{})',
-    'feed': 'NativeFeedRound()',
+    **live,
 }
 for view, keys in [
-    ('ArcadeRoundView', 'tiles stack hoops soccer'),
-    ('DiscoveryGamesView', 'bubbles peekaboo dino'),
+    ('ArcadeRoundView', 'tiles'),
+    ('DiscoveryGamesView', 'peekaboo dino'),
     ('FlyingGamesView', 'glide rise'),
     ('JourneyGamesView', 'racecar treasure space'),
     ('MakerGamesView', 'robot castle pizza'),
-    ('MeadowGamesView', 'balloon flower rocket snowman train stars cake'),
+    ('MeadowGamesView', 'balloon flower rocket snowman stars cake'),
     ('StoryGamesView', 'lighthouse windup bridge'),
     ('StoryVillageGamesView', 'waterwheel postboat bakery frontdoor lantern'),
     ('StoryWorkshopGamesView', 'trainline kite nestlift concert rooftops observatory'),
@@ -485,7 +476,7 @@ for view, keys in [
             params = 'onLifeLost:{}'
         elif view == 'StoryGamesView':
             params = 'onComplete:{}'
-        elif key in ('tiles','stack'):
+        elif key == 'tiles':
             params = 'onRoundFinished:{}, stage:' + str(args.stage-1) + ', onLifeLost:{}'
         else:
             params = 'onRoundFinished:{}'
@@ -500,7 +491,7 @@ if args.only:
             'NativeArcadeMotionClock','StoryMovePower','NativeDinoDig','ArcadeRoundView'}
     keep.update(arcade)
     if args.turn: keep.update(['DiscoveryWordPicture','WordTurnPanel'])
-    if 'feed' in entries: keep.add('DiscoveryWordPicture')
+    if entries.keys() & live.keys(): keep.update(live_support)
     if 'slice' in entries: keep.add('ArcadeChargeScene')
     keep.update(board.split('(')[0] for board in entries.values())
     if 'JourneyGamesView' in keep:
@@ -527,20 +518,18 @@ if args.charge is not None:
 power_names = dict(re.findall(r'"(\w+)": \.init\("([^"]+)"', src('VoicePowers')))
 calls = []
 for key, view in entries.items():
-    has_word_turn = key not in featured and key not in ('stack', 'feed')
+    has_word_turn = key not in featured
     if has_word_turn:
         story_steps = 6 if key in ('lighthouse','windup','bridge') else 5
         count = spec.get(key, {}).get('steps', story_steps if args.simple else 8)
         simple = 'true' if args.simple else 'false'
         help_request = '{ _ in false }' if key in supports_help else 'nil'
         view += rf'.environment(\.speechGameProgress, NativeSpeechGameProgress(count:{count},advance:{{}},wordIndex:0,isSimple:{simple},requestHelp:{help_request}))'
-    if key in ('bubbles','peekaboo'):
+    if key == 'peekaboo':
         picture = 'word:"rocket", emoji:"🚀"' if args.turn else 'word:"ball", emoji:"⚽️"'
         view += r'.environment(\.discoveryTarget, .init(' + picture + '))'
     if args.powered:
         view = view.replace('requestHelp:', 'voicePower:{true},requestHelp:')
-        if key == 'stack':
-            view += r'.environment(\.arcadePowerEffect, NativeArcadePowerEffect(speed:0.55,revision:1))'
     if key in featured and args.charge is None:
         view += rf'.environment(\.arcadePowerEffect, {arcade_effect})'
     if args.turn and has_word_turn:
@@ -548,7 +537,7 @@ for key, view in entries.items():
     calls.append(f'try capture("{key}", {view})')
     if key == 'robot':
         calls.append(rf'try capture("robot-probe", {view}.environment(\.probeButton, true))')
-    if key in ('feed','pizza','castle','robot','trainline','kite','nestlift','concert','rooftops','observatory'):
+    if key in ('pizza','castle','robot','trainline','kite','nestlift','concert','rooftops','observatory'):
         calls.append(rf'try capture("{key}-end", {view}.environment(\.atBottom, true))')
 
 # Verify that the symbol-only music keys and the balance hints actually draw.

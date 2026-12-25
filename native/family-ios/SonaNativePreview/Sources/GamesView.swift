@@ -81,6 +81,24 @@ enum NativeGame: String, CaseIterable, Identifiable {
         }
     }
 
+    var scoreUnit: String {
+        switch self {
+        case .sprint: return "stars caught"
+        case .rise: return "blocks pushed"
+        case .glide: return "gates in a row"
+        case .tiles: return "notes in a row"
+        case .slice: return "fruit in a row"
+        case .dino: return "bones found"
+        case .bubbles: return "bubbles popped"
+        case .feed: return "snacks fed"
+        case .soccer: return "goals scored"
+        case .hoops: return "baskets made"
+        case .stack: return "blocks in a row"
+        case .train: return "friends aboard"
+        default: return "moves"
+        }
+    }
+
     var gentle: Bool {
         switch self {
         case .peekaboo, .dino, .feed, .treasure, .space,

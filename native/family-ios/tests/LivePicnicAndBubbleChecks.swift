@@ -14,6 +14,8 @@ import Foundation
     static func picnic() {
         var wheel = PicnicWheel()
         let layout = PicnicLayout(phone)
+        let short = PicnicLayout(CGSize(width: 320, height: 374))
+        precondition(short.wish.y - short.wishSize / 2 >= 42)
         let original = wheel.center(of: wheel.request, in: layout)
         for _ in 0..<500 { wheel.advance(dt: 0.1, speed: 1.5) }
         precondition(!wheel.started && wheel.hearts == 3 && wheel.score == 0)
@@ -32,6 +34,9 @@ import Foundation
         precondition(!wheel.offer(target, from: start, to: start, in: layout))
         precondition(wheel.score == 1)
         var slow = wheel
+        var paused = wheel
+        paused.advance(dt: 5, speed: 0)
+        precondition(paused.angle == wheel.angle && paused.age == 0 && paused.response != nil)
         let angle = wheel.angle
         wheel.advance(dt: 1, speed: 1)
         slow.advance(dt: 1, speed: 0.55)
@@ -63,6 +68,7 @@ import Foundation
             precondition(wheel.offer(requested, from: point, to: point, in: layout))
             wheel.advance(dt: 1, speed: 1)
             precondition(wheel.score == n && wheel.request != requested)
+            precondition(wheel.plates.count == (n >= 10 ? 5 : (n >= 4 ? 4 : 3)))
         }
         precondition(wheel.plates.count == 5)
         let other = wheel.plates.first { $0 != wheel.request }!
@@ -107,6 +113,12 @@ import Foundation
         var bonus = BubbleMeadow(level: 3)
         let pair = bonus.groups.first { $0.twins }!
         let right = layout.centers(pair)[1]
+        let link = CGPoint(x: (right.x + layout.centers(pair)[0].x) / 2, y: right.y)
+        var linked = bonus
+        precondition(linked.sweep(from: link, to: link, in: layout) == 2)
+        let pausedY = linked.groups[0].y
+        linked.advance(dt: 5, speed: 0)
+        precondition(linked.groups[0].y == pausedY && linked.bursts.first?.age == 0)
         precondition(bonus.sweep(from: right, to: right, in: layout) == 2)
         precondition(bonus.score == 2 && !bonus.groups.contains { $0.id == pair.id })
         var accessible = bonus

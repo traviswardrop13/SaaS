@@ -292,11 +292,49 @@ struct NativeArcadeCheckpointSelection {
         check(dig.ear.prepared == 0 && dig.ear.asked == 0, "Dino Dig never speeds up")
     }
 
+    static func restoredGames(_ prefs: UserDefaults) async throws {
+        let player = Owner(prefs)
+        player.ledger.erase()
+        for game in [NativeGame.bubbles, .feed, .soccer, .hoops, .stack, .train] {
+            let id = game.shippingID
+            player.game = id
+            let run = player.session(), gate = UUID()
+            await run.install { .init(gameID: id) }
+            run.observe(.init(playing: false, hearts: 3, score: 0))
+            check(run.ticket == nil && !run.ear.listening, "\(id) spends no try before input")
+            run.observe(.init(playing: true, hearts: 3, score: 1))
+            let ticket = run.ticket!
+            run.observe(.init(playing: true, hearts: 2, score: 12))
+            check(run.ear.listening && run.score == 12 && run.total == 5 && run.pace.remaining == 0,
+                  "\(id) motor success never adds speech credit")
+            try await run.ear.send(1, gate, game: "glide")
+            check(run.liveReps == 0, "\(id) rejected an unrelated sound receipt")
+            try await run.ear.send(1, gate, game: id)
+            try await run.ear.send(1, gate, game: id)
+            check(run.liveReps == 1 && run.pace.remaining > 0, "\(id) boosts once per accepted receipt")
+            run.pause()
+            try await run.ear.send(2, gate, game: id)
+            check(!run.ear.listening && run.liveReps == 1, "\(id) pause suspends the microphone")
+            run.resume()
+            try await run.ear.send(3, gate, game: id)
+            check(run.ticket == ticket && run.total == 7 && run.ear.cues == 1,
+                  "\(id) refreshes help without taking a second try or replaying audio")
+            var endings = 0
+            run.observe(.init(playing: true, hearts: 0, score: 12))
+            run.finish { endings += 1 }
+            run.finish { endings += 1 }
+            try await run.ear.send(4, gate, game: id)
+            check(endings == 1 && !run.ear.listening && run.total == 7 &&
+                  player.ledger.board(ticket.day).best(id) == 7, "\(id) closes once and ignores late callbacks")
+        }
+    }
+
     static func stories(_ prefs: UserDefaults) async throws {
         let player = Owner(prefs)
         player.ledger.erase()
         let goals: [(NativeGame, Int)] = [(.glide, 3), (.sprint, 3), (.rise, 4), (.tiles, 5), (.slice, 4), (.dino, 8)]
-        check(Set(goals.map { $0.0 }) == Set(NativeGame.featured), "every featured board has one story mission")
+        check(Set(goals.map { $0.0 }) == Set(NativeGame.featured.filter { DailyStoryMission.goal($0) > 0 }),
+              "every playable story has a supported mission")
         for (game, goal) in goals {
             player.game = game.shippingID
             let run = player.session()
@@ -401,6 +439,7 @@ struct NativeArcadeCheckpointSelection {
         try await firstRun(owner)
         try await replay(owner)
         try await stale(owner)
+        try await restoredGames(prefs)
         try await stories(prefs)
         try await speedUps(prefs)
         print("ArcadeSession", checks, "checks,", failed, "failures")

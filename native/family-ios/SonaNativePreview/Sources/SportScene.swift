@@ -17,7 +17,7 @@ struct SportScene {
     private var x: Double { match.target }
     private var ball: SIMD3<Double> {
         if let held, match.phase == .ready { return camera.held(held) }
-        if match.phase == .arriving && (reduced || match.age == 0) { return camera.home }
+        if match.phase == .arriving && (reduced || (!match.live && match.age == 0)) { return camera.home }
         return match.ball
     }
 
@@ -170,7 +170,8 @@ struct SportScene {
     }
 
     private func keeper(_ c: GraphicsContext) {
-        let progress = reduced ? 0 : match.dive?.progress ?? 0
+        let rise = match.live ? min(1, max(0, ((match.dive?.time ?? 0) - 1) / 0.4)) : 0
+        let progress = reduced ? 0 : (match.dive?.progress ?? 0) * (1 - rise)
         let (feet, scale) = camera.project(match.dive?.x ?? x, 0, 5.85)
         circle(c, feet, 0.45 * scale, 0.09 * scale, .black.opacity(0.22))
         var layer = c

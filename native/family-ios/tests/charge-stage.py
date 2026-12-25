@@ -22,7 +22,9 @@ for game in ('glide', 'rise', 'sprint', 'tiles', 'slice', 'dino', 'bubbles', 'fe
 for image in ('flying-rise-balloon', 'flying-shield'):
     assert image in stage and (root / 'SonaNativePreview/Assets.xcassets' / (image + '.imageset')).is_dir(), image
 for name in ('sprint-lane', 'piano-stage', 'glide-countryside', 'game/rise-garden', 'game/dino-site', 'game/dino-sand',
-             'painted-wood-ivory', 'balloon-practice-v2', 'fox-runner', 'fruit-watermelon', 'fruit-grapes', 'fruit-orange', 'fruit-strawberry', 'fruit-lemon'):
+             'painted-wood-ivory', 'balloon-practice-v2', 'fox-runner', 'fruit-watermelon', 'fruit-grapes', 'fruit-orange', 'fruit-strawberry', 'fruit-lemon', 'game/bubbles-sky', 'picnic-game', 'game/soccer-stadium', 'game/hoops-gym',
+             'stack-workshop-v3', 'game/train-countryside-v1', 'game/train-engine-coach-v1',
+             'game/bubble', 'game/ball', 'game/soccer-ball'):
     assert name in stage and (root / 'Artwork/crafted' / (name+'.webp')).stat().st_size > 100, name
 for binding in ('reps: model.reps', 'total: model.requiredReps', 'model.startAfterConsent()', 'model.replay(slow: false)', 'model.replay(slow: true)', 'model.retryQuietAfterTap()', 'model.pause()'):
     assert binding in view, binding

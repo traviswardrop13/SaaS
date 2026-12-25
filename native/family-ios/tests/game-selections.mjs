@@ -21,6 +21,8 @@ for (const name of ['sona', 'gamecontent', 'story-game-copy', 'charge-selection'
 
 const S = context.Sona;
 const guided = ['slice', 'tiles', 'glide', 'run', 'rise', 'stack'];
+// These also support continuous sound practice, without a second or third checkpoint.
+const liveOnly = ['dino', 'bubbles', 'feed', 'soccer', 'hoops', 'train'];
 const wordGames = [...evaluate('Object.keys(nativeSayGameConfig)'), ...S.STORY_DAYS.map(day => day.game)];
 const games = [...guided, 'feed', ...wordGames];
 assert.equal(games.length, new Set(games).size);
@@ -88,19 +90,30 @@ for (const { age, sound, position, expected } of profiles()) {
     selections++;
     assert.equal(feed.sound, sound);
     if (capture && !fixture.feed) fixture.feed = feed;
-    for (const game of guided) {
+    for (const game of [...guided, ...liveOnly]) {
         const round = read('practiceTarget', { game: 'arcade-' + game + '.html' });
         selections++;
         assert.equal(round.sound, sound);
         assert.equal(round.practicePosition, expected);
-        assert.ok(round.target.t && round.requiredReps > 0);
-        for (const card of [0, 1, 2]) {
+        assert.ok(round.target.t && round.requiredReps === 5, game);
+        assert.equal(round.gameTitle, S.gameAct(game).name, game);
+        const info = read('arcadeLevelInfo', { game });
+        assert.equal(info.key, game);
+        assert.ok(info.pick >= 1 && info.pick <= 3, game);
+        if (liveOnly.includes(game)) {
+            for (const card of [1, 2]) assert.equal(read('arcadeCheckpoint', { game, card, sound }), null, game);
+        }
+        for (const card of liveOnly.includes(game) ? [0] : [0, 1, 2]) {
             const check = read('arcadeCheckpoint', { game, card, sound, boostLevel: round.target.level,
                 boostAsk: round.target.t, boostPosition: round.practicePosition });
             checkpoints++;
             assert.equal(check.sound, sound);
             assert.equal(check.gameID, game);
             assert.ok(check.bare.text && check.desired.text);
+            if (card === 0) {
+                assert.equal(check.bare.clip, '/coach/say-echo/' + sound + '-sound.wav', game);
+                assert.equal(check.desired.rung, 0, game);
+            }
         }
     }
 }
