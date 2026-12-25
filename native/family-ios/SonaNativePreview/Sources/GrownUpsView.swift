@@ -130,7 +130,7 @@ struct GrownUpsView: View {
                 } label: {
                     FamilySettingsRow(title: "Practice this week", symbol: "chart.bar.fill", subtitle: practice.map { summary in
                         let week = summary.parentProgress
-                        return "\(week.thisWeek.formatted()) \(week.thisWeek == 1 ? "rep" : "reps") · \(week.daysPracticed) \(week.daysPracticed == 1 ? "day" : "days") practiced"
+                        return "\(week.totalWeek.formatted()) \(week.totalWeek == 1 ? "rep" : "reps") · \(week.daysPracticed) \(week.daysPracticed == 1 ? "day" : "days") practiced"
                     })
                 }
                 .accessibilityHint("See practice by day and sound.")
@@ -303,6 +303,7 @@ struct GrownUpsView: View {
     private func soundLabel(_ sound: String) -> String { sound == "THV" ? "TH (voiced)" : sound }
 
     private var dailyGoalLine: String? {
+        if let homework = practice?.parentProgress.homeworkToday { return homework.label }
         guard let goal = practice?.goal, goal.goal > 0 else { return nil }
         let focus = displayedSound.isEmpty ? "Today" : "Today · " + soundLabel(displayedSound)
         return "\(focus) · \(goal.n) of \(goal.goal) reps"

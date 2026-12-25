@@ -20,6 +20,7 @@ final class NativeCountedRepReportBoundaryTests: XCTestCase {
     private struct Attempt: Encodable, Sendable {
         let sound = "S", word = "s", level = "isolation", pos = ""
         let pass = true, reps = 3
+        var homeworkID: String?
     }
 
     private func object(_ raw: String?) throws -> [String: Any] {
@@ -195,7 +196,10 @@ final class NativeCountedRepReportBoundaryTests: XCTestCase {
             return try self.object(snapshot.value)
         }
         XCTAssertNil(try read()["homeworkProgress"])
-        let practice = try NativeFamilyRules.evaluate(.attempt, input: Attempt(), storage: storage, access: access)
+        let unassigned = try NativeFamilyRules.evaluate(.attempt, input: Attempt(), storage: storage, access: access)
+        storage.merge(unassigned.changes) { _, new in new }
+        XCTAssertNil(try read()["homeworkProgress"])
+        let practice = try NativeFamilyRules.evaluate(.attempt, input: Attempt(homeworkID: "plan"), storage: storage, access: access)
         storage.merge(practice.changes) { _, new in new }
         let progress = try XCTUnwrap(try read()["homeworkProgress"] as? [String:Any])
         XCTAssertEqual(progress["forId"] as? String, "plan")

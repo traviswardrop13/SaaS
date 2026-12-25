@@ -1,6 +1,12 @@
 import SwiftUI
 
 struct ParentProgressSummary: Decodable, Equatable {
+    struct Homework: Decodable, Equatable {
+        let n, goal: Int
+
+        var label: String { "Homework today · \(n.formatted()) of \(goal.formatted()) reps" }
+    }
+
     struct Sound: Decodable, Equatable, Identifiable {
         struct Step: Decodable, Equatable, Identifiable {
             let id: String
@@ -14,9 +20,11 @@ struct ParentProgressSummary: Decodable, Equatable {
         let steps: [Step]
     }
 
-    let thisWeek: Int
+    let thisWeek: Int  // Guided practice only
     let lastWeek: Int
     let gameWeek: Int
+    var totalWeek: Int { thisWeek + gameWeek }
+    var homeworkToday: Homework?
     let days: [Bool]
     let daysPracticed: Int
     let todayIndex: Int
@@ -44,6 +52,14 @@ struct ParentProgressView: View {
                         .foregroundStyle(GrownUpsPalette.teal)
                 }
                 if let snapshot {
+                    if let homework = snapshot.homeworkToday {
+                        VStack(alignment: .leading, spacing: 5) {
+                            Text(homework.label).font(.headline)
+                                .accessibilityIdentifier("parent-homework-today")
+                            Text("Only guided practice for this assignment counts toward homework.")
+                                .font(.subheadline).foregroundStyle(GrownUpsPalette.muted)
+                        }
+                    }
                     thisWeek(snapshot)
                     soundSteps(snapshot.sounds)
                 } else {
@@ -77,15 +93,16 @@ struct ParentProgressView: View {
         let names = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
         return VStack(alignment: .leading, spacing: 13) {
             Text("This week").font(.title3.bold()).accessibilityAddTraits(.isHeader)
-            Text("\(snapshot.thisWeek.formatted()) practice \(snapshot.thisWeek == 1 ? "rep" : "reps")")
+            Text("\(snapshot.totalWeek.formatted()) total \(snapshot.totalWeek == 1 ? "rep" : "reps")")
                 .font(.system(.title, design: .rounded).bold())
                 .accessibilityIdentifier("parent-week-reps")
             Text("\(snapshot.lastWeek.formatted()) last week")
                 .font(.subheadline).foregroundStyle(GrownUpsPalette.muted)
-            if snapshot.gameWeek > 0 {
-                Text("\(snapshot.gameWeek.formatted()) \(snapshot.gameWeek == 1 ? "rep" : "reps") in games and books this week")
-                    .font(.subheadline)
+            VStack(alignment: .leading, spacing: 4) {
+                Text("\(snapshot.thisWeek.formatted()) in guided practice")
+                Text("\(snapshot.gameWeek.formatted()) in games and books")
             }
+            .font(.subheadline)
             LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: typeSize.isAccessibilitySize ? 3 : 7), spacing: 8) {
                 ForEach(names.indices, id: \.self) { index in
                     let active = snapshot.days.indices.contains(index) && snapshot.days[index]
@@ -111,9 +128,9 @@ struct ParentProgressView: View {
 
     private func soundSteps(_ sounds: [ParentProgressSummary.Sound]) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("By sound").font(.title3.bold()).accessibilityAddTraits(.isHeader)
+            Text("Guided practice by sound").font(.title3.bold()).accessibilityAddTraits(.isHeader)
             if sounds.isEmpty {
-                Text("Practice steps will appear here as your child practices.").foregroundStyle(GrownUpsPalette.muted)
+                Text("Sound details appear after guided practice.").foregroundStyle(GrownUpsPalette.muted)
             }
             ForEach(sounds) { sound in
                 VStack(alignment: .leading, spacing: 5) {

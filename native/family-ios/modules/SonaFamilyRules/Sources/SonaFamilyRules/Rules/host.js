@@ -268,9 +268,9 @@
         localStorage.setItem(key, JSON.stringify(record));
         return record.fed;
     }
-    function parentProgress() {
+    function parentProgress(practiceDates, homeworkToday) {
         const outcomes = Sona.outcomes();
-        const week = Sona.momWeek();
+        const week = Sona.momWeek(practiceDates);
         const thisWeek = Sona.weekReps(0, null, true);
         const sounds = Object.keys(outcomes).map(sound => {
             const row = outcomes[sound] || {}, position = Sona.soundPos(sound);
@@ -280,7 +280,7 @@
             return { id: sound, title: Sona.soundLabel(sound), count,
                 steps: steps.map(step => ({ id: step.pos, position: Sona.posInfo(step.pos).name, label: step.label })) };
         }).filter(row => row.count > 0).sort((a, b) => b.count - a.count);
-        return { thisWeek, lastWeek: Sona.weekReps(-1, null, true), gameWeek: Sona.weekReps(0) - thisWeek,
+        return { thisWeek, lastWeek: Sona.weekReps(-1), gameWeek: Sona.weekReps(0) - thisWeek, homeworkToday,
             days: week.days, daysPracticed: week.done, todayIndex: week.todayIx, sounds };
     }
     function rewards(scope) {
@@ -341,6 +341,12 @@
         const books = readBooks();
         const quest = Sona.questToday();
         const hw = Sona.homework();
+        const practiceDates = Sona.practiceDates();
+        // The chest still rewards all voiced activity. A family looking at
+        // assigned practice must see the same count as the homework update.
+        const n = Sona.homeworkRepsToday(hw);
+        const homeworkToday = hw && hw.id && hw.repsPerDay > 0
+            ? { n, goal: hw.repsPerDay, done: n >= hw.repsPerDay } : null;
         const sound = Sona.targetSound(), profile = Sona.getProfile();
         const chosen = Sona.homeworkSounds().length || (!Sona.playMode() && Sona.targetSoundOptions().length) || profile.targetSound;
         let gameHistory;
@@ -362,11 +368,11 @@
                 words: Array.isArray(hw.words) ? hw.words.map(String) : undefined } : null,
             playStyle: Sona.playStyle(),
             buddy: Sona.buddyId(),
-            goal: Sona.dayGoal(),
-            practiceDates: Sona.practiceDates(),
+            goal: homeworkToday || Sona.dayGoal(),
+            practiceDates,
             ring: Sona.todayRing(),
             weekReps: Sona.weekReps(0),
-            parentProgress: parentProgress(),
+            parentProgress: parentProgress(practiceDates, homeworkToday),
             booksRead: Object.keys(books).filter(title => !!books[title]),
             oldReadSounds: Sona.ALL_SOUNDS.filter(sound => gameHistory[sound] && gameHistory[sound].story && gameHistory[sound].story.done),
             bestGameIDs: Sona.GAME_KEYS.filter(game => Sona.gameBest(game) > 0),
@@ -390,7 +396,7 @@
             return summary();
         case "enrollmentSnapshot": {
             const profile = Sona.getProfile(), progress = Sona.getProgress(), hw = Sona.homework();
-            const reps = Sona.repsToday(); // Practice only, unlike the family goal ring which includes play.
+            const reps = Sona.homeworkRepsToday(hw);
             return { homeworkProgress: hw && hw.repsPerDay > 0 && reps > 0
                     ? { forId: hw.id, day: Sona.localDay(), reps } : undefined,
                 childName: String(profile.childName || "").slice(0, 60), age: String(profile.childAge || ""),
@@ -398,18 +404,26 @@
                 outcomes: Sona.outcomes(), sessions: progress.totals && progress.totals.sessions || 0,
                 streak: progress.streak && progress.streak.count || 0 };
         }
-        case "practiceTarget": return nativeChargeTarget(p);
-        case "attempt":
+        case "practiceTarget": {
+            const hw = Sona.homework();
+            // Explicitly capture no assignment, too. A sync can arrive mid-round.
+            return { ...nativeChargeTarget(p), homeworkID: hw && hw.id || "" };
+        }
+        case "attempt": {
             if (!Sona.ALL_SOUNDS.includes(p.sound) || !Number.isInteger(p.reps) || p.reps < 1 || p.reps > 5 ||
                 typeof p.pass !== "boolean" || !["isolation", "syllable", "word", "sentence"].includes(p.level)) {
                 throw new Error("Invalid verified attempt");
             }
+            const currentDay = Sona.localDay();
             nativeWithPracticeOccurrence(p, () => {
                 Sona.logAttempt({game: "charge", sound: p.sound, pass: p.pass, reps: p.reps,
                     word: p.word, level: p.level, pos: p.pos});
-                Sona.bumpReps(p.reps);
+                // Keep delayed rounds in their original history without
+                // replacing the active day's one-day counter.
+                if (Sona.localDay() === currentDay) Sona.bumpReps(p.reps, p.sound, p.homeworkID);
             });
             return summary();
+        }
         case "rungWin":
             return nativeWithPracticeOccurrence(p, () => Sona.rungWin(p.sound, p.rung, p.pos));
         case "roundReady":

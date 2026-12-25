@@ -161,7 +161,7 @@ struct NativeRewardsView: View {
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 7) {
                     Text("Today’s chest").font(.system(.title3, design: .rounded).weight(.heavy))
-                    Text(current.road.chest.opened ? "You opened today’s chest!" : current.road.chest.ready ? "Your chest is ready!" : "Reach your goal today to open your chest!")
+                    Text(current.road.chest.opened ? "You opened today’s chest!" : current.road.chest.ready ? "Your chest is ready!" : "Practice, games and books all help open your chest!")
                         .font(.subheadline).fixedSize(horizontal: false, vertical: true)
                     if !current.road.chest.opened {
                         Text("\(current.road.chest.big ? "Big chest: " : "Inside: ")\(current.road.chest.coins) coins\(current.road.chest.sticker ? " and a sticker" : "")")
@@ -174,8 +174,8 @@ struct NativeRewardsView: View {
             } else if !current.road.chest.opened {
                 ProgressView(value: Double(min(current.goal.n, current.goal.goal)), total: Double(max(1, current.goal.goal)))
                     .tint(RewardsPalette.teal)
-                    .accessibilityLabel("\(current.goal.n) of \(current.goal.goal) reps today")
-                Text("\(min(current.goal.n, current.goal.goal))/\(current.goal.goal)")
+                    .accessibilityLabel("\(current.goal.n) of \(current.goal.goal) reps toward today’s chest")
+                Text("\(min(current.goal.n, current.goal.goal))/\(current.goal.goal) for today’s chest")
                     .font(.caption.weight(.semibold)).foregroundStyle(RewardsPalette.muted)
             }
         }

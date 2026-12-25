@@ -955,9 +955,12 @@
   // ladder migration on a record without it, and Home used to make that write
   // on every load through mintCoins(). Since COIN3 (11 Oct 2026) Home only
   // reads, so a reader must not be the one to write it either.
-  function momWeek() {
+  function momWeek(activityDates) {
     const g = load(GKEY, DEFAULT_PROGRESS), pd = Object.assign({}, g.practiceDays || {}), stamps = load(GOALKEY, {}), t = today();
     if (g.streak && g.streak.lastDate) pd[g.streak.lastDate] = 1;
+    // Only the family calendar includes play. This is a local copy, never the
+    // guided practice days or streak sent to a clinician.
+    if (activityDates) activityDates.forEach(day => { pd[day] = 1; });
     const now = new Date(), dow = (now.getDay() + 6) % 7;
     const start = new Date(now.getFullYear(), now.getMonth(), now.getDate() - dow);
     const key = (d) => _localDay(d.getTime());
@@ -1196,7 +1199,7 @@
       // the same reason the trophy ledger (TROPHY1) pays only the difference
       // from the day's count. Reps only; no audio, no name, nothing else.
       const cur = homework();
-      if (cur) { body.forId = cur.id; body.reps = repsToday(); }
+      if (cur) { body.forId = cur.id; body.reps = homeworkRepsToday(cur); }
       return fetch("/api/homework", {
         method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
       }).then((r) => r.json()).then((j) => {
@@ -2005,11 +2008,26 @@
   // reps a day — "47" beats "0/5"). Local-day keyed; silence never counts
   // because only the charge engine's counted bursts call bumpReps.
   const REPSKEY = "sona.reps.v1";
-  function bumpReps(n) {
+  // Keep assignment credit with this child's daily counter, not in the
+  // homework cache (replaced on refresh) or the shared outcomes. Older totals
+  // have no assignment ID, so they remain family activity only.
+  function homeworkRepsToday(hw, record) {
+    const r = record || load(REPSKEY, {});
+    return hw && hw.id && r.d === today() && r.homeworkID === hw.id &&
+      Number.isSafeInteger(r.homeworkReps) && r.homeworkReps > 0 ? r.homeworkReps : 0;
+  }
+  function bumpReps(n, sound, homeworkID) {
     n = Math.max(0, parseInt(n, 10) || 0); if (!n) return repsToday();
     const t = today(); const r = load(REPSKEY, {});
-    const v = ((r.d === t ? r.n : 0) || 0) + n;
-    save(REPSKEY, { d: t, n: v }); return v;
+    const next = r.d === t ? r : { d: t, n: 0 };
+    next.n = (next.n || 0) + n;
+    const hw = homework();
+    if (hw && hw.id && homeworkID === hw.id && hw.repsPerDay > 0 && sound &&
+        (!hw.sounds.length || homeworkSounds().includes(sound))) {
+      next.homeworkReps = homeworkRepsToday(hw, next) + n;
+      next.homeworkID = hw.id;
+    }
+    save(REPSKEY, next); return next.n;
   }
   function repsToday() { const r = load(REPSKEY, {}); return (r.d === today() ? r.n : 0) || 0; }
 
@@ -11011,4 +11029,5 @@
   global.Sona = { sessionPlay, questToday, questEnd, QUEST_DAYS, QUEST_LEN, STORY_DAYS, STORY_TALK_MORE, storyOpen, storyShown, storyEnding, storySeen, storyPlace, storyFound, storyReplay, STORY_SAY_TIMES, STORY_TALK, storyDay, day1For, pcmWave, mediaPCM, voiceAsMedia, libraryPreview, previewPlan, setPreviewPlan, gameKey, gameAccess, gameBounce, finishGameTurn, catalogRun, simpleAdventure, MIC_PROMISE, playStyle, pic, ICONS, icon, heartRow, WORD_STICKERS, COVER_FACES, momWeek, weeklyGoalDays, goalDays, dayReps, dayGoal, weekWins, ALL_SOUNDS, PLAY_ORDER, playMode, soundLabel, SOUND_NORM, soundNorm, STAGES, CHARACTERS, OUTFITS, BACKDROPS, VOICE_PITCH, TTS_CACHE_VERSION, voiceDiagnostic, voiceStatus, HOUSE_PALETTE, goClip, GO_WAIT_MS, WORDS, wordsFor, GAME_WORDS, gameWords, POSITIONS, FAMILY_POSITIONS, posInfo, posPhrase, posHas, soundPos, sylPos, playWords, playPool, hasSound, GAMES_FOLLOW_POS, THEMES, houseArt, dayNum, dayTheme, dailyPick, characterById, outfitById, backdropById, buddyMarkup, kids, activeKid, addKid, switchKid, removeKid, kkey, saveFor, getProfile, saveProfile, getProgress, recordSession, resetProgress, exportData, exportString, importData, undoImport, tickets, addTickets, spendTicket, chargeState, chargeAdd, chargeReset, dailyInfo, dailyFinish, micDenied, stageOf, completeStage, LADDER, LADDER_LABEL, rungOf, rungName, rungLabel, recordRung, rungWin, ladderKey, ladderContent, PRACTICE_TOP, ladderSteps, ladderTop, ladderStart, stepDown, stepLabel, ladderWhere, ladderPlan, GAME_LEVELS, gameTop, gameAsk, gameHold, FREE_MODE, isFree, WEB_SALES, webSales, HUMAN_CLIPS, humanClipsOn, onBackground, ROT_LEN, rotSounds, rotState, rotSound, targetSound, targetSoundOptions, setTargetSound, rotRound, rotAdvance, todayRing, track, EPISODES, episode, episodeNum, episodeBeat, episodeHook, episodeAdvance, dailyStory, dailyChapterNum, chapterScene, chapterPose, storyRead, markStoryRead, dailyGames, adventureGames, DAILY_GAMES, GAME_ACTS, GAME_KEYS, gameAct, activityLibrary, homePicks, bumpReps, repsToday, repGoal, goalState, mintCoins, mintStoryBonus, mysteryCost, mysteryGame, canBuyMystery, buyMystery, pathState, localDay: () => _localDay(), soundFamily, frameShape, soundStory, chestClaimed, claimChest, getMissed: () => getProgress().missed, getCoins, addCoins, spendCoins, owns, addOwned, getSub, saveSub, isSubscribed, premium, caseCovered, caseRefresh, gated, freeVersion, trialFirst, offerOnLock, FREE_BOOKS, freeBooksOnShelf, bookFree, booksOpen, bookLocked, seasonPick, gateVerify, gateOk, requireGate, gateDest, slpCode, slpRedeem, slpChildTicket, familyLogin, loginUser, changeLoginPassword, slpVerified, slpJoinCaseload, slpSharing, slpStopSharing, isFounder, founderUnlock, offerCode, homework, homeworkSounds, homeworkGames, syncHomework, slpGames, practicePos, planMoment, planEligible, planShown, firstGameKey, firstGameStart, firstGameEnd, FREE_PLAY_ON, freePlayOn, freePlayDue, freePlayStart, freePlayActive, freePlayEnd, CRAFTED_CARDS, speak, speakNow, speakUnlock, speechAvailable, speechPerm, speechStart, speechStop, speechTurn, hasSpeechBridge, micNative, micOpen, micProbe, micSource, micDeaf, micRecorder, micQuiet, micStats, micFifo: nmFifo, NATIVE_MIC_GAIN, hearVerdict, stickerSheet, stickerBox, paintSticker, gameSticker, STICKER_FIELDS, isNativeApp, iapAvailable, iapProduct, iapPurchase, iapRestore, iapRefresh, getTrial, startTrial, ensureTrial, demoState, demoDone, demoStart, demoFinish, runActive, gateBounce, trialActive, trialExpired, trialDaysLeft, restore, saveRecording, listRecordings, sfx, music, confetti, pop, GAME_META, gameMeta, session, diff, markLevelDone, levelDone, sessionButtons, utm, startPilot, isPilot, pilotInfo, unlockedThru, logAttempt, outcomes, fid, isoWeek, weekReps, repWeeks, gameRep, repsBeacon, gameBest, gameBestOffer, hasNativeAudio, captureClip, sendProgress, sendFeedback, reportError, debugOn, STICKERS, stickersEarned, hasSticker, awardSticker, awardNextSticker, awardRandomSticker, cue, CUES, coachLine, soundSay, SOUND_SAY, actionCue, repeatCue, praiseLine, PRAISES, trophyState, trophies, coinsNow, PLAY_LEVEL_AT, PLAY_LEVEL_LINES, playLevelsOpen, playLevel, playLevelAsk, setPlayLevel, playLevelInfo, playBest, playBestOffer, buddyId, buddySprite, chestState, chestOpen, ROAD_LANDS, ROAD_STOPS, MONTH_STEPS, roadStop, roadState, roadOpen, monthOpen, roadSettle, roadRolledSeen, buddiesKept, shopItem, buyItem, undoBuy, equip, BOARD_LIVE, boardLive, boardAllowed, boardState, boardStart, boardClaim, boardFlush, boardView, boardNick, boardLeave, boardAsk, boardCancel, parentEmail, reportEmail, reportSync, reportStatus, reportSet, reportOff, reportFlush, homeOfferDue, offerSeen, notifyAvailable, notifyState, notifyRefresh, notifyAsk, trialReminderOn, trialReminderArm, trialReminderSync, trialReminderSold, nudgeConsent, nudgeState, soundMark, clipsSettled, storePlan, buyPlan, planWords, planSay, planBillDate, setupWall, setupAfterMark, setupAfter, setupAfterClear, setupAsks, setupAsksSave, SETUP_THERAPY };
   // Native streaks use the same accepted practice, book and game days as dayGoal.
   global.Sona.practiceDates = () => Object.keys(_repDays(null, false));
+  global.Sona.homeworkRepsToday = homeworkRepsToday;
 })(window);
