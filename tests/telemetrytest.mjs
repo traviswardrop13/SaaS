@@ -113,6 +113,15 @@ const ok = (n, p, extra) => { if (!p) fails++; console.log((p ? "PASS " : "FAIL 
   ok("the relay still drops unlisted keys rather than passing them through",
     /if \(!PROPS\.has\(k\)\) continue;/.test(relay),
     "an allow-list that warns instead of dropping is a deny-list with extra steps");
+  const nativeEvents = (relay.match(/const EVENTS = new Set\(\[([\s\S]*?)\]\)/) || ["", ""])[1];
+  for (const ev of ["app_opened", "session ended", "onboarding started", "setup step", "onboarding choice", "onboarding completed", "game started", "game completed"]) {
+    ok(`relay accepts native event "${ev}"`, nativeEvents.includes(`"${ev}"`),
+      "the native app fires it, so a missing allow-list entry looks like nobody opened the app");
+  }
+  ok("native Swift events keep platform ios-native, distinct from the web shell's ios",
+    /platform: "ios-native"/.test(relay) && /incoming\.platform === "ios-native"/.test(relay));
+  ok("native choice values are a fixed catalog, not free text",
+    /NATIVE_CHOICES/.test(relay) && /t_yes/.test(relay) && /beforeSchool/.test(relay));
   ok("identity is the anonymous family id, never a name",
     /ph\.identify\(window\.Sona\.fid\(\)\)/.test(analytics) && /never a name or email/.test(analytics));
   ok("platform, product, price and trial are allowed and still not a child",

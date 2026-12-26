@@ -91,13 +91,30 @@ const EVENTS = new Set([
   // app_opened, onboarding_finished, paywall_shown and purchase go out from
   // analytics.js on the pages that already load it.
   "first_practice_done",
+  // Native Swift family app (platform ios-native). Same allow-list posture:
+  // a step name or a catalog choice, never a child's name, age or words.
+  "app_opened",
+  "session ended",
+  "onboarding started",
+  "setup step",
+  "onboarding choice",
+  "onboarding completed",
+  "onboarding_finished",
+  "game started",
+  "game completed",
 ]);
 // `plan` and `surface` join the list for the events above, and `level` (2 or
 // 3) for "level played". Still no name, no age, no email, no word a child
 // said — an unlisted key is dropped silently, which is the whole point of an
 // allow-list. `kind`, `item` and `cost` are the Buddy Shop's ("characters",
 // "dragon", 150): a catalog entry and its coin price, never a balance.
-const PROPS = new Set(["sound", "game", "duration_seconds", "attempts_count", "code", "plan", "surface", "source", "level", "kind", "item", "cost", "days", "platform"]);
+const PROPS = new Set(["sound", "game", "duration_seconds", "attempts_count", "code", "plan", "surface", "source", "level", "kind", "item", "cost", "days", "platform", "step", "question", "choice", "environment", "app_version", "app_build", "session_id"]);
+const NATIVE_STEPS = new Set(["welcome", "name", "rachel", "interests", "therapy", "sounds", "demo", "minutes", "moment", "companion", "updates", "ready", "remind"]);
+const NATIVE_QUESTIONS = new Set(["interests", "therapy", "sounds", "minutes", "moment", "companion", "updates", "mode"]);
+const NATIVE_CHOICES = new Set(["dinosaurs", "music", "sports", "food", "t_yes", "t_none", "t_no", "3", "5", "10", "beforeSchool", "afterSchool", "afterDinner", "flexible", "me", "grownup", "sibling", "turns", "given", "skipped", "speech", "play", "R", "S", "L", "TH", "THV", "P", "B", "M", "N", "T", "D", "K", "G", "F", "V", "Z", "SH", "CH", "J"]);
+const NATIVE_GAMES = new Set(["slice", "bubbles", "peekaboo", "tiles", "stack", "run", "sprint", "glide", "rise", "hoops", "soccer", "dino", "feed", "racecar", "treasure", "space", "balloon", "flower", "rocket", "snowman", "train", "stars", "cake", "robot", "castle", "pizza"]);
+const NATIVE_SOUNDS = new Set(["R", "S", "L", "TH", "THV", "P", "B", "M", "N", "T", "D", "K", "G", "F", "V", "Z", "SH", "CH", "J"]);
+const NATIVE_SURFACES = new Set(["setup", "rewalk", "arcade", "practice", "daily", "home"]);
 
 export async function POST(req: NextRequest) {
   try {
@@ -110,16 +127,35 @@ export async function POST(req: NextRequest) {
     const event = String(b.e || "");
     const fid = String(b.fid || "");
     if (!EVENTS.has(event) || !/^[A-Za-z0-9_-]{8,40}$/.test(fid)) return NextResponse.json({ ok: true });
-    const props: Record<string, unknown> = { native: true, source: "kid-page-relay" };
-    for (const k of Object.keys(b.p || {})) {
+    const incoming = b.p || {};
+    const nativeApp = incoming.source === "family-ios" || incoming.platform === "ios-native";
+    const props: Record<string, unknown> = nativeApp
+      ? { native: true, platform: "ios-native", source: "family-ios" }
+      : { native: true, source: "kid-page-relay" };
+    for (const k of Object.keys(incoming)) {
       if (!PROPS.has(k)) continue;
-      const v = (b.p as Record<string, unknown>)[k];
+      const v = incoming[k];
       if (typeof v === "number" && isFinite(v)) props[k] = Math.max(0, Math.min(100000, Math.round(v)));
       else if (typeof v === "string") props[k] = v.slice(0, 40);
     }
-    // platform is only the two words the phone is allowed to claim. Anything
-    // else is dropped rather than stored: this list is not a place for a name.
-    if (props.platform !== "ios" && props.platform !== "web") delete props.platform;
+    if (nativeApp) {
+      props.platform = "ios-native";
+      props.source = "family-ios";
+      if (props.environment !== "debug" && props.environment !== "production") delete props.environment;
+      if (typeof props.step === "string" && !NATIVE_STEPS.has(props.step)) delete props.step;
+      if (typeof props.question === "string" && !NATIVE_QUESTIONS.has(props.question)) delete props.question;
+      if (typeof props.choice === "string" && !NATIVE_CHOICES.has(props.choice)) delete props.choice;
+      if (typeof props.game === "string" && !NATIVE_GAMES.has(props.game)) delete props.game;
+      if (typeof props.sound === "string" && !NATIVE_SOUNDS.has(props.sound)) delete props.sound;
+      if (typeof props.surface === "string" && !NATIVE_SURFACES.has(props.surface)) delete props.surface;
+      if (typeof props.session_id === "string" && !/^[A-Za-z0-9_-]{8,40}$/.test(props.session_id)) delete props.session_id;
+      if (typeof props.app_version === "string" && !/^[A-Za-z0-9._-]{1,40}$/.test(props.app_version)) delete props.app_version;
+      if (typeof props.app_build === "string" && !/^[A-Za-z0-9._-]{1,40}$/.test(props.app_build)) delete props.app_build;
+    } else if (props.platform !== "ios" && props.platform !== "web") {
+      // platform is only the two words the web shell is allowed to claim.
+      // Native Swift events take the branch above and keep ios-native.
+      delete props.platform;
+    }
     // TRIAL1: the free-week report's own record (never waits long: the store
     // answers or the beacon goes on without it). Only RevenueCat starts a
     // row; the phone fills in its length and its days of play.
