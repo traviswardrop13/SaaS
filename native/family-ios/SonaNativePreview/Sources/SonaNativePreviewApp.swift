@@ -327,6 +327,8 @@ struct SonaNativePreviewApp: App {
                 guard storyAllowed(story) else { experience = nil; return }
                 let memory: NativeDinoCollectionMemory? = story.game == .dino
                     ? (previous?.dinoMemory ?? NativeDinoCollectionMemory(owner: owner)) : nil
+                NativeFamilyAnalytics.gameOpened(story.game.shippingID, surface: "daily")
+                NativeFamilyAnalytics.gameStarted(game: story.game.shippingID, sound: story.sound, surface: "daily")
                 experience = .daily(DailyRoute(story, owner: owner, round: round, dinoMemory: memory))
             } catch {
                 if practiceLoad == token && records.activeID == owner && experience?.id == previous?.id.uuidString {
@@ -361,7 +363,9 @@ struct SonaNativePreviewApp: App {
                     var accepted = false
                     try await applyPlayRep(saying, owner: owner) { accepted = true }
                     return accepted
-                }, onFinish: { _ in }, onReplay: {
+                }, onFinish: { _ in
+                    NativeFamilyAnalytics.gameCompleted(surface: "daily")
+                }, onReplay: {
                     openDailyMission(story, owner: owner, replacing: route)
                 }, onExit: close) { finish, loseLife in
                     play(game, onLifeLost: loseLife, onFinish: finish)
@@ -435,6 +439,7 @@ struct SonaNativePreviewApp: App {
                 if event != nil { Task { await handleReminderOpen() } }
             }
             .task {
+                NativeFamilyAnalytics.sessionBecameActive()
                 await openRecords()
                 records.trialReminders = trialReminders
                 records.stageReminderUpgrade(into: trialReminders)
@@ -542,6 +547,7 @@ struct SonaNativePreviewApp: App {
             .onChange(of: sheet) { _ in Task { await syncRemindersForCurrentRoute() } }
             .onChange(of: scenePhase) { phase in
                 if phase == .active {
+                    NativeFamilyAnalytics.sessionBecameActive()
                     Task { await handleReminderOpen() }
                     today = Date()
                     Task {
@@ -553,6 +559,7 @@ struct SonaNativePreviewApp: App {
                         await syncRemindersForCurrentRoute()
                     }
                 } else if phase == .background {
+                    NativeFamilyAnalytics.sessionEnteredBackground()
                     sessionGameAfterSettings = nil
                     records.flushWeeklyReportOnLeavingPractice()
                     if let owner = records.activeID { Task { await syncPracticeProgress(owner: owner, flush: true) } }
@@ -916,6 +923,7 @@ struct SonaNativePreviewApp: App {
                     try await applyPlayRep(saying, owner: destination.owner) { accepted = true }
                     return accepted
                 }, onFinish: { won in
+                    NativeFamilyAnalytics.gameCompleted(surface: "arcade")
                     finishVerifiedGame(game, after: destination, won: won)
                 }, onReplay: {
                     startPractice(game, replacing: destination.id, retainingLevel: destination.arcadeRound?.level, dinoMemory: destination.dinoMemory)
@@ -936,9 +944,13 @@ struct SonaNativePreviewApp: App {
                     isCurrent: { !reminderExiting && records.activeID == destination.owner && self.experience?.id == experience.id },
                     apply: { effect in try await applyPractice(effect, to: destination) },
                     onReady: { ready in
+                        NativeFamilyAnalytics.practiceCompleted(game: destination.game?.shippingID, sound: ready.content.target.sound, attempts: ready.practiceSessionTries ?? 0, surface: destination.game == nil ? "practice" : "arcade")
                         firstSetupGuide = nil; firstSetupGuidePresented = false
                         if destination.game == nil { self.experience = nil }
-                        else { practiceLaunch = PracticeLaunch(id: destination.id, content: ready.content) }
+                        else {
+                            NativeFamilyAnalytics.gameStarted(game: destination.game!.shippingID, sound: ready.content.target.sound, surface: "arcade")
+                            practiceLaunch = PracticeLaunch(id: destination.id, content: ready.content)
+                        }
                     })
                     .environment(\.arcadeBuddy, selectedArcadeBuddy)
             }
@@ -947,6 +959,7 @@ struct SonaNativePreviewApp: App {
                 isCurrent: { !reminderExiting && records.activeID == speech.owner && self.experience?.id == speech.id.uuidString },
                 credit: { credit in try await applyPlayRep(credit, owner: speech.owner) },
                 onFinish: {
+                    NativeFamilyAnalytics.gameCompleted(surface: "arcade")
                     if records.isPreview { finish(speech.game, playerID: speech.playerID) }
                     saveQuestCompletion(speech.game, owner: speech.owner, id: speech.id)
                 },
@@ -963,6 +976,7 @@ struct SonaNativePreviewApp: App {
                 credit: { credit in try await applyPlayRep(credit, owner: feed.owner) },
                 onFeed: { move in try await storeFeedBite(move, for: feed) },
                 onFinish: {
+                    NativeFamilyAnalytics.gameCompleted(surface: "arcade")
                     if records.isPreview { finish(.feed, playerID: feed.playerID) }
                     saveQuestCompletion(.feed, owner: feed.owner, id: feed.id)
                 },
@@ -1145,6 +1159,7 @@ struct SonaNativePreviewApp: App {
         guard records.activeID == owner,
               records.activeChild.map({ NativeFamilyState.profile(of: $0)["onboarded"] as? Bool == true }) == true
         else { throw NativeFamilyRuleError.playerChanged }
+        NativeFamilyAnalytics.onboardingCompleted(rewalk: form.rewalk)
         setupRewalkOwner = nil; section = .home
         guard !form.isClinician else { return }
         let scope = NativeFamilyState.scope(of: owner)
@@ -1509,6 +1524,7 @@ struct SonaNativePreviewApp: App {
     private func openGame(_ game: NativeGame) {
         guard family.libraryAccess.shows(game) else { return }
         guard family.libraryAccess.allows(game) else { openStoreIfEligible(); return }
+        NativeFamilyAnalytics.gameOpened(game.shippingID, surface: "arcade")
         guard arcadeLevelLoad == nil, practiceLoad == nil, experience == nil,
               let owner = records.activeID, let access = arcadeLevelsAccess else { return }
         let token = UUID(); arcadeLevelLoad = token
@@ -1556,6 +1572,8 @@ struct SonaNativePreviewApp: App {
                 let selection: NativeFeedSelection = try await records.read(.feedGame)
                 guard records.activeID == owner, experience?.id == previous?.uuidString, practiceLoad == id else { return }
                 guard selection.isSupported else { throw NativeFamilyRuleError.invalidKey }
+                NativeFamilyAnalytics.gameOpened("feed", surface: "arcade")
+                NativeFamilyAnalytics.gameStarted(game: "feed", sound: records.summary?.sound, surface: "arcade")
                 experience = .feed(FeedDestination(id: id, owner: owner, playerID: playerID, selection: selection))
             } catch {
                 practiceStatus = "Sona couldn’t open Feed Echo. Try again."
@@ -1587,6 +1605,7 @@ struct SonaNativePreviewApp: App {
                 let selection: NativeSpeechGameSelection? = try await records.read(.speechGame, input: .init(game: game.shippingID))
                 guard records.activeID == owner, experience?.id == previous?.uuidString, practiceLoad == id else { return }
                 guard let selection, !selection.targets.isEmpty else { throw NativeFamilyRuleError.invalidKey }
+                NativeFamilyAnalytics.gameStarted(game: game.shippingID, sound: selection.sound, surface: "arcade")
                 experience = .speechGame(SpeechGameDestination(id: id, owner: owner, game: game, playerID: playerID, selection: selection, arcadeRound: round, dinoMemory: game == .dino ? (retainingDinoMemory.flatMap { $0.owner == owner ? $0 : nil } ?? NativeDinoCollectionMemory(owner: owner)) : nil))
             } catch {
                 practiceStatus = "Sona couldn’t open this game. Try again."
@@ -1606,6 +1625,7 @@ struct SonaNativePreviewApp: App {
         do {
             let _: FamilyJSONValue = try await records.write(.gameRep, input: .init(sound: credit.sound), owner: owner,
                 receipt: "\(credit.gateID.uuidString)/saying/\(credit.sequence)")
+            NativeFamilyAnalytics.gameAttempt()
             afterNewRep()
         } catch NativeFamilyRuleError.replayed {
             try await records.refresh()
@@ -1644,6 +1664,7 @@ struct SonaNativePreviewApp: App {
                 }
                 practiceLaunch = nil
                 let memory = game == .dino ? (dinoMemory.flatMap { $0.owner == owner ? $0 : nil } ?? NativeDinoCollectionMemory(owner: owner)) : nil
+                NativeFamilyAnalytics.practiceStarted(game: game?.shippingID, sound: selection.sound, surface: game == nil ? "practice" : "arcade")
                 experience = .practice(PracticeDestination(id: id, owner: owner, game: game, playerID: playerID, selection: selection,
                                                           dinoMemory: memory, arcadeRound: round))
             } catch {
