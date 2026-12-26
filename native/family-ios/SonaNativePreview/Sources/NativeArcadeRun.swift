@@ -51,10 +51,12 @@ struct ArcadePace {
     var remaining: Double { atBoost.map { max(0, 1 - (elapsed - $0) / (Self.hold + Self.recover)) } ?? 0 }
     var multiplier: Double { 1 - help * (1 - Self.slowedFraction) }
     var steps: Int { Int(elapsed / Self.step) }
+    private func level(_ n: Int) -> Double { n < 1 ? 1 : min(Self.top, 1.1 + 0.1 * Double(n)) }
+    /// False once the speed has stopped climbing, so nothing says "faster" then.
+    var climbing: Bool { level(steps) > level(steps - 1) }
     /// Just got faster: the bar says so, voice or no voice.
-    var steppedUp: Bool { steps > 0 && elapsed - Double(steps) * Self.step < 4 }
+    var steppedUp: Bool { climbing && elapsed - Double(steps) * Self.step < 4 }
     var climb: Double {
-        func level(_ n: Int) -> Double { n < 1 ? 1 : min(Self.top, 1.1 + 0.1 * Double(n)) }
         let before = level(steps - 1)
         return before + (level(steps) - before) * ease((elapsed - Double(steps) * Self.step) / Self.stepEase)
     }

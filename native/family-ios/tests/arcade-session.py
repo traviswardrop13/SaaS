@@ -281,9 +281,14 @@ struct NativeArcadeCheckpointSelection {
         check(run.ear.asked == tries, "a paused game says nothing")
         run.resume(); run.ear.free = true; play(run, 1)
         check(run.ear.said == 3, "and says it then")
+        play(run, 400)
+        let last = run.ear.said
+        check(last > 5 && !run.pace.climbing, "it keeps saying so while the speed climbs")
+        play(run, 200)
+        check(run.ear.said == last, "and stops once the speed does")
         run.finish {}
         play(run, 60)
-        check(run.ear.said == 3, "nothing after the game is over")
+        check(run.ear.said == last, "nothing after the game is over")
         player.game = "dino"
         let dig = player.session()
         await dig.install { .init(gameID: "dino") }
