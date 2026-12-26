@@ -21,7 +21,7 @@ enum NativeFamilyAnalytics {
         "game started", "game completed", "played today"
     ]
     static let props: Set<String> = [
-        "step", "question", "choice", "sound", "game",
+        "setup_step", "question", "choice", "sound", "game",
         "duration_seconds", "attempts_count", "surface",
         "platform", "environment", "app_version", "app_build", "session_id", "source"
     ]
@@ -111,7 +111,7 @@ enum NativeFamilyAnalytics {
             } else if let text = raw as? String {
                 let value = String(text.prefix(40))
                 switch key {
-                case "step": if steps.contains(value) { clean[key] = value }
+                case "setup_step": if steps.contains(value) { clean[key] = value }
                 case "question": if questions.contains(value) { clean[key] = value }
                 case "choice": if choices.contains(value) { clean[key] = value }
                 case "sound": if sounds.contains(value) { clean[key] = value }
@@ -201,7 +201,7 @@ enum NativeFamilyAnalytics {
         lastStep = step
         lock.unlock()
         guard changed else { return }
-        capture("setup step", ["step": step, "surface": rewalk ? "rewalk" : "setup"])
+        capture("setup step", ["setup_step": step, "surface": rewalk ? "rewalk" : "setup"])
     }
 
     static func setupChoice(question: String, choice: String, rewalk: Bool) {
