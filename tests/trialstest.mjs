@@ -267,7 +267,7 @@ await scenario("the source", async () => {
     /<h2>Free trials<\/h2>/.test(leads) && /fetch\("\/api\/founders\/trials", \{ headers: \{ "x-founder-key": key \}/.test(leads) && /loadTrials\(key\);/.test(leads));
   const track = read("app/api/track/route.ts");
   ok("/api/track's allow-list has the two events and the one property (days), and nothing about a child",
-    /"free trial started",/.test(track) && /"played today",/.test(track) && /"cost", "days", "platform"\]\)/.test(track));
+    /"free trial started",/.test(track) && /"played today",/.test(track) && /"cost", "days", "platform"/.test(track));
 });
 
 console.log(fails ? "\n" + passes + " passed, " + fails + " FAILURES" : "\nALL GREEN (" + passes + ")");

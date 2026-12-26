@@ -298,7 +298,12 @@
     duration) tied to a random device identifier, never to a name, email, voice, or recording.
     Our server passes those counts on to PostHog under the same random identifier: for example, that
     a practice session was completed, that a chest or a Trophy Road gift was opened, or that a game
-    level was played. While a free trial is on, our server also keeps, under that identifier, which
+    level was played. The native iPhone and iPad app uses the same door: it tells our server that
+    setup started, which setup screen was shown, which fixed answers were tapped (such as a speech
+    sound, a daily length, or whether speech therapy is happening), that the app was opened, how
+    long a visit lasted, which game was opened, and that a practice round started or finished,
+    including the sound, the length and the number of tries. It never sends a child’s name, age,
+    email, typed words, audio, transcript or the words a child said. While a free trial is on, our server also keeps, under that identifier, which
     days of the trial had any practice (yes or no for each day, nothing more) and how the trial
     ended, so we can see whether families get to try Sona before deciding; it keeps that for 120 days.
     Limited, privacy-respecting analytics (PostHog, with autocapture turned off) run on adult-facing
@@ -319,8 +324,10 @@
     therapists&rsquo; pages, carry Meta&rsquo;s ad pixel, so we can tell which of our ads work: it
     notes visits to those pages and steps such as giving an email or starting a free trial. It never
     runs in the iPhone or iPad app or on a child&rsquo;s practice screens.
-    <strong>The Sona iOS app contains no advertising trackers, and no third-party
-    analytics ever run on a child's practice screen.</strong></p>
+    <strong>The Sona iOS app contains no advertising trackers, no session
+    recording, and no third-party analytics script. The native app’s practice
+    and game screens send only the anonymous counts above, and only to our
+    own server.</strong></p>
 
     <h2>Children's privacy (COPPA)</h2>
     <p>Sona is directed to children and designed to be used under a parent's or guardian's supervision.
