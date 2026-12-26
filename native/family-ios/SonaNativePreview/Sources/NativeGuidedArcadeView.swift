@@ -56,6 +56,9 @@ extension EnvironmentValues {
     @Published private(set) var score = 0
     private var story: DailyStoryMission?
     private var handingOff = false
+    /// When Echo next says the game is getting faster. The first speed-up,
+    /// then every other one.
+    private var sayAt = ArcadePace.step
     private let id = UUID()
     private let game: NativeGame
     private let ledger: ArcadeLedger
@@ -105,6 +108,7 @@ extension EnvironmentValues {
             guard selection.isSupported, selection.gameID == game.shippingID else { loadFailed = true; return }
             volume = selection.volume
             ear.install(selection)
+            if game != .dino { ear.prepareSpeedUp() }
             if state == .playing { ear.poll(playing: true) }
         } catch { if !Task.isCancelled { loadFailed = true } }
     }
@@ -157,7 +161,13 @@ extension EnvironmentValues {
     }
 
     func tick() {
-        if state == .playing && isCurrent() { pace.advance(to: now, active: true) }
+        guard state == .playing, isCurrent() else { return }
+        pace.advance(to: now, active: true)
+        // Never while the child's sound is slowing the game: "getting faster"
+        // would be untrue. It waits for the slowdown to finish.
+        if game != .dino, pace.climbing, pace.elapsed >= sayAt, pace.remaining == 0, ear.saySpeedUp() {
+            sayAt = Double(pace.steps + 2) * ArcadePace.step
+        }
     }
 
     func pause() {
@@ -199,7 +209,6 @@ extension EnvironmentValues {
 @MainActor struct NativeGuidedArcadeView<Content: View>: View {
     let game: NativeGame
     let ledger: ArcadeLedger
-    let gentle: Bool
     private let load: () async throws -> NativeArcadeCheckpointSelection
     private let onFinish: (Bool) -> Void
     private let onReplay: () -> Void
@@ -212,13 +221,13 @@ extension EnvironmentValues {
     @State private var loadAttempt = 0
     private let clock = Timer.publish(every: 1.0 / 20, on: .main, in: .common).autoconnect()
 
-    init(game: NativeGame, ledger: ArcadeLedger, gentle: Bool,
+    init(game: NativeGame, ledger: ArcadeLedger,
          isCurrent: @escaping () -> Bool,
          load: @escaping () async throws -> NativeArcadeCheckpointSelection,
          credit: @escaping (GameSayingCredit) async throws -> Bool, onFinish: @escaping (Bool) -> Void,
          onReplay: @escaping () -> Void, onExit: @escaping () -> Void,
          @ViewBuilder board: @escaping (@escaping () -> Void, @escaping () -> Void) -> Content) {
-        self.game = game; self.ledger = ledger; self.gentle = gentle
+        self.game = game; self.ledger = ledger
         self.load = load; self.onFinish = onFinish; self.onReplay = onReplay; self.onExit = onExit
         self.board = board
         _run = StateObject(wrappedValue: ArcadeSession(game: game, ledger: ledger, isCurrent: isCurrent, credit: credit))
@@ -228,7 +237,7 @@ extension EnvironmentValues {
         scenePhase == .active && (run.state == .playing || run.state == .ready)
     }
     private var effect: NativeArcadePowerEffect {
-        NativeArcadePowerEffect(speed: active ? (game == .dino ? 1 : run.pace.speed(gentle: gentle)) : 0,
+        NativeArcadePowerEffect(speed: active ? (game == .dino ? 1 : run.pace.speed) : 0,
             revision: run.liveReps, live: true, slowing: run.pace.remaining > 0,
             effectsVolume: run.volume, boostStrength: run.pace.help)
     }
@@ -242,6 +251,7 @@ extension EnvironmentValues {
                     .environment(\.guidedArcadeExit, { run.leave(onExit) })
                     .environment(\.arcadePowerEffect, effect)
                     .environment(\.willPlayArcadeGameAudio, { run.ear.willPlayGameAudio(duration: $0) })
+                    .environment(\.mayPlayArcadeCue, { run.ear.mayPlayCue(duration: $0, minor: $1) })
                     .allowsHitTesting(active)
                     .accessibilityHidden(!active)
                     .safeAreaInset(edge: .bottom, spacing: 0) {
@@ -367,7 +377,10 @@ extension EnvironmentValues {
         if run.loadFailed || ear.phase == .unavailable { return "Retry microphone" }
         if run.state == .storyWon { return "Mission complete!" }
         if run.state == .ready { return mission == nil ? "Charged up! Make your first move." : "Make your first move!" }
+        if ear.talking { return "It’s getting faster!" }
         if ear.title.isEmpty || ear.phase != .listening { return "Getting ready…" }
+        if ear.askAgain { return "One more time! Say \(ear.title)" }
+        if !dino && !active && run.pace.steppedUp { return "Faster! Say \(ear.title) to slow down" }
         return dino ? "Say \(ear.title) to brush more" : "Say \(ear.title) to slow down"
     }
     var body: some View {
@@ -411,7 +424,7 @@ extension EnvironmentValues {
     private var microphone: some View {
         ArcadeVoiceStrip(
             remaining: run.state == .playing ? run.pace.remaining : 0, dino: dino,
-            listening: ear.phase == .listening, reps: run.repCount(for: mission),
+            listening: ear.phase == .listening, hearing: ear.hearing, reps: run.repCount(for: mission),
             instruction: text, pause: run.pause,
             retry: run.loadFailed || ear.phase == .unavailable ? {
                 if run.loadFailed { retry() } else { ear.retry() }
@@ -425,6 +438,8 @@ private struct ArcadeVoiceStrip: View {
     let remaining: Double
     let dino: Bool
     let listening: Bool
+    // The mic glows while a voice is loud enough, so a child can see they are heard.
+    let hearing: Bool
     let reps: Int
     let instruction: String
     let pause: () -> Void
@@ -443,6 +458,10 @@ private struct ArcadeVoiceStrip: View {
                 }
             } else {
                 Image(systemName: listening ? "mic.fill" : "mic")
+                    .frame(width: 34, height: 34)
+                    .background(Color(red: 0.07, green: 0.68, blue: 0.67).opacity(listening && hearing ? 1 : 0), in: Circle())
+                    .scaleEffect(listening && hearing && !reduceMotion ? 1.15 : 1)
+                    .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: hearing)
                     .accessibilityLabel(listening ? "Listening" : "Microphone idle")
                 Group {
                     if remaining > 0 {

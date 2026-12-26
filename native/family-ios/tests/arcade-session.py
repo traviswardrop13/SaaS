@@ -21,6 +21,9 @@ host += extract("GamesView", "enum NativeGame:", "struct GamesView:")
 host += extract("NativeGuidedArcadeView", "struct DailyStoryMission {", "private struct DailyStoryMissionKey:")
 host += extract("NativeGuidedArcadeView", "@MainActor private final class ArcadeSession:",
                 "@MainActor struct NativeGuidedArcadeView")
+clock = "ProcessInfo.processInfo.systemUptime }"
+assert host.count(clock) == 1
+host = host.replace(clock, "ProcessInfo.processInfo.systemUptime + skipped }") + "\nnonisolated(unsafe) var skipped = 0.0\n"
 host += extract("NativeArcadePowerBoard", "struct NativeArcadePowerBoard:",
                 "struct NativeArcadePowerBoardPreference:")
 host += extract("GameSpeechGatePlan", "struct GameSayingCredit:", "@MainActor protocol GameSpeechPromptProviding")
@@ -44,6 +47,10 @@ struct NativeArcadeCheckpointSelection {
     var installs = 0, starts = 0, interrupts = 0
     var listening = false
     var cues = 0
+    var prepared = 0, asked = 0, said = 0
+    var free = true
+    func prepareSpeedUp() { prepared += 1 }
+    func saySpeedUp() -> Bool { asked += 1; if free { said += 1 }; return free }
     var shutdown: Hold?
     init(isCurrent: @escaping () -> Bool, credit: @escaping (GameSayingCredit) async throws -> Bool) {
         self.isCurrent = isCurrent
@@ -243,6 +250,53 @@ struct NativeArcadeCheckpointSelection {
               "neither player inherits an unverified late result")
     }
 
+    /// Echo says the game is getting faster at 15 seconds, then every other
+    /// speed-up, never while the child's sound is slowing it.
+    static func speedUps(_ prefs: UserDefaults) async throws {
+        func play(_ run: ArcadeSession, _ seconds: Double) {
+            for _ in 0..<Int(seconds * 4) { skipped += 0.25; run.tick() }
+        }
+        let player = Owner(prefs), run = player.session(), gate = UUID()
+        await run.install { .init(gameID: "glide") }
+        check(run.ear.prepared == 1, "the line is fetched before it is needed")
+        play(run, 20)
+        check(run.ear.asked == 0, "nothing is said before the first move")
+        run.observe(.init(playing: true))
+        play(run, 14)
+        check(run.ear.said == 0, "nothing before the first speed-up")
+        play(run, 2)
+        check(run.ear.said == 1, "said at the first speed-up")
+        play(run, 27)
+        check(run.ear.said == 1, "and not at every one")
+        try await run.ear.send(1, gate)
+        play(run, 5)
+        check(run.pace.remaining > 0 && run.ear.asked == 1, "never while the sound is slowing the game")
+        play(run, 4)
+        check(run.ear.said == 2, "said once the slowdown is over")
+        run.ear.free = false
+        play(run, 28)
+        let tries = run.ear.asked
+        check(run.ear.said == 2 && tries > 2, "it waits for a quiet moment")
+        run.pause(); play(run, 60)
+        check(run.ear.asked == tries, "a paused game says nothing")
+        run.resume(); run.ear.free = true; play(run, 1)
+        check(run.ear.said == 3, "and says it then")
+        play(run, 400)
+        let last = run.ear.said
+        check(last > 5 && !run.pace.climbing, "it keeps saying so while the speed climbs")
+        play(run, 200)
+        check(run.ear.said == last, "and stops once the speed does")
+        run.finish {}
+        play(run, 60)
+        check(run.ear.said == last, "nothing after the game is over")
+        player.game = "dino"
+        let dig = player.session()
+        await dig.install { .init(gameID: "dino") }
+        dig.observe(.init(playing: true))
+        play(dig, 90)
+        check(dig.ear.prepared == 0 && dig.ear.asked == 0, "Dino Dig never speeds up")
+    }
+
     static func stories(_ prefs: UserDefaults) async throws {
         let player = Owner(prefs)
         player.ledger.erase()
@@ -353,6 +407,7 @@ struct NativeArcadeCheckpointSelection {
         try await replay(owner)
         try await stale(owner)
         try await stories(prefs)
+        try await speedUps(prefs)
         print("ArcadeSession", checks, "checks,", failed, "failures")
         if failed > 0 { exit(1) }
     }

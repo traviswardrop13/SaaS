@@ -352,7 +352,7 @@ struct SonaNativePreviewApp: App {
             // The eight spoken pages are this run's warmup. This mission has
             // its own goal and never spends a ranked arcade attempt.
             NativeGuidedArcadeView(game: game, ledger: ArcadeLedger(owner: arcadeOwner(owner)),
-                gentle: records.summary?.playStyle == "simple", isCurrent: current, load: {
+                isCurrent: current, load: {
                     guard current() else { throw NativeFamilyRuleError.playerChanged }
                     return try await records.read(.arcadeCheckpoint, input: .init(
                         sound: story.sound, game: game.shippingID, card: 0))
@@ -599,9 +599,15 @@ struct SonaNativePreviewApp: App {
         let tab: Destination
     }
 
+    // Every way into the AI builder needs this. A Debug build compiles Studio
+    // for its own checks but, like the released app, never shows it.
     private var studioContext: StudioContext? {
+        #if SONA_STUDIO
         guard didOnboard, let child = records.activeID, let owner = records.studioOwner else { return nil }
         return StudioContext(owner: owner, connection: family.studioConnection(for: child, preview: records.isPreview))
+        #else
+        return nil
+        #endif
     }
 
     private var studioRefresh: StudioRefresh {
@@ -904,7 +910,7 @@ struct SonaNativePreviewApp: App {
             if let launch = practiceLaunch, launch.id == destination.id, let game = destination.game {
                 let live = { !reminderExiting && records.activeID == destination.owner && self.experience?.id == destination.id.uuidString }
                 NativeGuidedArcadeView(game: game, ledger: ArcadeLedger(owner: arcadeOwner(destination.owner)),
-                    gentle: records.summary?.playStyle == "simple", isCurrent: live, load: {
+                    isCurrent: live, load: {
                     guard live() else { throw NativeFamilyRuleError.playerChanged }
                     return try await records.read(.arcadeCheckpoint, input: .init(
                         sound: launch.content.target.sound, game: game.shippingID, card: 0,

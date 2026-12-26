@@ -251,7 +251,7 @@ func sprite(named: String) -> SKSpriteNode { SKSpriteNode(color: .white, size: .
 
     static func flyAndClimb(_ size: CGSize) {
         for level in 1...3 {
-            for speed in [ArcadePace.slowedFraction, 0.75, 1.0, 1.6] {
+            for speed in [ArcadePace.slowedFraction, 0.75, 1.0, 1.6, 2.7] {
                 let flight = FlyingScene(game: .glide)
                 flight.size = size
                 flight.start(hearts: 3)
@@ -272,7 +272,10 @@ func sprite(named: String) -> SKSpriteNode { SKSpriteNode(color: .white, size: .
                     }
                     flight.update(Double(frame) / 60)
                 }
-                check(flight.progress > 14 && wins == 0 && flight.hearts == 3, "Flappy Glide: \(size) \(level)-\(speed) hearts=\(flight.hearts), progress=\(flight.progress)")
+                // The top speed (nearly five minutes in) may cost hearts: a
+                // run is meant to end. Saying the sound there brings it to
+                // about 1.5×, which has to stay fair.
+                check(flight.progress > 14 && (speed > 2 || wins == 0 && flight.hearts == 3), "Flappy Glide: \(size) \(level)-\(speed) hearts=\(flight.hearts), progress=\(flight.progress)")
                 let climb = FlyingScene(game: .rise)
                 climb.size = size
                 climb.start(hearts: 3)
@@ -299,7 +302,7 @@ func sprite(named: String) -> SKSpriteNode { SKSpriteNode(color: .white, size: .
         var pace = ArcadePace()
         for frame in 0...3600 { pace.advance(to: Double(frame)/60, active: true) }
         let baseline = pace.speed
-        check(baseline > 1.31 && baseline < 1.33, "Ramp disappeared")
+        check(abs(baseline - 0.90 * 1.4) < 0.001, "Ramp disappeared")
         pace.boost()
         pace.advance(to: 60.2, active: true)
         check(abs(pace.speed / baseline - 0.55) < 0.01, "Spoken rep must slow the moving world")
@@ -391,6 +394,11 @@ func sprite(named: String) -> SKSpriteNode { SKSpriteNode(color: .white, size: .
         check(runner.course.stars == 0, "Sprint star counted in pause")
         for _ in 1...20 { runner.now += 1.0 / 60; runner.advance() }
         check(runner.course.stars == 1, "Sprint star vanished after resume")
+        check(runner.cues.played == [.star(0)], "Sprint: a caught star makes one sound, got \(runner.cues.played)")
+        runner.tapLane(1)
+        check(runner.cues.played.count == 1, "Sprint: tapping the lane we are in must be silent")
+        runner.tapLane(2)
+        check(runner.cues.played.last == .lane, "Sprint: changing lanes makes a sound")
         let compact = FlyingScene(game: .glide)
         compact.size = CGSize(width: 320, height: 480)
         compact.reduceMotion = true

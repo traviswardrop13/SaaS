@@ -41,6 +41,50 @@ So:
   just a failure with fewer words.
 
 ## Project
+**The Swift app after 1.0.19 went live (Travis, 23 Dec 2026; `native/family-ios`).**
+- **The AI builder (Studio) is out of the app.** Release leaves its three
+  build flags out and `studioContext` answers nil in Debug. The code stays;
+  adding the flags back in `Release.xcconfig` brings it back.
+- **Saying the sound slows the game with the voice that charged it.** In play
+  the loudness bar is the charge screen's (0.035, or 3x the room; it was 0.05),
+  and a held sound (`HeldSoundMeter`: R S L TH THV SH F V Z M N, steady for
+  250 ms) counts at once without Apple's word check, which wrote "Go" or
+  "Well" for a good "rrrr". Words still never count ("wow", "taco"), short
+  sounds (K, G, P...) still ask Apple, and the check forgets old talk after
+  4 seconds. **For Rachel:** what counts as held, and "One more time!" when a
+  different word is heard.
+- **The charge-up is the website's again:** big Echo over five places that
+  fill (fruit counter, keys, road, balloon, dig).
+- **Flappy Glide, Rise Up and Sound Sprint have sounds and effects**
+  (`ArcadeCue`, made on the phone). The mic cannot listen through our own
+  sounds, so they give way to the child (`mayPlayCue`): none plays over a
+  voice, taps wait for a 0.4 s gap, and a run of them ends after 0.9 s. A new
+  sound in these games must go through it. A gold edge shows while the child's
+  sound is slowing the game.
+- **Fruit Slice is a sunny orchard with a fruit stand (25 Dec 2026).** The
+  charge screen's painting at full colour (the pale, blurred market is gone),
+  a counter the fruit jump out from behind with Echo and the child's buddy on
+  it, and a white edge round each fruit so it stands out.
+- **Rise Up climbs past things and never starts over:** clouds, a bee and a
+  hot-air balloon, then planets and a rocket (`RiseSight`), at the sides and
+  behind play, slowed by the child's sound too, none under Reduce Motion. The
+  sky goes garden, clouds, stars, and stays in the stars.
+- **Quick sounds (K, G, CH, P...) get longer quiet:** taps make no sound and
+  1.5 seconds pass between the game's other sounds (`mayPlayCue`), because a
+  "k" is over before a short gap comes.
+- **Games speed up every 15 seconds, the same for every age (Travis, 25 Dec
+  2026; `ArcadePace`).** 20% faster at 15 seconds, then 10% more every 15
+  seconds, up to three times the starting speed (nearly five minutes in).
+  Saying the sound still drops it to 55% for 6 seconds. Not Dino Dig.
+- **Echo says it: "It's getting faster! Say rrrr to slow it down!"**, at the
+  first speed-up and then every other one (`saySpeedUp`), never over the
+  child or while their sound is slowing the game. His voice says the words and
+  Rachel's own recording the sound; all three parts or nothing (never the
+  robot voice). **The mic is closed while he talks**, so he can never count as
+  the child. The bar under the game says "Faster!" at every speed-up.
+  **For Rachel:** how often he asks, and the same speed for ages 2 to 4.
+- App Store words for 1.0.20: `native/family-ios/Review/APP-STORE-1.0.20.md`.
+
 **The grown-ups' pages, simplified (Travis, 5 Nov 2026: "simplify drastically
 the settings").** This supersedes every older note below that puts a goal
 picker, a rep line, Saved tries, a summary box, "How scoring works", the review

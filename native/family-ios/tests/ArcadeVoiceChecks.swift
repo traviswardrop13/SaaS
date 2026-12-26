@@ -7,6 +7,7 @@ private struct Fixture: Decodable {
     let round: NativePracticeSelection
     let cards: [NativeArcadeCheckpointSelection]
     let hiss: NativeArcadeCheckpointSelection
+    let quick: NativeArcadeCheckpointSelection
 }
 
 @MainActor private final class Input: PracticeAudioDriver, GuidedPracticePromptProviding,
@@ -24,12 +25,13 @@ private struct Fixture: Decodable {
     var holdCheck = false, checkWait: CheckedContinuation<Void, Never>?
     func setInterruptionHandler(_ handler: (@MainActor () -> Void)?) { interruption = handler }
     func requestPermissions() async -> Bool { granted }
+    var spoken = [String]()
     var holdCue = false, cueWait: CheckedContinuation<Void, Never>?
     func playPrompt(_ prompt: PracticePrompt) async throws {
         precondition(!opened)
-        models += 1
+        models += 1; spoken.append(prompt.text)
         if holdCue {
-            precondition(prompt.encodedAudio == PianoSound.boostChime && prompt.volume > 0)
+            precondition(prompt.volume > 0 && (!prompt.text.isEmpty || prompt.encodedAudio == PianoSound.boostChime))
             await withCheckedContinuation { cueWait = $0 }
         }
     }
@@ -437,6 +439,63 @@ private struct Fixture: Decodable {
         await power.interrupt()
     }
 
+    /// The bug families met in 1.0.19: an ordinary voice charged a game up and
+    /// then could not slow it down, and any other word nearby spoiled a good try.
+    static func ordinaryVoice(_ f: Fixture) async {
+        let a = Input()
+        let power = NativeArcadePowerController(isCurrent: { a.current }, credit: { a.credits.append($0); return false },
+            driver: a, nowMilliseconds: { a.now })
+        power.install(f.cards[0])
+        power.poll(playing: true)
+        guard await wait("ordinary voice opens", { power.phase == .listening }) else { return }
+        a.emit(45)
+        let energy: Double = Input.signal.reduce(0.0) { sum, sample in sum + Double(sample) * Double(sample) }
+        let level: Double = 0.042 / sqrt(energy / Double(Input.signal.count))
+        for (n, heard) in ["", "Go", "Well", "Your turn"].enumerated() {
+            a.transcript = heard
+            for i in 0..<45 {
+                let k = (i % 4) * 800
+                a.emit(1, extra: Input.signal[k..<(k + 800)].map { Float(Double($0) * level) })
+            }
+            a.emit(40)
+            await wait("a held \(f.cards[0].bare.text) at speaking volume while Apple writes '\(heard)'") { a.credits.count == n + 1 }
+        }
+        check(a.checked == 0, "a held sound never waits for the word check")
+        // The moving games' sounds give way to the child.
+        a.emit(60)
+        check(power.mayPlayCue(duration: 0.12, minor: true), "a tap may make a sound in the quiet")
+        check(!power.mayPlayCue(duration: 0.12, minor: true), "taps in a row must leave the mic a gap")
+        check(power.mayPlayCue(duration: 0.24, minor: false), "a crash is heard over a tap")
+        var ran = 0
+        while ran < 30, power.mayPlayCue(duration: 0.15, minor: false) { a.emit(6); ran += 1 }
+        check(ran < 10, "a long run of sounds must end so the child can be heard, ran \(ran)")
+        a.emit(60)
+        for i in 0..<6 {
+            let k = (i % 4) * 800
+            a.emit(1, extra: Input.signal[k..<(k + 800)].map { Float(Double($0) * level) })
+        }
+        check(power.hearing && !power.mayPlayCue(duration: 0.24, minor: false), "nothing plays over a child's voice")
+        await power.interrupt()
+    }
+
+    /// A "k" is over in a moment, so its games leave the microphone longer gaps.
+    static func quickSound(_ selection: NativeArcadeCheckpointSelection) async {
+        let a = Input()
+        let power = NativeArcadePowerController(isCurrent: { a.current }, credit: { _ in false },
+            driver: a, nowMilliseconds: { a.now })
+        power.install(selection)
+        power.poll(playing: true)
+        guard await wait("quick sound opens", { power.phase == .listening }) else { return }
+        a.emit(60)
+        check(!power.mayPlayCue(duration: 0.12, minor: true), "a tap stays silent for a quick sound")
+        check(power.mayPlayCue(duration: 0.20, minor: false), "a star may still ding")
+        a.emit(60)
+        check(!power.mayPlayCue(duration: 0.20, minor: false), "a second after a ding is too soon for a quick sound")
+        a.emit(60)
+        check(power.mayPlayCue(duration: 0.20, minor: false), "and then a star may ding again")
+        await power.interrupt()
+    }
+
     static func boostAudio(_ selection: NativeArcadeCheckpointSelection) async {
         let a = Input()
         let power = NativeArcadePowerController(isCurrent: { a.current }, credit: {
@@ -479,6 +538,61 @@ private struct Fixture: Decodable {
         }
         check(a.credits.isEmpty && a.checked == 0, "two simultaneous notes never award a voice boost")
         await power.interrupt()
+    }
+
+    /// "It's getting faster! Say rrrr to slow it down!"
+    static func speedUp(_ f: Fixture) async {
+        let a = Input(), target = f.cards[0]
+        let power = NativeArcadePowerController(isCurrent: { a.current }, credit: { a.credits.append($0); return false },
+            driver: a, speedUpLine: { s in ["one", s.bare.text, "three"].map { .init(text: $0, encodedAudio: Data([1])) } },
+            nowMilliseconds: { a.now })
+        power.install(target)
+        check(!power.saySpeedUp(), "Echo never talks before the mic is listening")
+        power.poll(playing: true)
+        guard await wait("speed-up test opens", { power.phase == .listening }) else { return }
+        a.emit(40)
+        check(!power.saySpeedUp() && !power.talking && a.opened, "a line that is not here yet costs no listening")
+        try? await Task.sleep(nanoseconds: 20_000_000)
+        a.emit(3, voice: true)
+        check(power.hearing && !power.saySpeedUp() && a.opened, "Echo never talks over the child")
+        a.emit(10, voice: true); a.emit(40)
+        guard await wait("the child's try still counts", { a.credits.count == 1 && power.phase == .listening }) else { return }
+        a.emit(20)
+        a.holdCue = true
+        check(power.saySpeedUp() && power.talking && !power.saySpeedUp(), "one line at a time")
+        check(!power.willPlayGameAudio(duration: 0.3) && !power.mayPlayCue(duration: 0.1, minor: false),
+              "game sounds wait for Echo")
+        guard await wait("Echo owns the session", { a.cueWait != nil }) else { return }
+        check(!a.opened && power.phase == .feedback, "the mic is closed while Echo talks")
+        a.emit(16, voice: true)
+        a.holdCue = false
+        a.stopPlayback()
+        guard await wait("the mic opens again", { power.phase == .listening && !power.talking }) else { return }
+        check(a.spoken == ["one", target.bare.text, "three"] && a.opened, "all three parts in order, \(a.spoken)")
+        check(a.credits.count == 1, "Echo's voice is never a try")
+        a.emit(40); a.say(target.bare.text)
+        await wait("the child is heard right after") { a.credits.count == 2 }
+        a.emit(40)
+        a.holdCue = true
+        check(power.saySpeedUp(), "ready for another")
+        guard await wait("talking again", { a.cueWait != nil }) else { return }
+        await power.interrupt()
+        check(!a.opened && !power.talking && power.phase == .idle, "leaving mid-line stops Echo and keeps the mic closed")
+        a.holdCue = false
+        power.poll(playing: true)
+        guard await wait("a new session listens", { power.phase == .listening }) else { return }
+        a.emit(40); a.say(target.bare.text)
+        await wait("and hears the child") { a.credits.count == 3 }
+        await power.interrupt()
+
+        let b = Input()
+        let quiet = NativeArcadePowerController(isCurrent: { true }, credit: { _ in false }, driver: b,
+            speedUpLine: { _ in [] }, nowMilliseconds: { b.now })
+        quiet.install(target); quiet.poll(playing: true)
+        guard await wait("no line test opens", { quiet.phase == .listening }) else { return }
+        for _ in 0..<5 { b.emit(20); check(!quiet.saySpeedUp(), "no voice, no line"); await Task.yield() }
+        check(b.opened && b.opens == 1 && b.models == 0, "a missing voice never takes the mic away")
+        await quiet.interrupt()
     }
 
     static func recovery(_ f: Fixture) async {
@@ -526,6 +640,7 @@ private struct Fixture: Decodable {
         for task in tasks { await task.value }
         await recovery(fixtures[0])
         await continuousListening(fixtures[0])
+        await ordinaryVoice(fixtures[0])
         await overlappingMusic(fixtures.first { $0.game == "tiles" }!)
         await boostAudio(fixtures[0].cards[0])
         let data = try Data(contentsOf: URL(fileURLWithPath: CommandLine.arguments[1]))
@@ -535,6 +650,8 @@ private struct Fixture: Decodable {
         let muted = try JSONDecoder().decode(NativeArcadeCheckpointSelection.self,
             from: JSONSerialization.data(withJSONObject: silent))
         await boostAudio(muted)
+        await quickSound(fixtures[0].quick)
+        for f in fixtures where f.game != "dino" { await speedUp(f) }
         print("\(checks) checks, \(failures) failures")
         if failures != 0 { exit(1) }
     }

@@ -4,15 +4,16 @@ import UIKit
 #endif
 
 private extension NativeGame {
+    /// The picture behind the charge-up, and how "2 more and we slice!" ends.
     var chargeScene: (image: String, action: String) {
         switch self {
-        case .tiles: return ("piano-stage", "light the notes")
-        case .sprint: return ("sprint-lane", "start the race")
-        case .glide: return ("glide-countryside", "lift the balloon")
-        case .rise: return ("game/rise-garden", "power the shield")
-        case .dino: return ("game/dino-site", "uncover the brush")
-        case .slice: return ("", "fill the basket")
-        default: return ("moon-village", "play")
+        case .tiles: return ("piano-stage", "we play!")
+        case .sprint: return ("sprint-lane", "we run!")
+        case .glide: return ("glide-countryside", "we fly!")
+        case .rise: return ("game/rise-garden", "we rise!")
+        case .dino: return ("game/dino-site", "we dig!")
+        case .slice: return ("orchard-game", "we slice!")
+        default: return ("moon-village", "we play!")
         }
     }
 }
@@ -21,23 +22,21 @@ struct ArcadePracticeBackdrop: View {
     let game: NativeGame
     var body: some View {
         Group {
-            if game == .slice {
-                FruitOrchardBackdrop()
-            } else {
-                Rectangle().fill(NativeSetupArtworkStyle.color(game == .tiles ? 0x33286a : 0xf1e3c4))
-                    .overlay {
-                        if let image = NativeSetupArtworkLoader.image(path: "/assets/crafted/\(game.chargeScene.image).webp") {
-                            if game == .sprint { Image(uiImage: image).resizable() }
-                            else { Image(uiImage: image).resizable().scaledToFill() }
-                        }
-                    }.clipped()
-            }
+            Rectangle().fill(NativeSetupArtworkStyle.color(game == .tiles ? 0x33286a : 0xf1e3c4))
+                .overlay {
+                    if let image = NativeSetupArtworkLoader.image(path: "/assets/crafted/\(game.chargeScene.image).webp") {
+                        if game == .sprint { Image(uiImage: image).resizable() }
+                        else { Image(uiImage: image).resizable().scaledToFill() }
+                    }
+                }.clipped()
         }
         .ignoresSafeArea()
         .accessibilityHidden(true)
     }
 }
 
+/// Charging a game up, laid out as the website's page was: Echo stands big in
+/// the game's own scene, over five empty places that fill as the child talks.
 /// The turn controller owns all progress. The scene only visualizes accepted reps.
 struct ArcadeChargeScene<Controls: View>: View {
     typealias Phase = GuidedPracticeController.Presentation
@@ -66,17 +65,21 @@ struct ArcadeChargeScene<Controls: View>: View {
     private var caption: String {
         if ready { return "Here we go!" }
         if earned == total { return "Checking…" }
-        if earned == 0 { return "\(total) times to \(game.chargeScene.action)!" }
-        return "\(total - earned) more to \(game.chargeScene.action)!"
+        let action = game.chargeScene.action
+        if earned == 0 { return "Say it \(total == 5 ? "five" : String(total)) times and \(action)" }
+        return total - earned == 1 ? "Just 1 more!" : "\(total - earned) more and \(action)"
     }
 
     var body: some View {
         GeometryReader { geo in
             let small = geo.size.height < 635
-            let width = max(1, min(geo.size.width - 28, 510))
-            let height = min(width * 1.03, max(130, geo.size.height - (small ? 340 : 407)))
+            let width = max(1, min(geo.size.width - 40, 430))
+            // Echo and the tray share what the card and the mic leave them.
+            let room = max(170, geo.size.height - (small ? 262 : 330))
+            let mascot = min(width * 0.62, room * 0.54)
+            let tray = min(width * 0.62, room * 0.42)
             ScrollView(showsIndicators: false) {
-                VStack(spacing: small ? 10 : 15) {
+                VStack(spacing: small ? 8 : 14) {
                     header
                     bubble(small)
                     if needsControls {
@@ -86,12 +89,15 @@ struct ArcadeChargeScene<Controls: View>: View {
                             .background(color(0xfffaef), in: RoundedRectangle(cornerRadius: 24))
                     } else {
                         Spacer(minLength: 0)
-                        artwork(width: width, height: height)
-                            .frame(width: width, height: height)
-                            .accessibilityHidden(true)
-                            .allowsHitTesting(false)
-                        Spacer(minLength: 0)
-                        progress
+                        VStack(spacing: 0) {
+                            bigEcho(mascot)
+                            artwork(width: width, height: tray)
+                                .frame(width: width, height: tray)
+                                .allowsHitTesting(false)
+                                .accessibilityElement(children: .ignore)
+                                .accessibilityLabel("\(earned) of \(total) repetitions heard")
+                                .accessibilityIdentifier("guided-count")
+                        }
                         microphone(small)
                     }
                 }
@@ -130,10 +136,9 @@ struct ArcadeChargeScene<Controls: View>: View {
                 .accessibilityLabel("Back to games").accessibilityIdentifier("guided-close")
             Spacer(minLength: 0)
             Text(game.title)
-                .font(.system(size: 21, weight: .heavy, design: .rounded)).lineLimit(1).minimumScaleFactor(0.68)
-                .padding(.horizontal, 16).padding(.vertical, 9)
-                .background(color(0xfff9ed), in: Capsule())
-                .shadow(color: color(0x493455).opacity(0.2), radius: 0, y: 3)
+                .font(.system(size: 23, weight: .heavy, design: .rounded)).lineLimit(1).minimumScaleFactor(0.68)
+                .foregroundStyle(game == .tiles ? .white : color(0x4a2c1c))
+                .shadow(color: game == .tiles ? .clear : .white.opacity(0.55), radius: 5)
                 .accessibilityAddTraits(.isHeader).accessibilityIdentifier("practice-game-title")
             Spacer(minLength: 0)
             roundButton("pause.fill", pause)
@@ -153,50 +158,50 @@ struct ArcadeChargeScene<Controls: View>: View {
     }
 
     private func bubble(_ small: Bool) -> some View {
-        let mascot: CGFloat = small ? 60 : 78
-        return HStack(spacing: 6) {
-            Button { replay(false) } label: {
-                chargeArt(bounce ? "echo-cheer" : echo)
-                    .frame(width: mascot, height: mascot)
-                    .shadow(color: .black.opacity(0.13), radius: 4, y: 4)
-                    .offset(y: bounce ? -6 : 0)
-                    .rotationEffect(.degrees(bounce ? -6 : 0))
-                    .animation(pop, value: bounce)
-                    .contentShape(Rectangle())
-            }
-            .disabled(!canReplay)
-            .accessibilityLabel("Hear again")
-            .accessibilityIdentifier("guided-replay")
-            VStack(spacing: 3) {
+        VStack(spacing: small ? 2 : 5) {
+            Text(status)
+                .font(.system(.footnote, design: .rounded).weight(.bold))
+                .foregroundStyle(color(0x7d6350))
+                .accessibilityIdentifier("guided-status")
+            Group {
                 if ready {
-                    Text("Powered up!")
-                        .font(.system(size: small ? 24 : 31, weight: .heavy, design: .rounded))
-                        .foregroundStyle(color(0x007275))
-                } else if earned == total {
-                    Text(verbatim: target)
-                        .font(.system(size: small ? 24 : 31, weight: .heavy, design: .rounded))
+                    Text("Powered up!").foregroundColor(color(0x007275))
+                        .font(.system(size: small ? 28 : 36, weight: .heavy, design: .rounded))
                 } else {
-                    (Text("Say ").font(.system(size: small ? 20 : 25, weight: .heavy, design: .rounded))
-                        + Text(verbatim: target).foregroundColor(color(0xac3b0d))
-                        .font(.system(size: target.count > 15 ? 25 : (small ? 35 : 42), weight: .heavy, design: .rounded)))
-                        .minimumScaleFactor(0.8).fixedSize(horizontal: false, vertical: true)
+                    (Text("Say ").font(.system(size: small ? 22 : 27, weight: .heavy, design: .rounded))
+                        + Text(verbatim: target).foregroundColor(color(0xc4511c))
+                        .font(.system(size: target.count > 15 ? 25 : (small ? 34 : 42), weight: .heavy, design: .rounded)))
                         .accessibilityIdentifier("guided-target")
                 }
-                Text(caption)
-                    .font(.system(.subheadline, design: .rounded).weight(.bold))
-                    .fixedSize(horizontal: false, vertical: true)
-                if needsControls {
-                    Text(status).font(.headline).accessibilityIdentifier("guided-status")
-                }
             }
-            .frame(maxWidth: .infinity)
+            .minimumScaleFactor(0.8).fixedSize(horizontal: false, vertical: true)
+            Text(caption)
+                .font(.system(.callout, design: .rounded).weight(.bold))
+                .foregroundStyle(color(0x6b3a1e))
+                .fixedSize(horizontal: false, vertical: true)
         }
-        .padding(10)
+        .frame(maxWidth: .infinity)
+        .padding(.horizontal, 16).padding(.vertical, small ? 9 : 14)
         .background(LinearGradient(colors: [color(0xfffef8), color(0xfff7e5)], startPoint: .top, endPoint: .bottom),
-                    in: RoundedRectangle(cornerRadius: 26))
-        .overlay(RoundedRectangle(cornerRadius: 26).strokeBorder(.white, lineWidth: 3))
+                    in: RoundedRectangle(cornerRadius: 28))
         .compositingGroup().shadow(color: color(0xb58d60).opacity(0.48), radius: 0, y: 4)
         .shadow(color: .black.opacity(0.12), radius: 10, y: 5)
+    }
+
+    /// Tapping Echo says the sound again.
+    private func bigEcho(_ side: CGFloat) -> some View {
+        Button { replay(false) } label: {
+            chargeArt(bounce || ready ? "echo-cheer" : echo)
+                .frame(width: side, height: side)
+                .shadow(color: .black.opacity(0.16), radius: 7, y: 7)
+                .offset(y: bounce ? -side * 0.09 : 0)
+                .rotationEffect(.degrees(bounce ? -5 : 0))
+                .animation(pop, value: bounce)
+                .contentShape(Rectangle())
+        }
+        .disabled(!canReplay)
+        .accessibilityLabel("Hear again")
+        .accessibilityIdentifier("guided-replay")
     }
 
     private var progress: some View {
@@ -228,36 +233,31 @@ struct ArcadeChargeScene<Controls: View>: View {
     }
 
     private func microphone(_ small: Bool) -> some View {
-        let lit = listening || ready
-        return HStack(spacing: 5) {
-            Button { replay(false) } label: {
-                Label("Hear it", systemImage: "speaker.wave.2.fill")
-                    .labelStyle(ChargeAudioLabel()).frame(width: 68, height: 54)
-                    .background(color(0xfff9ed), in: RoundedRectangle(cornerRadius: 19))
-            }.disabled(!canReplay).opacity(canReplay ? 1 : 0).accessibilityHidden(!canReplay)
-            Spacer(minLength: 0)
-            VStack(spacing: 3) {
-                Image(systemName: ready ? "checkmark" : (listening ? "mic.fill" : "speaker.wave.2.fill"))
-                    .font(.system(size: small ? 19 : 23, weight: .bold))
-                    .foregroundStyle(.white)
-                    .frame(width: small ? 43 : 51, height: small ? 43 : 51)
-                    .background(lit ? color(0x008187) : color(0x5c4a7f), in: Circle())
-                    .overlay(Circle().stroke(.white, lineWidth: 2.5))
-                    .shadow(color: .black.opacity(0.2), radius: 4, y: 3)
-                    .scaleEffect(breathing ? 1.08 : 1)
+        let side: CGFloat = small ? 58 : 74
+        return VStack(spacing: 5) {
+            ZStack {
+                Image(systemName: ready ? "checkmark" : "mic.fill")
+                    .font(.system(size: side * 0.42, weight: .bold)).foregroundStyle(.white)
+                    .frame(width: side, height: side)
+                    .background(listening || ready ? color(0x11a5a4) : color(0x8f9c98), in: Circle())
+                    .overlay(Circle().stroke(.white, lineWidth: 3.5))
+                    .shadow(color: .black.opacity(0.22), radius: 5, y: 4)
+                    .scaleEffect(breathing ? 1.1 : 1)
                     .accessibilityLabel(listening ? "Listening" : "Microphone off").accessibilityHidden(ready)
-                Text(status).font(.system(.footnote, design: .rounded).weight(.bold))
-                    .foregroundStyle(.white).padding(.vertical, 4).padding(.horizontal, 10)
-                    .background(color(0x2b2043), in: Capsule())
-                    .accessibilityIdentifier("guided-status")
+                HStack {
+                    Spacer()
+                    Button { replay(true) } label: {
+                        Label("Slower", systemImage: "tortoise.fill")
+                            .labelStyle(ChargeAudioLabel()).frame(width: 68, height: 54)
+                            .background(color(0xfff9ed), in: RoundedRectangle(cornerRadius: 19))
+                    }.disabled(!canReplay).opacity(canReplay ? 1 : 0)
+                        .accessibilityHidden(!canReplay).accessibilityIdentifier("guided-slow")
+                }
             }
-            Spacer(minLength: 0)
-            Button { replay(true) } label: {
-                Label("Slower", systemImage: "tortoise.fill")
-                    .labelStyle(ChargeAudioLabel()).frame(width: 68, height: 54)
-                    .background(color(0xfff9ed), in: RoundedRectangle(cornerRadius: 19))
-            }.disabled(!canReplay).opacity(canReplay ? 1 : 0)
-                .accessibilityHidden(!canReplay).accessibilityIdentifier("guided-slow")
+            Text("Tap Echo to hear it again")
+                .font(.system(.footnote, design: .rounded).weight(.bold))
+                .foregroundStyle(game == .tiles ? .white : color(0x4a2c1c))
+                .opacity(canReplay ? 1 : 0).accessibilityHidden(true)
         }
     }
 }
@@ -279,143 +279,150 @@ private extension ArcadeChargeScene {
     }
 
     @ViewBuilder func artwork(width: CGFloat, height: CGFloat) -> some View {
-        let edge = min(width, height)
         switch game {
-        case .glide: glide(edge)
-        case .rise: rise(edge)
-        case .sprint: startingLine(width, edge)
-        case .tiles: notes(width, height)
+        case .glide: balloon("balloon-practice-v2", height)
+        case .rise: balloon(nil, height)
+        case .sprint: track(width, height)
+        case .tiles: keys(width, height)
         case .dino: digSite(width, height)
-        case .slice: basket(width, height)
-        default: chargeArt("echo-wave")
+        case .slice: counter(width, height)
+        default: progress
         }
     }
 
-    func glide(_ side: CGFloat) -> some View {
-        let size = side * (0.43 + fraction * 0.50)
-        let lift = reduced ? 0 : side * (1 - fraction) * 0.20
-        return ZStack {
-            if earned < total {
-                Capsule().fill(color(0x8b603d)).frame(width: 4, height: side * 0.19)
-                    .offset(y: side * 0.39)
-            }
-            ZStack {
-                chargeArt("buddy-\(buddy)-rest").frame(width: size * 0.23)
-                    .offset(y: size * 0.24)
-                Image("flying-glide-balloon").resizable().scaledToFit()
-            }
-            .frame(width: size, height: size)
-            .shadow(color: color(0x673954).opacity(0.4), radius: 6, y: 6)
-            .offset(y: lift)
-            if earned > 0 {
-                Image("flying-star").resizable().scaledToFit()
-                    .frame(width: side * 0.19)
-                    .rotationEffect(.degrees(12))
-                    .offset(x: side * 0.37, y: side * (0.26 - 0.4 * fraction))
-            }
-        }
-        .animation(pop, value: earned)
-    }
-
-    func rise(_ side: CGFloat) -> some View {
-        let diameter = side * 0.413
-        return ZStack {
-            Image("flying-rise-balloon").resizable().scaledToFit()
-                .frame(height: side * 0.525).offset(y: side * 0.234)
-            ZStack {
-                Circle().fill(color(0x133862).opacity(0.64))
-                Image("flying-shield").resizable().scaledToFit().padding(diameter * 0.084)
-                    .opacity(0.48 + 0.52 * fraction)
-                ForEach(0..<total, id: \.self) { i in
-                    Circle().trim(from: CGFloat(i) / CGFloat(total) + 0.015,
-                                  to: CGFloat(i + 1) / CGFloat(total) - 0.015)
-                        .stroke(i < earned ? color(0xffdd45) : .white.opacity(0.55),
-                                style: StrokeStyle(lineWidth: max(4, diameter * 0.065), lineCap: .round))
-                        .rotationEffect(.degrees(-90))
+    /// The balloon grows with every try until it fills its ring.
+    func balloon(_ painted: String?, _ height: CGFloat) -> some View {
+        let size = height * (0.34 + fraction * 0.66)
+        return ZStack(alignment: .bottom) {
+            Circle().fill(.white.opacity(0.10))
+                .overlay(Circle().strokeBorder(.white.opacity(0.6), lineWidth: 3))
+                .frame(width: height * 0.8, height: height * 0.8)
+                .frame(height: height, alignment: .top)
+            Group {
+                if let painted { chargeArt(painted) }
+                else {
+                    Image("flying-rise-balloon").resizable().scaledToFit()
+                        .overlay(alignment: .top) {
+                            Image("flying-shield").resizable().scaledToFit()
+                                .frame(width: size * 0.5).offset(y: -size * 0.16)
+                                .opacity(ready ? 1 : 0)
+                        }
                 }
             }
-            .frame(width: diameter, height: diameter)
-            .shadow(color: color(0x007d80).opacity(0.4), radius: 6, y: 5)
-            .offset(y: -side * (0.216 + 0.07 * fraction))
+            .frame(height: size)
+            .overlay(alignment: .bottom) {
+                if painted != nil {
+                    chargeArt("buddy-\(buddy)-rest").frame(height: size * 0.23).offset(y: -size * 0.15)
+                }
+            }
+            .shadow(color: .black.opacity(0.2), radius: 5, y: 5)
+            .offset(y: ready && !reduced ? -height * 0.18 : 0)
         }
         .animation(pop, value: earned)
+        .animation(pop, value: ready)
     }
 
-    func startingLine(_ width: CGFloat, _ side: CGFloat) -> some View {
-        let light = min(width * 0.125, side * 0.23)
-        return VStack(spacing: side * 0.09) {
-            HStack(spacing: 7) {
-                ForEach(0..<total, id: \.self) { i in
-                    let lit = i < earned
-                    let tint = lit ? color(ready ? 0x39e995 : 0xffcf35) : color(0x4b5273)
-                    Circle().fill(LinearGradient(colors: [tint, tint.opacity(0.68)], startPoint: .top, endPoint: .bottom))
-                        .overlay(Circle().strokeBorder(Color.black.opacity(0.35), lineWidth: 3))
+    /// Five steps of road. The runner hops onto each new one.
+    func track(_ width: CGFloat, _ height: CGFloat) -> some View {
+        let gap: CGFloat = 5
+        let row = min(27, (height * 0.76 - gap * CGFloat(total - 1)) / CGFloat(max(total, 1)))
+        let next = max(earned - 1, 0)
+        return ZStack(alignment: .bottom) {
+            VStack(spacing: gap) {
+                ForEach((0..<total).reversed(), id: \.self) { i in
+                    let on = i < earned
+                    RoundedRectangle(cornerRadius: 9)
+                        .fill(on ? color(0xc3cfdd) : .white.opacity(0.12))
                         .overlay {
-                            if lit {
-                                Image(systemName: "star.fill").font(.system(size: light * 0.47))
-                                    .foregroundStyle(.white)
+                            if on { Rectangle().fill(.white).frame(width: 4, height: row * 0.5) }
+                            else {
+                                RoundedRectangle(cornerRadius: 9)
+                                    .strokeBorder(.white.opacity(0.85), style: StrokeStyle(lineWidth: 2, dash: [6, 5]))
                             }
                         }
-                        .frame(width: light, height: light)
-                        .shadow(color: lit ? tint : .clear, radius: 7)
+                        .frame(width: width * (0.52 - 0.055 * CGFloat(i)), height: row)
+                        .shadow(color: on ? color(0x2c4a70).opacity(0.35) : .clear, radius: 0, y: 4)
                 }
             }
-            .padding(9).background(color(0x282445), in: RoundedRectangle(cornerRadius: 20))
-            .overlay(RoundedRectangle(cornerRadius: 20).strokeBorder(.white.opacity(0.8), lineWidth: 3))
-            .shadow(color: Color.black.opacity(0.28), radius: 3, y: 6)
-            ZStack(alignment: .bottom) {
-                HStack(spacing: 0) {
-                    ForEach(0..<12, id: \.self) { i in
-                        VStack(spacing: 0) {
-                            Rectangle().fill(i.isMultiple(of: 2) ? .white : color(0x262236))
-                            Rectangle().fill(i.isMultiple(of: 2) ? color(0x262236) : .white)
-                        }
-                    }
-                }.frame(width: width * 0.75, height: width * 0.09)
+            if earned > 0 {
                 chargeArt(buddy == "fox" ? "fox-runner" : "buddy-\(buddy)-run")
-                    .frame(height: side * 0.54).shadow(radius: 6, y: 5)
-                    .offset(y: reduced ? 0 : side * (0.08 - fraction * 0.16))
+                    .frame(height: height * 0.46)
+                    .shadow(color: .black.opacity(0.2), radius: 4, y: 4)
+                    .offset(y: -CGFloat(next) * (row + gap) - row * 0.35)
             }
         }
         .animation(pop, value: earned)
     }
 
-    func notes(_ width: CGFloat, _ height: CGFloat) -> some View {
-        let tileWidth = min(width * 0.17, height * 0.255)
-        let lanes = [0, 0, 2, 2, 3]
-        let colors = ["coral", "coral", "green", "green", "blue"]
-        let row = height * 0.227
-        let centers: [CGFloat] = [0.633, 0.4, 0.51, 0.277, 0.137]
-        return ZStack(alignment: .bottom) {
-            HStack(spacing: 4) {
-                ForEach(0..<4, id: \.self) { _ in
-                    RoundedRectangle(cornerRadius: 8)
-                        .fill(.white.opacity(0.055))
-                        .overlay(alignment: .bottom) {
-                            RoundedRectangle(cornerRadius: 9).fill(color(0xfceacc))
-                                .overlay(chargeArt("painted-wood-ivory").opacity(0.62))
-                                .frame(height: height * 0.22)
-                                .shadow(color: color(0xa87e56), radius: 0, y: 5)
-                        }
-                }
-            }
+    /// Five wooden keys that light up gold.
+    func keys(_ width: CGFloat, _ height: CGFloat) -> some View {
+        let side = min(width * 0.155, 60), tall = min(side * 1.3, height * 0.7)
+        return HStack(spacing: 9) {
             ForEach(0..<total, id: \.self) { i in
-                let lane = lanes[i % lanes.count]
-                let x = (CGFloat(lane) + 0.5) * width / 4
-                let y = height * centers[i % centers.count]
-                chargeArt("game/tile-" + colors[i % colors.count])
-                    .frame(width: tileWidth, height: row * 0.93)
-                    .saturation(i < earned ? 1 : 0).opacity(i < earned ? 1 : 0.27)
-                    .shadow(color: i < earned ? .yellow.opacity(0.6) : .clear, radius: 8)
-                    .scaleEffect(bounce && i == earned - 1 ? 1.14 : 1)
-                    .position(x: x, y: y)
+                let on = i < earned
+                RoundedRectangle(cornerRadius: 13)
+                    .fill(on ? color(0xf9c658) : .white.opacity(0.10))
+                    .overlay {
+                        if on {
+                            chargeArt("painted-wood-ivory").opacity(0.22).blendMode(.multiply)
+                            Image(systemName: "music.note").font(.system(size: side * 0.42, weight: .heavy))
+                                .foregroundStyle(color(0x8a5512))
+                        } else {
+                            RoundedRectangle(cornerRadius: 13)
+                                .strokeBorder(.white.opacity(0.75), style: StrokeStyle(lineWidth: 2.5, dash: [7, 6]))
+                        }
+                    }
+                    .clipShape(RoundedRectangle(cornerRadius: 13))
+                    .frame(width: side, height: tall)
+                    .shadow(color: on ? color(0xa87a2a) : .clear, radius: 0, y: 5)
+                    .shadow(color: on ? color(0xffdc61).opacity(0.6) : .clear, radius: 10)
+                    .scaleEffect(bounce && i == earned - 1 ? 1.16 : 1)
             }
         }
+        .frame(maxHeight: .infinity, alignment: .top).padding(.top, 8)
         .animation(pop, value: earned)
+        .animation(pop, value: bounce)
+    }
+
+    /// The market counter: five wells, and a fruit drops into each.
+    func counter(_ width: CGFloat, _ height: CGFloat) -> some View {
+        let fruit = ["fruit-watermelon", "fruit-grapes", "fruit-orange", "fruit-strawberry", "fruit-lemon"]
+        let well = min(width * 0.15, height * 0.55)
+        return VStack(spacing: 0) {
+            RoundedRectangle(cornerRadius: 6)
+                .fill(LinearGradient(colors: [color(0xf0c27c), color(0xd79c50)], startPoint: .top, endPoint: .bottom))
+                .frame(height: 14).shadow(color: color(0x7a4a17).opacity(0.5), radius: 0, y: 3).zIndex(1)
+            HStack(spacing: 0) {
+                ForEach(0..<total, id: \.self) { i in
+                    let on = i < earned
+                    ZStack {
+                        Circle().fill(color(0x67431c).opacity(0.30))
+                            .overlay(Circle().strokeBorder(color(0xffe5ad), style: StrokeStyle(lineWidth: 2.5, dash: [6, 5])))
+                        chargeArt(fruit[i % fruit.count])
+                            .padding(on ? 0 : well * 0.14)
+                            .saturation(on ? 1 : 0).opacity(on ? 1 : 0.28)
+                            .shadow(color: .black.opacity(on ? 0.3 : 0), radius: 3, y: 4)
+                            .offset(y: bounce && i == earned - 1 ? -well * 0.35 : 0)
+                            .scaleEffect(on ? 1.08 : 1)
+                    }
+                    .frame(width: well, height: well).frame(maxWidth: .infinity)
+                }
+            }
+            .padding(.horizontal, 8).frame(height: well + 24)
+            .background {
+                color(0xd89c50).overlay(chargeArt("painted-wood-ivory").scaleEffect(4).opacity(0.35).blendMode(.multiply))
+            }
+            .clipShape(RoundedRectangle(cornerRadius: 10))
+            .shadow(color: color(0x8a531d), radius: 0, y: 6)
+            .padding(.horizontal, 5)
+        }
+        .frame(maxHeight: .infinity, alignment: .top)
+        .animation(pop, value: earned)
+        .animation(pop, value: bounce)
     }
 
     func digSite(_ width: CGFloat, _ height: CGFloat) -> some View {
-        let w = min(width, height * 1.65)
+        let w = min(width * 0.86, height * 1.65)
         let h = w * 0.56
         return ZStack {
             chargeArt("game/dino-soil").frame(width: w, height: w).frame(height: h).clipped()
@@ -449,70 +456,25 @@ private extension ArcadeChargeScene {
         .shadow(color: color(0x663619).opacity(0.4), radius: 6, y: 6)
         .animation(pop, value: earned)
     }
-
-    func basket(_ width: CGFloat, _ height: CGFloat) -> some View {
-        let w = min(width, 1.48 * height)
-        let fruit = ["fruit-orange", "fruit-grapes", "fruit-strawberry", "fruit-lemon", "fruit-watermelon"]
-        let x: [CGFloat] = [-0.28, 0.27, 0, -0.145, 0.14]
-        let y: [CGFloat] = [0, 0, -0.012, -0.17, -0.19]
-        return ZStack {
-            Capsule().fill(color(0x623017)).frame(width: w * 0.86, height: w * 0.105)
-                .offset(y: w * 0.06)
-            ForEach(0..<total, id: \.self) { i in
-                let item = i % fruit.count
-                let launching = ready && !reduced && i == 0
-                chargeArt(fruit[item])
-                    .frame(width: w * 0.30, height: w * 0.29)
-                    .shadow(color: .black.opacity(0.32), radius: 5, y: 6)
-                    .opacity(i < earned ? 1 : 0.24)
-                    .scaleEffect(i < earned ? 1 : 0.79)
-                    .offset(x: launching ? 0 : w * x[item], y: launching ? -w * 0.2 : w * y[item])
-                    .zIndex(launching ? 1 : 0)
-            }
-            VStack(spacing: 3) {
-                ForEach(0..<3, id: \.self) { i in
-                    RoundedRectangle(cornerRadius: 8)
-                        .fill(LinearGradient(colors: [color(0xffbe58), color(0xbd6122)], startPoint: .top, endPoint: .bottom))
-                        .overlay {
-                            HStack {
-                                Circle().fill(color(0x883f16)).frame(width: 6, height: 6)
-                                Spacer()
-                                Circle().fill(color(0x883f16)).frame(width: 6, height: 6)
-                            }.padding(.horizontal, 12)
-                        }
-                        .frame(width: w * (0.88 - CGFloat(i) * 0.055), height: w * 0.065)
-                }
-            }
-            .shadow(color: color(0x623017), radius: 0, y: 4)
-            .offset(y: w * 0.185)
-        }
-        .animation(pop, value: earned)
-        .animation(pop, value: ready)
-    }
 }
 
-/// A single static layer behind the basket and the moving SpriteKit board.
-/// The empty sky keeps the play area clear. Haze at the sides softens the
-/// painted oranges so they don't compete with fruit a child can actually cut.
+/// The sunny orchard behind Fruit Slice: the painting the charge screen uses,
+/// at full colour. It hangs a little below the screen, where the game's
+/// counter hides it, so the hills and trees sit in the middle of play.
 struct FruitOrchardBackdrop: View {
     var body: some View {
         let color = NativeSetupArtworkStyle.color
-        LinearGradient(colors: [color(0x94c6e3), color(0xffedc5)], startPoint: .top, endPoint: .bottom)
+        LinearGradient(colors: [color(0x5fc0f5), color(0xf6cf8c)], startPoint: .top, endPoint: .bottom)
             .overlay {
-                if let painting = NativeSetupArtworkLoader.image(path: "/assets/crafted/fruit-market-v3.webp") {
-                    Image(uiImage: painting).resizable().scaledToFill()
-                        .saturation(0.72).contrast(0.86)
-                        .scaleEffect(1.025).blur(radius: 1.4, opaque: true)
+                GeometryReader { area in
+                    if let painting = NativeSetupArtworkLoader.image(path: "/assets/crafted/orchard-game.webp") {
+                        Image(uiImage: painting).resizable().scaledToFill()
+                            .frame(width: area.size.width, height: area.size.height * 1.18)
+                            .frame(height: area.size.height, alignment: .top)
+                    }
                 }
             }
             .clipped()
-            .overlay {
-                let mist = color(0xfff1cf).opacity(0.26)
-                LinearGradient(stops: [
-                    .init(color: mist, location: 0), .init(color: .clear, location: 0.26),
-                    .init(color: .clear, location: 0.74), .init(color: mist, location: 1)
-                ], startPoint: .leading, endPoint: .trailing)
-            }
             .ignoresSafeArea()
             .allowsHitTesting(false)
             .accessibilityHidden(true)

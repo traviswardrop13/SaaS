@@ -275,7 +275,7 @@ struct SceneFrame: View {
       src('GamesView').split('struct GamesView:')[0] +
       src('NativeDinoCollectionAccess').split('struct NativeDinoCollectionAccess')[1].split('@MainActor extension')[0].replace(' {', '\nstruct NativeDinoCollectionAccess {', 1))
 
-arcade = ['ArcadeStage','PianoRoll','PianoSound','PianoKeyboard','SportMatch','SportScene','SportEffects']
+arcade = ['ArcadeStage','PianoRoll','PianoSound','PianoKeyboard','ArcadeCue','ArcadeCuePlayer','SportMatch','SportScene','SportEffects']
 discovery = ['DiscoveryMotion','DiscoveryWordPicture','DiscoveryEffects']
 boards = arcade + discovery + [
     'ArcadeChargeScene', 'WordTurnPanel',

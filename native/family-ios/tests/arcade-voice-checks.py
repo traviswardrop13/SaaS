@@ -41,7 +41,8 @@ const fixtures = ['slice','glide','run','rise','dino','tiles'].map(game => {
         boostPosition:round.practicePosition
     }));
     const hiss = read('arcadeCheckpoint', {game,card:0,sound:'S'});
-    return {game,round,cards,hiss};
+    const quick = read('arcadeCheckpoint', {game,card:0,sound:'K'});
+    return {game,round,cards,hiss,quick};
 });
 process.stdout.write(JSON.stringify(fixtures));
 """

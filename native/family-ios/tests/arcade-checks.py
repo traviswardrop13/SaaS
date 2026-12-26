@@ -52,7 +52,12 @@ def make_source():
     for f in ("NativeArcadeMotionClock", "NativeArcadeDifficulty", "NativeArcadeRun"):
         result += "\n" + read(f)
     result += "\n" + block(read("NativeArcadePowerBoard"), "struct NativeArcadePowerEffect:")
+    # An older checkout passed in for comparison has no cues.
+    cue = SRC / "ArcadeCue.swift"
+    result += "\n" + (cue.read_text() if cue.exists() else "enum ArcadeCue: Hashable { case star(Int), lane }")
     result += "\n" + block(flying, "enum FlyingGame {")
+    if "enum RiseSight:" in flying:
+        result += "\n" + block(flying, "enum RiseSight:")
     # SpriteKit's geometry, nodes and actions run natively on macOS. UIKit
     # touches and the bundled textures are the only scene substitutions.
     scene = block(flying, "private final class FlyingScene:")
@@ -116,6 +121,8 @@ final class Sprint {
     var power = NativeArcadePowerEffect(live: true)
     var arcadeRound: Round? = Round()
     var onLifeLost: (() -> Void)?
+    var mayPlayCue: (TimeInterval, Bool) -> Bool = { _, _ in true }
+    let cues = CueLog()
 """
     result += state(sprint) + "\n"
     result += section(sprint, "private func advance()", "private func close").replace("private ", "")
@@ -124,6 +131,10 @@ final class Sprint {
     appearance = block(sprint, ".onAppear {")
     result += "func prepare() " + appearance.replace(".onAppear ", "") + "\n}\n"
     result += """
+final class CueLog {
+    var played = [ArcadeCue]()
+    func play(_ cue: ArcadeCue, volume: Float?, allowed: (TimeInterval, Bool) -> Bool) { played.append(cue) }
+}
 final class AudioGate {
     struct Selection { var voiceOn = true; var volume: Float = 0.8 }
     var selection: Selection? = .init(), suppressesGameAudio = false

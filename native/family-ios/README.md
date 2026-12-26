@@ -21,7 +21,7 @@ Open `SonaNativePreview.xcodeproj` and run the SonaNativePreview scheme on an iP
 
 ## Release settings
 
-The follow-up release is 1.0.19 (18). It uses the existing family identifier and automatic signing. Release includes Studio and Journeys with family Premium access. Debug uses the Sona Worlds review identifier. The release app does not contain the review-only entitlement shortcuts.
+The next release is 1.0.20 (19): the AI builder (Studio) is out of Release, see `Release.xcconfig`. The release before it is 1.0.19 (18). It uses the existing family identifier and automatic signing. Release includes Studio and Journeys with family Premium access. Debug uses the Sona Worlds review identifier. The release app does not contain the review-only entitlement shortcuts.
 
 ### Family subscription plans
 
