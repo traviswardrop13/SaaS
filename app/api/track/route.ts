@@ -108,7 +108,7 @@ const EVENTS = new Set([
 // said — an unlisted key is dropped silently, which is the whole point of an
 // allow-list. `kind`, `item` and `cost` are the Buddy Shop's ("characters",
 // "dragon", 150): a catalog entry and its coin price, never a balance.
-const PROPS = new Set(["sound", "game", "duration_seconds", "attempts_count", "code", "plan", "surface", "source", "level", "kind", "item", "cost", "days", "platform", "step", "question", "choice", "environment", "app_version", "app_build", "session_id"]);
+const PROPS = new Set(["sound", "game", "duration_seconds", "attempts_count", "code", "plan", "surface", "source", "level", "kind", "item", "cost", "days", "platform", "setup_step", "question", "choice", "environment", "app_version", "app_build", "session_id"]);
 const NATIVE_STEPS = new Set(["welcome", "name", "rachel", "interests", "therapy", "sounds", "demo", "minutes", "moment", "companion", "updates", "ready", "remind"]);
 const NATIVE_QUESTIONS = new Set(["interests", "therapy", "sounds", "minutes", "moment", "companion", "updates", "mode"]);
 const NATIVE_CHOICES = new Set(["dinosaurs", "music", "sports", "food", "t_yes", "t_none", "t_no", "3", "5", "10", "beforeSchool", "afterSchool", "afterDinner", "flexible", "me", "grownup", "sibling", "turns", "given", "skipped", "speech", "play", "R", "S", "L", "TH", "THV", "P", "B", "M", "N", "T", "D", "K", "G", "F", "V", "Z", "SH", "CH", "J"]);
@@ -142,7 +142,7 @@ export async function POST(req: NextRequest) {
       props.platform = "ios-native";
       props.source = "family-ios";
       if (props.environment !== "debug" && props.environment !== "production") delete props.environment;
-      if (typeof props.step === "string" && !NATIVE_STEPS.has(props.step)) delete props.step;
+      if (typeof props.setup_step === "string" && !NATIVE_STEPS.has(props.setup_step)) delete props.setup_step;
       if (typeof props.question === "string" && !NATIVE_QUESTIONS.has(props.question)) delete props.question;
       if (typeof props.choice === "string" && !NATIVE_CHOICES.has(props.choice)) delete props.choice;
       if (typeof props.game === "string" && !NATIVE_GAMES.has(props.game)) delete props.game;

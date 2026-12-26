@@ -122,6 +122,8 @@ const ok = (n, p, extra) => { if (!p) fails++; console.log((p ? "PASS " : "FAIL 
     /platform: "ios-native"/.test(relay) && /incoming\.platform === "ios-native"/.test(relay));
   ok("native choice values are a fixed catalog, not free text",
     /NATIVE_CHOICES/.test(relay) && /t_yes/.test(relay) && /beforeSchool/.test(relay));
+  ok("native onboarding uses setup_step, not the banned trophy-road step key",
+    /"setup_step"/.test(props) && !/"step"/.test(props));
   ok("identity is the anonymous family id, never a name",
     /ph\.identify\(window\.Sona\.fid\(\)\)/.test(analytics) && /never a name or email/.test(analytics));
   ok("platform, product, price and trial are allowed and still not a child",
