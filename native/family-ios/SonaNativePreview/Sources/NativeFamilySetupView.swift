@@ -100,9 +100,13 @@ import SonaFamilyMigration
         .onAppear { visible = true }
         .task { visible = true; await load() }
         .onDisappear { leaveView() }
-        .onChange(of: draft) { persist($0) }
+        .onChange(of: draft) { next in
+            persist(next)
+            noteSetupAnswers(next)
+        }
         .onChange(of: draft.step) { step in
             emailMessage = ""
+            NativeFamilyAnalytics.setupStep(step.rawValue, rewalk: rewalk)
             if let form { entered(step, form: form) }
         }
         .onChange(of: records.activeID) { next in
@@ -194,7 +198,7 @@ import SonaFamilyMigration
             NativeSetupRachelView(compact: compact)
         case .therapy:
             heading("Is \(displayName) in speech therapy?").privacySensitive()
-            Text("Your answer stays on this phone.").foregroundStyle(NativeSetupArtworkStyle.muted)
+            Text("We count the yes-or-no choice without a name. Your child’s name stays on this phone.").foregroundStyle(NativeSetupArtworkStyle.muted)
             ForEach([("t_yes", "Yes"), ("t_none", "No"), ("t_no", "Not yet")], id: \.0) { id, label in
                 choice(selected: draft.therapy == id, id: "setup-therapy-" + id) {
                     if toyBox {
@@ -679,7 +683,50 @@ import SonaFamilyMigration
     }
     private func skipCurrent() {
         guard let form, takeTransition() else { return }
+        let question = draft.step.rawValue
+        if NativeFamilyAnalytics.questions.contains(question) {
+            NativeFamilyAnalytics.setupChoice(question: question, choice: "skipped", rewalk: rewalk)
+        }
         _ = draft.skipCurrent(in: form)
+    }
+    private func noteSetupAnswers(_ draft: NativeSetupDraft) {
+        // Only the question on screen, so a default that has not been chosen
+        // yet is not counted as an answer.
+        switch draft.step {
+        case .interests:
+            for id in draft.interests { NativeFamilyAnalytics.setupChoice(question: "interests", choice: id, rewalk: rewalk) }
+        case .therapy:
+            if !draft.therapy.isEmpty {
+                NativeFamilyAnalytics.setupChoice(question: "therapy", choice: draft.therapy, rewalk: rewalk)
+            }
+        case .sounds:
+            NativeFamilyAnalytics.noteSounds(draft.focusSounds, mode: draft.mode, rewalk: rewalk)
+        case .minutes:
+            if let minutes = draft.minutes {
+                NativeFamilyAnalytics.setupChoice(question: "minutes", choice: String(minutes), rewalk: rewalk)
+            }
+        case .moment:
+            if !draft.moment.isEmpty {
+                NativeFamilyAnalytics.setupChoice(question: "moment", choice: draft.moment, rewalk: rewalk)
+            }
+        case .companion:
+            if !draft.companion.isEmpty {
+                NativeFamilyAnalytics.setupChoice(question: "companion", choice: draft.companion, rewalk: rewalk)
+            }
+        case .updates, .ready, .reminder:
+            if form?.askUpdates == true {
+                let given = NativeSetupDraft.isValidEmail(draft.email)
+                NativeFamilyAnalytics.setupChoice(question: "updates", choice: given ? "given" : "skipped", rewalk: rewalk)
+            }
+            if !draft.moment.isEmpty {
+                NativeFamilyAnalytics.setupChoice(question: "moment", choice: draft.moment, rewalk: rewalk)
+            }
+            if !draft.companion.isEmpty {
+                NativeFamilyAnalytics.setupChoice(question: "companion", choice: draft.companion, rewalk: rewalk)
+            }
+        default:
+            break
+        }
     }
     private func back() {
         guard let form, takeTransition() else { return }
@@ -834,6 +881,9 @@ import SonaFamilyMigration
             owner = captured; preparingOwner = nil; form = value; draft = restored
             try draftStore(captured).save(restored)
             loading = false
+            NativeFamilyAnalytics.setupAppeared(rewalk: rewalk)
+            NativeFamilyAnalytics.setupStep(restored.step.rawValue, rewalk: rewalk)
+            noteSetupAnswers(restored)
             entered(restored.step, form: value)
         } catch {
             guard !Task.isCancelled, visible, loadToken == token else { return }
@@ -856,6 +906,7 @@ import SonaFamilyMigration
         message = ""; emailMessage = ""
     }
     private func leaveView() {
+        NativeFamilyAnalytics.setupLeft()
         visible = false; generation = UUID(); loadToken = UUID()
         cancelPresentation(); reloadTask?.cancel()
         // A successful atomic save can remove this view before its parent

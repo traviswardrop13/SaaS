@@ -65,6 +65,10 @@ The Studio browser checks use the web project at the repository root. To run the
 
 The game checks compile Swift controllers or extract the actual gesture and motion methods for a deterministic host. They supply audio frames, recognition results, clocks, touches and storage. The render passes use macOS SwiftUI, local artwork and stand-ins for some controls. They also check the visible height of the Robot Builder power button. A separate run of any individual game check can take a previous project path as its first argument. The render script takes --project for that comparison.
 
+## Anonymous usage counts
+
+The app sends allow-listed counts to `https://app.speaksona.com/api/track`. The server forwards them to PostHog. The phone does not load PostHog, does not record the screen, and does not send a child's name, age, email, free text, audio, transcript or practice word. The identifier is a random value minted on the phone. Debug builds mark `environment` as `debug`; the App Store build marks `production`. Native events carry `platform` = `ios-native` and `source` = `family-ios`. A failed count never blocks setup or play.
+
 ## What still needs a device
 
 - Verify permission denial, recovery, backgrounding during a word and switching audio routes. A child should have to resume listening explicitly. A turn must never charge twice.

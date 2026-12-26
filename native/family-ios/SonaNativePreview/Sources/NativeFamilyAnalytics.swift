@@ -1,0 +1,333 @@
+import Foundation
+
+/// Anonymous product counts for the native family app.
+///
+/// The phone never talks to PostHog. It posts a short allow-listed payload to
+/// our own `/api/track`, and the server forwards what it recognises. A name,
+/// email, age, free text, audio, transcript or practice word cannot leave this
+/// file: unlisted events and keys are dropped here, and dropped again on the
+/// server. Sending is fire-and-forget. A failed or slow post never waits on
+/// setup or play, and never throws into those flows.
+enum NativeFamilyAnalytics {
+    static let endpoint = URL(string: "https://app.speaksona.com/api/track")!
+    static let idKey = "sona.native.analytics-id.v1"
+    static let playedDayKey = "sona.native.analytics-played-day.v1"
+
+    static let events: Set<String> = [
+        "app_opened", "session ended",
+        "onboarding started", "setup step", "onboarding choice",
+        "onboarding completed", "onboarding_finished",
+        "game opened", "practice started", "practice completed",
+        "game started", "game completed", "played today"
+    ]
+    static let props: Set<String> = [
+        "setup_step", "question", "choice", "sound", "game",
+        "duration_seconds", "attempts_count", "surface",
+        "platform", "environment", "app_version", "app_build", "session_id", "source"
+    ]
+    static let steps: Set<String> = [
+        "welcome", "name", "rachel", "interests", "therapy", "sounds", "demo",
+        "minutes", "moment", "companion", "updates", "ready", "remind"
+    ]
+    static let questions: Set<String> = [
+        "interests", "therapy", "sounds", "minutes", "moment", "companion", "updates", "mode"
+    ]
+    static let choices: Set<String> = [
+        "dinosaurs", "music", "sports", "food",
+        "t_yes", "t_none", "t_no",
+        "3", "5", "10",
+        "beforeSchool", "afterSchool", "afterDinner", "flexible",
+        "me", "grownup", "sibling", "turns",
+        "given", "skipped", "speech", "play",
+        "R", "S", "L", "TH", "THV", "P", "B", "M", "N", "T", "D",
+        "K", "G", "F", "V", "Z", "SH", "CH", "J"
+    ]
+    static let games: Set<String> = [
+        "slice", "bubbles", "peekaboo", "tiles", "stack", "run", "sprint", "glide", "rise",
+        "hoops", "soccer", "dino", "feed", "racecar", "treasure", "space",
+        "balloon", "flower", "rocket", "snowman", "train", "stars", "cake",
+        "robot", "castle", "pizza"
+    ]
+    static let sounds: Set<String> = [
+        "R", "S", "L", "TH", "THV", "P", "B", "M", "N", "T", "D",
+        "K", "G", "F", "V", "Z", "SH", "CH", "J"
+    ]
+    static let surfaces: Set<String> = [
+        "setup", "rewalk", "arcade", "practice", "daily", "home"
+    ]
+
+    private static let lock = NSLock()
+    private static var sessionID = ""
+    private static var sessionStarted: Date?
+    private static var onboardingStarted = false
+    private static var lastStep = ""
+    private static var lastChoices: [String: String] = [:]
+    private static var practiceStartedAt: Date?
+    private static var practiceSound = ""
+    private static var practiceGame = ""
+    private static var gameStartedAt: Date?
+    private static var gameKey = ""
+    private static var gameSound = ""
+    private static var gameAttempts = 0
+    private static var sessionOpen = false
+
+    static func distinctID(defaults: UserDefaults = .standard) -> String {
+        if let held = defaults.string(forKey: idKey), held.range(of: "^[A-Za-z0-9_-]{8,40}$", options: .regularExpression) != nil {
+            return held
+        }
+        let minted = UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased()
+        defaults.set(minted, forKey: idKey)
+        return minted
+    }
+
+    static func environment(bundle: Bundle = .main) -> String {
+        #if DEBUG
+        return "debug"
+        #else
+        let ident = bundle.bundleIdentifier ?? ""
+        return ident.contains("worlds-review") ? "debug" : "production"
+        #endif
+    }
+
+    static func appVersion(bundle: Bundle = .main) -> String {
+        String((bundle.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "").prefix(40))
+    }
+
+    static func appBuild(bundle: Bundle = .main) -> String {
+        String((bundle.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "").prefix(40))
+    }
+
+    /// Drop anything the dashboard is not allowed to see. Tests call this
+    /// without touching the network.
+    static func sanitize(event: String, properties: [String: Any]) -> [String: Any]? {
+        guard events.contains(event) else { return nil }
+        var clean: [String: Any] = [:]
+        for (key, raw) in properties {
+            guard props.contains(key) else { continue }
+            if let number = raw as? Int {
+                clean[key] = max(0, min(100_000, number))
+            } else if let number = raw as? Double, number.isFinite {
+                clean[key] = max(0, min(100_000, Int(number.rounded())))
+            } else if let text = raw as? String {
+                let value = String(text.prefix(40))
+                switch key {
+                case "setup_step": if steps.contains(value) { clean[key] = value }
+                case "question": if questions.contains(value) { clean[key] = value }
+                case "choice": if choices.contains(value) { clean[key] = value }
+                case "sound": if sounds.contains(value) { clean[key] = value }
+                case "game": if games.contains(value) { clean[key] = value }
+                case "surface": if surfaces.contains(value) { clean[key] = value }
+                case "platform": if value == "ios-native" { clean[key] = value }
+                case "environment": if value == "debug" || value == "production" { clean[key] = value }
+                case "source": if value == "family-ios" { clean[key] = value }
+                case "session_id", "app_version", "app_build":
+                    if value.range(of: "^[A-Za-z0-9._-]{1,40}$", options: .regularExpression) != nil { clean[key] = value }
+                default: break
+                }
+            }
+        }
+        return clean
+    }
+
+    static func capture(_ event: String, _ properties: [String: Any] = [:],
+                        defaults: UserDefaults = .standard,
+                        send: ((URLRequest) -> Void)? = nil) {
+        var payload = properties
+        payload["platform"] = "ios-native"
+        payload["source"] = "family-ios"
+        payload["environment"] = environment()
+        payload["app_version"] = appVersion()
+        payload["app_build"] = appBuild()
+        lock.lock()
+        if sessionID.isEmpty { sessionID = UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased() }
+        payload["session_id"] = sessionID
+        lock.unlock()
+        guard let clean = sanitize(event: event, properties: payload) else { return }
+        let body: [String: Any] = ["e": event, "fid": distinctID(defaults: defaults), "p": clean]
+        guard JSONSerialization.isValidJSONObject(body),
+              let data = try? JSONSerialization.data(withJSONObject: body) else { return }
+        var request = URLRequest(url: endpoint, timeoutInterval: 4)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.httpBody = data
+        if let send { send(request); return }
+        URLSession.shared.dataTask(with: request) { _, _, _ in }.resume()
+    }
+
+    static func sessionBecameActive() {
+        lock.lock()
+        let already = sessionOpen
+        if !already {
+            sessionOpen = true
+            sessionID = UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased()
+            sessionStarted = Date()
+        }
+        lock.unlock()
+        if !already { capture("app_opened", ["surface": "home"]) }
+    }
+
+    static func sessionEnteredBackground() {
+        lock.lock()
+        let started = sessionStarted
+        let open = sessionOpen
+        sessionOpen = false
+        sessionStarted = nil
+        lock.unlock()
+        guard open, let started else { return }
+        let seconds = max(0, Int(Date().timeIntervalSince(started).rounded()))
+        capture("session ended", ["duration_seconds": seconds, "surface": "home"])
+    }
+
+    static func setupAppeared(rewalk: Bool) {
+        lock.lock()
+        let first = !onboardingStarted
+        onboardingStarted = true
+        lastStep = ""
+        lastChoices = [:]
+        lock.unlock()
+        if first { capture("onboarding started", ["surface": rewalk ? "rewalk" : "setup"]) }
+    }
+
+    static func setupLeft() {
+        lock.lock()
+        onboardingStarted = false
+        lastStep = ""
+        lock.unlock()
+    }
+
+    static func setupStep(_ step: String, rewalk: Bool) {
+        lock.lock()
+        let changed = lastStep != step
+        lastStep = step
+        lock.unlock()
+        guard changed else { return }
+        capture("setup step", ["setup_step": step, "surface": rewalk ? "rewalk" : "setup"])
+    }
+
+    static func setupChoice(question: String, choice: String, rewalk: Bool) {
+        lock.lock()
+        let previous = lastChoices[question]
+        lastChoices[question] = choice
+        lock.unlock()
+        guard previous != choice else { return }
+        capture("onboarding choice", [
+            "question": question, "choice": choice,
+            "surface": rewalk ? "rewalk" : "setup"
+        ])
+    }
+
+    static func noteSounds(_ picked: [String], mode: String, rewalk: Bool) {
+        if mode == "play" {
+            setupChoice(question: "mode", choice: "play", rewalk: rewalk)
+            return
+        }
+        let allowed = picked.filter { sounds.contains($0) }.sorted()
+        guard !allowed.isEmpty else { return }
+        setupChoice(question: "mode", choice: "speech", rewalk: rewalk)
+        lock.lock()
+        let previous = lastChoices["sounds"]
+        let joined = allowed.joined(separator: ",")
+        lastChoices["sounds"] = joined
+        lock.unlock()
+        guard previous != joined else { return }
+        if allowed.isEmpty {
+            capture("onboarding choice", [
+                "question": "sounds", "choice": "skipped",
+                "surface": rewalk ? "rewalk" : "setup"
+            ])
+            return
+        }
+        for sound in allowed {
+            capture("onboarding choice", [
+                "question": "sounds", "choice": sound,
+                "surface": rewalk ? "rewalk" : "setup"
+            ])
+        }
+    }
+
+    static func onboardingCompleted(rewalk: Bool) {
+        let surface = rewalk ? "rewalk" : "setup"
+        capture("onboarding completed", ["surface": surface])
+        capture("onboarding_finished", ["surface": surface])
+        lock.lock()
+        onboardingStarted = false
+        lastStep = ""
+        lastChoices = [:]
+        lock.unlock()
+    }
+
+    static func gameOpened(_ game: String, surface: String) {
+        capture("game opened", ["game": game, "surface": surface])
+    }
+
+    static func practiceStarted(game: String?, sound: String?, surface: String) {
+        lock.lock()
+        practiceStartedAt = Date()
+        practiceGame = game ?? ""
+        practiceSound = sound ?? ""
+        lock.unlock()
+        var props: [String: Any] = ["surface": surface]
+        if let game, games.contains(game) { props["game"] = game }
+        if let sound, sounds.contains(sound) { props["sound"] = sound }
+        capture("practice started", props)
+    }
+
+    static func practiceCompleted(game: String?, sound: String?, attempts: Int, surface: String) {
+        lock.lock()
+        let started = practiceStartedAt
+        practiceStartedAt = nil
+        lock.unlock()
+        var props: [String: Any] = ["surface": surface, "attempts_count": max(0, attempts)]
+        if let started { props["duration_seconds"] = max(0, Int(Date().timeIntervalSince(started).rounded())) }
+        if let game, games.contains(game) { props["game"] = game }
+        if let sound, sounds.contains(sound) { props["sound"] = sound }
+        capture("practice completed", props)
+        markPlayedToday()
+    }
+
+    static func gameStarted(game: String, sound: String?, surface: String) {
+        lock.lock()
+        gameStartedAt = Date()
+        gameKey = game
+        gameSound = sound ?? ""
+        gameAttempts = 0
+        lock.unlock()
+        var props: [String: Any] = ["game": game, "surface": surface]
+        if let sound, sounds.contains(sound) { props["sound"] = sound }
+        capture("game started", props)
+    }
+
+    static func gameAttempt() {
+        lock.lock()
+        gameAttempts += 1
+        lock.unlock()
+    }
+
+    static func gameCompleted(surface: String) {
+        lock.lock()
+        let started = gameStartedAt
+        let game = gameKey
+        let sound = gameSound
+        let attempts = gameAttempts
+        gameStartedAt = nil
+        gameKey = ""
+        gameSound = ""
+        gameAttempts = 0
+        lock.unlock()
+        guard games.contains(game) else { return }
+        var props: [String: Any] = [
+            "game": game, "surface": surface, "attempts_count": attempts
+        ]
+        if let started { props["duration_seconds"] = max(0, Int(Date().timeIntervalSince(started).rounded())) }
+        if sounds.contains(sound) { props["sound"] = sound }
+        capture("game completed", props)
+        markPlayedToday()
+    }
+
+    static func markPlayedToday(defaults: UserDefaults = .standard, now: Date = Date()) {
+        let day = ISO8601DateFormatter.string(from: now, timeZone: .current, formatOptions: [.withFullDate])
+        if defaults.string(forKey: playedDayKey) == day { return }
+        defaults.set(day, forKey: playedDayKey)
+        capture("played today", ["surface": "home"], defaults: defaults)
+    }
+}
