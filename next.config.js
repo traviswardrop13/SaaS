@@ -100,11 +100,14 @@ const nextConfig = {
       { source: "/subscribe/success", headers: noStore },
     ];
   },
-  // The public homepage is the clinicians' opt-in; /plans explains free access.
+  // The clinicians' opt-in is /slp; /plans explains free access.
   // The family page has its own URL.
   async rewrites() {
     return [
       // Existing ads, invites and saved campaign URLs now lead to free therapist sign-up.
+      // speaksona.com itself goes to the App Store (Travis, 29 Dec 2026).
+      // Therapists sign up at /slp; app.speaksona.com keeps the sign-up page.
+      { source: "/", has: [{ type: "host", value: "(?:www\\.)?speaksona\\.com" }], destination: "/app-store.html" },
       { source: "/", destination: "/start.html" },
       { source: "/slp", destination: "/start.html" },
       { source: "/creators", destination: "/creators.html" },
@@ -122,7 +125,7 @@ const nextConfig = {
   },
   async redirects() {
     return [
-      { source: "/for-slps", destination: "/", permanent: true },
+      { source: "/for-slps", destination: "/slp", permanent: true },
       { source: "/slp.html", destination: "/slps", permanent: true },
     ];
   },
