@@ -141,7 +141,7 @@ ok("the parent page carries the launch note", !!P_NOTE);
   ok("…and that button waits until the hero's own form has scrolled away", !(await page.isVisible("#topGo")));
   ok("the one link to the clinician page is the footer's 'For speech therapists'", await page.evaluate(() => {
     const all = [...document.querySelectorAll('a[href^="/slp"], footer a[href="/"]')];
-    return all.length === 1 && all[0].closest("footer") && all[0].textContent === "For speech therapists" && all[0].getAttribute("href") === "/";
+    return all.length === 1 && all[0].closest("footer") && all[0].textContent === "For speech therapists" && all[0].getAttribute("href") === "/slp";
   }));
   ok("…and nothing else on the page speaks to clinicians", await page.evaluate(() => {
     const main = document.querySelector("main").innerText;
@@ -501,7 +501,7 @@ charterReply = null;
   let host = "";
   await context.route("**/*", route => {
     const req = route.request(), url = new URL(req.url());
-    if (req.url() === www + "/") return route.fulfill({ path: ROOT + "/start.html" });
+    if (req.url() === www + "/slp") return route.fulfill({ path: ROOT + "/start.html" });
     if (url.origin === app && ["/api/slp/auth/request", "/api/slp/auth/code"].includes(url.pathname)) {
       const headers = { "Access-Control-Allow-Origin": www, "Access-Control-Allow-Credentials": "true",
         "Access-Control-Allow-Methods": "POST", "Access-Control-Allow-Headers": "Content-Type" };
@@ -513,7 +513,7 @@ charterReply = null;
     if (url.pathname === "/slps") return route.fulfill({ contentType: "text/html", body: "<title>Dashboard</title>" });
     return route.abort();
   });
-  await page.goto(www + "/");
+  await page.goto(www + "/slp");
   await page.fill("#oEmail","sam@clinic.org");
   await page.click("#oGo");
   await page.fill("#oCode", "012345");
@@ -523,6 +523,37 @@ charterReply = null;
     (await context.cookies(app)).some(c => c.name === "slp_session") &&
     !(await context.cookies(www)).some(c => c.name === "slp_session"), { host, url: page.url() });
   await context.close();
+}
+// speaksona.com itself opens the App Store (Travis, 29 Dec 2026), but an old
+// iPhone app that opens that address on launch must still land in Sona.
+{
+  const APP_STORE = "https://apps.apple.com/us/app/sona-speech/id6785755867";
+  const rule = (await nextConfig.rewrites()).find(r => r.source === "/" && r.has);
+  const host = new RegExp("^" + rule?.has?.[0]?.value + "$");
+  ok("only speaksona.com and www open the App Store page", rule?.destination === "/app-store.html" &&
+    ["speaksona.com", "www.speaksona.com"].every(h => host.test(h)) &&
+    !["app.speaksona.com", "speaksonaxcom", "sona-git-x.vercel.app", "localhost"].some(h => host.test(h)));
+  const www = "https://www.speaksona.com";
+  for (const [name, ua, native, target] of [
+    ["an iPhone browser", "iPhone", false, APP_STORE],
+    ["a computer", undefined, false, APP_STORE],
+    ["the family iPhone app", "iPhone", true, www + "/today.html"],
+    ["the clinicians' iPhone app", "iPhone SonaSLPApp/1", true, www + "/slp.html"],
+  ]) {
+    const context = await browser.newContext({ userAgent: ua });
+    if (native) await context.addInitScript(() => { window.Capacitor = { isNativePlatform: () => true }; });
+    const page = await context.newPage(), left = [];
+    await context.route("**/*", route => {
+      const url = route.request().url();
+      if (route.request().isNavigationRequest() && !url.startsWith(www + "/?")) left.push(url);
+      if (url.startsWith(www + "/?")) return route.fulfill({ path: ROOT + "/app-store.html" });
+      return route.fulfill({ contentType: "text/html", body: "<title>There</title>" });
+    });
+    await page.goto(www + "/?utm_source=tiktok", { waitUntil: "commit" });
+    await page.waitForURL(target, { timeout: 5000 }).catch(() => {});
+    ok("speaksona.com on " + name + " goes to " + target, page.url() === target && left.length === 1, left);
+    await context.close();
+  }
 }
 // Both iPhone shells may open the marketing root on launch.
 for (const slp of [false, true]) {
@@ -543,12 +574,11 @@ for (const slp of [false, true]) {
   ok("iPhone shell opens " + target + " without contacting signup", !requests.length);
   await context.close();
 }
-// ── the old clinician address lands on the homepage, campaign kept ──
-// /for-slps has been a cached PERMANENT 308 to / since 12 Nov 2026.
+// ── the old clinician address lands on the opt-in, campaign kept ──
 {
   const { context, page, errors } = await fresh({ path: "/for-slps" });
   const url = new URL(page.url());
-  ok("/for-slps: lands on the homepage at / (the opt-in) with the campaign parameters", url.pathname === "/" &&
+  ok("/for-slps: lands on the opt-in at /slp with the campaign parameters", url.pathname === "/slp" &&
     url.searchParams.get("utm_campaign") === "launch" && url.searchParams.get("fbclid") === "abc123" &&
     (await page.textContent("#oGo")).trim() === "Get my free dashboard", url.href);
   ok("/for-slps: no page errors", errors.length === 0, errors);

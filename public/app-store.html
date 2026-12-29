@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <script>
+// speaksona.com's front page sends everyone to the App Store (Travis, 29 Dec
+// 2026). In the page and not a server redirect, because an iPhone app from
+// before app.speaksona.com still opens this address on every launch, and a
+// server cannot tell it from a browser: it must land on Home, never in the
+// App Store.
+(function () {
+  var to = "https://apps.apple.com/us/app/sona-speech/id6785755867";
+  try { if (/\bSonaSLPApp\/\d/.test(navigator.userAgent || "")) to = "/slp.html"; } catch (e) {}
+  try {
+    var bridge = window.Capacitor;
+    if (to.charAt(0) !== "/" && bridge && (typeof bridge.isNativePlatform === "function" ? bridge.isNativePlatform() : true)) to = "/today.html";
+  } catch (e) {}
+  if (to.charAt(0) === "/") document.documentElement.style.visibility = "hidden";
+  window.location.replace(to);
+})();
+  </script>
+  <noscript><meta http-equiv="refresh" content="0;url=https://apps.apple.com/us/app/sona-speech/id6785755867" /></noscript>
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Sona: speech practice kids love</title>
+  <meta name="description" content="Kids say their speech sound to play games and turn the pages of picture books. For iPhone and iPad." />
+  <link rel="canonical" href="https://www.speaksona.com/for-parents" />
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="Sona" />
+  <meta property="og:url" content="https://www.speaksona.com/" />
+  <meta property="og:title" content="Speech practice kids love." />
+  <meta property="og:description" content="Kids say their speech sound to play games and turn the pages of picture books. For iPhone and iPad." />
+  <meta property="og:image" content="https://speaksona.com/og-parents.png" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:image:alt" content="Sona: speech practice kids ask for. Echo the bird between two game screens." />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:image" content="https://speaksona.com/og-parents.png" />
+  <link rel="icon" type="image/png" href="/favicon.png?v=2" />
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png?v=2" />
+  <meta name="theme-color" content="#fff8e7" />
+  <style>
+    body{margin:0;min-height:100vh;display:grid;place-items:center;background:#fff8e7;color:#27323a;font:600 18px/1.5 system-ui,-apple-system,sans-serif;text-align:center}
+    main{padding:24px}
+    img{display:block;margin:0 auto 12px}
+    a{display:inline-block;margin-top:8px;padding:15px 26px;border-radius:18px;background:#0a7472;color:#fff;font-weight:800;text-decoration:none}
+  </style>
+</head>
+<body>
+<main>
+  <img src="/assets/crafted/echo-welcome.webp" width="130" height="130" alt="" />
+  <p>Opening the App Store…</p>
+  <a href="https://apps.apple.com/us/app/sona-speech/id6785755867">Get Sona</a>
+</main>
+</body>
+</html>

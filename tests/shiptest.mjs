@@ -118,6 +118,11 @@ ok("there are pages for the glob to cover", pages.length > 20, String(pages.leng
   const redirects = code.slice(code.indexOf("async redirects()"));
   // Legacy ads and saved checkout links still lead to the therapist page.
   const start = readFileSync(APP + "/public/start.html", "utf8");
+  ok("speaksona.com itself opens the App Store page, before the root's own rewrite; any other host keeps the opt-in",
+    /source:\s*"\/"\s*,\s*has:\s*\[\{ type: "host", value: "\(\?:www\\\\\.\)\?speaksona\\\\\.com" \}\]\s*,\s*destination:\s*"\/app-store\.html"/.test(rewrites) &&
+    rewrites.indexOf('"/app-store.html"') < rewrites.indexOf('"/start.html"'));
+  ok("no page still links to the root (it leaves for the App Store)",
+    ["parents.html", "for-slps.html", "slp-login.html", "privacy.html", "start.html"].every((p) => !/href="\/"/.test(readFileSync(APP + "/public/" + p, "utf8"))));
   ok("the root serves the clinicians' opt-in, /plans and /checkout the plans page, and /for-parents the family page",
     /source:\s*"\/"\s*,\s*destination:\s*"\/start\.html"/.test(rewrites) &&
     /source:\s*"\/plans"\s*,\s*destination:\s*"\/for-slps\.html"/.test(rewrites) &&
@@ -126,11 +131,11 @@ ok("there are pages for the glob to cover", pages.length > 20, String(pages.leng
     /source:\s*"\/blackfriday"\s*,\s*destination:\s*"\/bf\.html"/.test(rewrites) &&
     /source:\s*"\/blackfriday\/plans"\s*,\s*destination:\s*"\/for-slps\.html"/.test(rewrites) &&
     /source:\s*"\/for-parents"\s*,\s*destination:\s*"\/parents\.html"/.test(rewrites));
-  // THE 308 TRAP (17 Nov 2026): /for-slps has been a permanent redirect to /
-  // since 12 Nov, and a browser keeps one. Pointing anything back at
+  // THE 308 TRAP (17 Nov 2026): /for-slps was a permanent redirect to / from
+  // 12 Nov to 29 Dec, then to /slp, and a browser keeps one. Pointing anything back at
   // /for-slps (the plans, a rewrite, a link) would loop a returning visitor.
-  ok("the old clinician URL still redirects permanently to the root, and nothing sends anyone back to it",
-    /source:\s*"\/for-slps"\s*,\s*destination:\s*"\/"\s*,\s*permanent:\s*true/.test(redirects) &&
+  ok("the old clinician URL redirects permanently to the opt-in, and nothing sends anyone back to it",
+    /source:\s*"\/for-slps"\s*,\s*destination:\s*"\/slp"\s*,\s*permanent:\s*true/.test(redirects) &&
     !/destination:\s*"\/for-slps"/.test(code) && !/source:\s*"\/for-slps"/.test(rewrites) &&
     !/href="\/for-slps["?#]/.test(slps));
   ok("each landing page declares its canonical and shared URL",
@@ -138,8 +143,8 @@ ok("there are pages for the glob to cover", pages.length > 20, String(pages.leng
     /og:url" content="https:\/\/www\.speaksona\.com\/for-parents"/.test(parents) &&
     /rel="canonical" href="https:\/\/www\.speaksona\.com\/plans"/.test(slps) &&
     /og:url" content="https:\/\/www\.speaksona\.com\/plans"/.test(slps) &&
-    /rel="canonical" href="https:\/\/www\.speaksona\.com\/"/.test(start) &&
-    /og:url" content="https:\/\/www\.speaksona\.com\/"/.test(start));
+    /rel="canonical" href="https:\/\/www\.speaksona\.com\/slp"/.test(start) &&
+    /og:url" content="https:\/\/www\.speaksona\.com\/slp"/.test(start));
   ok("every landing route revalidates (a rewritten path is not on the list read from disk)",
     ["/", "/plans", "/checkout", "/blackfriday", "/blackfriday/plans", "/discount", "/for-parents", "/creators"].every((r) => new RegExp('source: "' + r.replace(/\//g, "\\/") + '", headers: noStore').test(code)));
 
@@ -191,8 +196,8 @@ ok("there are pages for the glob to cover", pages.length > 20, String(pages.leng
   const pAbove = pShown.slice(0, pShown.indexOf("<footer"));
   const pFooter = (pShown.match(/<footer[\s\S]*?<\/footer>/) || [""])[0];
   ok("…and its one link to the clinician side is the footer's 'For speech therapists' — nothing above the footer, no sign-in",
-    !/href="\/(creators|for-slps|slp-login|slp\b|slps\b)/.test(pAbove) && (pFooter.match(/href="\/"/g) || []).length === 1 &&
-    /<a href="\/">For speech therapists<\/a>/.test(pFooter) && !/href="\/(slp-login|slp\b|slps\b)/.test(pShown));
+    !/href="\/(creators|for-slps|slp-login|slp\b|slps\b)/.test(pAbove) && (pFooter.match(/href="\/slp"/g) || []).length === 1 &&
+    /<a href="\/slp">For speech therapists<\/a>/.test(pFooter) && !/href="\/(slp-login|slp\b|slps\b)/.test(pShown.replace(/<a href="\/slp">For speech therapists<\/a>/, "")));
   const pForm = (parents.match(/<form class="signup" id="signup"[\s\S]*?<\/form>/) || [""])[0];
   ok("the parent page's one form: an email, one button, no 'I'm a…' and no name",
     /id="fEmail" type="email"/.test(pForm) && (pForm.match(/<button\b/g) || []).length === 1 && (pForm.match(/<input\b/g) || []).length === 1 &&
@@ -378,9 +383,9 @@ ok("there are pages for the glob to cover", pages.length > 20, String(pages.leng
   // The sitemap lists both canonical landing pages and skips private pages
   // (/plans is the same page as the root, so it is not listed twice).
   const urls = (readFileSync(APP + "/app/sitemap.ts", "utf8").match(/url: `\$\{BASE\}[^`]*`/g) || []).map((u) => u.slice(13, -1));
-  ok("the sitemap starts at the root", urls[0] === "/", urls.join(" "));
+  ok("the sitemap starts at the clinicians' opt-in, never the root (it opens the App Store)", urls[0] === "/slp", urls.join(" "));
   ok("…lists /for-parents second and excludes private, noindex and app pages",
-    urls.includes("/creators") && urls[1] === "/for-parents" && urls.every((u) => ["/", "/for-parents", "/creators", "/privacy.html", "/terms"].includes(u)), urls.join(" "));
+    urls.includes("/creators") && urls[1] === "/for-parents" && urls.every((u) => ["/slp", "/for-parents", "/creators", "/privacy.html", "/terms"].includes(u)), urls.join(" "));
 
   // llms.txt: what an AI assistant reads about Sona. Everything the route can
   // send is its string literals, so the whole file is scanned, comments out.

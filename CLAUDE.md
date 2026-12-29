@@ -3087,6 +3087,21 @@ been compiled here (no Xcode on Linux): errors come back from Travis's Mac.
 `/api/slp/family` now also answers `covered`, so the app's family message
 says "Premium is included through me" only when it is true.
 
+## speaksona.com opens the App Store (29 Dec 2026)
+Travis: "Make speaksona.com redirect to the App Store link". This supersedes
+every line below that makes `/` the therapists' sign-up.
+- **`speaksona.com` and `www.speaksona.com`, the front page only**, serve
+  `public/app-store.html` (a host rule in `next.config.js`, before the
+  ordinary `/` one), which goes straight to the App Store. Every other
+  address there works as before. It is a page, not a server redirect, because
+  an iPhone app from before app.speaksona.com opens this address on every
+  launch: the page sends it to Home (the clinicians' app to its dashboard).
+- **Therapists sign up at `/slp`** (`start.html`, unchanged; also
+  `app.speaksona.com/`, where Refer 3 SLPs links point). `/for-slps`, the
+  sitemap and every page's own links go there, never to `/`.
+- The page has no pixel and no analytics.
+`landingtest` and `shiptest` pin it.
+
 ## Off GoHighLevel: the website is back, Resend sends every email (GHLEXIT1, 24 Nov 2026)
 Travis, 24 Nov 2026: "I want to get rid of go high level ... have the whole
 business running outside of high level", then "lets do site signups then.
