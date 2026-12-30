@@ -23,6 +23,7 @@
 //   - PostHog's ordinary events go out exactly as PostHog wrote them.
 import { readFileSync, existsSync, statSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
+import http from "node:http";
 import path from "node:path";
 import { chromium, ROOT, launchOpts } from "./_env.mjs";
 import { phone, ZONE } from "./_phone.mjs";
@@ -178,9 +179,8 @@ const screen = (page) => page.evaluate(() => document.body.dataset.setupScreen);
 // flush a beacon on unload (setup → the first game) past that fake. Pin those
 // hosts to localhost so a bypass cannot reach production. The suite still
 // serves the real pages and the real recorder from this checkout.
-const browser = await chromium.launch(launchOpts([
-  "--host-resolver-rules=MAP app.speaksona.com 127.0.0.1, MAP speaksona.com 127.0.0.1, MAP www.speaksona.com 127.0.0.1, MAP us.i.posthog.com 127.0.0.1, MAP us-assets.i.posthog.com 127.0.0.1, MAP *.posthog.com 127.0.0.1, MAP connect.facebook.net 127.0.0.1",
-]));
+const RESOLVER = "--host-resolver-rules=MAP app.speaksona.com 127.0.0.1, MAP speaksona.com 127.0.0.1, MAP www.speaksona.com 127.0.0.1, MAP us.i.posthog.com 127.0.0.1, MAP us-assets.i.posthog.com 127.0.0.1, MAP *.posthog.com 127.0.0.1, MAP connect.facebook.net 127.0.0.1";
+const browser = await chromium.launch(launchOpts([RESOLVER]));
 try {
   // ── 0. the rules as written ──
   await scenario("analytics.js, as written", async () => {
@@ -191,7 +191,38 @@ try {
     ok("only speaksona.com itself records (and the app's own address, APPHOST1)", /ON_SITE = HERE\.hostname === "speaksona\.com" \|\| HERE\.hostname === "www\.speaksona\.com" \|\| HERE\.hostname === "app\.speaksona\.com";/.test(SRC));
     const self = readFileSync(new URL(import.meta.url), "utf8");
     ok("a request that bypasses the fake cannot reach production PostHog",
-      /host-resolver-rules=MAP app\.speaksona\.com 127\.0\.0\.1/.test(self) && /MAP us\.i\.posthog\.com 127\.0\.0\.1/.test(self) && /serviceWorkers: "block"/.test(self));
+      self.includes(RESOLVER) && /serviceWorkers: "block"/.test(self));
+  });
+
+  // No Playwright route. The production names must land on this machine.
+  // If the resolver is dropped, the local server sees nothing and the check
+  // fails. The request is plain HTTP on a high port, so a miss cannot post
+  // an event to PostHog.
+  await scenario("a bypass stays local", async () => {
+    const hits = [];
+    const local = http.createServer((req, res) => {
+      hits.push(String(req.headers.host || ""));
+      res.writeHead(200, { "content-type": "text/plain" });
+      res.end("local");
+    });
+    await new Promise((resolve) => local.listen(0, "127.0.0.1", resolve));
+    const port = local.address().port;
+    const probe = await chromium.launch(launchOpts([RESOLVER]));
+    try {
+      const context = await probe.newContext({ serviceWorkers: "block" });
+      const page = await context.newPage();
+      await page.goto("http://us.i.posthog.com:" + port + "/bypass", { timeout: 5000 });
+      await page.goto("http://app.speaksona.com:" + port + "/bypass", { timeout: 5000 });
+      await context.close();
+    } finally {
+      await probe.close();
+      local.close();
+    }
+    ok("a request that skips the fake lands on this machine, not on PostHog or speaksona.com",
+      hits.some((host) => host.startsWith("us.i.posthog.com:")) && hits.some((host) => host.startsWith("app.speaksona.com:")), hits);
+  });
+
+  await scenario("analytics.js, continued", async () => {
     for (const [what, re] of [
       ["no console capture", /enable_recording_console_log: false/],
       ["no page or network timings", /capture_performance: false/],

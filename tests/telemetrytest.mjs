@@ -114,7 +114,7 @@ const ok = (n, p, extra) => { if (!p) fails++; console.log((p ? "PASS " : "FAIL 
     /if \(!PROPS\.has\(k\)\) continue;/.test(relay),
     "an allow-list that warns instead of dropping is a deny-list with extra steps");
   ok("the relay drops the replay-test click id and does not drop a real ad click",
-    /fbclid=XYZ123/.test(relay) && !/fbclid=/.test(relay.replace(/fbclid=XYZ123/g, "")));
+    /fbclid=XYZ123\(\?:&\|\$\)/.test(relay) && /req\.headers\.get\("referer"\)/.test(relay));
   ok("identity is the anonymous family id, never a name",
     /ph\.identify\(window\.Sona\.fid\(\)\)/.test(analytics) && /never a name or email/.test(analytics));
   ok("platform, product, price and trial are allowed and still not a child",
