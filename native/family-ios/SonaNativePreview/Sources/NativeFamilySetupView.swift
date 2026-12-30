@@ -7,7 +7,6 @@ import SonaFamilyMigration
     @ObservedObject var records: NativeFamilyState
     var rewalk = false
     var priceFollows = false
-    var reminders: NativeSetupReminderActions = .unavailable
     var makeStoreProbe: ((NativeFamilyChildID) -> NativeSetupStoreProbe?)? = nil
     let onPrepare: () async throws -> NativeFamilyChildID
     let onComplete: (NativeSetupDraft, NativeSetupForm, NativeFamilyChildID) async throws -> Void
@@ -29,10 +28,7 @@ import SonaFamilyMigration
     @State private var transitioning = false
     @State private var transitionToken = UUID()
     @State private var waitingForPreflight = false
-    @State private var reminderBusy = false
-    @State private var reminderToken: UUID?
     @State private var transitionTask: Task<Void, Never>?
-    @State private var reminderDeadline: Task<Void, Never>?
     @State private var saveTask: Task<Void, Never>?
     @State private var reloadTask: Task<Void, Never>?
     @StateObject private var preflight = NativeSetupPreflight()
@@ -50,7 +46,7 @@ import SonaFamilyMigration
     private var compact: Bool { UIScreen.main.bounds.height < 700 }
     private var welcomeActionsInPage: Bool { draft.step == .welcome && typeSize.isAccessibilitySize }
     private var pageBlocked: Bool {
-        loading || saving || completed || waitingForPreflight || reminderBusy || draft.submitted
+        loading || saving || completed || waitingForPreflight || draft.submitted
     }
 
     var body: some View {
@@ -262,8 +258,6 @@ import SonaFamilyMigration
                     .privacySensitive().accessibilityIdentifier("setup-ready")
                 answerChips
             }
-        case .reminder:
-            reminderPage
         }
     }
 
@@ -488,43 +482,6 @@ import SonaFamilyMigration
         }
     }
 
-    private var reminderPage: some View {
-        VStack(alignment: .leading, spacing: 20) {
-            heading("Want reminders during your free trial?")
-            Text("A practice reminder each day, and one the day before it ends.")
-                .foregroundStyle(NativeSetupArtworkStyle.muted)
-            notification("Ready for 5 minutes of practice? Echo is waiting to play.", when: "now")
-            notification("Your free trial ends tomorrow.", when: nil)
-            Button { enableReminders() } label: {
-                HStack {
-                    if reminderBusy { ProgressView() }
-                    Text("Turn on reminders").font(.headline)
-                }.frame(maxWidth: .infinity, minHeight: 54)
-            }
-            .buttonStyle(EchoAction.Style()).disabled(reminderBusy || draft.submitted)
-            .accessibilityIdentifier("setup-reminders-yes")
-            Button("Not now") {
-                guard let form, takeTransition() else { return }; commit(form)
-            }
-            .frame(maxWidth: .infinity, minHeight: 44).foregroundStyle(NativeSetupArtworkStyle.muted)
-            .disabled(reminderBusy || draft.submitted).accessibilityIdentifier("setup-reminders-no")
-        }
-    }
-    private func notification(_ body: String, when: String?) -> some View {
-        HStack(alignment: .top, spacing: 10) {
-            NativeSetupArtworkImage(path: "/icon-192.png").frame(width: 34, height: 34)
-                .clipShape(RoundedRectangle(cornerRadius: 8)).accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 3) {
-                Text("Sona").font(.subheadline.weight(.bold))
-                Text(body).font(.subheadline)
-            }
-            Spacer(minLength: 0)
-            if let when { Text(when).font(.caption).foregroundStyle(NativeSetupArtworkStyle.muted) }
-        }
-        .padding(13).frame(maxWidth: .infinity, alignment: .leading)
-        .background(.white.opacity(0.85), in: RoundedRectangle(cornerRadius: 18))
-    }
-
     private var displayName: String {
         let name = draft.name.trimmingCharacters(in: .whitespacesAndNewlines)
         return name.isEmpty ? "your child" : name
@@ -585,7 +542,6 @@ import SonaFamilyMigration
     }
     private func showsFooter(_ form: NativeSetupForm) -> Bool {
         if draft.submitted { return true }
-        if draft.step == .reminder { return false }
         if toyBox { return true }
         if draft.step == .therapy { return NativeSetupDraft.therapyIDs.contains(draft.therapy) }
         if draft.step == .minutes { return draft.minutes.map { [3, 5, 10].contains($0) } == true }
@@ -638,7 +594,7 @@ import SonaFamilyMigration
         return "Continue"
     }
     private func footerEnabled(_ form: NativeSetupForm) -> Bool {
-        guard currentOwner != nil, !loading, !saving, !completed, !waitingForPreflight, !reminderBusy else { return false }
+        guard currentOwner != nil, !loading, !saving, !completed, !waitingForPreflight else { return false }
         if draft.submitted { return true }
         // A blank report address must be allowed to reach its authored
         // validation/focus message; Skip is its separate way past the ask.
@@ -684,7 +640,7 @@ import SonaFamilyMigration
     private func back() {
         guard let form, takeTransition() else { return }
         waitingForPreflight = false
-        _ = draft.back(in: form, reminderEligible: draft.step == .reminder)
+        _ = draft.back(in: form)
     }
     private func advance(_ form: NativeSetupForm) {
         guard !transitioning, footerEnabled(form) else { return }
@@ -707,11 +663,7 @@ import SonaFamilyMigration
     }
     private func leaveReady(_ form: NativeSetupForm) {
         guard currentOwner != nil, draft.step == .ready, !saving, !draft.submitted else { return }
-        let offer = form.showSales && reminders.shouldOfferSetup(priceFollows, preflight.confirmedFreeTrial)
-        if offer, form.orderedSteps(reminderEligible: true).contains(.reminder) {
-            settle()
-            _ = draft.next(in: form, reminderEligible: true)
-        } else { commit(form) }
+        commit(form)
     }
 
     private func entered(_ step: NativeSetupDraft.Step, form: NativeSetupForm) {
@@ -731,40 +683,10 @@ import SonaFamilyMigration
     }
     private func startPreflight(_ form: NativeSetupForm, owner captured: NativeFamilyChildID) {
         guard !draft.submitted else { return }
-        let token = generation, scope = NativeFamilyState.scope(of: captured)
+        let scope = NativeFamilyState.scope(of: captured)
         let probe = form.showSales && priceFollows ? makeStoreProbe?(captured) : nil
-        let reminderActions = reminders
         preflight.start(owner: scope, eligiblePath: form.showSales && priceFollows,
-            isCurrent: { live(token, owner: captured) },
-            ownership: { await probe?.checkOwnership() },
-            monthlyTrial: { await probe?.confirmedMonthlyTrial() ?? false },
-            notificationStatus: { await reminderActions.refreshAuthorization() })
-    }
-    private func enableReminders() {
-        guard let captured = currentOwner, draft.step == .reminder, takeTransition() else { return }
-        reminderBusy = true
-        let operation = UUID(), lifetime = generation, actions = reminders
-        reminderToken = operation
-        reminderDeadline?.cancel()
-        reminderDeadline = Task { @MainActor in
-            try? await Task.sleep(nanoseconds: 12_000_000_000)
-            guard !Task.isCancelled, live(lifetime, owner: captured) else { return }
-            finishReminder(operation, lifetime: lifetime, owner: captured)
-        }
-        // Do not cancel this authorized service operation on the UI deadline
-        // or disappearance. Its late OS answer may persist permission, but the
-        // token below can never navigate or submit the questions twice.
-        Task { @MainActor in
-            _ = await actions.enableReminders()
-            finishReminder(operation, lifetime: lifetime, owner: captured)
-        }
-    }
-    private func finishReminder(_ operation: UUID, lifetime: UUID, owner captured: NativeFamilyChildID) {
-        guard live(lifetime, owner: captured), reminderToken == operation, reminderBusy,
-              draft.step == .reminder, let form else { return }
-        reminderToken = nil; reminderBusy = false
-        reminderDeadline?.cancel(); reminderDeadline = nil
-        commit(form)
+            ownership: { await probe?.checkOwnership() })
     }
     private func commit(_ form: NativeSetupForm) {
         guard let captured = currentOwner, !saving, !completed else { return }
@@ -843,8 +765,7 @@ import SonaFamilyMigration
     }
     private func cancelPresentation() {
         transitionTask?.cancel(); transitionTask = nil
-        reminderDeadline?.cancel(); reminderDeadline = nil
-        reminderToken = nil; reminderBusy = false; waitingForPreflight = false
+        waitingForPreflight = false
         preflight.reset(); focusedField = nil
     }
     private func invalidateOwner() {

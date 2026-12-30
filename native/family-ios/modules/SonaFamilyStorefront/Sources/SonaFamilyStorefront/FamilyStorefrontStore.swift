@@ -154,7 +154,7 @@ public final class FamilyStorefrontStore: ObservableObject {
     /// purchase tied to the plan the adult selected until Apple responds.
     public func open() async {
         guard !busy, !needsSaveRetry else { return }
-        if configuration.excludesIntroductoryOffers, !awaitingApproval {
+        if configuration.yearlyFirst, !awaitingApproval {
             selectedProductID = nil
         }
         await load()
@@ -206,7 +206,7 @@ public final class FamilyStorefrontStore: ObservableObject {
             products = catalog.products.filter {
                 $0.purchase.isRecognizedAndPriced && $0.purchase.identifier == $0.display.identifier &&
                 $0.purchase.localizedPrice == $0.display.localizedPrice &&
-                (!configuration.excludesIntroductoryOffers || $0.purchase.introductoryOffer == nil)
+                ($0.purchase.introductoryOffer == nil || configuration.allowsIntroductoryOffer(on: $0.purchase.identifier))
             }
             offers = FamilyStoreCompatibility.offers(configuration: configuration,
                 products: products.map(\.display), offeringProductIDs: catalog.offeringProductIDs,

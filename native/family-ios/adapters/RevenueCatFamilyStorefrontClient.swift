@@ -52,14 +52,28 @@ public actor RevenueCatFamilyStorefrontClient: FamilyStorefrontClient {
         let offerings: Offerings
         do { offerings = try await Purchases.shared.offerings() }
         catch { throw RevenueCatFamilyPurchaseClient.failure(from: error) }
-        // Build 17 and older apps still read the current offering. Do not
-        // change their packages to activate this paywall.
-        let weekly = configuration.sellWeekly == true && configuration.annualOnlyNoTrial != true
-        let offering = weekly ? offerings.offering(identifier: "family_annual_weekly") : offerings.current
-        let packages = offering?.availablePackages ?? []
+        // Build 17 and older apps still read the current offering, and 1.0.19
+        // reads family_annual_weekly. This paywall needs no change to either:
+        // monthly is in default, yearly in both.
+        let monthly = configuration.offersMonthlyTrial
+        let weekly = !monthly && configuration.sellWeekly == true && configuration.annualOnlyNoTrial != true
+        let family = offerings.offering(identifier: "family_annual_weekly")
+        let standard = offerings.offering(identifier: "default") ?? offerings.current
+        let packages: [Package]
+        if monthly { packages = (standard?.availablePackages ?? []) + (family?.availablePackages ?? []) }
+        else { packages = (weekly ? family : offerings.current)?.availablePackages ?? [] }
         let offered = Set(packages.map { $0.storeProduct.productIdentifier })
         let actual: [StoreProduct]
-        if configuration.excludesIntroductoryOffers {
+        if monthly {
+            // Yearly must charge today. Monthly may carry Apple's free trial;
+            // project() refuses a paid one or an unexpected period.
+            actual = [configuration.products.annual, configuration.products.monthly].compactMap { id in
+                packages.map(\.storeProduct).first {
+                    $0.productIdentifier == id && $0.price > 0 && $0.subscriptionGroupIdentifier == "22245134" &&
+                    ($0.introductoryDiscount == nil || configuration.allowsIntroductoryOffer(on: id))
+                }
+            }
+        } else if configuration.yearlyFirst {
             // Keep the exact StoreKit products from the designated packages.
             // If a storefront has no weekly plan yet, yearly remains usable.
             actual = packages.compactMap { package in
@@ -78,12 +92,20 @@ public actor RevenueCatFamilyStorefrontClient: FamilyStorefrontClient {
             if configuration.sellYearly && offered.contains(configuration.products.annual) { ids.append(configuration.products.annual) }
             actual = await Purchases.shared.products(ids)
         }
-        let eligible = configuration.excludesIntroductoryOffers || actual.isEmpty ? [:] :
-            await Purchases.shared.checkTrialOrIntroDiscountEligibility(productIdentifiers: actual.map(\.productIdentifier))
-        let projected = actual.compactMap { Self.project($0, eligibility: eligible[$0.productIdentifier]?.status ?? .unknown) }
+        let trials = actual.filter { $0.introductoryDiscount != nil }.map(\.productIdentifier)
+        let eligible = trials.isEmpty ? [:] : await Self.eligibility(for: trials)
+        let projected = actual.compactMap { Self.project($0, eligibility: eligible[$0.productIdentifier] ?? .unknown) }
         registered = Dictionary(projected.map { ($0.purchase.identifier, $0.purchase) }, uniquingKeysWith: { _, last in last })
         await purchases.register(products: actual.filter { registered[$0.productIdentifier] != nil })
         return FamilyStorefrontCatalog(products: projected, offeringProductIDs: offered)
+    }
+
+    /// Unanswered means unknown, and unknown never promises a trial. The wait
+    /// is short so a slow check cannot use up the store's four seconds.
+    private static func eligibility(for ids: [String]) async -> [String: IntroEligibilityStatus] {
+        await FamilyStoreDeadline.value(within: 1.5) {
+            await Purchases.shared.checkTrialOrIntroDiscountEligibility(productIdentifiers: ids).mapValues(\.status)
+        } ?? [:]
     }
 
     /// Public StoreProduct fields only. Unsupported paid intros or unexpected

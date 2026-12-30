@@ -53,20 +53,34 @@ public struct FamilyStoreOffer: Equatable, Sendable {
     public let terms: FamilyOfferTerms
 }
 
+extension FamilyAccessConfiguration {
+    /// Yearly is always charged today; only monthly may carry free days.
+    public func allowsIntroductoryOffer(on productID: String) -> Bool {
+        !yearlyFirst || (offersMonthlyTrial && productID == products.monthly)
+    }
+}
+
 public enum FamilyStoreCompatibility {
     /// Sale choices are separate from all historically restorable products.
     public static func offers(configuration: FamilyAccessConfiguration, products: [FamilyStoreProduct],
                               offeringProductIDs: Set<String>, alreadyPremium: Bool = false) -> [FamilyStoreOffer] {
         guard !alreadyPremium else { return [] }
-        if configuration.excludesIntroductoryOffers {
+        if configuration.yearlyFirst {
             func paid(_ kind: FamilyProductKind) -> FamilyStoreOffer? {
                 guard offeringProductIDs.contains(configuration.products.id(for: kind)),
                       let p = product(kind, configuration: configuration, products: products),
                       case .none = p.introduction else { return nil }
                 return .init(kind: kind, productID: p.identifier, localizedPrice: p.localizedPrice, terms: .chargedToday)
             }
-            // Never default to a weekly renewal if Apple omits the yearly plan.
+            // Never default to a shorter renewal if Apple omits the yearly plan.
             guard configuration.sellYearly, let year = paid(.annual) else { return [] }
+            if configuration.offersMonthlyTrial {
+                guard offeringProductIDs.contains(configuration.products.monthly),
+                      let month = product(.monthly, configuration: configuration, products: products),
+                      let terms = confirmedTerms(month) else { return [year] }
+                return [year, .init(kind: .monthly, productID: month.identifier,
+                                    localizedPrice: month.localizedPrice, terms: terms)]
+            }
             if configuration.sellWeekly == true, configuration.annualOnlyNoTrial != true, let week = paid(.weekly) {
                 return [year, week]
             }
@@ -114,6 +128,13 @@ public enum FamilyStoreCompatibility {
 
     private static func product(_ kind: FamilyProductKind, configuration: FamilyAccessConfiguration, products: [FamilyStoreProduct]) -> FamilyStoreProduct? {
         products.first { $0.identifier == configuration.products.id(for: kind) && !$0.localizedPrice.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+    }
+    /// A trial is promised only to a buyer Apple has confirmed for it. Anyone
+    /// else, an unanswered check included, sees the plain price charged today.
+    private static func confirmedTerms(_ product: FamilyStoreProduct) -> FamilyOfferTerms? {
+        guard let terms = subscriptionTerms(product) else { return nil }
+        if case .freeTrial(_, confirmedEligible: false) = terms { return .chargedToday }
+        return terms
     }
     private static func subscriptionTerms(_ product: FamilyStoreProduct) -> FamilyOfferTerms? {
         if product.eligibility == .ineligible { return .chargedToday }

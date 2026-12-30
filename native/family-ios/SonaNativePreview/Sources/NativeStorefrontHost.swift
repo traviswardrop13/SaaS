@@ -89,7 +89,7 @@ private struct NativeReminderStorefrontContent: View {
     var body: some View {
         FamilyStorefrontView(store: store, websiteRestore: websiteRestore, headline: headline,
             mascot: setupCopy == nil ? "echo-cheer" : "toy-box-echo", setupCopy: setupCopy,
-            reminderOn: { reminders.canPromiseTrialReminder(for: $0) })
+            reminder: { reminders.trialReminderPromise(for: $0) })
             .task {
                 _ = await reminders.refreshAuthorization()
                 _ = await reminders.syncIfDue(context: .nonHome)

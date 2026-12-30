@@ -48,6 +48,7 @@ private actor SyntheticStoreClient: FamilyStorefrontClient {
         config.freeMode = false
         config.sellYearly = false
         config.sellWeekly = false
+        config.sellMonthly = false
         config.annualOnlyNoTrial = false
         return config
     }
@@ -117,6 +118,79 @@ private actor SyntheticStoreClient: FamilyStorefrontClient {
         let store = try make(client); await store.load()
         XCTAssertEqual(store.phase, .unavailable); XCTAssertTrue(store.offers.isEmpty); XCTAssertFalse(store.canPurchase)
     }
+    /// The shipping choice: annual charged today, then monthly with its trial.
+    private func shippingStore(_ eligibility: FamilyIntroEligibility) async throws -> (FamilyStorefrontStore, SyntheticStoreClient) {
+        var config = try FamilyAccessConfiguration.bundled()
+        config.freeMode = false
+        let ids = config.products
+        let (year, week) = paidPlans(config)
+        let month = product(ids.monthly, price: "CHF 9.90", eligibility: eligibility)
+        let client = SyntheticStoreClient(.init(products: [week, month, year], offeringProductIDs: ids.restorableIDs))
+        let store = try make(client, config: config)
+        await store.open()
+        return (store, client)
+    }
+
+    func testShippingPaywallDefaultsToAnnualAndSellsMonthlyInPlaceOfWeekly() async throws {
+        let (store, client) = try await shippingStore(.eligible)
+        XCTAssertEqual(store.offers.map(\.kind), [.annual, .monthly])
+        XCTAssertTrue(store.offers.leadWithYearly)
+        XCTAssertEqual(store.selectedOffer?.kind, .annual)
+        XCTAssertEqual(store.selectedOffer?.terms, .chargedToday)
+        store.selectedProductID = FamilyStoreProductID.monthly
+        await store.load()
+        XCTAssertEqual(store.selectedOffer?.kind, .monthly)
+        await store.open()
+        XCTAssertEqual(store.selectedOffer?.kind, .annual)
+        store.selectedProductID = FamilyStoreProductID.monthly
+        await store.purchaseSelected()
+        let bought = await client.purchasedProductID
+        XCTAssertEqual(bought, FamilyStoreProductID.monthly)
+    }
+
+    func testEligibleMonthlyStatesItsTrialThenTheStorePrice() async throws {
+        let (store, _) = try await shippingStore(.eligible)
+        let month = try XCTUnwrap(store.offers.last)
+        XCTAssertNotNil(month.sureTrial)
+        XCTAssertEqual(month.priceSuffix, "/month")
+        XCTAssertEqual(month.shortTerms, "7 days free, then CHF 9.90/month until you cancel.")
+        XCTAssertTrue(month.purchaseDisclosure.contains("Renews at CHF 9.90"))
+        XCTAssertEqual(store.offers.first?.priceSuffix, "/year")
+        XCTAssertNil(store.offers.first?.shortTerms)
+    }
+
+    func testIneligibleOrUncheckedMonthlyShowsThePlainPriceAndNoTrial() async throws {
+        for eligibility: FamilyIntroEligibility in [.ineligible, .unknown] {
+            let (store, _) = try await shippingStore(eligibility)
+            XCTAssertEqual(store.selectedOffer?.kind, .annual)
+            XCTAssertTrue(store.offers.leadWithYearly)
+            let month = try XCTUnwrap(store.offers.last)
+            XCTAssertEqual(month.kind, .monthly)
+            XCTAssertEqual(month.terms, .chargedToday)
+            XCTAssertNil(month.sureTrial)
+            XCTAssertEqual(month.localizedPrice + month.priceSuffix, "CHF 9.90/month")
+            for text in [month.shortTerms ?? "", month.purchaseDisclosure] {
+                XCTAssertFalse(text.lowercased().contains("free") || text.lowercased().contains("trial")
+                               || text.lowercased().contains("remind"), text)
+            }
+        }
+    }
+
+    func testReminderWordsSayTwoDaysAndOnlyPromiseWhenOn() {
+        XCTAssertNil(FamilyTrialReminderPromise.none.text)
+        XCTAssertEqual(FamilyTrialReminderPromise.optional.text, "We can remind you 2 days before it ends.")
+        XCTAssertEqual(FamilyTrialReminderPromise.on.text, "We’ll remind you 2 days before it ends.")
+    }
+
+    func testAStoreCheckThatNeverAnswersIsGivenUp() async {
+        let late = await FamilyStoreDeadline.value(within: 0.05) { () -> Int in
+            try? await Task.sleep(nanoseconds: 2_000_000_000); return 1
+        }
+        XCTAssertNil(late)
+        let quick = await FamilyStoreDeadline.value(within: 2) { 1 }
+        XCTAssertEqual(quick, 1)
+    }
+
     private func paidConfiguration() throws -> FamilyAccessConfiguration {
         var config = try configuration()
         config.sellYearly = true
