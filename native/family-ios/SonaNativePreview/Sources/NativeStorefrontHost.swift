@@ -34,6 +34,7 @@ struct NativeStorefrontHost: View {
         _store = StateObject(wrappedValue: FamilyStorefrontStore(
             configuration: configuration, initialAccess: records.entitlement(for: origin),
             client: Self.makeClient(),
+            trial: records.trialEligibility, trialOwner: { records.scope },
             readAppleRevision: { try await records.appleAccessRevision(for: origin) },
             onReminderEvent: { event in reminders?.receiveStorefront(event) },
             persistAppleAccess: { patch in
@@ -103,7 +104,7 @@ private struct NativeReminderStorefrontContent: View {
     var body: some View {
         FamilyStorefrontView(store: store, websiteRestore: websiteRestore, headline: headline,
             mascot: setupGameCover == nil ? "echo-cheer" : "toy-box-echo", setupGameCover: setupGameCover,
-            reminderOn: { reminders.canPromiseTrialReminder(for: $0) })
+            reminder: { reminders.trialReminderPromise(for: $0) })
             .task {
                 _ = await reminders.refreshAuthorization()
                 _ = await reminders.syncIfDue(context: .nonHome)

@@ -14,6 +14,12 @@ def block(start, end, source=app):
     i = source.index(start)
     return source[i:source.index(end, i)]
 
+step_view = (src / 'NativeTrialReminderStepView.swift').read_text()
+gate = block('struct NativeTrialReminderGate:', '.background(', step_view)
+assert 'if unlocked {' in gate and gate.index('NativeTrialReminderStepView(') < gate.index('GrownUpsCodeCheck {')
+assert 'childName' not in step_view
+# The reminder records only; the route never opens iOS's permission box.
+policy = src / 'NativeTrialReminderPolicy.swift'
 # Compile the actual state transitions. Fake only persistence, presentation and the final game launch.
 code = (access / 'FamilyAccessPolicy.swift').read_text().replace('import SonaFamilyMigration','').replace('Bundle.module','Bundle.main')
 code += block('enum NativeGame:', 'struct GamesView:', (src / 'GamesView.swift').read_text())
@@ -49,7 +55,7 @@ class NativeFamilyState {
 }
 @main class Routing {
     enum Phase { case active, background }
-    enum Sheet { case setupStore, consent, login }
+    enum Sheet { case setupStore, contentStore, consent, login, trialReminder }
     enum Tab { case home, games }
     var scenePhase = Phase.active, section = Tab.home, sheet: Sheet?
     private enum Experience {
@@ -61,6 +67,16 @@ class NativeFamilyState {
     var records = NativeFamilyState(), openLoginAfterSettings = false, reminderExiting = false
     var sessionGameAfterSettings: (owner: String, game: NativeGame)?
     var opened: [NativeGame] = []
+    struct Reminders {
+        var step: NativeTrialReminderStep?
+        mutating func takeTrialStep() -> NativeTrialReminderStep? { defer { step = nil }; return step }
+    }
+    var trialReminders = Reminders()
+    static let trial = NativeTrialReminderStep(trial: .init(endsAt: Date(timeIntervalSince1970: 1_800_000_000), renewalPrice: "CHF 9.90/month"))
+    var setupTrialStep: NativeTrialReminderStep? {
+        guard case .setup(let value) = experience else { return nil }
+        return value.trialStep
+    }
     func openGame(_ game: NativeGame) { opened.append(game) }
     func startPractice(_ game: NativeGame, setupGuide: NativeSetupHandoff) { opened.append(game) }
 '''
@@ -111,6 +127,30 @@ code += r'''
             precondition(app.opened.count == 1 && app.opened.first?.shippingID == draft.planSummary.firstGameID,
                          "Wrong first game for " + interest)
         }
+        let started = Routing()
+        try await started.save("sports")
+        started.trialReminders.step = Routing.trial
+        started.grant(.apple)
+        started.checkPurchase()
+        started.routeAfterSheet()
+        precondition(started.setupTrialStep == Routing.trial && started.trialReminders.step == nil && started.sheet == nil,
+                     "A new trial asks once, in the parent's part of setup")
+        started.play()
+        precondition(started.opened == [.sprint] && started.sheet == nil)
+        let annual = Routing()
+        try await annual.save("sports")
+        annual.grant(.apple)
+        annual.checkPurchase()
+        annual.routeAfterSheet()
+        precondition(annual.setupTrialStep == nil && annual.sheet == nil, "Annual goes straight to the microphone")
+        let locked = Routing()
+        locked.grant(.apple)
+        locked.sheet = .contentStore
+        locked.trialReminders.step = Routing.trial
+        locked.dismissStore()
+        precondition(locked.sheet == .trialReminder && locked.trialReminderPrompt == Routing.trial && locked.experience == nil)
+        locked.dismissStore()
+        precondition(locked.sheet == nil && locked.trialReminderPrompt == nil, "The question is asked once")
         let owned = Routing()
         owned.grant(.stripe)
         try await owned.save("sports")
@@ -193,7 +233,7 @@ code += r'''
         clinician.grant(.apple)
         try await clinician.save("sports", clinician:true)
         precondition(clinician.sheet == nil && clinician.experience == nil)
-        print("PASS first-session choices, Premium, existing plan, restrictions, dismissal, retry and profile guards")
+        print("PASS first-session choices, Premium, existing plan, restrictions, trial reminder order, dismissal, retry and profile guards")
     }
 }
 '''
@@ -204,5 +244,5 @@ with tempfile.TemporaryDirectory(prefix='sona-first-game-') as tmp:
     catalog = json.loads((access / 'Resources/FamilyAccessCatalog.json').read_text())
     catalog['freeMode'] = False
     (folder / 'FamilyAccessCatalog.json').write_text(json.dumps(catalog))
-    subprocess.run(['swiftc','-module-cache-path',folder/'modules',src/'NativeSetupFlow.swift',script,'-o',folder/'check'],check=True)
+    subprocess.run(['swiftc','-module-cache-path',folder/'modules',src/'NativeSetupFlow.swift',policy,script,'-o',folder/'check'],check=True)
     subprocess.run([folder/'check'],check=True)

@@ -69,6 +69,8 @@ public struct NativeTrialReminderTimeouts: Sendable {
 @MainActor public final class NativeTrialReminderStore: ObservableObject {
     public typealias StatusProvider = @MainActor () async -> NativeTrialReminderStatus?
     @Published public private(set) var authorization: NativeTrialReminderAuthorization
+    /// Set only after Apple confirms a trial, until a parent screen takes it.
+    @Published public private(set) var trialStep: NativeTrialReminderStep?
     public private(set) var localState: NativeTrialReminderLocalState
     private let client: any NativeTrialReminderClient
     private let persistence: any NativeTrialReminderPersistence
@@ -77,8 +79,8 @@ public struct NativeTrialReminderTimeouts: Sendable {
     private let timeZone: @MainActor () -> TimeZone
     private let timeouts: NativeTrialReminderTimeouts
     private var pendingLegacy: NativeTrialReminderLocalState?
-    private var didRefresh = false
     private var buys = 0
+    private var takenStep = 0
     private var refreshing: Task<NativeTrialReminderAuthorization, Never>?
     private var syncing: (generation: Int, task: Task<NativeTrialReminderSyncResult, Never>)?
     private var mutationTail: Task<Void, Never>?
@@ -107,7 +109,6 @@ public struct NativeTrialReminderTimeouts: Sendable {
         if let refreshing { return await refreshing.value }
         let task = Task { [self] in
             let answer = await bounded(milliseconds: timeouts.status) { try? await self.client.authorization() }
-            didRefresh = true
             if let answer, answer != .unknown, answer != .unavailable { update { $0.notify.state = answer } }
             authorization = localState.notify.state ?? .unknown
             return authorization
@@ -115,77 +116,97 @@ public struct NativeTrialReminderTimeouts: Sendable {
         refreshing = task
         let value = await task.value; refreshing = nil; return value
     }
-    public func shouldOfferSetup(priceFollows: Bool, confirmedFreeTrial: Bool) -> Bool {
-        client.isAvailable && didRefresh && authorization == .prompt && priceFollows && confirmedFreeTrial
-    }
-    public func enableReminders() async -> Bool {
-        guard client.isAvailable else { return false }
+    public func trialReminderOn() -> Bool { client.isAvailable && authorization == .granted }
+
+    /// The parent's own tap on the trial question. iOS is asked only when it
+    /// has never been asked. This does not turn on daily practice reminders.
+    public func enableTrialReminder(for trial: NativeConfirmedTrial) async -> NativeTrialReminderOutcome {
+        guard client.isAvailable else { return .notificationsOff }
         seedLegacyIfNeeded()
-        update { $0.notify.nudge = 1; $0.notify.asked = milliseconds }
-        return await bounded(milliseconds: timeouts.authorization) { [self] in
-            do {
-                let granted = try await client.requestAuthorization()
+        var status = await refreshAuthorization()
+        if status == .prompt {
+            update { $0.notify.asked = milliseconds }
+            let allowed = await bounded(milliseconds: timeouts.authorization) { [self] () -> Bool? in
+                guard let granted = try? await client.requestAuthorization() else { return nil }
                 // Intentionally kept even if the visible wait already expired.
                 update { $0.notify.state = granted ? .granted : .denied }
                 authorization = localState.notify.state ?? .unknown
                 return granted
-            } catch { return await refreshAuthorization() == .granted }
-        } ?? false
+            }
+            status = allowed.map { $0 ? .granted : .denied } ?? .unknown
+        }
+        switch status {
+        case .granted:
+            let end = trial.endsAt.timeIntervalSince1970 * 1_000, gen = buys
+            var armed = false
+            await queue { armed = await self.armTrial(end, generation: gen) }.value
+            return armed ? .scheduled : .notScheduled
+        case .denied, .unavailable: return .notificationsOff
+        case .prompt, .unknown: return .notScheduled
+        }
     }
-    public func trialReminderOn() -> Bool { client.isAvailable && authorization == .granted }
-    public func trialReminderOn(sureFreeEnd: Date) -> Bool {
-        trialReminderOn() && NativeTrialReminderPolicy.trial(end: sureFreeEnd.timeIntervalSince1970 * 1_000, now: milliseconds) != nil
+
+    /// Hands the step to one parent screen, once.
+    public func takeTrialStep() -> NativeTrialReminderStep? {
+        guard let step = trialStep else { return nil }
+        takenStep = buys; trialStep = nil
+        return step
     }
 
     /// Called once from the actual purchase result before leaving the price
-    /// page. Never awaited by purchase UI or repeated by an access-save retry.
-    public func purchaseSucceeded(_ evidence: NativeTrialReminderPurchase) {
+    /// page, or when a sale that was waiting for approval is confirmed.
+    /// Never awaited by purchase UI or repeated by an access-save retry.
+    /// Only a trial in Apple's own record is scheduled or asked about.
+    public func purchaseSucceeded(_ status: NativeTrialReminderStatus, trial: NativeConfirmedTrial? = nil) {
         buys += 1
         let gen = buys
+        trialStep = nil
         guard client.isAvailable else { return }
         seedLegacyIfNeeded()
         update { $0.notify.sync = nil; $0.notify.tried = nil }
-        let period = evidence.periodType
-        if ["NORMAL", "INTRO", "PREPAID"].contains(period) {
-            purchaseTasks.append(queue { await self.cancelNudges() }); return
+        var confirmed: Double?
+        switch status.answer {
+        case .paid, .cancelled:
+            purchaseTasks.append(queue { await self.cancelNudges(); await self.cancelTrial(generation: gen) })
+            return
+        case .on(let end): confirmed = end
+        case .unsure, .off: break
         }
-        guard trialReminderOn() else { return }
-        let end = evidence.expirationMilliseconds.flatMap { $0.isFinite && $0 > 0 ? $0 : nil }
-        let guess = evidence.sureFreeEndMilliseconds.flatMap { $0.isFinite && $0 > 0 ? $0 : nil }
-        let offered = evidence.offerFreeEndMilliseconds.flatMap { $0.isFinite && $0 > 0 ? $0 : nil } ?? guess
-        let first = period == "TRIAL" ? end ?? offered : period.isEmpty ? guess : nil
+        // A trial already inside its last two days has nothing to offer.
+        let ask = trial.flatMap { trial in
+            confirmed.flatMap { NativeTrialReminderPolicy.trial(end: $0, now: milliseconds) } == nil ? nil : trial
+        }
+        func offer(_ outcome: NativeTrialReminderOutcome?) {
+            guard let ask, gen == buys, takenStep != gen else { return }
+            trialStep = .init(trial: ask, outcome: outcome)
+        }
+        // The last known answer is ready before the price page closes. The
+        // fresh one below corrects it.
+        if authorization != .granted { offer(authorization == .denied ? .notificationsOff : nil) }
         let start = milliseconds
-        let task = Task { [self] in
-            if let first {
-                await queue {
-                    guard gen == self.buys else { return }
-                    _ = await self.armTrial(first, generation: gen)
-                    await self.armNudges(first, start: start)
-                }.value
+        purchaseTasks.append(Task { [self] in
+            let permission = await refreshAuthorization()
+            guard gen == buys else { return }
+            guard permission == .granted else { offer(permission == .denied ? .notificationsOff : nil); return }
+            if confirmed == nil {
+                guard let answer = await storeAnswer(), gen == buys else { return }
+                switch answer.answer {
+                case .on(let end): confirmed = end
+                case .paid, .cancelled:
+                    await queue { await self.cancelNudges(); await self.cancelTrial(generation: gen) }.value
+                case .unsure, .off: break // a record not caught up changes nothing
+                }
             }
-            if period == "TRIAL", end != nil { return }
-            guard let answer = await storeAnswer(), gen == buys else { return }
+            guard let end = confirmed else { return }
+            var armed = false
             await queue {
                 guard gen == self.buys else { return }
-                switch answer.answer {
-                case .on(let corrected) where corrected != nil:
-                    if abs(corrected! - (first ?? 0)) > 60_000 {
-                        _ = await self.armTrial(corrected!, generation: gen)
-                        await self.armNudges(corrected!, start: nil)
-                    }
-                case .paid, .cancelled:
-                    if first != nil { await self.cancelTrial(generation: gen); await self.cancelNudges() }
-                default: break // a record not caught up with a purchase changes nothing
-                }
+                armed = await self.armTrial(end, generation: gen)
+                await self.armNudges(end, start: start)
             }.value
-        }
-        purchaseTasks.append(task)
-    }
-    /// Ask to Buy approved later, or Restore after an unconfirmed sale only.
-    /// Ordinary Restore is not a new sale and must not call this method.
-    public func saleRecovered(sureFreeEnd: Date?) {
-        purchaseSucceeded(.init(periodType: "", expirationMilliseconds: nil,
-            sureFreeEndMilliseconds: sureFreeEnd.map { $0.timeIntervalSince1970 * 1_000 }))
+            guard gen == buys else { return }
+            if armed { trialStep = nil } else { offer(.notScheduled) }
+        })
     }
 
     public func syncIfDue(context: NativeTrialReminderContext, force: Bool = false) async -> NativeTrialReminderSyncResult {

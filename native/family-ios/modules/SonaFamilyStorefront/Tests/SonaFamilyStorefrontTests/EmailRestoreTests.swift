@@ -300,6 +300,7 @@ private actor NoOffersAppleClient: FamilyStorefrontClient {
         XCTFail("Restore cannot start a purchase"); throw FamilyPurchaseFailure.failed
     }
     func catalog(configuration: FamilyAccessConfiguration) async throws -> FamilyStorefrontCatalog { .init(products: [], offeringProductIDs: []) }
+    func monthlyTrialEligibility(configuration: FamilyAccessConfiguration) async -> FamilyIntroEligibility { .unknown }
     func restores() -> Int { restoreCount }
 }
 
