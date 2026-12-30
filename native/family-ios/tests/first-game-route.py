@@ -40,6 +40,11 @@ struct NativeRuleFields {
 struct NativeFamilySetupConsent {
     let askQuestions: Bool, therapy: String, displayedUpdates: Bool, acceptedReportEmail: String?
 }
+// Counts only that setup said it finished. The real one is never compiled here.
+enum NativeFamilyAnalytics {
+    static var completed = 0
+    static func onboardingCompleted(rewalk: Bool) { completed += 1 }
+}
 class NativeFamilyState {
     var activeID: String? = "test"
     var scope: String? { activeID }
@@ -213,8 +218,10 @@ code += r'''
         precondition(restored.opened == [.sprint])
         let retry = Routing()
         retry.records.error = .failed
+        let counted = NativeFamilyAnalytics.completed
         do { try await retry.save("music"); fatalError("Expected write to fail") } catch NativeFamilyRuleError.failed {}
         precondition(retry.sheet == nil && retry.experience == nil)
+        precondition(counted > 0 && NativeFamilyAnalytics.completed == counted, "Setup counts as finished only once it is saved")
         retry.records.error = .replayed
         try await retry.save("music")
         retry.grant(.apple)

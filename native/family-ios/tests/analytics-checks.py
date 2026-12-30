@@ -9,6 +9,7 @@ analytics = (root / "SonaNativePreview/Sources/NativeFamilyAnalytics.swift").rea
 setup = (root / "SonaNativePreview/Sources/NativeFamilySetupView.swift").read_text()
 app = (root / "SonaNativePreview/Sources/SonaNativePreviewApp.swift").read_text()
 host = (root / "SonaNativePreview/Sources/NativeStorefrontHost.swift").read_text()
+paywall = (root / "SonaNativePreview/Sources/NativePaywallAnalytics.swift").read_text()
 privacy = (root / "SonaNativePreview/PrivacyInfo.xcprivacy").read_text()
 
 fails = 0
@@ -63,13 +64,16 @@ ok("sanitize refuses a name-shaped choice",
 ok("capture never throws into the caller",
    "URLSession.shared.dataTask" in analytics and "try!" not in analytics)
 ok("paywall counts wait until the storefront has loaded offers",
-   "NativeFamilyAnalytics.paywallLoaded" in host and "store.phase == .ready" in host)
-ok("plan, price and trial come from the loaded offer, including monthly with a free trial",
+   "NativeFamilyAnalytics.paywallLoaded" in paywall and "store.phase == .ready" in paywall
+   and "NativePaywallAnalytics.offersChanged(store" in host)
+ok("plan, price and trial come from the loaded offer, and free only when Apple confirmed it",
    '"monthly"' in analytics and '"free"' in analytics and "trial_days" in analytics
-   and "offer.localizedPrice" in host and "freeTrial" in host)
-ok("purchase completed is only the purchased notice, not restore or cancel",
-   "notice == .purchased" in host and "purchaseCompleted" in host
-   and "notice == .restored" not in host)
+   and "offer.localizedPrice" in paywall and paywall.count('"free",') == 1
+   and "case .freeTrial(let period, confirmedEligible: true):" in paywall)
+ok("purchase completed is only the store's confirmed sale, not restore, cancel or pending",
+   "guard case .purchased(_, let offer) = event else { return }" in paywall
+   and paywall.count("purchaseCompleted") == 1 and "purchaseCompleted" not in host
+   and "NativePaywallAnalytics.received(event" in host)
 ok("paywall events stay off the storefront view and store",
    "NativeFamilyAnalytics" not in (root / "modules/SonaFamilyStorefront/Sources/SonaFamilyStorefront/FamilyStorefrontView.swift").read_text()
    and "NativeFamilyAnalytics" not in (root / "modules/SonaFamilyStorefront/Sources/SonaFamilyStorefront/FamilyStorefrontStore.swift").read_text())

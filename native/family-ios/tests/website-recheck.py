@@ -15,7 +15,7 @@ rule = app[start:app.index("\n    }\n", start) + 7].replace("private ", "")
 assert app.count("records.refreshWebsiteAccess(mayRemove: { !playing })") == 2
 assert app.count("records.applyHeldWebsiteRemoval(mayRemove: { !playing })") == 2
 assert app.count("refreshWebsiteAccess") == 2 and app.count("applyHeldWebsiteRemoval") == 2
-for opening in [".task {\n                await openRecords()", "if phase == .active {"]:
+for opening in [".task {\n                NativeFamilyAnalytics.sessionBecameActive()\n                await openRecords()", "if phase == .active {"]:
     after = app[app.index(opening):]
     assert after.index("records.refreshAppleAccess()") < after.index("records.refreshWebsiteAccess(") < after.index("records.refreshAppleAccess()") + 500
 for change in [".onChange(of: experience?.id) { id in", ".onChange(of: section) { destination in"]:

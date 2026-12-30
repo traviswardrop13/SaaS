@@ -16,7 +16,6 @@ struct NativeStorefrontHost: View {
     private let headline: String
     private let setupGameCover: String?
     private let analyticsSurface: String
-    @State private var buyingOffer: (plan: String, price: String, trial: String, trialDays: Int)?
 
     @MainActor
     init(records: NativeFamilyState, configuration: FamilyAccessConfiguration, origin: LegacyOrigin,
@@ -40,7 +39,10 @@ struct NativeStorefrontHost: View {
             client: Self.makeClient(),
             trial: records.trialEligibility, trialOwner: { records.scope },
             readAppleRevision: { try await records.appleAccessRevision(for: origin) },
-            onReminderEvent: { event in reminders?.receiveStorefront(event) },
+            onReminderEvent: { event in
+                NativePaywallAnalytics.received(event, surface: analyticsSurface)
+                reminders?.receiveStorefront(event)
+            },
             persistAppleAccess: { patch in
                 try await records.recordAppleAccess(active: patch.active, checkedAt: patch.lastAuthoritativeRefresh,
                                                     origin: origin, source: patch.source)
@@ -60,44 +62,11 @@ struct NativeStorefrontHost: View {
         }
         .onChange(of: records.entitlement(for: origin)) { state in store.updateAccess(state) }
         .onAppear { NativeFamilyAnalytics.paywallAppeared(surface: analyticsSurface) }
-        .onChange(of: store.phase) { phase in
-            if phase == .ready { noteLoadedOffers() }
-        }
-        .onChange(of: store.offers) { _ in
-            if store.phase == .ready { noteLoadedOffers() }
-        }
-        .onChange(of: store.selectedProductID) { _ in
-            if let offer = store.selectedOffer { NativeFamilyAnalytics.planSelected(Self.snap(offer), surface: analyticsSurface) }
-        }
-        .onChange(of: store.operation) { operation in
-            if operation == .purchasing, let offer = store.selectedOffer {
-                let snap = Self.snap(offer)
-                buyingOffer = snap
-                NativeFamilyAnalytics.purchaseStarted(snap, surface: analyticsSurface)
-            } else if operation != .purchasing {
-                NativeFamilyAnalytics.purchaseAttemptEnded()
-            }
-        }
-        .onChange(of: store.notice) { notice in
-            // Restore, cancel and pending are not a completed purchase.
-            guard notice == .purchased, let snap = buyingOffer ?? store.selectedOffer.map(Self.snap) else { return }
-            NativeFamilyAnalytics.purchaseCompleted(snap, surface: analyticsSurface)
-        }
+        .onChange(of: store.phase) { _ in NativePaywallAnalytics.offersChanged(store, surface: analyticsSurface) }
+        .onChange(of: store.offers) { _ in NativePaywallAnalytics.offersChanged(store, surface: analyticsSurface) }
+        .onChange(of: store.selectedProductID) { _ in NativePaywallAnalytics.selectionChanged(store, surface: analyticsSurface) }
+        .onChange(of: store.operation) { _ in NativePaywallAnalytics.operationChanged(store, surface: analyticsSurface) }
         .onDisappear { NativeFamilyAnalytics.paywallLeft() }
-    }
-
-    private func noteLoadedOffers() {
-        let offers = store.offers.map(Self.snap)
-        NativeFamilyAnalytics.paywallLoaded(offers: offers, selected: store.selectedOffer.map(Self.snap), surface: analyticsSurface)
-    }
-
-    private static func snap(_ offer: FamilyStoreOffer) -> (plan: String, price: String, trial: String, trialDays: Int) {
-        switch offer.terms {
-        case .freeTrial(let period, confirmedEligible: true):
-            return (offer.kind.rawValue, offer.localizedPrice, "free", NativeFamilyAnalytics.trialDays(count: period.count, unit: period.unit.rawValue))
-        case .freeTrial, .unconfirmed, .chargedToday, .onePayment:
-            return (offer.kind.rawValue, offer.localizedPrice, "none", 0)
-        }
     }
 
     static var canSell: Bool {

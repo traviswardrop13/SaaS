@@ -377,12 +377,13 @@ enum NativeFamilyAnalytics {
     static func paywallLoaded(offers: [(plan: String, price: String, trial: String, trialDays: Int)],
                               selected: (plan: String, price: String, trial: String, trialDays: Int)?,
                               surface: String) {
+        guard let selected, plans.contains(selected.plan) else { return }
         lock.lock()
         let first = paywallVisit && !paywallCounted
         if first { paywallCounted = true }
         let door = surfaces.contains(surface) ? surface : paywallSurface
         lock.unlock()
-        guard first, let selected, plans.contains(selected.plan) else { return }
+        guard first else { return }
         capture("paywall shown", paywallProps(selected, surface: door))
         for offer in offers {
             lock.lock()
@@ -394,14 +395,16 @@ enum NativeFamilyAnalytics {
         planSelected(selected, surface: door)
     }
 
+    /// Nothing is selected before "paywall shown". That call then counts the
+    /// default plan itself, so hearing of it from the screen adds nothing.
     static func planSelected(_ offer: (plan: String, price: String, trial: String, trialDays: Int), surface: String) {
+        guard plans.contains(offer.plan) else { return }
         lock.lock()
-        let changed = lastPlanSelected != offer.plan
+        let changed = paywallVisit && paywallCounted && lastPlanSelected != offer.plan
         if changed { lastPlanSelected = offer.plan }
         let door = surfaces.contains(surface) ? surface : paywallSurface
-        let open = paywallVisit
         lock.unlock()
-        guard open, changed, plans.contains(offer.plan) else { return }
+        guard changed else { return }
         capture("plan selected", paywallProps(offer, surface: door))
     }
 
