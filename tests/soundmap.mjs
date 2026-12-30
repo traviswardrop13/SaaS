@@ -320,7 +320,8 @@ ok("the consent copy states it plainly",
   const privacy = readFileSync(ROOT + "/public/privacy.html", "utf8");
   ok("privacy.html no longer claims the app is analytics-free",
     !/contains no third-party\s+analytics or advertising trackers/.test(privacy)
-    && /no third-party\s+analytics ever run on a child's practice screen/.test(privacy),
+    && /no third-party analytics script/.test(privacy)
+    && /only to our\s+own server/.test(privacy),
     "the page promised something analytics.js does not do");
 }
 
