@@ -67,9 +67,14 @@ ok("paywall counts wait until the storefront has loaded offers",
 ok("plan, price and trial come from the loaded offer, including monthly with a free trial",
    '"monthly"' in analytics and '"free"' in analytics and "trial_days" in analytics
    and "offer.localizedPrice" in host and "freeTrial" in host)
-ok("purchase completed is only the purchased notice, not restore or cancel",
-   "notice == .purchased" in host and "purchaseCompleted" in host
-   and "notice == .restored" not in host)
+ok("purchase completed is the verified purchase, even if the screen closes while access is saved",
+   "case .purchased" in host and "purchaseCompleted" in host
+   and "recoveredSale" not in host and "notice == .restored" not in host)
+ok("a setup visit is labeled from the sheet, not from optional display copy",
+   'analyticsSurface: destination == .setupStore ? "setup" : "store"' in app
+   and "setupPlan == nil" not in app)
+ok("localized storefront prices keep their currency sign",
+   "currencySymbol" in analytics and "decimalDigits" in analytics)
 ok("paywall events stay off the storefront view and store",
    "NativeFamilyAnalytics" not in (root / "modules/SonaFamilyStorefront/Sources/SonaFamilyStorefront/FamilyStorefrontView.swift").read_text()
    and "NativeFamilyAnalytics" not in (root / "modules/SonaFamilyStorefront/Sources/SonaFamilyStorefront/FamilyStorefrontStore.swift").read_text())

@@ -147,10 +147,16 @@ enum NativeFamilyAnalytics {
     /// Storefront prices vary by country. Keep a short price-shaped string and
     /// refuse anything that could carry a name, email or receipt.
     static func priceOK(_ value: String) -> Bool {
-        guard (1...40).contains(value.count), value.rangeOfCharacter(from: .decimalDigits) != nil else { return false }
-        let allowed = CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789$€£¥₹₩.,-+ ")
-            .union(.whitespaces)
-        return value.unicodeScalars.allSatisfy { allowed.contains($0) }
+        guard (1...40).contains(value.count),
+              value.unicodeScalars.contains(where: { CharacterSet.decimalDigits.contains($0) }) else { return false }
+        let marks = CharacterSet(charactersIn: ".,-+'\u{00a0}\u{202f}")
+        return value.unicodeScalars.allSatisfy { scalar in
+            CharacterSet.letters.contains(scalar)
+                || CharacterSet.decimalDigits.contains(scalar)
+                || CharacterSet.whitespaces.contains(scalar)
+                || marks.contains(scalar)
+                || scalar.properties.generalCategory == .currencySymbol
+        }
     }
 
     static func trialDays(count: Int, unit: String) -> Int {

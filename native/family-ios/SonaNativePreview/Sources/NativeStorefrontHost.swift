@@ -15,7 +15,6 @@ struct NativeStorefrontHost: View {
     private let headline: String
     private let setupCopy: FamilyStorefrontSetupCopy?
     private let analyticsSurface: String
-    @State private var buyingOffer: (plan: String, price: String, trial: String, trialDays: Int)?
 
     @MainActor
     init(records: NativeFamilyState, configuration: FamilyAccessConfiguration, origin: LegacyOrigin,
@@ -37,11 +36,20 @@ struct NativeStorefrontHost: View {
         self.origin = origin
         self.allowsWebsiteRestore = allowsWebsiteRestore
         _websiteRestore = StateObject(wrappedValue: records.websiteRestoreStore(for: origin))
+        let door = analyticsSurface
         _store = StateObject(wrappedValue: FamilyStorefrontStore(
             configuration: configuration, initialAccess: records.entitlement(for: origin),
             client: Self.makeClient(),
             readAppleRevision: { try await records.appleAccessRevision(for: origin) },
-            onReminderEvent: { event in reminders?.receiveStorefront(event) },
+            onReminderEvent: { event in
+                reminders?.receiveStorefront(event)
+                // Apple has already verified the purchase. Saving access can
+                // still be in flight when the adult closes the screen, and
+                // that close must not turn the sale into a dismissal.
+                if case .purchased(_, let offer) = event {
+                    NativeFamilyAnalytics.purchaseCompleted(Self.snap(offer), surface: door)
+                }
+            },
             persistAppleAccess: { patch in
                 try await records.recordAppleAccess(active: patch.active, checkedAt: patch.lastAuthoritativeRefresh,
                                                     origin: origin, source: patch.source)
@@ -72,17 +80,10 @@ struct NativeStorefrontHost: View {
         }
         .onChange(of: store.operation) { operation in
             if operation == .purchasing, let offer = store.selectedOffer {
-                let snap = Self.snap(offer)
-                buyingOffer = snap
-                NativeFamilyAnalytics.purchaseStarted(snap, surface: analyticsSurface)
+                NativeFamilyAnalytics.purchaseStarted(Self.snap(offer), surface: analyticsSurface)
             } else if operation != .purchasing {
                 NativeFamilyAnalytics.purchaseAttemptEnded()
             }
-        }
-        .onChange(of: store.notice) { notice in
-            // Restore, cancel and pending are not a completed purchase.
-            guard notice == .purchased, let snap = buyingOffer ?? store.selectedOffer.map(Self.snap) else { return }
-            NativeFamilyAnalytics.purchaseCompleted(snap, surface: analyticsSurface)
         }
         .onDisappear { NativeFamilyAnalytics.paywallLeft() }
     }
