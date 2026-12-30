@@ -3,8 +3,9 @@ import SonaFamilyAccess
 import SonaFamilyMigration
 import SonaFamilyStorefront
 
-/// Apple pricing is shared with setup and locked content. Only routes behind
-/// the grown-ups check enable website subscription Restore.
+/// Apple pricing is shared with setup and locked content. Settings (behind the
+/// grown-ups check) and a parent's setup also offer website Restore. A child's
+/// tap on locked content does not.
 struct NativeStorefrontHost: View {
     @StateObject private var store: FamilyStorefrontStore
     @StateObject private var websiteRestore: FamilyEmailRestoreStore
@@ -74,6 +75,22 @@ struct NativeStorefrontHost: View {
         #else
         return nil
         #endif
+    }
+}
+
+/// Settings › Restore website access. The same email restore as the paywall's
+/// "Paid on speaksona.com", reachable whatever plan the family already has.
+struct NativeWebsiteRestoreHost: View {
+    @StateObject private var store: FamilyEmailRestoreStore
+
+    @MainActor init(records: NativeFamilyState, origin: LegacyOrigin) {
+        _store = StateObject(wrappedValue: records.websiteRestoreStore(for: origin))
+    }
+
+    var body: some View {
+        ScrollView { FamilyEmailRestoreView(store: store, expanded: true).padding() }
+            .navigationTitle("Restore website access")
+            .navigationBarTitleDisplayMode(.inline)
     }
 }
 

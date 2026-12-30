@@ -185,7 +185,7 @@ struct GrownUpsView: View {
                     }
                     if let parentPremiumRestore {
                         if storefront != nil { divider }
-                        NavigationLink { parentPremiumRestore() } label: { FamilySettingsRow(title: "Restore website lifetime access", symbol: "arrow.clockwise", tint: GrownUpsPalette.blue) }
+                        NavigationLink { parentPremiumRestore() } label: { FamilySettingsRow(title: "Restore website access", symbol: "arrow.clockwise", tint: GrownUpsPalette.blue) }
                             .accessibilityIdentifier("grownups-parent-premium-restore")
                     }
                     if let weeklyReport {

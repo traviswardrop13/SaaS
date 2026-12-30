@@ -1,17 +1,22 @@
 #if os(iOS)
 import SwiftUI
 
-/// Uses the existing parent gate; no deep-link or child screen constructs it.
-struct FamilyEmailRestoreView: View {
-    @ObservedObject var store: FamilyEmailRestoreStore
+/// Shown in Settings (behind the grown-ups check) and on a parent's setup price
+/// screen. No deep link or child screen constructs it.
+public struct FamilyEmailRestoreView: View {
+    @ObservedObject private var store: FamilyEmailRestoreStore
     @State private var email = ""
-    @State var expanded = false
-    var body: some View {
+    @State private var expanded: Bool
+    public init(store: FamilyEmailRestoreStore, expanded: Bool = false) {
+        self.store = store
+        _expanded = State(initialValue: expanded)
+    }
+    public var body: some View {
         DisclosureGroup("Already paid on speaksona.com?", isExpanded: $expanded) {
             VStack(alignment: .leading, spacing: 12) {
-                Text("Restore your website subscription with the email you subscribed with.")
+                Text("Restore your website access with the email you used on speaksona.com.")
                     .font(.subheadline).foregroundStyle(.secondary)
-                TextField("Email you subscribed with", text: $email)
+                TextField("Email you used on speaksona.com", text: $email)
                     .keyboardType(.emailAddress).textContentType(.emailAddress)
                     .textInputAutocapitalization(.never).autocorrectionDisabled()
                     .textFieldStyle(.roundedBorder).privacySensitive()

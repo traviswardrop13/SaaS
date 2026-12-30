@@ -36,7 +36,16 @@ public struct FamilyWebsiteSubscriptionClient: FamilyEmailRestoreClient {
         return request
     }
 
+    /// The server's subscription lookup is case-sensitive. Ask for the address
+    /// as typed first, because a plan can be stored with capitals, then for its
+    /// lowercase spelling. Only two confirmed answers of no make a no.
     public func subscriptionActive(email: String) async throws -> Bool {
+        if try await confirmed(email: email) { return true }
+        let lower = email.lowercased()
+        return lower == email ? false : try await confirmed(email: lower)
+    }
+
+    private func confirmed(email: String) async throws -> Bool {
         let request = try Self.request(email: email)
         do {
             let (data, response) = try await session.data(for: request, delegate: WebsiteRestoreRedirectGuard())
@@ -63,8 +72,8 @@ public enum FamilyEmailRestoreNotice: Equatable, Sendable {
     case restored, noSubscription, invalidEmail, unavailable, savePending, changed
     public var text: String {
         switch self {
-        case .restored: return "Your website subscription is restored."
-        case .noSubscription: return "No active subscription for that email."
+        case .restored: return "Your website access is restored."
+        case .noSubscription: return "No website access found for that email."
         case .invalidEmail: return "Enter a valid email."
         case .unavailable: return "Couldn’t check right now. Check your connection and try again."
         case .savePending: return "Sona couldn’t save this access check on your device yet. Try saving again."

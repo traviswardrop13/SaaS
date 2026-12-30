@@ -38,6 +38,7 @@ private final class SyntheticSubscriptionHTTP: URLProtocol {
     static var body = #"{"ok":true,"active":true}"#
     static var failure = false
     static var requests: [URLRequest] = []
+    static var activeEmail: String?
     override class func canInit(with request: URLRequest) -> Bool { true }
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
     override func startLoading() {
@@ -46,7 +47,12 @@ private final class SyntheticSubscriptionHTTP: URLProtocol {
         let response = HTTPURLResponse(url: request.url!, statusCode: Self.status, httpVersion: nil,
                                        headerFields: ["Content-Type":"application/json", "Location":"https://example.invalid/must-not-follow"])!
         client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
-        client?.urlProtocol(self, didLoad: Data(Self.body.utf8)); client?.urlProtocolDidFinishLoading(self)
+        var body = Self.body
+        if let email = Self.activeEmail {
+            let asked = URLComponents(url: request.url!, resolvingAgainstBaseURL: false)?.queryItems?.first?.value
+            body = "{\"ok\":true,\"active\":\(asked == email)}"
+        }
+        client?.urlProtocol(self, didLoad: Data(body.utf8)); client?.urlProtocolDidFinishLoading(self)
     }
     override func stopLoading() {}
 }
@@ -122,6 +128,27 @@ private final class SyntheticSubscriptionHTTP: URLProtocol {
         SyntheticSubscriptionHTTP.failure = false
         XCTAssertEqual(SyntheticSubscriptionHTTP.requests.count, 9)
         XCTAssertTrue(SyntheticSubscriptionHTTP.requests.allSatisfy { $0.url?.host == "app.speaksona.com" && $0.httpMethod == "GET" })
+    }
+    func testCapitalsAreTriedAsTypedThenInLowercase() async throws {
+        let config = URLSessionConfiguration.ephemeral; config.protocolClasses = [SyntheticSubscriptionHTTP.self]
+        let session = URLSession(configuration: config); defer { session.invalidateAndCancel() }
+        let client = FamilyWebsiteSubscriptionClient(session: session)
+        SyntheticSubscriptionHTTP.status = 200; SyntheticSubscriptionHTTP.failure = false
+        defer { SyntheticSubscriptionHTTP.activeEmail = nil }
+        for (stored, typed, found, asked) in [("parent@example.invalid", "Parent@Example.invalid", true, 2),
+                                              ("Parent@Example.invalid", "Parent@Example.invalid", true, 1),
+                                              ("other@example.invalid", "Parent@Example.invalid", false, 2),
+                                              ("other@example.invalid", "parent@example.invalid", false, 1)] {
+            SyntheticSubscriptionHTTP.requests = []; SyntheticSubscriptionHTTP.activeEmail = stored
+            let answer = try await client.subscriptionActive(email: typed)
+            XCTAssertEqual(answer, found, typed); XCTAssertEqual(SyntheticSubscriptionHTTP.requests.count, asked, typed)
+        }
+    }
+    func testNoticesFitEveryKindOfWebsiteAccess() {
+        for notice in [FamilyEmailRestoreNotice.restored, .noSubscription] {
+            XCTAssertTrue(notice.text.contains("website access"))
+            XCTAssertFalse(notice.text.lowercased().contains("subscri"))
+        }
     }
     func testPreviewAndInvalidEmailMakeNoRequestOrWrite() async throws {
         let (repo, disk) = try await fixture(), before = disk.value
