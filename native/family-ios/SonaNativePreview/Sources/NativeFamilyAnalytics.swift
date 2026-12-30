@@ -34,12 +34,13 @@ enum NativeFamilyAnalytics {
         "welcome", "name", "rachel", "interests", "therapy", "sounds", "demo",
         "minutes", "moment", "companion", "updates", "ready", "remind"
     ]
+    /// The speech-therapy question and its answers are left out on purpose: setup
+    /// says that answer stays on this phone. Seeing the screen is only a step.
     static let questions: Set<String> = [
-        "interests", "therapy", "sounds", "minutes", "moment", "companion", "updates", "mode"
+        "interests", "sounds", "minutes", "moment", "companion", "updates", "mode"
     ]
     static let choices: Set<String> = [
         "dinosaurs", "music", "sports", "food",
-        "t_yes", "t_none", "t_no",
         "3", "5", "10",
         "beforeSchool", "afterSchool", "afterDinner", "flexible",
         "me", "grownup", "sibling", "turns",

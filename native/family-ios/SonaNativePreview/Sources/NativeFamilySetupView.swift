@@ -194,7 +194,7 @@ import SonaFamilyMigration
             NativeSetupRachelView(compact: compact)
         case .therapy:
             heading("Is \(displayName) in speech therapy?").privacySensitive()
-            Text("We count the yes-or-no choice without a name. Your child’s name stays on this phone.").foregroundStyle(NativeSetupArtworkStyle.muted)
+            Text("Your answer stays on this phone.").foregroundStyle(NativeSetupArtworkStyle.muted)
             ForEach([("t_yes", "Yes"), ("t_none", "No"), ("t_no", "Not yet")], id: \.0) { id, label in
                 choice(selected: draft.therapy == id, id: "setup-therapy-" + id) {
                     if toyBox {
@@ -647,14 +647,11 @@ import SonaFamilyMigration
     }
     private func noteSetupAnswers(_ draft: NativeSetupDraft) {
         // Only the question on screen, so a default that has not been chosen
-        // yet is not counted as an answer.
+        // yet is not counted as an answer. The speech-therapy answer is never
+        // counted: its screen promises it stays on this phone.
         switch draft.step {
         case .interests:
             for id in draft.interests { NativeFamilyAnalytics.setupChoice(question: "interests", choice: id, rewalk: rewalk) }
-        case .therapy:
-            if !draft.therapy.isEmpty {
-                NativeFamilyAnalytics.setupChoice(question: "therapy", choice: draft.therapy, rewalk: rewalk)
-            }
         case .sounds:
             NativeFamilyAnalytics.noteSounds(draft.focusSounds, mode: draft.mode, rewalk: rewalk)
         case .minutes:

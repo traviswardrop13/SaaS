@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Pin the native analytics allow-list. A name, age or free-text field must not compile into a payload."""
 from pathlib import Path
+import plistlib
 import re
 import sys
 
@@ -46,13 +47,33 @@ ok("games and practice are recorded",
    and "NativeFamilyAnalytics.practiceCompleted" in app and "NativeFamilyAnalytics.gameCompleted" in app)
 ok("sessions start and end with the app",
    "sessionBecameActive" in app and "sessionEnteredBackground" in app)
-ok("the therapy line no longer says the answer stays only on the phone",
-   "Your answer stays on this phone." not in setup)
+def allowed(name):
+    """The strings in one of the analytics file's allow-list sets."""
+    return set(re.findall(r'"([^"]+)"', re.search(rf"static let {name}: Set<String> = \[(.*?)\]", analytics, re.S).group(1)))
+
+ok("the therapy question says exactly that the answer stays on this phone",
+   'Text("Your answer stays on this phone.")' in setup and "yes-or-no choice" not in setup)
+notes = setup.split("private func noteSetupAnswers", 1)[1].split("private func back()", 1)[0]
+ok("setup never sends the therapy answer",
+   'question: "therapy"' not in setup and "draft.therapy" not in notes and "case .therapy" not in notes)
+ok("a skip is counted only for an allow-listed question, so a skipped therapy question is not",
+   "if NativeFamilyAnalytics.questions.contains(question) {" in setup)
+ok("the allow-list refuses the therapy question", "therapy" not in allowed("questions"))
+ok("the allow-list refuses every therapy answer", not allowed("choices") & {"t_yes", "t_none", "t_no"})
+ok("the chosen sounds and speech or play are still counted",
+   "NativeFamilyAnalytics.noteSounds(draft.focusSounds, mode: draft.mode" in notes
+   and {"sounds", "mode"} <= allowed("questions") and {"R", "S", "speech", "play", "skipped"} <= allowed("choices"))
 ok("the privacy manifest declares analytics usage and a device id, not tracking",
    "NSPrivacyCollectedDataTypeProductInteraction" in privacy
    and "NSPrivacyCollectedDataTypeDeviceID" in privacy
    and "<key>NSPrivacyTracking</key>" in privacy
    and "<false/>" in privacy)
+history = [row for row in plistlib.loads(privacy.encode())["NSPrivacyCollectedDataTypes"]
+           if row["NSPrivacyCollectedDataType"] == "NSPrivacyCollectedDataTypePurchaseHistory"]
+ok("the privacy manifest declares purchase history once, for analytics, not linked and not tracking",
+   len(history) == 1 and not history[0]["NSPrivacyCollectedDataTypeLinked"]
+   and not history[0]["NSPrivacyCollectedDataTypeTracking"]
+   and history[0]["NSPrivacyCollectedDataTypePurposes"] == ["NSPrivacyCollectedDataTypePurposeAnalytics"])
 ok("debug and production are distinguished",
    'return "debug"' in analytics and 'return ident.contains("worlds-review") ? "debug" : "production"' in analytics)
 ok("native events are marked ios-native",
