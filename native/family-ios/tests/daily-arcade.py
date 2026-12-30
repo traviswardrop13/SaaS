@@ -40,6 +40,7 @@ with tempfile.TemporaryDirectory() as temp:
             var long = pace
             for t in 181...1200 { for part in 1...5 { long.advance(to:Double(t - 1) + Double(part)/5, active:true) } }
             precondition(abs(long.speed - 2.7) < 0.0001, "The climb stops at three times the start")
+            precondition(!long.climbing && !long.steppedUp, "Nothing may say faster once it stops")
             pace.boost()
             pace.advance(to:180.25,active:true)
             let slowed = pace.speed
