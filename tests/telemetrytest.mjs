@@ -126,7 +126,13 @@ const ok = (n, p, extra) => { if (!p) fails++; console.log((p ? "PASS " : "FAIL 
   ok("native Swift events keep platform ios-native, distinct from the web shell's ios",
     /platform: "ios-native"/.test(relay) && /incoming\.platform === "ios-native"/.test(relay));
   ok("native choice values are a fixed catalog, not free text",
-    /NATIVE_CHOICES/.test(relay) && /t_yes/.test(relay) && /beforeSchool/.test(relay));
+    /NATIVE_CHOICES/.test(relay) && /beforeSchool/.test(relay));
+  const nativeQuestions = (relay.match(/const NATIVE_QUESTIONS = new Set\(\[[\s\S]*?\]\)/) || [""])[0];
+  const nativeChoices = (relay.match(/const NATIVE_CHOICES = new Set\(\[[\s\S]*?\]\)/) || [""])[0];
+  ok("the relay does not accept the speech-therapy answer",
+    nativeQuestions.length > 0 && nativeChoices.length > 0
+    && !/"therapy"/.test(nativeQuestions) && !/"t_yes"|"t_none"|"t_no"/.test(nativeChoices),
+    "the therapy yes/no answer stays on the phone");
   ok("native onboarding uses setup_step, not the banned trophy-road step key",
     /"setup_step"/.test(props) && !/"step"/.test(props));
   ok("identity is the anonymous family id, never a name",

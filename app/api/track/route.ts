@@ -116,8 +116,9 @@ const EVENTS = new Set([
 // "dragon", 150): a catalog entry and its coin price, never a balance.
 const PROPS = new Set(["sound", "game", "duration_seconds", "attempts_count", "code", "plan", "surface", "source", "level", "kind", "item", "cost", "days", "platform", "setup_step", "question", "choice", "environment", "app_version", "app_build", "session_id", "price", "trial", "trial_days"]);
 const NATIVE_STEPS = new Set(["welcome", "name", "rachel", "interests", "therapy", "sounds", "demo", "minutes", "moment", "companion", "updates", "ready", "remind"]);
-const NATIVE_QUESTIONS = new Set(["interests", "therapy", "sounds", "minutes", "moment", "companion", "updates", "mode"]);
-const NATIVE_CHOICES = new Set(["dinosaurs", "music", "sports", "food", "t_yes", "t_none", "t_no", "3", "5", "10", "beforeSchool", "afterSchool", "afterDinner", "flexible", "me", "grownup", "sibling", "turns", "given", "skipped", "speech", "play", "R", "S", "L", "TH", "THV", "P", "B", "M", "N", "T", "D", "K", "G", "F", "V", "Z", "SH", "CH", "J"]);
+// The speech-therapy yes/no answer is not collected: the app keeps it on the phone.
+const NATIVE_QUESTIONS = new Set(["interests", "sounds", "minutes", "moment", "companion", "updates", "mode"]);
+const NATIVE_CHOICES = new Set(["dinosaurs", "music", "sports", "food", "3", "5", "10", "beforeSchool", "afterSchool", "afterDinner", "flexible", "me", "grownup", "sibling", "turns", "given", "skipped", "speech", "play", "R", "S", "L", "TH", "THV", "P", "B", "M", "N", "T", "D", "K", "G", "F", "V", "Z", "SH", "CH", "J"]);
 const NATIVE_GAMES = new Set(["slice", "bubbles", "peekaboo", "tiles", "stack", "run", "sprint", "glide", "rise", "hoops", "soccer", "dino", "feed", "racecar", "treasure", "space", "balloon", "flower", "rocket", "snowman", "train", "stars", "cake", "robot", "castle", "pizza"]);
 const NATIVE_SOUNDS = new Set(["R", "S", "L", "TH", "THV", "P", "B", "M", "N", "T", "D", "K", "G", "F", "V", "Z", "SH", "CH", "J"]);
 const NATIVE_SURFACES = new Set(["setup", "rewalk", "arcade", "practice", "daily", "home", "store"]);
