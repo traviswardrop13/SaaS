@@ -46,4 +46,4 @@ Speech slows the train and widens the stopping zone. At opening speed the zone t
 
 Run `python3 tests/check-games.py` from the native project. Run `python3 tests/render-games.py --only bubbles feed soccer hoops stack train` and repeat with `--powered`. Use `--charge 3` for all twelve warmups. The renderer supplies sample voice state. It does not exercise the physical microphone.
 
-On the phone, check a quiet pause, a wrong word, a cue from the speaker, a target sound and a second sound during a boost. Verify that leaving or changing profiles cannot credit a late callback. Daily Adventure keeps the six authored missions and their saved bookmarks.
+On the phone, check a quiet pause, a wrong word, a cue from the speaker, a target sound and a second sound during a boost. Verify that leaving or changing profiles cannot credit a late callback. Any of the twelve games can be the prize after Today's story: a whole run with no charge-up and no ranked try.

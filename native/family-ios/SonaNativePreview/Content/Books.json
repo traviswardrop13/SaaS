@@ -15,6 +15,21 @@
         "ladybug-ferry",
         "ladder-for-the-moon"
       ]
+    },
+    {
+      "source": "Ten sound stories from Content/Adventures.json, without their last page (the adventure map)",
+      "bookIDs": [
+        "story-robo",
+        "story-lulu",
+        "story-fizz",
+        "story-sandy",
+        "story-zippy",
+        "story-kiki",
+        "story-gus",
+        "story-shelly",
+        "story-chip",
+        "story-theo"
+      ]
     }
   ],
   "books": [
@@ -5575,6 +5590,916 @@
           "alt": "Tucked under a quilt beside a toy rabbit, the lamb winks. The crescent shines through the window.",
           "emoji": "🌙",
           "key": "lay"
+        }
+      ]
+    },
+    {
+      "id": "story-robo",
+      "title": "Robo's Rocket",
+      "sound": "R",
+      "emoji": "🚀",
+      "colors": [
+        "#2e8f98",
+        "#8a6fc4"
+      ],
+      "cover": "/assets/adventure/robo/e02.webp",
+      "coverAlt": "Robo, Echo and a white rabbit stand on the moon beside a rocket",
+      "pages": [
+        {
+          "text": "Pelly the pelican brought us a letter. Oops! That's a big red boot!",
+          "art": "/assets/adventure/robo/s01.webp",
+          "alt": "Pelly the pelican stands at a cottage gate with a red boot in her beak. Echo the bird laughs on the path.",
+          "emoji": "🚀",
+          "key": "red"
+        },
+        {
+          "text": "Here's the real letter. It's from Robo the robot. Come quick, he needs our help!",
+          "art": "/assets/adventure/robo/s02.webp",
+          "alt": "On the porch, Pelly's wing holds out a letter with a robot and a rocket drawn on it. Echo looks at it.",
+          "emoji": "🚀",
+          "key": "robot"
+        },
+        {
+          "text": "We hurry down the bumpy road to Robo's workshop on the hill.",
+          "art": "/assets/adventure/robo/s03.webp",
+          "alt": "Echo walks up a path to a little round workshop on a hill.",
+          "emoji": "🚀",
+          "key": "road"
+        },
+        {
+          "text": "Robo built a shiny rocket to fly to the moon. But it's fast asleep! Let's wake up the rocket.",
+          "art": "/assets/adventure/robo/s04.webp",
+          "alt": "In the workshop, Robo and Echo stand beside a rocket with its eyes shut.",
+          "emoji": "🚀",
+          "key": "rocket"
+        },
+        {
+          "text": "Blink, blink! The rocket woke up! Now Robo needs a rope to tie the fuel tank on.",
+          "art": "/assets/adventure/robo/s05.webp",
+          "alt": "The rocket's eyes are open. Robo waves, and a fuel tank lies on the floor.",
+          "emoji": "🚀",
+          "key": "rope"
+        },
+        {
+          "text": "A little raccoon pops out of a box, holding the rope. Thank you, raccoon!",
+          "art": "/assets/adventure/robo/s06.webp",
+          "alt": "A raccoon pops out of a box with a coil of red rope.",
+          "emoji": "🚀",
+          "key": "raccoon"
+        },
+        {
+          "text": "Everyone climbs in and buckles up. Robo looks at us. Are we ready?",
+          "art": "/assets/adventure/robo/s07.webp",
+          "alt": "Echo, Robo and the raccoon sit buckled in a row inside the rocket.",
+          "emoji": "🚀",
+          "key": "ready"
+        },
+        {
+          "text": "Three, two, one... the rocket rumbles and glows. Let's rise up into the sky!",
+          "art": "/assets/adventure/robo/s08.webp",
+          "alt": "The rocket lifts off from its pad with Robo and Echo at the windows.",
+          "emoji": "🚀",
+          "key": "rise"
+        },
+        {
+          "text": "Whoosh! We zoom up past a giant rainbow, higher and higher.",
+          "art": "/assets/adventure/robo/e01.webp",
+          "alt": "The rocket flies over a rainbow, high above the workshop.",
+          "emoji": "🚀",
+          "key": "rainbow"
+        },
+        {
+          "text": "We land on the moon, and a fluffy moon rabbit hops over to wave hello.",
+          "art": "/assets/adventure/robo/e02.webp",
+          "alt": "Robo, Echo and a white rabbit stand on the moon, with Earth in the sky.",
+          "emoji": "🚀",
+          "key": "rabbit"
+        },
+        {
+          "text": "Robo gives us a shiny ring that glows like the stars. Thank you, friends!",
+          "art": "/assets/adventure/robo/e03.webp",
+          "alt": "On the moon, Robo hands Echo a shiny gold ring. The rabbit watches.",
+          "emoji": "🚀",
+          "key": "ring"
+        }
+      ]
+    },
+    {
+      "id": "story-lulu",
+      "title": "Lulu's Lantern Party",
+      "sound": "L",
+      "emoji": "🏮",
+      "colors": [
+        "#4a4f94",
+        "#e39ab5"
+      ],
+      "cover": "/assets/adventure/lulu/e02.webp",
+      "coverAlt": "Lulu the lamb and Echo laugh beside a lake with lanterns in the night sky",
+      "pages": [
+        {
+          "text": "Pelly the pelican brought us a letter. Oops! That's a big yellow lemon!",
+          "art": "/assets/adventure/lulu/s01.webp",
+          "alt": "Pelly the pelican stands at a cottage gate with a yellow lemon in her beak. Echo the bird laughs on the path.",
+          "emoji": "🏮",
+          "key": "lemon"
+        },
+        {
+          "text": "Here's the real letter. It's from Lulu the little lamb. Come to her lantern party by the lake tonight!",
+          "art": "/assets/adventure/lulu/s02.webp",
+          "alt": "On the porch, Pelly's wing holds out a letter with a lamb drawn on it. Echo looks at it.",
+          "emoji": "🏮",
+          "key": "lamb"
+        },
+        {
+          "text": "We hurry down the hill through the crunchy leaves. The sun is going down over the lake.",
+          "art": "/assets/adventure/lulu/s03.webp",
+          "alt": "Echo runs down a path of orange leaves toward a lake.",
+          "emoji": "🏮",
+          "key": "leaves"
+        },
+        {
+          "text": "We made it to the lake, but the lanterns are dark. Where is Lulu? Let's light the lanterns!",
+          "art": "/assets/adventure/lulu/s04.webp",
+          "alt": "Echo stands on a dock at a misty lake. The lanterns are dark.",
+          "emoji": "🏮",
+          "key": "light"
+        },
+        {
+          "text": "Glow, glow! There's Lulu on a little island. Her lily pads floated away! Let's bring them back.",
+          "art": "/assets/adventure/lulu/s05.webp",
+          "alt": "The lanterns glow. Lulu the lamb waves from a small island.",
+          "emoji": "🏮",
+          "key": "lily"
+        },
+        {
+          "text": "Pop, pop, pop! Big round lily pads float back in a line across the lake. Ready, set, leap!",
+          "art": "/assets/adventure/lulu/s06.webp",
+          "alt": "Echo stands on a big lily pad. More lily pads lead to Lulu's island.",
+          "emoji": "🏮",
+          "key": "leap"
+        },
+        {
+          "text": "Hop, hop, hop! We made it, and Lulu gives us a big hug. Now let's all float home on a log!",
+          "art": "/assets/adventure/lulu/s07.webp",
+          "alt": "Lulu and Echo hug on the island under a pink tree.",
+          "emoji": "🏮",
+          "key": "log"
+        },
+        {
+          "text": "Here comes a big round log! It floats us home, and the party can start. Let's lift the lanterns up to the sky!",
+          "art": "/assets/adventure/lulu/s08.webp",
+          "alt": "Echo and Lulu ride across the lake on a log.",
+          "emoji": "🏮",
+          "key": "lift"
+        },
+        {
+          "text": "Up, up, up! The lanterns float over the lake like little glowing moons.",
+          "art": "/assets/adventure/lulu/e01.webp",
+          "alt": "Glowing lanterns float up over the lake. Echo and Lulu look up.",
+          "emoji": "🏮",
+          "key": "lake"
+        },
+        {
+          "text": "Hee hee! A tiny ladybug with a tiny lantern lands right on Lulu's nose. Hello, ladybug!",
+          "art": "/assets/adventure/lulu/e02.webp",
+          "alt": "A ladybug sits on Lulu's nose. Lulu and Echo laugh.",
+          "emoji": "🏮",
+          "key": "ladybug"
+        },
+        {
+          "text": "Lulu gives us a little lantern of our very own. Thank you, friends!",
+          "art": "/assets/adventure/lulu/e03.webp",
+          "alt": "Lulu hands Echo a little glowing lantern beside the lake.",
+          "emoji": "🏮",
+          "key": "lantern"
+        }
+      ]
+    },
+    {
+      "id": "story-fizz",
+      "title": "Fizz and the Sleepy Fireflies",
+      "sound": "F",
+      "emoji": "🦊",
+      "colors": [
+        "#c9703c",
+        "#7a5a9c"
+      ],
+      "cover": "/assets/adventure/fizz/e02.webp",
+      "coverAlt": "Fizz the fox, Echo and a fawn dance under a string of lights in the forest",
+      "pages": [
+        {
+          "text": "Pelly the pelican brought us a letter. Oops! That's a giant fork! Are you hungry, Pelly?",
+          "art": "/assets/adventure/fizz/s01.webp",
+          "alt": "Pelly the pelican stands at a cottage gate with a giant fork in her beak. Echo the bird laughs on the path.",
+          "emoji": "🦊",
+          "key": "fork"
+        },
+        {
+          "text": "Here's the real letter. It's from Fizz the little fox. Come quick, she needs our help!",
+          "art": "/assets/adventure/fizz/s02.webp",
+          "alt": "On the porch, Pelly's wing holds out a letter with a little fox drawn on it. Echo looks at it.",
+          "emoji": "🦊",
+          "key": "fox"
+        },
+        {
+          "text": "We hurry down the twisty path, deep into the forest, where Fizz is having a party.",
+          "art": "/assets/adventure/fizz/s03.webp",
+          "alt": "Echo walks down a path into the forest. Lights hang between the trees.",
+          "emoji": "🦊",
+          "key": "forest"
+        },
+        {
+          "text": "Fizz's party is tonight, but the fireflies are too sleepy to glow. Let's tickle them with a feather!",
+          "art": "/assets/adventure/fizz/s04.webp",
+          "alt": "Fizz the fox holds a white feather. A row of fireflies sleeps on a branch.",
+          "emoji": "🦊",
+          "key": "feather"
+        },
+        {
+          "text": "Tickle, tickle! The fireflies giggle and glow! Now they can light up the fairy lights.",
+          "art": "/assets/adventure/fizz/s05.webp",
+          "alt": "The fireflies wake up and fly around Fizz and Echo.",
+          "emoji": "🦊",
+          "key": "fairy"
+        },
+        {
+          "text": "The fireflies zip along the fairy lights, and they twinkle on! A shy little fawn peeks out. Hi, fawn!",
+          "art": "/assets/adventure/fizz/s06.webp",
+          "alt": "The lights glow between the trees. A fawn peeks out from a bush.",
+          "emoji": "🦊",
+          "key": "fawn"
+        },
+        {
+          "text": "Fizz pours fizzy berry juice for everyone. The bubbles tickle the fawn's nose! Are we ready?",
+          "art": "/assets/adventure/fizz/s07.webp",
+          "alt": "Fizz, Echo and the fawn drink from cups at a tree stump table.",
+          "emoji": "🦊",
+          "key": "fizzy"
+        },
+        {
+          "text": "Three, two, one... the fireflies swirl up into a big glowing ball. Let's make firefly fireworks!",
+          "art": "/assets/adventure/fizz/s08.webp",
+          "alt": "The fireflies make a big glowing ball in the sky.",
+          "emoji": "🦊",
+          "key": "fireworks"
+        },
+        {
+          "text": "Whoosh! The fireflies burst into golden sparkles all over the sky. Let's dance on our happy feet!",
+          "art": "/assets/adventure/fizz/e01.webp",
+          "alt": "Gold sparkles burst over Fizz, Echo and the fawn.",
+          "emoji": "🦊",
+          "key": "feet"
+        },
+        {
+          "text": "We dance in a circle under the twinkly lights. Now it's time for the yummy party food!",
+          "art": "/assets/adventure/fizz/e02.webp",
+          "alt": "Fizz, Echo and the fawn dance together under the lights.",
+          "emoji": "🦊",
+          "key": "food"
+        },
+        {
+          "text": "Fizz gives us a pretty paper fan, dotted with gold like the fireflies. Thank you, friends!",
+          "art": "/assets/adventure/fizz/e03.webp",
+          "alt": "Fizz gives Echo a paper fan. Party food sits on a stump.",
+          "emoji": "🦊",
+          "key": "fan"
+        }
+      ]
+    },
+    {
+      "id": "story-sandy",
+      "title": "Sandy's Sandcastle",
+      "sound": "S",
+      "emoji": "🏖️",
+      "colors": [
+        "#35a8b4",
+        "#f0a873"
+      ],
+      "cover": "/assets/adventure/sandy/e02.webp",
+      "coverAlt": "Sandy the sea turtle, a seal, Echo and a seahorse sing by a sandcastle at sunset",
+      "pages": [
+        {
+          "text": "Pelly the pelican brought us a letter. Oops! That's a bowl of soup!",
+          "art": "/assets/adventure/sandy/s01.webp",
+          "alt": "Pelly the pelican stands at a cottage gate with a bowl of soup in her beak. Echo the bird laughs on the path.",
+          "emoji": "🏖️",
+          "key": "soup"
+        },
+        {
+          "text": "Here's the real letter. It's from Sandy the sea turtle. Come quick, she needs our help!",
+          "art": "/assets/adventure/sandy/s02.webp",
+          "alt": "On the porch, Pelly's wing holds out a letter with a sea turtle in a red hat drawn on it. Echo looks at it.",
+          "emoji": "🏖️",
+          "key": "sea"
+        },
+        {
+          "text": "We hop in a little boat. Up goes the sail, and off we go to Sandy's beach!",
+          "art": "/assets/adventure/sandy/s03.webp",
+          "alt": "Echo sails across the bay in a little boat.",
+          "emoji": "🏖️",
+          "key": "sail"
+        },
+        {
+          "text": "Sandy's big beach party is today, but plop! Her sandcastle keeps falling down. Let's build up the sandcastle!",
+          "art": "/assets/adventure/sandy/s04.webp",
+          "alt": "Sandy the sea turtle looks at a sandcastle that has fallen down.",
+          "emoji": "🏖️",
+          "key": "sandcastle"
+        },
+        {
+          "text": "Whoosh! Up goes the sandcastle, tall and round. Now it needs seven pretty shells!",
+          "art": "/assets/adventure/sandy/s05.webp",
+          "alt": "The sandcastle stands tall. Sandy and Echo cheer.",
+          "emoji": "🏖️",
+          "key": "seven"
+        },
+        {
+          "text": "A little seal pops out of the waves with seven shells on her nose. Thank you, seal!",
+          "art": "/assets/adventure/sandy/s06.webp",
+          "alt": "A seal pops out of the waves with a stack of shells on its nose.",
+          "emoji": "🏖️",
+          "key": "seal"
+        },
+        {
+          "text": "Pat, pat, pat! On go the shells. Our sandcastle is ready. Now it's time for the sunset party!",
+          "art": "/assets/adventure/sandy/s07.webp",
+          "alt": "Sandy, Echo and the seal press shells onto the sandcastle.",
+          "emoji": "🏖️",
+          "key": "sunset"
+        },
+        {
+          "text": "The sky turns pink and gold. Uh oh! A big, bubbly wave is rolling in. Let's save our sandcastle!",
+          "art": "/assets/adventure/sandy/s08.webp",
+          "alt": "A big wave rolls toward the sandcastle as the sun sets.",
+          "emoji": "🏖️",
+          "key": "save"
+        },
+        {
+          "text": "Swoosh! The wave turns around and rolls back to the sea. Our sandcastle is safe! Let's sing!",
+          "art": "/assets/adventure/sandy/e01.webp",
+          "alt": "The sandcastle is safe. Echo, the seal and Sandy smile.",
+          "emoji": "🏖️",
+          "key": "sing"
+        },
+        {
+          "text": "A little seahorse bobs up out of the waves to sing along with us. What a party!",
+          "art": "/assets/adventure/sandy/e02.webp",
+          "alt": "Sandy, the seal, Echo and a seahorse sing in the shallow water.",
+          "emoji": "🏖️",
+          "key": "seahorse"
+        },
+        {
+          "text": "Sandy gives us a shiny silver shell. We hold it close and hear the sea. Thank you, friends!",
+          "art": "/assets/adventure/sandy/e03.webp",
+          "alt": "Sandy gives Echo a silver shell. The seal watches.",
+          "emoji": "🏖️",
+          "key": "silver"
+        }
+      ]
+    },
+    {
+      "id": "story-zippy",
+      "title": "Zippy's Zoo Parade",
+      "sound": "Z",
+      "emoji": "🦓",
+      "colors": [
+        "#3b3b46",
+        "#4f9a5a"
+      ],
+      "cover": "/assets/adventure/zippy/e02.webp",
+      "coverAlt": "Zippy the zebra, Echo and an elephant zookeeper ride a striped parade float",
+      "pages": [
+        {
+          "text": "Pelly the pelican brought us a letter. Oops! That's a big green zucchini!",
+          "art": "/assets/adventure/zippy/s01.webp",
+          "alt": "Pelly the pelican stands at a cottage gate with a big green zucchini in her beak. Echo the bird laughs on the path.",
+          "emoji": "🦓",
+          "key": "zucchini"
+        },
+        {
+          "text": "Here's the real letter. It's from Zippy the zebra. Come quick, the zoo parade is stuck!",
+          "art": "/assets/adventure/zippy/s02.webp",
+          "alt": "On the porch, Pelly's wing holds out a letter with a zebra and a parade float drawn on it. Echo looks at it.",
+          "emoji": "🦓",
+          "key": "zebra"
+        },
+        {
+          "text": "Off we go, down the twisty path to the zoo. There's the big striped gate!",
+          "art": "/assets/adventure/zippy/s03.webp",
+          "alt": "Echo walks up a path to a striped zoo gate.",
+          "emoji": "🦓",
+          "key": "zoo"
+        },
+        {
+          "text": "Oh no! Zippy's parade float is stuck. Its lights are off, and it can't move. Let's give it a zap!",
+          "art": "/assets/adventure/zippy/s04.webp",
+          "alt": "Zippy the zebra stands by a striped float with its lights off.",
+          "emoji": "🦓",
+          "key": "zap"
+        },
+        {
+          "text": "Zap! The lights glow, and Zippy's mane goes boing! A parade needs music. Let's call the zookeeper!",
+          "art": "/assets/adventure/zippy/s05.webp",
+          "alt": "The float lights up. Zippy's mane stands on end, and Echo cheers.",
+          "emoji": "🦓",
+          "key": "zookeeper"
+        },
+        {
+          "text": "Here comes the zookeeper, a kind elephant, rolling a big, bright xylophone!",
+          "art": "/assets/adventure/zippy/s06.webp",
+          "alt": "An elephant zookeeper rolls in a bright rainbow xylophone.",
+          "emoji": "🦓",
+          "key": "xylophone"
+        },
+        {
+          "text": "Plink, plonk! The music plays. Zippy stands up tall in his parade jacket. Up goes the zipper!",
+          "art": "/assets/adventure/zippy/s07.webp",
+          "alt": "Zippy zips up his red jacket while the zookeeper plays.",
+          "emoji": "🦓",
+          "key": "zipper"
+        },
+        {
+          "text": "Everyone hops on the float, and the lights twinkle. Ready? Three, two, one... zero!",
+          "art": "/assets/adventure/zippy/s08.webp",
+          "alt": "Zippy, the zookeeper and Echo stand on the glowing float.",
+          "emoji": "🦓",
+          "key": "zero"
+        },
+        {
+          "text": "The float rolls out, the music plays, and the zoo parade begins! Let's zoom!",
+          "art": "/assets/adventure/zippy/e01.webp",
+          "alt": "The float rolls along with Zippy and Echo waving at the front.",
+          "emoji": "🦓",
+          "key": "zoom"
+        },
+        {
+          "text": "Whee! We zigzag past the monkey in the tree and the hippo in the pond. Hooray!",
+          "art": "/assets/adventure/zippy/e02.webp",
+          "alt": "The float passes a monkey in a tree and a hippo in a pond.",
+          "emoji": "🦓",
+          "key": "zigzag"
+        },
+        {
+          "text": "Zippy hugs us and gives us a little striped flag. Now it's time to zip home!",
+          "art": "/assets/adventure/zippy/e03.webp",
+          "alt": "Zippy hugs Echo beside the float. The zookeeper smiles.",
+          "emoji": "🦓",
+          "key": "zip"
+        }
+      ]
+    },
+    {
+      "id": "story-kiki",
+      "title": "Kiki's Camping Night",
+      "sound": "K",
+      "emoji": "⛺",
+      "colors": [
+        "#d98237",
+        "#3f4f86"
+      ],
+      "cover": "/assets/adventure/kiki/e02.webp",
+      "coverAlt": "Echo, Kiki the kitten and a koala eat cookies by a campfire at night",
+      "pages": [
+        {
+          "text": "Pelly the pelican brought us a letter. Oops! That's a big birthday cake!",
+          "art": "/assets/adventure/kiki/s01.webp",
+          "alt": "Pelly the pelican stands at a cottage gate with a pink birthday cake in her beak. Echo the bird laughs on the path.",
+          "emoji": "⛺",
+          "key": "cake"
+        },
+        {
+          "text": "Here's the real letter. It's from Kiki the kitten. Come camping with her tonight!",
+          "art": "/assets/adventure/kiki/s02.webp",
+          "alt": "On the porch, Pelly's wing holds out a letter with a kitten drawn on it. Echo looks at it.",
+          "emoji": "⛺",
+          "key": "kitten"
+        },
+        {
+          "text": "We paddle a little canoe across the lake to Kiki's camp in the woods.",
+          "art": "/assets/adventure/kiki/s03.webp",
+          "alt": "Echo paddles a little canoe across a lake toward a tent.",
+          "emoji": "⛺",
+          "key": "canoe"
+        },
+        {
+          "text": "Kiki's camp is a mess! The wind blew her tent down. Let's fix up the camp!",
+          "art": "/assets/adventure/kiki/s04.webp",
+          "alt": "Kiki the kitten stands by a tent that has fallen down.",
+          "emoji": "⛺",
+          "key": "camp"
+        },
+        {
+          "text": "We pull the cord nice and tight, and up pops the tent!",
+          "art": "/assets/adventure/kiki/s05.webp",
+          "alt": "Kiki and Echo pull ropes, and the tent stands up.",
+          "emoji": "⛺",
+          "key": "cord"
+        },
+        {
+          "text": "A sleepy koala peeks out of a tree and drops us a cozy blanket. Thank you, koala!",
+          "art": "/assets/adventure/kiki/s06.webp",
+          "alt": "A koala in a tree drops down a cozy blanket.",
+          "emoji": "⛺",
+          "key": "koala"
+        },
+        {
+          "text": "The sun goes down. Kiki pours warm cocoa for everyone. Yum!",
+          "art": "/assets/adventure/kiki/s07.webp",
+          "alt": "Kiki, Echo and the koala sit around a campfire with cups of cocoa.",
+          "emoji": "⛺",
+          "key": "cocoa"
+        },
+        {
+          "text": "The sky gets dark, and the stars come out. Let's count the stars!",
+          "art": "/assets/adventure/kiki/s08.webp",
+          "alt": "Echo, Kiki and the koala look up at the stars beside a campfire.",
+          "emoji": "⛺",
+          "key": "count"
+        },
+        {
+          "text": "Whoosh! A bright comet zooms across the sky with a long, glowing tail.",
+          "art": "/assets/adventure/kiki/e01.webp",
+          "alt": "A bright comet crosses the night sky above the camp.",
+          "emoji": "⛺",
+          "key": "comet"
+        },
+        {
+          "text": "We each eat a big cookie by the campfire and giggle at the owl's silly hoots.",
+          "art": "/assets/adventure/kiki/e02.webp",
+          "alt": "Echo, Kiki and the koala eat cookies by the campfire. An owl sits above.",
+          "emoji": "⛺",
+          "key": "cookie"
+        },
+        {
+          "text": "Kiki gives us a big cuddle and a tiny toy tent. Thank you, friends!",
+          "art": "/assets/adventure/kiki/e03.webp",
+          "alt": "Kiki hugs Echo beside the campfire. The koala holds a toy tent.",
+          "emoji": "⛺",
+          "key": "cuddle"
+        }
+      ]
+    },
+    {
+      "id": "story-gus",
+      "title": "Gus's Goose Chase",
+      "sound": "G",
+      "emoji": "🪿",
+      "colors": [
+        "#5f9d4c",
+        "#c4503f"
+      ],
+      "cover": "/assets/adventure/gus/e02.webp",
+      "coverAlt": "Gus the goat, Echo and five white geese play on the farm beside a golden egg",
+      "pages": [
+        {
+          "text": "Pelly the pelican brought us a letter. Oops! That's a little guitar!",
+          "art": "/assets/adventure/gus/s01.webp",
+          "alt": "Pelly the pelican stands at a cottage gate with a little guitar in her beak. Echo the bird laughs on the path.",
+          "emoji": "🪿",
+          "key": "guitar"
+        },
+        {
+          "text": "Here's the real letter. It's from Gus the goat. Come quick, his geese got out!",
+          "art": "/assets/adventure/gus/s02.webp",
+          "alt": "On the porch, Pelly's wing holds out a letter with a goat and some geese drawn on it. Echo looks at it.",
+          "emoji": "🪿",
+          "key": "goat"
+        },
+        {
+          "text": "We run up the farm lane. Oh no, the wooden gate is wide open!",
+          "art": "/assets/adventure/gus/s03.webp",
+          "alt": "Echo runs up a farm path. The wooden gate is wide open.",
+          "emoji": "🪿",
+          "key": "gate"
+        },
+        {
+          "text": "Gus has five geese, and they all waddled away! Let's find every goose.",
+          "art": "/assets/adventure/gus/s04.webp",
+          "alt": "Gus the goat holds his face beside an empty goose pen.",
+          "emoji": "🪿",
+          "key": "goose"
+        },
+        {
+          "text": "Honk, honk! Two geese are in the garden, nibbling the lettuce.",
+          "art": "/assets/adventure/gus/s05.webp",
+          "alt": "Two geese stand in the garden beside rows of lettuce.",
+          "emoji": "🪿",
+          "key": "garden"
+        },
+        {
+          "text": "A friendly gopher pops out of a hole and waves us to the pond. Thank you, gopher!",
+          "art": "/assets/adventure/gus/s06.webp",
+          "alt": "A gopher pops out of a hole near Echo, Gus and two geese.",
+          "emoji": "🪿",
+          "key": "gopher"
+        },
+        {
+          "text": "Splash! Two more geese are swimming in the pond. They giggle and flap!",
+          "art": "/assets/adventure/gus/s07.webp",
+          "alt": "Two geese splash in the pond while Echo and Gus laugh.",
+          "emoji": "🪿",
+          "key": "giggle"
+        },
+        {
+          "text": "One more goose to find! Let's gallop up the hill to look.",
+          "art": "/assets/adventure/gus/s08.webp",
+          "alt": "Gus runs up a green hill with Echo and four geese behind him.",
+          "emoji": "🪿",
+          "key": "gallop"
+        },
+        {
+          "text": "There she is, sitting on a golden egg! Every goose is home.",
+          "art": "/assets/adventure/gus/e01.webp",
+          "alt": "A goose sits on a golden egg under a tree. Gus and Echo cheer.",
+          "emoji": "🪿",
+          "key": "golden"
+        },
+        {
+          "text": "We play silly farm games with Gus and all five geese.",
+          "art": "/assets/adventure/gus/e02.webp",
+          "alt": "Gus, Echo and the geese play beside the golden egg.",
+          "emoji": "🪿",
+          "key": "games"
+        },
+        {
+          "text": "Gus gives us a gift, a soft little feather. Thank you, friends!",
+          "art": "/assets/adventure/gus/e03.webp",
+          "alt": "Gus gives Echo a soft white feather. The geese stand in a row.",
+          "emoji": "🪿",
+          "key": "gift"
+        }
+      ]
+    },
+    {
+      "id": "story-shelly",
+      "title": "Shelly's Shell Show",
+      "sound": "SH",
+      "emoji": "🐚",
+      "colors": [
+        "#2f9fc0",
+        "#e79aa6"
+      ],
+      "cover": "/assets/adventure/shelly/e02.webp",
+      "coverAlt": "Echo and Shelly the shark show off shells on a little stage while fish watch",
+      "pages": [
+        {
+          "text": "Pelly the pelican brought us a letter. Oops! That's a fuzzy pink shoe!",
+          "art": "/assets/adventure/shelly/s01.webp",
+          "alt": "Pelly the pelican stands at a cottage gate with a fuzzy pink shoe in her beak. Echo the bird laughs on the path.",
+          "emoji": "🐚",
+          "key": "shoe"
+        },
+        {
+          "text": "Here's the real letter. It's from Shelly the shark. Come quick, she needs our help!",
+          "art": "/assets/adventure/shelly/s02.webp",
+          "alt": "On the porch, Pelly's wing holds out a letter with a shark with a bow drawn on it. Echo looks at it.",
+          "emoji": "🐚",
+          "key": "shark"
+        },
+        {
+          "text": "We walk along the sandy shore to Shelly's little blue cove.",
+          "art": "/assets/adventure/shelly/s03.webp",
+          "alt": "Echo walks along the sand to a little blue cove.",
+          "emoji": "🐚",
+          "key": "shore"
+        },
+        {
+          "text": "Shelly's shell show is today, but the waves washed her shells away! Let's find the shells.",
+          "art": "/assets/adventure/shelly/s04.webp",
+          "alt": "Shelly the shark looks at an empty shell box on the rocks.",
+          "emoji": "🐚",
+          "key": "shells"
+        },
+        {
+          "text": "We dig in the sand with a little shovel. Look, a pink shell!",
+          "art": "/assets/adventure/shelly/s05.webp",
+          "alt": "Echo holds up a pink shell beside a small red shovel.",
+          "emoji": "🐚",
+          "key": "shovel"
+        },
+        {
+          "text": "An old toy ship is stuck in the sand, and a stripy shell is hiding inside!",
+          "art": "/assets/adventure/shelly/s06.webp",
+          "alt": "Echo looks inside an old toy ship stuck in the sand.",
+          "emoji": "🐚",
+          "key": "ship"
+        },
+        {
+          "text": "Under a rock, a shiny shell sparkles in the water. Just one more to go!",
+          "art": "/assets/adventure/shelly/s07.webp",
+          "alt": "Echo and Shelly find a shiny shell under a rock.",
+          "emoji": "🐚",
+          "key": "shiny"
+        },
+        {
+          "text": "Where is the last shell? Let's shake the seaweed and see!",
+          "art": "/assets/adventure/shelly/s08.webp",
+          "alt": "Echo and Shelly shake a long piece of seaweed.",
+          "emoji": "🐚",
+          "key": "shake"
+        },
+        {
+          "text": "Plop! Out falls the last shell. Every shell is back, and they shine in the sun!",
+          "art": "/assets/adventure/shelly/e01.webp",
+          "alt": "A shell drops into the water. The shell box is nearly full.",
+          "emoji": "🐚",
+          "key": "shine"
+        },
+        {
+          "text": "The shell show begins, and all the little fish swim close to look.",
+          "art": "/assets/adventure/shelly/e02.webp",
+          "alt": "Echo and Shelly show the shells on a little stage. Fish swim close.",
+          "emoji": "🐚",
+          "key": "show"
+        },
+        {
+          "text": "Shelly lets us share her very best shell. Thank you, friends!",
+          "art": "/assets/adventure/shelly/e03.webp",
+          "alt": "Shelly holds a big pink shell on her nose for Echo.",
+          "emoji": "🐚",
+          "key": "share"
+        }
+      ]
+    },
+    {
+      "id": "story-chip",
+      "title": "Chip's Cherry Pie",
+      "sound": "CH",
+      "emoji": "🥧",
+      "colors": [
+        "#b5473c",
+        "#6d9b4e"
+      ],
+      "cover": "/assets/adventure/chip/e02.webp",
+      "coverAlt": "Chip the chipmunk, Echo and a chick eat cherry pie outside a cottage",
+      "pages": [
+        {
+          "text": "Pelly the pelican brought us a letter. Oops! That's a tiny wooden chair!",
+          "art": "/assets/adventure/chip/s01.webp",
+          "alt": "Pelly the pelican stands at a cottage gate with a tiny wooden chair in her beak. Echo the bird laughs on the path.",
+          "emoji": "🥧",
+          "key": "chair"
+        },
+        {
+          "text": "Here's the real letter. It's from Chip the chipmunk. Come to his picnic!",
+          "art": "/assets/adventure/chip/s02.webp",
+          "alt": "On the porch, Pelly's wing holds out a letter with a chipmunk drawn on it. Echo looks at it.",
+          "emoji": "🥧",
+          "key": "chipmunk"
+        },
+        {
+          "text": "We follow the puffs of smoke from Chip's chimney through the woods.",
+          "art": "/assets/adventure/chip/s03.webp",
+          "alt": "Echo walks through the woods to a cottage in a tree. Smoke comes from its chimney.",
+          "emoji": "🥧",
+          "key": "chimney"
+        },
+        {
+          "text": "Chip wants to bake a cherry pie for the picnic, but his cherries are gone! Let's find the cherries.",
+          "art": "/assets/adventure/chip/s04.webp",
+          "alt": "Chip the chipmunk looks at an empty basket and an empty pie dish.",
+          "emoji": "🥧",
+          "key": "cherries"
+        },
+        {
+          "text": "A cheeky bird flew off with them! Let's chase the bird to the big tree.",
+          "art": "/assets/adventure/chip/s05.webp",
+          "alt": "A bird flies off with a basket of cherries. Chip and Echo run after it.",
+          "emoji": "🥧",
+          "key": "chase"
+        },
+        {
+          "text": "Up in the nest, a little chick hands down the basket of cherries. Thank you, chick!",
+          "art": "/assets/adventure/chip/s06.webp",
+          "alt": "A chick in a nest lets down a basket of cherries on a string.",
+          "emoji": "🥧",
+          "key": "chick"
+        },
+        {
+          "text": "Back at home, we chop and stir and pop the pie in the oven.",
+          "art": "/assets/adventure/chip/s07.webp",
+          "alt": "Chip and Echo fill a pie with cherries in a warm kitchen.",
+          "emoji": "🥧",
+          "key": "chop"
+        },
+        {
+          "text": "The pie smells so good. Chip adds a drizzle of chocolate on top!",
+          "art": "/assets/adventure/chip/s08.webp",
+          "alt": "Chip pours chocolate over the finished pie. Echo smells it.",
+          "emoji": "🥧",
+          "key": "chocolate"
+        },
+        {
+          "text": "Ding! The pie is ready, and everyone at the picnic gives a big cheer!",
+          "art": "/assets/adventure/chip/e01.webp",
+          "alt": "The pie sits on a picnic table. Echo, Chip and the birds cheer.",
+          "emoji": "🥧",
+          "key": "cheer"
+        },
+        {
+          "text": "We chew and munch on warm, sweet cherry pie. The little chick has some too.",
+          "art": "/assets/adventure/chip/e02.webp",
+          "alt": "Echo, Chip and the chick eat slices of cherry pie.",
+          "emoji": "🥧",
+          "key": "chew"
+        },
+        {
+          "text": "Chip draws a big thank you heart in chalk, just for us!",
+          "art": "/assets/adventure/chip/e03.webp",
+          "alt": "Chip draws a big heart on the path in pink chalk.",
+          "emoji": "🥧",
+          "key": "chalk"
+        }
+      ]
+    },
+    {
+      "id": "story-theo",
+      "title": "Theo's Big Show",
+      "sound": "TH",
+      "emoji": "🥁",
+      "colors": [
+        "#8a4b34",
+        "#4b4f8c"
+      ],
+      "cover": "/assets/adventure/theo/e02.webp",
+      "coverAlt": "Theo the bear plays a drum on a forest stage while Echo and a squirrel dance",
+      "pages": [
+        {
+          "text": "Pelly the pelican brought us a letter. Oops! That's a tiny thimble!",
+          "art": "/assets/adventure/theo/s01.webp",
+          "alt": "Pelly the pelican stands at a cottage gate with a tiny thimble in her beak. Echo the bird laughs on the path.",
+          "emoji": "🥁",
+          "key": "thimble"
+        },
+        {
+          "text": "Here's the real letter. It's from Theo the bear. Come to his show at the forest theater!",
+          "art": "/assets/adventure/theo/s02.webp",
+          "alt": "On the porch, Pelly's wing holds out a letter with a bear on a stage drawn on it. Echo looks at it.",
+          "emoji": "🥁",
+          "key": "theater"
+        },
+        {
+          "text": "We tiptoe through the thick green woods to the little stage under the trees.",
+          "art": "/assets/adventure/theo/s03.webp",
+          "alt": "Echo tiptoes through the woods toward a stage with red curtains.",
+          "emoji": "🥁",
+          "key": "thick"
+        },
+        {
+          "text": "Theo plays the thunder drum in the show, but his drum is lost! Let's find the thunder drum.",
+          "art": "/assets/adventure/theo/s04.webp",
+          "alt": "Theo the bear looks at an empty stage where his drum should be.",
+          "emoji": "🥁",
+          "key": "thunder"
+        },
+        {
+          "text": "Hmm, let's think. Where did Theo play it last? Behind the stage!",
+          "art": "/assets/adventure/theo/s05.webp",
+          "alt": "Echo and Theo think hard beside the red curtain.",
+          "emoji": "🥁",
+          "key": "think"
+        },
+        {
+          "text": "We peek behind a purple thistle. No drum, just a sleepy snail.",
+          "art": "/assets/adventure/theo/s06.webp",
+          "alt": "Echo and Theo peek past a tall purple thistle. A snail sits below.",
+          "emoji": "🥁",
+          "key": "thistle"
+        },
+        {
+          "text": "Thump, thump! We hear a noise behind the big bush. What is that?",
+          "art": "/assets/adventure/theo/s07.webp",
+          "alt": "Echo and Theo listen beside a big bush at night.",
+          "emoji": "🥁",
+          "key": "thump"
+        },
+        {
+          "text": "It's the drum! A little squirrel is tapping it with a thin stick.",
+          "art": "/assets/adventure/theo/s08.webp",
+          "alt": "A squirrel taps a big drum with a thin stick. Echo and Theo watch.",
+          "emoji": "🥁",
+          "key": "thin"
+        },
+        {
+          "text": "The show begins, and a thousand fireflies light up the stage.",
+          "art": "/assets/adventure/theo/e01.webp",
+          "alt": "Fireflies light up the stage around Theo, Echo and the squirrel.",
+          "emoji": "🥁",
+          "key": "thousand"
+        },
+        {
+          "text": "Theo plays the drum. Thud, boom, thud! Everyone dances along.",
+          "art": "/assets/adventure/theo/e02.webp",
+          "alt": "Theo plays the drum. Echo, the squirrel and a snail dance.",
+          "emoji": "🥁",
+          "key": "thud"
+        },
+        {
+          "text": "Theo gives us a big bear hug. Thank you, friends!",
+          "art": "/assets/adventure/theo/e03.webp",
+          "alt": "Theo gives Echo a big hug on the stage. The squirrel holds the drum.",
+          "emoji": "🥁",
+          "key": "thank"
         }
       ]
     }

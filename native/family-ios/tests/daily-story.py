@@ -1,5 +1,9 @@
-"""Check local Daily Adventure stories, illustrations, words and calendar rotation."""
+"""Today's story: the right sound every day, a word on every page, then the game.
+
+Runs the shipping catalog, picker and saved progress against the real Books.json.
+"""
 import re
+import shutil
 import subprocess
 import tempfile
 from pathlib import Path
@@ -8,130 +12,100 @@ project = Path(__file__).resolve().parents[1]
 source = project / "SonaNativePreview/Sources"
 game = (source / "GamesView.swift").read_text()
 game = game[game.index("enum NativeGame:"):game.index("    var cover:")] + "}\n"
-sounds = (source / "GrownUpsView.swift").read_text()
-sounds = re.search(r"static let sounds = \[.*?\]", sounds).group()
+sounds = re.search(r"static let sounds = \[.*?\]", (source / "GrownUpsView.swift").read_text()).group()
 calendar = (source / "DailyArcade.swift").read_text().split("struct ArcadeStanding:")[0]
 runner = r'''
-import ImageIO
 @main struct Check {
-    // Reviewed against the sound, rather than just checking the first letter.
-    static let targets: [String: String] = [
-        "P": "pip peach puzzle plan perfect place",
-        "B": "ben boat boy bright bravo back",
-        "M": "mia moon my moment magic morning",
-        "N": "nell nest no nod nice night",
-        "T": "tess tree twist try time tomorrow",
-        "D": "dot duck dear do did dreams",
-        "K": "kit kite clue can cool called",
-        "G": "gus goat goodness great good got",
-        "F": "finn fish funny fix fantastic friend",
-        "V": "val vine very brave victory visit",
-        "S": "sam sun surprise see super soon",
-        "Z": "zoe zebra puzzling zip amazing snooze",
-        "SH": "shelly shell shock share show shuteye",
-        "CH": "chip cherry challenge chance cheers champ",
-        "J": "jack jewel joke just job journey",
-        "L": "lou leaf look little lovely later",
-        "R": "ruby rose really ready right rest",
-        "TH": "theo thumb earth think thank path",
-        "THV": "heather feather that together there another"
-    ]
+    SOUNDS
+    static func check(_ value: Bool, _ why: String) { if !value { print("FAIL " + why); exit(1) } }
 
-    static func main() {
-        let inventory = Set([NativeGame.glide, .sprint, .rise, .dino, .tiles, .slice])
-        let root = URL(fileURLWithPath:CommandLine.arguments[1])
-        precondition(Set(sounds) == Set(targets.keys))
-        precondition(Set(DailyStory.games) == inventory && DailyStory.games.count == inventory.count)
-        for day in ["2026-12-28","2024-02-27","2027-03-13","2027-11-06"] {
-            let cycle = (0..<inventory.count).map { DailyStory(day:ArcadeCalendar.shift(day,days:$0),sound:"R").game }
-            precondition(Set(cycle) == inventory)
-        }
-        let day = "2026-12-17"
-        let normal = DailyStory(day: day, sound:"R")
-        precondition(normal == DailyStory(day: day, sound:" r "))
-        precondition(normal == DailyStory(day: day, sound:""))
-        precondition(normal == DailyStory(day: day, sound:"R", game:.soccer))
-        precondition(normal.id != DailyStory(day:day,sound:"S").id)
-        precondition(DailyStory(day:day,sound:"R",game:.rise).game == .rise)
-        precondition(DailyStory.selected(day:day,sound:"R",available:[.rise])?.game == .rise)
-        precondition(DailyStory.selected(day:day,sound:"R",available:[.rise,.soccer])?.game == .rise)
-        let next = ArcadeCalendar.shift(day,days:1)
-        precondition(normal.id != DailyStory(day:next,sound:"R").id)
-        // Include every active subset and the real day-selection code.
-        for mask in 1..<(1 << inventory.count) {
-            let eligible = DailyStory.games.enumerated().compactMap { i, game in
-                mask & (1 << i) != 0 ? game : nil
+    static func main() throws {
+        let args = CommandLine.arguments
+        let catalog = try JSONDecoder().decode(NativeBookCatalog.self, from: Data(contentsOf: URL(fileURLWithPath: args[1])))
+        let art = URL(fileURLWithPath: args[2])
+        let all = NativeGame.featured
+        let start = "2027-01-02"
+        var pages = 0
+
+        for book in catalog.books {
+            check(sounds.contains(book.sound), book.title + " has no such sound")
+            for path in [book.cover] + book.pages.map(\.art) {
+                check(FileManager.default.fileExists(atPath: art.appendingPathComponent(String(path.dropFirst(8))).path), "missing " + path)
             }
-            let count = eligible.count
-            var history = [DailyStory]()
-            for offset in -12...12 {
-                let date = ArcadeCalendar.shift(day, days:offset)
-                let book = DailyStory.selected(day:date,sound:"R",available:eligible)!
-                precondition(eligible.contains(book.game))
-                if history.count >= count {
-                    let prior = history[history.count-count]
-                    precondition(prior.game == book.game && prior.title != book.title)
-                }
-                if history.count >= count*2 {
-                    precondition(history[history.count-count*2].title == book.title)
-                }
-                let alternative = DailyStory(day:date,sound:"R",game:book.game)
-                precondition((book.title == alternative.title) == (book.id == alternative.id))
-                history.append(book)
+            for page in book.pages {
+                pages += 1
+                let words = page.text.lowercased().split { !$0.isLetter && $0 != "'" }.map { $0.trimmingCharacters(in: ["'"]) }
+                check(page.key.map(words.contains) == true, book.title + " cannot ask for a word on: " + page.text)
+                check(!page.text.lowercased().contains("helper map"), "the adventure map is gone")
             }
         }
-        var paths = Set<String>()
-        var ids = Set<String>()
-        var longest = 0
+
+        // Every sound has a story every day, its own, and each book has its turn.
         for sound in sounds {
-            let expected = Set(targets[sound]!.split(separator:" ").map(String.init))
-            var used = Set<String>()
-            var plots = Set<String>()
-            for offset in 0..<(2 * inventory.count) {
-                let day = ArcadeCalendar.shift(day,days:offset)
-                let story = DailyStory(day:day,sound:sound)
-                let other = DailyStory(day:day,sound:sound == "R" ? "S" : "R")
-                precondition(story.game == other.game && story.sound == sound)
-                precondition(DailyStory(day:day,sound:sound,game:.tiles).game == .tiles)
-                precondition(ids.insert(story.id).inserted)
-                precondition(!story.title.isEmpty && !story.mission.isEmpty)
-                precondition(plots.insert(story.title).inserted)
-                precondition(DailyStory.gameBreak == 8 && story.pages.count == 12)
-                precondition(Set(story.pages.map(\.art)).count == 12)
-                precondition(Set(story.pages.map(\.word)).count >= 5)
-                for (i,page) in story.pages.enumerated() {
-                    precondition(page.id == i && page.text != other.pages[i].text)
-                    precondition(!page.text.contains("#") && !page.word.isEmpty)
-                    precondition(expected.contains(page.word), "\(sound) \(page.word)")
-                    let words = page.text.lowercased().split { !$0.isLetter }
-                    precondition(words.contains(Substring(page.word)), page.text)
-                    used.insert(page.word)
-                    longest = max(longest,words.count)
-                    precondition(words.count <= 23, page.text)
-                    let suffix = i < 8 ? "s0\(i+1)" : "e0\(i-7)"
-                    precondition(page.art.hasPrefix("/assets/adventure/") && page.art.hasSuffix("/\(suffix).webp"))
-                    if paths.insert(page.art).inserted {
-                        let url = root.appendingPathComponent(String(page.art.dropFirst("/assets/".count)))
-                        guard let src = CGImageSourceCreateWithURL(url as CFURL,nil),
-                              let art = CGImageSourceCreateImageAtIndex(src,0,nil),
-                              art.width >= 500, art.height > art.width else {
-                            fatalError("Missing or invalid portrait " + page.art)
-                        }
-                    }
-                }
+            let shelf = catalog.shelf(sound: sound, on: start)
+            check(!shelf.isEmpty, "no story for " + sound)
+            var seen = [String]()
+            for n in 0..<(shelf.count * 2) {
+                let day = ArcadeCalendar.shift(start, days: n)
+                let story = DailyStory.selected(day: day, sound: sound, books: shelf, games: all)!
+                check(story.book.sound == sound && story.game != nil, "the wrong story for " + sound)
+                check(story == DailyStory.selected(day: day, sound: sound, books: shelf, games: all)!, "it changed during the day")
+                seen.append(story.book.id)
             }
-            precondition(used == expected)
+            check(Set(seen.prefix(shelf.count)).count == shelf.count, "a book came back early for " + sound)
+            check(Array(seen.prefix(shelf.count)) == Array(seen.suffix(shelf.count)), "the turn order changed for " + sound)
         }
-        print("Daily Adventure • \(ids.count) stories • \(ids.count * 12) pages • \(paths.count) local pictures • longest page \(longest) words")
+        let games = (0..<all.count).map { DailyStory.selected(day: ArcadeCalendar.shift(start, days: $0), sound: "R",
+            books: catalog.shelf(sound: "R", on: start), games: all)!.game! }
+        check(Set(games) == Set(all), "every game has its turn")
+
+        // Halloween stays in October, and a family only gets what it can open.
+        check(!catalog.shelf(sound: "S", on: start).contains { $0.season != nil }, "a Halloween book in January")
+        check(catalog.shelf(sound: "s", on: "2026-10-20").contains { $0.season != nil }, "no Halloween book in October")
+        let rory = catalog.books.filter { $0.id == "rory-rainbow" }
+        for n in 0..<8 {
+            let story = DailyStory.selected(day: ArcadeCalendar.shift(start, days: n), sound: "R", books: rory, games: [.slice])!
+            check(story.book.id == "rory-rainbow" && story.game == .slice, "a locked book or game")
+        }
+        check(DailyStory.selected(day: start, sound: "R", books: [], games: all) == nil, "a story with no book")
+        check(DailyStory.selected(day: "soon", sound: "R", books: rory, games: all) == nil, "a day that is not a day")
+
+        // Story, then the game, then done. Saved for each child, for one day.
+        let suite = "test.sona." + UUID().uuidString
+        let prefs = UserDefaults(suiteName: suite)!
+        defer { prefs.removePersistentDomain(forName: suite) }
+        prefs.set("old", forKey: "sona.daily-story.bookmarks.v1.first")
+        let story = DailyStory.selected(day: start, sound: "R", books: rory, games: all)!
+        let first = DailyStoryBookmarks(owner: "first", defaults: prefs), second = DailyStoryBookmarks(owner: "second", defaults: prefs)
+        func again() -> DailyStoryProgress.Next { DailyStoryBookmarks(owner: "first", defaults: prefs).next(in: story) }
+        check(again() == .read(0), "starts at the cover")
+        first.finishGame(story)
+        check(again() == .read(0), "the game never comes before the story")
+        first.turn(to: 5, in: story)
+        check(again() == .read(5) && second.next(in: story) == .read(0), "keeps this child's page")
+        check(prefs.object(forKey: "sona.daily-story.bookmarks.v1.first") == nil, "the adventure bookmark is cleared")
+        first.finishReading(story)
+        first.turn(to: 2, in: story)
+        check(again() == .play, "the game comes after the story")
+        let cheaper = DailyStory.selected(day: start, sound: "R", books: rory, games: [.slice])!
+        check(first.next(in: cheaper) == .play, "a change of game keeps the story read")
+        let none = DailyStory.selected(day: start, sound: "R", books: rory, games: [])!
+        check(none.game == nil && first.next(in: none) == .finished, "no game to open: the story is the day")
+        first.finishGame(story)
+        check(again() == .finished, "done for today")
+        let tomorrow = DailyStory.selected(day: ArcadeCalendar.shift(start, days: 1), sound: "R", books: rory, games: all)!
+        check(first.next(in: tomorrow) == .read(0), "a new day starts again")
+        first.erase()
+        check(again() == .read(0), "erased with the child")
+        print("PASS \(sounds.count) sounds, \(catalog.books.count) books, \(pages) pages with a word to say, story then game")
     }
 }
 '''
-with tempfile.TemporaryDirectory() as output:
-    tmp = Path(output)
-    file = tmp / "DailyStories.swift"
-    file.write_text(calendar + game + (source / "DailyStory.swift").read_text()
-                    + (source / "DailyStoryProgress.swift").read_text() + runner.replace(
-        "@main struct Check {", "@main struct Check {\n    " + sounds))
-    subprocess.run(["xcrun","swiftc","-parse-as-library","-module-cache-path",str(tmp / "modules"),
-                    str(file),"-o",str(tmp / "stories")],check=True)
-    subprocess.run([str(tmp / "stories"),str(project / "Artwork")],check=True)
+with tempfile.TemporaryDirectory() as folder:
+    tmp = Path(folder)
+    code = tmp / "TodayStory.swift"
+    parts = [calendar, game] + [(source / (n + ".swift")).read_text() for n in ("BookCatalog", "DailyStory", "DailyStoryProgress")]
+    code.write_text("\n".join(parts) + runner.replace("SOUNDS", sounds))
+    swiftc = ["xcrun", "swiftc"] if shutil.which("xcrun") else ["swiftc"]
+    subprocess.run([*swiftc, "-parse-as-library", "-module-cache-path", str(tmp / "cache"), str(code), "-o", str(tmp / "run")], check=True)
+    subprocess.run([str(tmp / "run"), str(project / "SonaNativePreview/Content/Books.json"), str(project / "Artwork")], check=True)

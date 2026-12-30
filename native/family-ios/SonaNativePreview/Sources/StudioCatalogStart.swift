@@ -39,7 +39,10 @@ struct StudioCatalogStart: Equatable {
             premise = StudioCatalogIdeas.games[key]
         case .book(let key):
             guard kind == "book" else { return nil }
+            // Ten old adventures are books now ("story-robo"). They keep the
+            // idea written for the adventure.
             premise = StudioCatalogIdeas.books[key]
+                ?? (key.hasPrefix("story-") ? StudioCatalogIdeas.games[String(key.dropFirst(6))] : nil)
         }
         guard let premise, !premise.isEmpty else { return nil }
         self.source = source

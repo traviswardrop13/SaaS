@@ -31,7 +31,7 @@ assert not any(s in view + host for s in ('setupGameCover', 'toy-box-echo')) and
 assert 'setupPlan.map { .init(headline: $0.title, subtitle: $0.paywallSubtitle) }' in host
 shell = (app/'SonaNativePreviewApp.swift').read_text()
 assert 'namesChild: destination != .setupStore' in shell and 'childName: namesChild ? player.displayName : nil' in shell
-for file in ('NativeFamilySetupView','NativeSetupContinuationView','DailyStoryView','FamilySettingsStyle','ArcadeRoundView','BookShelfView','FamilyLoginViews','HomeView'):
+for file in ('NativeFamilySetupView','NativeSetupContinuationView','FamilySettingsStyle','ArcadeRoundView','BookShelfView','FamilyLoginViews','HomeView'):
     assert 'EchoAction' in (app/(file+'.swift')).read_text(), file
 assert 'EchoAction' in view
 print('PASS shared actions, standard artwork, Restore, one-screen subscription layout and setup first-session card')

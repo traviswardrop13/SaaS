@@ -7,8 +7,8 @@ import tempfile
 
 root = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(__file__).resolve().parents[1]
 src = root / 'SonaNativePreview'
-swift = (src / 'Sources/BookShelfView.swift').read_text()
-models = swift[swift.index('private struct NativeBookCatalog:'):swift.index('private enum BookCalendar')]
+swift = (src / 'Sources/BookCatalog.swift').read_text()
+models = swift[swift.index('struct NativeBookCatalog:'):swift.index('enum BookCalendar')]
 test = """
 import Foundation
 private enum BookArtworkError: Error { case unavailable }
