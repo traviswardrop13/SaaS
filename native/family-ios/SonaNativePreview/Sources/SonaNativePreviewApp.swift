@@ -1089,7 +1089,8 @@ struct SonaNativePreviewApp: App {
             SonaNavigation {
                 if let storefront = storefront(allowsWebsiteRestore: destination == .setupStore,
                                                setupPlan: destination == .setupStore ? setupHandoff?.plan : nil,
-                                               namesChild: destination != .setupStore) {
+                                               namesChild: destination != .setupStore,
+                                               analyticsSurface: destination == .setupStore ? "setup" : "store") {
                     storefront()
                 }
             }
@@ -1433,14 +1434,14 @@ struct SonaNativePreviewApp: App {
 
     /// Setup's headline is always "Unlock every game", never with a name.
     private func storefront(allowsWebsiteRestore: Bool = false, setupPlan: NativeSetupPlanSummary? = nil,
-                            namesChild: Bool = true) -> (() -> AnyView)? {
+                            namesChild: Bool = true, analyticsSurface: String = "store") -> (() -> AnyView)? {
         guard let origin = records.document?.primaryOrigin,
               let configuration = try? FamilyAccessConfiguration.bundled() else { return nil }
         return {
             AnyView(NativeStorefrontHost(records: records, configuration: configuration, origin: origin,
                 allowsWebsiteRestore: allowsWebsiteRestore, reminders: trialReminders,
                 childName: namesChild ? player.displayName : nil, setupPlan: setupPlan,
-                analyticsSurface: setupPlan == nil ? "store" : "setup")
+                analyticsSurface: analyticsSurface)
                 .id(origin))
         }
     }

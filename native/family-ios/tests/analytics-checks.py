@@ -96,6 +96,11 @@ ok("purchase completed is only the store's confirmed sale, not restore, cancel o
    "guard case .purchased(_, let offer) = event else { return }" in paywall
    and paywall.count("purchaseCompleted") == 1 and "purchaseCompleted" not in host
    and "NativePaywallAnalytics.received(event" in host)
+ok("a setup visit is labeled from the sheet, not from optional display copy",
+   'analyticsSurface: destination == .setupStore ? "setup" : "store"' in app
+   and "setupPlan == nil" not in app)
+ok("localized storefront prices keep their currency sign",
+   "currencySymbol" in analytics and "decimalDigits" in analytics)
 ok("paywall events stay off the storefront view and store",
    "NativeFamilyAnalytics" not in (root / "modules/SonaFamilyStorefront/Sources/SonaFamilyStorefront/FamilyStorefrontView.swift").read_text()
    and "NativeFamilyAnalytics" not in (root / "modules/SonaFamilyStorefront/Sources/SonaFamilyStorefront/FamilyStorefrontStore.swift").read_text())
