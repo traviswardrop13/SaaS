@@ -43,6 +43,7 @@ struct SonaNativePreviewApp: App {
     @State private var openingFamilyAction = false
     @State private var clearingRemovedPlayers = false
     @State private var setupHandoff: SetupSession?
+    @State private var trialReminderPrompt: NativeTrialReminderStep?
     @State private var queuedSetupPractice: SetupSession?
     @State private var firstSetupGuide: NativeSetupHandoff?
     @State private var firstSetupGuidePresented = false
@@ -50,7 +51,7 @@ struct SonaNativePreviewApp: App {
     @State private var childPreparation: Task<NativeFamilyChildID, Error>?
 
     private enum FamilySheet: String, Identifiable {
-        case grownUps, login, consent, buddies, collection, contentStore, setupStore, arcadeLevels
+        case grownUps, login, consent, buddies, collection, contentStore, setupStore, arcadeLevels, trialReminder
         #if DEBUG || SONA_STUDIO
         case studioCatalog
         #endif
@@ -62,6 +63,7 @@ struct SonaNativePreviewApp: App {
         let owner: NativeFamilyChildID
         let name: String
         let session: SetupSession
+        let trialStep: NativeTrialReminderStep?
     }
 
     // The local plan travels with its expiring profile marker, including when
@@ -581,10 +583,6 @@ struct SonaNativePreviewApp: App {
             } else {
                 NativeFamilySetupView(records: records, rewalk: setupRewalkOwner != nil && setupRewalkOwner == records.activeID,
                     priceFollows: family.libraryAccess.requiresTrialFirst,
-                    reminders: NativeSetupReminderActions(
-                        refreshAuthorization: { _ = await trialReminders.refreshAuthorization() },
-                        shouldOfferSetup: { trialReminders.shouldOfferSetup(priceFollows: $0, confirmedFreeTrial: $1) },
-                        enableReminders: { await trialReminders.enableReminders() }),
                     makeStoreProbe: makeSetupStoreProbe,
                     onPrepare: prepareFamilyChild,
                     onComplete: completeFamilySetup, onTherapistLogin: startTherapistLogin)
@@ -880,7 +878,8 @@ struct SonaNativePreviewApp: App {
             studioPlay(seat, owner: owner, focus: focus, id: id)
         #endif
         case .setup(let destination):
-            NativeSetupContinuationView(childName: destination.name,
+            NativeSetupContinuationView(childName: destination.name, trialStep: destination.trialStep,
+                enableTrialReminder: { await trialReminders.enableTrialReminder(for: $0) },
                 isCurrent: { !reminderExiting && records.activeID == destination.owner && self.experience?.id == destination.id.uuidString },
                 onPlay: { finishSetupHandoff(destination) })
                 .id(destination.id)
@@ -998,6 +997,11 @@ struct SonaNativePreviewApp: App {
                     storefront()
                 }
             }
+        case .trialReminder:
+            if let step = trialReminderPrompt {
+                NativeTrialReminderGate(step: step,
+                    enable: { await trialReminders.enableTrialReminder(for: $0) }) { sheet = nil }
+            }
         #if DEBUG || SONA_STUDIO
         case .studioCatalog:
             if let request = catalogRequest, let entry = studioEntry, catalogStart(request.source) == request {
@@ -1083,6 +1087,7 @@ struct SonaNativePreviewApp: App {
         #endif
         let sessionGame = sessionGameAfterSettings
         sessionGameAfterSettings = nil
+        trialReminderPrompt = nil
         if family.needsSharingChoice {
             sheet = .consent
         } else if openLoginAfterSettings {
@@ -1097,6 +1102,11 @@ struct SonaNativePreviewApp: App {
         } else if let sessionGame, sessionGame.owner == records.activeID, sheet == nil,
                   family.libraryAccess.allows(sessionGame.game) {
             openGame(sessionGame.game)
+        } else if sheet == nil, experience == nil, let step = trialReminders.takeTrialStep() {
+            // A trial started outside setup: a child may be holding the phone,
+            // so the question waits behind the grown-ups check.
+            trialReminderPrompt = step
+            sheet = .trialReminder
         }
     }
 
@@ -1170,14 +1180,16 @@ struct SonaNativePreviewApp: App {
             persist: { patch in
                 _ = try await records.recordAppleAccess(active: patch.active, checkedAt: patch.lastAuthoritativeRefresh,
                                                        origin: owner.origin, source: patch.source)
-            }, isCurrent: { records.activeID == owner })
+            }, trial: records.trialEligibility, trialOwner: NativeFamilyState.scope(of: owner),
+            isCurrent: { records.activeID == owner })
     }
 
     private func presentSetupContinuation(_ session: SetupSession) {
         guard session.marker.isValid(currentOwner: records.scope), let owner = records.activeID,
               sheet == nil, experience == nil, !family.needsSharingChoice, family.libraryAccess.allowsPractice else { return }
         let name = records.activeChild.map { NativeFamilyState.profile(of: $0)["childName"] as? String ?? "" } ?? ""
-        experience = .setup(.init(owner: owner, name: name.isEmpty ? "your child" : name, session: session))
+        experience = .setup(.init(owner: owner, name: name.isEmpty ? "your child" : name, session: session,
+                                   trialStep: trialReminders.takeTrialStep()))
     }
 
     private func finishSetupHandoff(_ destination: SetupContinuationDestination) {

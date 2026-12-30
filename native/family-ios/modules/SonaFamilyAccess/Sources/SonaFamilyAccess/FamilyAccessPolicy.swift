@@ -19,7 +19,11 @@ public struct FamilyAccessConfiguration: Codable, Sendable {
     public var annualOnlyNoTrial: Bool?
     /// New Swift storefront. Absent in catalogs shipped before weekly was introduced.
     public var sellWeekly: Bool?
-    public var excludesIntroductoryOffers: Bool { annualOnlyNoTrial == true || sellWeekly == true }
+    /// Yearly, with the monthly free trial under it. Takes the weekly plan's place.
+    public var sellMonthly: Bool?
+    /// Yearly leads the screen and is always charged today.
+    public var yearlyFirst: Bool { annualOnlyNoTrial == true || sellWeekly == true || sellMonthly == true }
+    public var offersMonthlyTrial: Bool { sellMonthly == true && annualOnlyNoTrial != true }
     public var localTrialFallbackDays: Double
     public var demoWindowSeconds: TimeInterval
     public var rotationLength: Int
