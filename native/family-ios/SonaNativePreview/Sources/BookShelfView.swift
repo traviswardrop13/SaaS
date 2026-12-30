@@ -36,9 +36,7 @@ struct BookShelfView: View {
 
     private var visibleBooks: [NativeBook] {
         let day = BookCalendar.day(today)
-        return (catalog?.books ?? []).filter {
-            (sound.isEmpty || $0.sound.uppercased() == sound) && $0.inSeason(on: day)
-        }.sorted { first, second in
+        return (catalog?.shelf(sound: sound, on: day) ?? []).sorted { first, second in
             let firstOpen = first.isOpen(on: day), secondOpen = second.isOpen(on: day)
             if firstOpen != secondOpen { return firstOpen }
             if !firstOpen { return (first.opens ?? "") < (second.opens ?? "") }
@@ -260,82 +258,7 @@ struct BookShelfView: View {
     }
 }
 
-private struct NativeBookCatalog: Decodable {
-    struct Addition: Decodable { let bookIDs: [String] }
-    let version: Int
-    let books: [NativeBook]
-    let nativeAdditions: [Addition]?
-
-    // A sound-level reading record predates native-only titles and cannot complete them.
-    func containsLegacyTitle(_ id: String) -> Bool {
-        !(nativeAdditions ?? []).contains { $0.bookIDs.contains(id) }
-    }
-
-    static let bundled = Result {
-        let url = Bundle.main.url(forResource: "Books", withExtension: "json", subdirectory: "Content")
-            ?? Bundle.main.url(forResource: "Books", withExtension: "json")
-        guard let url else { throw BookArtworkError.unavailable }
-        let catalog = try JSONDecoder().decode(Self.self, from: Data(contentsOf: url))
-        guard catalog.version == 1, !catalog.books.isEmpty,
-              Set(catalog.books.map(\.id)).count == catalog.books.count,
-              catalog.books.allSatisfy({ !$0.pages.isEmpty }) else { throw BookArtworkError.unavailable }
-        return catalog
-    }
-
-}
-
-private struct NativeBook: Decodable, Identifiable {
-    let id: String
-    let title: String
-    let sound: String
-    let emoji: String
-    let cover: String
-    let coverAlt: String
-    let pages: [NativeBookPage]
-    let opens: String?
-    let season: NativeBookSeason?
-
-    func inSeason(on day: String) -> Bool {
-        guard let season else { return true }
-        return season.startsOn <= day && day <= season.endsOn
-    }
-
-    func isOpen(on day: String) -> Bool { opens.map { $0 <= day } ?? true }
-
-    static func soundLabel(_ sound: String) -> String { sound == "THV" ? "TH (voiced)" : sound }
-}
-
-private struct NativeBookSeason: Decodable {
-    let startsOn: String
-    let endsOn: String
-}
-
-private struct NativeBookPage: Decodable {
-    let text: String
-    let art: String
-    let alt: String
-    let emoji: String
-    let crop: BookArtCrop?
-    let key: String?
-}
-
-struct BookArtCrop: Decodable, Hashable, Sendable {
-    let column: Int
-    let row: Int
-    let columns: Int
-    let rows: Int
-}
-
-private enum BookCalendar {
-    static func day(_ date: Date) -> String {
-        let format = DateFormatter()
-        format.locale = Locale(identifier: "en_US_POSIX")
-        format.calendar = Calendar(identifier: .gregorian)
-        format.timeZone = .current
-        format.dateFormat = "yyyy-MM-dd"
-        return format.string(from: date)
-    }
-
+extension BookCalendar {
     static func label(_ day: String) -> String {
         let parser = DateFormatter()
         parser.locale = Locale(identifier: "en_US_POSIX")
@@ -346,9 +269,17 @@ private enum BookCalendar {
     }
 }
 
-private struct NativeBookReader: View {
+/// What waits after the last page. Only Today's story has one: a game.
+struct BookReward {
+    let game: NativeGame?
+    let onPlay: () -> Void
+    let onClose: () -> Void
+}
+
+struct NativeBookReader: View {
     let book: NativeBook
     let spokenReading: NativeReadingAccess?
+    let reward: BookReward?
     @Binding var bookmark: BookBookmark
     @Environment(\.dismiss) private var dismiss
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -357,11 +288,13 @@ private struct NativeBookReader: View {
     @State private var readOnly = false
     @State private var unavailableMicrophonePage: Int?
     @State private var processedPage: Int?
+    @State private var closing = false
     @StateObject private var playback = NativeReadingPlayback()
 
-    init(book: NativeBook, bookmark: Binding<BookBookmark>, spokenReading: NativeReadingAccess?) {
+    init(book: NativeBook, bookmark: Binding<BookBookmark>, spokenReading: NativeReadingAccess?, reward: BookReward? = nil) {
         self.book = book
         self.spokenReading = spokenReading
+        self.reward = reward
         self._bookmark = bookmark
         let mark = bookmark.wrappedValue
         self._page = State(initialValue: mark.finished || mark.page <= 0 ? -1 : min(mark.page, book.pages.count - 1))
@@ -374,29 +307,20 @@ private struct NativeBookReader: View {
         spokenReading != nil && !readOnly && !isCover && !isEnd && currentPage.key != nil &&
             (processedPage != page || playback.moment != nil)
     }
+    private var shownWord: AttributedString {
+        NativeSpeechEmphasis.formatted(playback.promptPieces, fallback: currentPage.key ?? "")
+    }
 
     var body: some View {
         GeometryReader { geometry in
-            VStack(spacing: 0) {
-                readerHeader
-
-                if typeSize.isAccessibilitySize || geometry.size.height < 450 {
-                    ScrollView {
-                        readerContent(artHeight: 240)
-                            .padding(.vertical, 8)
-                    }
-                } else {
-                    readerContent(artHeight: nil)
-                        .frame(maxHeight: .infinity)
+            if typeSize.isAccessibilitySize || geometry.size.height < 450 {
+                ScrollView {
+                    leaf(minimumArt: 260, wide: geometry.size.width > 600)
+                        .frame(minHeight: geometry.size.height)
                 }
-
-                readingControls
-                    .padding(.horizontal, 20)
-                    .padding(.top, 12)
-                    .padding(.bottom, 12)
+            } else {
+                leaf(minimumArt: 120, wide: geometry.size.width > 600)
             }
-            .frame(maxWidth: 900)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .background(BookPalette.paper.ignoresSafeArea())
         .preferredColorScheme(.light)
@@ -417,6 +341,84 @@ private struct NativeBookReader: View {
         .onChange(of: scenePhase) { if $0 != .active { playback.pauseNarration() } }
     }
 
+    /// The picture has the whole screen down to a small card with the words.
+    private func leaf(minimumArt: CGFloat, wide: Bool) -> some View {
+        VStack(spacing: 0) {
+            Color.clear
+                .frame(maxWidth: .infinity, minHeight: minimumArt, maxHeight: .infinity)
+                .background {
+                    BookArtwork(
+                        path: isCover ? book.cover : currentPage.art,
+                        crop: isCover ? nil : currentPage.crop,
+                        emoji: isCover ? book.emoji : currentPage.emoji,
+                        mode: .fit, bleed: true,
+                        imageDescription: isCover ? book.coverAlt : (isEnd ? "" : currentPage.alt)
+                    )
+                    .padding(.bottom, -30) // Behind the card's round corners.
+                    .ignoresSafeArea(edges: .top)
+                }
+                .contentShape(Rectangle())
+                .gesture(DragGesture(minimumDistance: 40).onEnded { value in
+                    guard abs(value.translation.width) > abs(value.translation.height) else { return }
+                    if value.translation.width < -40 { nextPage() }
+                    else if value.translation.width > 40 { previousPage() }
+                })
+                .overlay(alignment: .top) { readerHeader }
+            VStack(spacing: 12) {
+                words(wide: wide)
+                readingControls
+            }
+            .padding(.horizontal, 18)
+            .padding(.top, 16)
+            .padding(.bottom, 8)
+            .frame(maxWidth: 680)
+            .frame(maxWidth: .infinity)
+            .background {
+                RoundedRectangle(cornerRadius: 28, style: .continuous).fill(BookPalette.paper)
+                    .padding(.bottom, -28)
+                    .ignoresSafeArea(edges: .bottom)
+            }
+        }
+    }
+
+    @ViewBuilder private func words(wide: Bool) -> some View {
+        Group {
+            if isCover {
+                Text(book.title)
+                    .font(.system(.largeTitle, design: .rounded).weight(.heavy))
+                    .accessibilityAddTraits(.isHeader)
+            } else if isEnd {
+                VStack(spacing: 10) {
+                    Text("The End")
+                        .font(.system(.largeTitle, design: .rounded).weight(.heavy))
+                        .accessibilityAddTraits(.isHeader)
+                        .accessibilityIdentifier("book-finished")
+                    if let game = reward?.game {
+                        HStack(spacing: 14) {
+                            Image(game.cover).resizable().scaledToFill().frame(width: 84, height: 84)
+                                .clipShape(RoundedRectangle(cornerRadius: 20)).accessibilityHidden(true)
+                            Text("You read the whole story! Now you get to play \(game.title).")
+                                .font(.system(.headline, design: .rounded).weight(.bold))
+                                .multilineTextAlignment(.leading)
+                        }
+                    } else {
+                        Text("You finished \(book.title).")
+                            .font(.system(.body, design: .rounded))
+                            .foregroundStyle(BookPalette.secondary)
+                    }
+                }
+            } else {
+                Text(NativeSpeechEmphasis.formatted(playback.captionPieces, fallback: currentPage.text))
+                    .font(.system(wide ? .largeTitle : .title2, design: .rounded).weight(.semibold))
+                    .accessibilityIdentifier("book-page-text")
+            }
+        }
+        .foregroundStyle(BookPalette.ink)
+        .multilineTextAlignment(.center)
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(maxWidth: .infinity)
+    }
+
     @ViewBuilder private var readingControls: some View {
         if let moment = playback.moment, let spokenReading {
             ReadingSpeechMomentView(plan: moment, isCurrent: {
@@ -426,17 +428,28 @@ private struct NativeBookReader: View {
                 else { unavailableMicrophonePage = page }
                 playback.stop(keepCaptionReplay: true)
                 processedPage = page
-            }, onExit: { dismiss() }, onMicrophoneAllowed: spokenReading.rememberPermission,
+            }, onExit: leave, onMicrophoneAllowed: spokenReading.rememberPermission,
                onSkip: finishMoment, acousticCarry: playback.acousticCarry, voice: playback.narration,
-               emphasizedWord: NativeSpeechEmphasis.formatted(playback.promptPieces, fallback: moment.word))
+               emphasizedWord: NativeSpeechEmphasis.formatted(playback.promptPieces, fallback: moment.word),
+               closing: closing)
             .id(moment.id)
         } else if playback.needsResume {
             Button("Resume reading") { Task { await preparePage() } }
                 .buttonStyle(EchoAction.Style())
         } else if waitingForWord {
-            ReadingEchoTurn(speaking: playback.narrating)
+            VStack(spacing: 6) {
+                BookWordRow(word: shownWord, spoken: currentPage.key ?? "",
+                            status: playback.narrating ? "Echo is reading" : "Listen…", symbol: "waveform", total: 2)
+                Color.clear.frame(height: 44) // The space Skip takes when it is the child's turn.
+            }
         } else {
-            readerControls
+            VStack(spacing: 8) {
+                // No microphone: a grown-up can still ask.
+                if !isCover, !isEnd, let key = currentPage.key {
+                    BookWordRow(word: shownWord, spoken: key, status: "Say it out loud!", symbol: "bubble.left.fill")
+                }
+                readerControls
+            }
         }
     }
 
@@ -463,89 +476,44 @@ private struct NativeBookReader: View {
         nextPage()
     }
 
+    private func leave() {
+        if let reward { reward.onClose() } else { dismiss() }
+    }
+
     private var readerHeader: some View {
-        HStack(spacing: 12) {
-            Button { dismiss() } label: {
+        HStack {
+            Button {
+                // The question puts the microphone away first, then leaves.
+                if playback.moment != nil { closing = true } else { leave() }
+            } label: {
                 Image(systemName: "xmark")
-                    .font(.system(.body, design: .rounded).weight(.bold))
-                    .frame(width: 44, height: 44)
-                    .background(.white.opacity(0.8), in: Circle())
+                    .font(.system(size: 18, weight: .bold))
+                    .frame(width: 46, height: 46)
+                    .background(BookPalette.paper.opacity(0.94), in: Circle())
+                    .shadow(color: .black.opacity(0.18), radius: 4, y: 2)
             }
-            .accessibilityLabel("Back to Books")
+            .accessibilityLabel(reward == nil ? "Back to Books" : "Back to Home")
             .accessibilityIdentifier("book-close")
-            .disabled(playback.moment != nil)
-
-            Text(book.title)
-                .font(.system(.subheadline, design: .rounded).weight(.semibold))
-                .lineLimit(2)
-                .frame(maxWidth: .infinity, alignment: .leading)
-
+            Spacer()
             if !isCover && !isEnd {
                 Text("\(page + 1) / \(book.pages.count)")
-                    .font(.system(.caption, design: .rounded).weight(.bold))
+                    .font(.system(size: 15, weight: .bold, design: .rounded))
                     .monospacedDigit()
+                    .padding(.horizontal, 13).frame(height: 34)
+                    .background(BookPalette.paper.opacity(0.94), in: Capsule())
                     .accessibilityLabel("Page \(page + 1) of \(book.pages.count)")
                     .accessibilityIdentifier("book-page-count")
             }
         }
         .foregroundStyle(BookPalette.ink)
-        .padding(.horizontal, 16)
-        .padding(.vertical, 8)
-    }
-
-    private func readerContent(artHeight: CGFloat?) -> some View {
-        VStack(spacing: 14) {
-            BookArtwork(
-                path: isCover ? book.cover : currentPage.art,
-                crop: isCover ? nil : currentPage.crop,
-                emoji: isCover ? book.emoji : currentPage.emoji,
-                mode: .fit,
-                imageDescription: isCover ? book.coverAlt : (isEnd ? "" : currentPage.alt)
-            )
-            .frame(height: artHeight)
-            .frame(maxWidth: .infinity, maxHeight: artHeight == nil ? .infinity : nil)
-            .clipShape(RoundedRectangle(cornerRadius: 22))
-            .contentShape(Rectangle())
-            .gesture(DragGesture(minimumDistance: 40).onEnded { value in
-                guard abs(value.translation.width) > abs(value.translation.height) else { return }
-                if value.translation.width < -40 { nextPage() }
-                else if value.translation.width > 40 { previousPage() }
-            })
-
-            VStack(spacing: 10) {
-                if isCover {
-                    Text(book.title)
-                        .font(.system(.largeTitle, design: .rounded).weight(.heavy))
-                        .accessibilityAddTraits(.isHeader)
-                    Text("A picture book to enjoy together.")
-                        .font(.system(.body, design: .rounded))
-                        .foregroundStyle(BookPalette.secondary)
-                } else if isEnd {
-                    Text("The End")
-                        .font(.system(.largeTitle, design: .rounded).weight(.heavy))
-                        .accessibilityAddTraits(.isHeader)
-                        .accessibilityIdentifier("book-finished")
-                    Text("You finished \(book.title).")
-                        .font(.system(.body, design: .rounded))
-                        .foregroundStyle(BookPalette.secondary)
-                } else {
-                    Text(NativeSpeechEmphasis.formatted(playback.captionPieces, fallback: currentPage.text))
-                        .font(.system(.title2, design: .rounded).weight(.semibold))
-                        .accessibilityIdentifier("book-page-text")
-                }
-            }
-            .foregroundStyle(BookPalette.ink)
-            .multilineTextAlignment(.center)
-            .fixedSize(horizontal: false, vertical: true)
-            .padding(20)
-            .frame(maxWidth: .infinity)
-            .background(.white.opacity(0.82), in: RoundedRectangle(cornerRadius: 22))
-        }
-        .padding(.horizontal, 20)
+        .padding(.horizontal, 14)
+        .padding(.top, 8)
     }
 
     private var readerControls: some View {
         HStack(spacing: 12) {
+            // A cover has nothing before it, and Today's story goes on to its game.
+            if !isCover, !(isEnd && reward != nil) {
             Button {
                 if isEnd { page = -1 } else { previousPage() }
             } label: {
@@ -560,11 +528,9 @@ private struct NativeBookReader: View {
                 .background(.white, in: RoundedRectangle(cornerRadius: 17))
                 .overlay(RoundedRectangle(cornerRadius: 17).strokeBorder(BookPalette.line))
             }
-            .disabled(isCover)
-            .opacity(isCover ? 0 : 1)
-            .accessibilityHidden(isCover)
             .accessibilityLabel(isEnd ? "Read again" : "Previous page")
             .accessibilityIdentifier("book-previous")
+            }
 
             if !isCover, !isEnd, playback.canReplayCaption {
                 Button {
@@ -581,12 +547,14 @@ private struct NativeBookReader: View {
             }
 
             Button {
-                if isEnd { dismiss() } else { nextPage() }
+                if !isEnd { nextPage() }
+                else if let reward, reward.game != nil { reward.onPlay() }
+                else { leave() }
             } label: {
                 HStack(spacing: 10) {
-                    Text(isCover ? "Open story" : isEnd ? "Books" : page == book.pages.count - 1 ? "Finish story" : "Next")
+                    Text(nextTitle)
                     Spacer(minLength: 4)
-                    Image(systemName: isEnd ? "books.vertical" : "arrow.right")
+                    Image(systemName: !isEnd ? "arrow.right" : reward == nil ? "books.vertical" : reward?.game == nil ? "house.fill" : "gamecontroller.fill")
                 }
                 .font(.system(.body, design: .rounded).weight(.bold))
                 .padding(.horizontal, 18)
@@ -597,6 +565,12 @@ private struct NativeBookReader: View {
             .accessibilityIdentifier("book-next")
         }
         .buttonStyle(BookPressStyle())
+    }
+
+    private var nextTitle: String {
+        if isCover { return "Open story" }
+        if isEnd { return reward == nil ? "Books" : reward?.game == nil ? "Back to Home" : "Play!" }
+        return page == book.pages.count - 1 ? "Finish story" : "Next"
     }
 
     private func nextPage() {
@@ -630,8 +604,6 @@ private struct BookPressStyle: ButtonStyle {
             .animation(reduceMotion ? nil : .easeOut(duration: 0.1), value: configuration.isPressed)
     }
 }
-
-private enum BookArtworkError: Error { case unavailable }
 
 /// A bounded native image cache for the original Sona book and story art.
 /// Catalog paths resolve into the app bundle, including on a fresh offline install.
@@ -714,6 +686,9 @@ private struct BookArtwork: View {
     var crop: BookArtCrop? = nil
     let emoji: String
     let mode: ContentMode
+    /// A reading page: the picture as big as it goes. It may lose a tenth of
+    /// an edge, never more, and a soft copy of it fills what is left over.
+    var bleed = false
     var retryable = true
     var imageDescription = ""
 
@@ -728,9 +703,18 @@ private struct BookArtwork: View {
             ZStack {
                 BookPalette.mint.opacity(0.55)
                 if let image {
+                    let whole = min(geometry.size.width / image.size.width, geometry.size.height / image.size.height)
+                    let filled = max(geometry.size.width / image.size.width, geometry.size.height / image.size.height)
+                    let scale = bleed ? min(filled, whole * 1.1) : mode == .fill ? filled : whole
+                    if bleed && scale < filled {
+                        Image(uiImage: image).resizable().scaledToFill()
+                            .frame(width: geometry.size.width, height: geometry.size.height)
+                            .scaleEffect(1.15).blur(radius: 24, opaque: true)
+                            .clipped().accessibilityHidden(true)
+                    }
                     Image(uiImage: image)
                         .resizable()
-                        .aspectRatio(contentMode: mode)
+                        .frame(width: image.size.width * scale, height: image.size.height * scale)
                         .frame(width: geometry.size.width, height: geometry.size.height)
                         .clipped()
                         .accessibilityLabel(Text(imageDescription))

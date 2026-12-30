@@ -83,6 +83,23 @@ So:
   robot voice). **The mic is closed while he talks**, so he can never count as
   the child. The bar under the game says "Faster!" at every speed-up.
   **For Rachel:** how often he asks, and the same speed for ages 2 to 4.
+- **Today's story, no more daily adventure (Travis, 30 Dec 2026: "drop
+  today's adventure ... just have it be books ... the reward is to play a
+  game afterwards").** Home's big card is one book from the child's own shelf
+  for their sound (`DailyStory`), a new one each day, then a whole game as the
+  prize, with no charge-up and no ranked try (`storyReward`). The two have
+  nothing to do with each other. The old adventures are off Home and Games
+  (`showsFoundAdventures`); ten that were built around one sound are books now
+  (R S L Z F K G SH CH TH, `story-*` in `Books.json`, without their last page
+  about the helper map). Eight sounds have one book, so theirs repeats.
+- **Every book page asks "Can you say rabbit?", at every age**, two sayings,
+  a Skip under it. Until then a child under the sound's usual age (7 for R)
+  was never asked (`anyAge` in `host.js`). **For Rachel:** asking at any age,
+  and twice a page.
+- **The picture fills the screen** in the reader (`BookArtwork.bleed`): it
+  loses at most a tenth of an edge, and a soft copy of it fills the rest.
+- `.github/workflows/ios.yml` builds the app on GitHub's Mac, runs its checks
+  and takes pictures of Home and the books on every PR.
 - App Store words for 1.0.20: `native/family-ios/Review/APP-STORE-1.0.20.md`.
 
 **The grown-ups' pages, simplified (Travis, 5 Nov 2026: "simplify drastically

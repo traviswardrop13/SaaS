@@ -56,6 +56,22 @@ jobs:
           xcrun simctl io "$phone" screenshot "$RUNNER_TEMP/pictures/first-${{ matrix.configuration }}.png"
           # Still running after 20 seconds, or it crashed on opening.
           xcrun simctl spawn "$phone" launchctl list | grep "$id"
+      - name: Take pictures of Home and the books
+        if: matrix.configuration == 'Debug'
+        run: |
+          app=$(find "$RUNNER_TEMP/build/Build/Products" -maxdepth 2 -name '*.app' | head -1)
+          id=$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$app/Info.plist")
+          for kind in iPhone iPad; do
+            device=$(xcrun simctl list devices available | grep -E "^ +$kind" | grep -oE '[0-9A-F-]{36}' | head -1)
+            xcrun simctl bootstatus "$device" -b
+            xcrun simctl install "$device" "$app"
+            for page in home rosie-red-wagon:0 rosie-red-wagon:5 story-robo:3 rory-rainbow:-1 read; do
+              xcrun simctl terminate "$device" "$id" || true
+              xcrun simctl launch "$device" "$id" --demo-roster --picture "$page" -sona.preview.welcome YES
+              sleep 9
+              xcrun simctl io "$device" screenshot "$RUNNER_TEMP/pictures/$kind-${page//:/-}.png"
+            done
+          done
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -75,9 +91,12 @@ jobs:
       - name: Play the games' own checks
         run: |
           failed=0
-          for check in arcade-session daily-arcade daily-progress arcade-checks motion-arcade-checks piano-medley fruit-checks arcade-voice-checks; do
+          for check in arcade-session daily-arcade daily-story render-daily-home reader-lookahead voice-checks check-book-history check-studio-catalog-routing check-home-ideas echo-actions arcade-checks motion-arcade-checks piano-medley fruit-checks arcade-voice-checks; do
             echo "::group::$check"
             python3 "tests/$check.py" || { failed=1; echo "::error::$check failed"; }
             echo "::endgroup::"
           done
           exit $failed
+      - name: Check the family rules
+        if: always()
+        run: swift test --package-path modules/SonaFamilyRules

@@ -10,6 +10,7 @@ project = Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else Path(__file__).r
 src = project / "SonaNativePreview/Sources"
 app = (src / "SonaNativePreviewApp.swift").read_text()
 books = (src / "BookShelfView.swift").read_text()
+catalog = (src / "BookCatalog.swift").read_text()
 games = (src / "GamesView.swift").read_text()
 grownups = (src / "GrownUpsView.swift").read_text()
 adventures = (src / "AdventureView.swift").read_text()
@@ -49,7 +50,7 @@ assert "prepareShelfDraft()" in between(editor, ".task(id: premiumVisit)", ".onC
 code = """
 import Foundation
 private enum BookArtworkError: Error { case unavailable }
-""" + between(books, "private struct NativeBookCatalog:", "private enum BookCalendar") + """
+""" + between(catalog, "struct NativeBookCatalog:", "enum BookCalendar") + """
 enum BookShelfView {
 """ + between(books, "static func customizableBook(", "    #endif") + """
 }

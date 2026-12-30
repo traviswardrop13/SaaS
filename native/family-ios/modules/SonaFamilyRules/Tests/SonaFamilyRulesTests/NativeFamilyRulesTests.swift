@@ -186,11 +186,12 @@ final class NativeFamilyRulesTests: XCTestCase {
         XCTAssertEqual(pieces.compactMap { $0["marked"] as? Bool }, [true, false])
     }
 
-    func testBookWordUsesTheAuthoredKeyAndDoesNotPromptBelowItsAgeNorm() throws {
+    func testBookWordUsesTheAuthoredKeyAtAnyAgeOnTheShelf() throws {
         struct Input: Encodable {
             let title = "Rory and the Rainbow", word = "rory", sound = "R"
             let captions = ["Rory looked for a rainbow."]
             let caption = "Rory looked for Rory."
+            var anyAge: Bool?
         }
         let chosen = try value(NativeFamilyRules.evaluate(.bookWord, input: Input(), storage: family))
         XCTAssertEqual(chosen["word"] as? String, "Rory")
@@ -203,7 +204,11 @@ final class NativeFamilyRulesTests: XCTestCase {
         var younger = family
         younger["sona.profile.v1"] = profile.replacingOccurrences(of: #""childAge":"7""#, with: #""childAge":"3""#)
         let reading = try value(NativeFamilyRules.evaluate(.bookWord, input: Input(), storage: younger))
-        XCTAssertTrue(reading["word"] is NSNull)
+        XCTAssertTrue(reading["word"] is NSNull, "a creation keeps the age check")
+        // The shelf only holds books for the sound a grown-up chose.
+        let shelf = try value(NativeFamilyRules.evaluate(.bookWord, input: Input(anyAge: true), storage: younger))
+        XCTAssertEqual(shelf["word"] as? String, "Rory")
+        XCTAssertEqual(shelf["sayings"] as? Int, 2)
         let talking = try value(NativeFamilyRules.evaluate(.storyWord, input: Input(), storage: younger))
         XCTAssertEqual(talking["word"] as? String, "rory")
         XCTAssertEqual(talking["sayings"] as? Int, 3)

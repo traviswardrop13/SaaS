@@ -6,6 +6,9 @@ Paste these in App Store Connect when 1.0.20 is submitted, not before: 1.0.19 do
 
 Your child's voice works better in the games!
 
+- Today's story: a new spot on Home. Read a book together, then play a game as the prize.
+- Every book page asks your child to say a word, and the pictures fill the screen.
+- Ten new books, for R, S, L, Z, F, K, G, SH, CH and TH.
 - Say the sound in a normal voice and the game slows right down.
 - Games speed up every 15 seconds, and Echo reminds your child to say their sound.
 - The charge-up before each game is back, with a big Echo.

@@ -48,7 +48,7 @@ struct NativeReadingAccess {
     @Published private(set) var captionPieces: [NativeSpeechEmphasis] = []
     @Published private(set) var needsResume = false
     @Published private(set) var canReplayCaption = false
-    private(set) var promptPieces: [NativeSpeechEmphasis] = []
+    @Published private(set) var promptPieces: [NativeSpeechEmphasis] = []
     let acousticCarry = ReadingSpeechAcousticCarry()
     private let driver = ApplePracticeAudioDriver()
     let narration = GameSpeechNarration()
@@ -78,7 +78,8 @@ struct NativeReadingAccess {
         preparing = true
         defer { if generation == current { preparing = false } }
         guard let selection = try? await access.selection(page), current == generation, access.isCurrent(), !Task.isCancelled else { return }
-        if !readOnly { captionPieces = selection.captionPieces }
+        captionPieces = selection.captionPieces
+        promptPieces = selection.promptPieces
         canReplayCaption = selection.voiceOn && selection.volume > 0 && !page.caption.isEmpty
         let nextMoment = selection.word.flatMap { word -> ReadingSpeechMomentPlan? in
             guard !readOnly else { return nil }
@@ -106,7 +107,6 @@ struct NativeReadingAccess {
             if current == generation { narrating = false }
         }
         guard let nextMoment, current == generation, access.isCurrent(), !Task.isCancelled else { return }
-        promptPieces = selection.promptPieces
         moment = nextMoment
     }
 
@@ -121,10 +121,11 @@ struct NativeReadingAccess {
         narrating = false
         driver.stopPlayback()
         moment = nil
+        needsResume = false
+        guard !keepCaptionReplay else { return }
         captionPieces = []
         promptPieces = []
-        needsResume = false
-        if !keepCaptionReplay { canReplayCaption = false }
+        canReplayCaption = false
     }
 
     func pauseNarration() {
