@@ -130,6 +130,9 @@ import SonaSpeechCore
         return [first, take, last]
     }
 
+    /// Echo's line has arrived and can be said the moment the game speeds up.
+    var speedUpReady: Bool { !speedUp.isEmpty }
+
     /// Fetch the line before it is needed. A slow voice service never holds the game.
     func prepareSpeedUp() {
         guard speedUp.isEmpty, fetching == nil, now() >= fetchAgainAt,

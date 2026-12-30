@@ -49,6 +49,7 @@ struct NativeArcadeCheckpointSelection {
     var cues = 0
     var prepared = 0, asked = 0, said = 0
     var free = true
+    var speedUpReady = true
     func prepareSpeedUp() { prepared += 1 }
     func saySpeedUp() -> Bool { asked += 1; if free { said += 1 }; return free }
     var shutdown: Hold?
@@ -289,6 +290,29 @@ struct NativeArcadeCheckpointSelection {
         run.finish {}
         play(run, 60)
         check(run.ear.said == last, "nothing after the game is over")
+        // A line that loads late waits for the next real speed-up.
+        let slow = player.session()
+        slow.ear.speedUpReady = false
+        await slow.install { .init(gameID: "glide") }
+        slow.observe(.init(playing: true))
+        play(slow, 25)
+        slow.ear.speedUpReady = true
+        play(slow, 4)
+        check(slow.ear.said == 0, "a late line is not said mid-step")
+        play(slow, 2)
+        check(slow.ear.said == 1 && slow.pace.steppedUp, "it is said as the game next speeds up")
+        play(slow, 27)
+        check(slow.ear.said == 1, "then every other speed-up, as before")
+        play(slow, 3)
+        check(slow.ear.said == 2, "and on time")
+        let soon = player.session()
+        soon.ear.speedUpReady = false
+        await soon.install { .init(gameID: "glide") }
+        soon.observe(.init(playing: true))
+        play(soon, 16)
+        soon.ear.speedUpReady = true
+        play(soon, 1)
+        check(soon.ear.said == 1, "a line that lands just after the speed-up is still said")
         player.game = "dino"
         let dig = player.session()
         await dig.install { .init(gameID: "dino") }

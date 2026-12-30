@@ -165,7 +165,16 @@ extension EnvironmentValues {
         pace.advance(to: now, active: true)
         // Never while the child's sound is slowing the game: "getting faster"
         // would be untrue. It waits for the slowdown to finish.
-        if game != .dino, pace.climbing, pace.elapsed >= sayAt, pace.remaining == 0, ear.saySpeedUp() {
+        guard game != .dino, pace.climbing, pace.elapsed >= sayAt else { return }
+        guard ear.speedUpReady else {
+            // A line that loads late must not say "getting faster" long after
+            // the game sped up. Once that moment has passed, keep it for the
+            // next speed-up.
+            ear.prepareSpeedUp()
+            if !pace.steppedUp { sayAt = Double(pace.steps + 1) * ArcadePace.step }
+            return
+        }
+        if pace.remaining == 0, ear.saySpeedUp() {
             sayAt = Double(pace.steps + 2) * ArcadePace.step
         }
     }

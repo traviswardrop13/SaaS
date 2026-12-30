@@ -551,8 +551,9 @@ private struct Fixture: Decodable {
         power.poll(playing: true)
         guard await wait("speed-up test opens", { power.phase == .listening }) else { return }
         a.emit(40)
-        check(!power.saySpeedUp() && !power.talking && a.opened, "a line that is not here yet costs no listening")
+        check(!power.speedUpReady && !power.saySpeedUp() && !power.talking && a.opened, "a line that is not here yet costs no listening")
         try? await Task.sleep(nanoseconds: 20_000_000)
+        check(power.speedUpReady, "the game knows when the line has arrived")
         a.emit(3, voice: true)
         check(power.hearing && !power.saySpeedUp() && a.opened, "Echo never talks over the child")
         a.emit(10, voice: true); a.emit(40)
