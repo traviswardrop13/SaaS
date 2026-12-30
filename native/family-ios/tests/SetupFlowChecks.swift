@@ -131,6 +131,7 @@ struct SetupFlowChecks {
         let plan = d.planSummary(using: catalog)
         check(plan.title == "James’ first session", "personalized first session title")
         check(plan.sound == "L sound" && plan.interest == "Music", "sound and interest stay on the first session screen")
+        check(plan.paywallSubtitle == "L sound · 5 min", "the offer's card has the sound and minutes only")
         check(plan.routine == "5 minutes" && plan.moment == "After dinner" && plan.together == "With you", "routine recap")
         check(plan.firstGameID == "tiles" && plan.firstGameTitle == "Piano Tiles" && plan.recommendedBookTitle == "Lion and the Lock", "play then read")
         let games = ["sports":"run", "music":"tiles", "dinosaurs":"dino", "food":"slice"]
@@ -162,6 +163,7 @@ struct SetupFlowChecks {
         check(skipped.title == "Your family’s first session" && skipped.routine.isEmpty && skipped.together.isEmpty, "optional answer fallbacks")
         check(skipped.bookSoundID == nil && skipped.recommendedBookID == "rory-rainbow" && skipped.firstGameID == "slice", "unsure and skipped interest recommendations")
         check(skipped.sound == "different sounds" && skipped.interest.isEmpty, "unsure sound and skipped interest")
+        check(skipped.paywallSubtitle == "Explore different sounds", "the offer's card invents no sound or minutes")
     }
 
     static func main() throws {

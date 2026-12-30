@@ -214,10 +214,10 @@ struct NativeSetupDraft: Codable, Equatable {
     }
 }
 
-/// Rendering data for the grown-up's local plan. Never a
+/// Rendering data for the grown-up's local plan and setup offer. Never a
 /// receipt, a login credential, or a transaction/analytics payload.
 struct NativeSetupPlanSummary: Equatable {
-    let title, sound, routine, moment, together, interest: String
+    let title, paywallSubtitle, sound, routine, moment, together, interest: String
     let firstGameID, firstGameTitle, bookSoundID: String?
     let recommendedBookID, recommendedBookTitle: String
 
@@ -278,8 +278,11 @@ extension NativeSetupDraft {
         let together = ["me": "With you", "grownup": "With another grown-up",
                         "sibling": "With you and a sibling", "turns": "Take turns as a family"][companion] ?? ""
         let bookTitle = book?.title ?? "Sound books"
+        // The setup offer's card: the sound and the minutes only.
+        let offer = [chosenSound == nil ? "Explore different sounds" : sound,
+                     minutes.map { "\($0) min" } ?? ""].filter { !$0.isEmpty }
         return NativeSetupPlanSummary(
-            title: family + " first session",
+            title: family + " first session", paywallSubtitle: offer.joined(separator: " · "),
             sound: sound, routine: time ?? "",
             moment: momentTitle, together: together, interest: favorite?.label ?? "",
             firstGameID: favorite?.gameID ?? "slice", firstGameTitle: favorite?.title ?? "Fruit Slice",

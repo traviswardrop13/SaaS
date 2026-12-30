@@ -14,7 +14,7 @@ struct NativeStorefrontHost: View {
     private let allowsWebsiteRestore: Bool
     private let reminders: NativeTrialReminderStore?
     private let headline: String
-    private let setupGameCover: String?
+    private let setupCopy: FamilyStorefrontSetupCopy?
     private let analyticsSurface: String
 
     @MainActor
@@ -22,13 +22,11 @@ struct NativeStorefrontHost: View {
          allowsWebsiteRestore: Bool = false, reminders: NativeTrialReminderStore? = nil,
          childName: String? = nil, setupPlan: NativeSetupPlanSummary? = nil,
          analyticsSurface: String = "store") {
-        // Keep the chosen game art, leaving the family's recap on the preceding screen.
+        // Setup shows the standard offer with the first-session card added.
         let name = childName?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        self.headline = setupPlan != nil || name.isEmpty ? "Unlock every game" : "Unlock every game for \(name)"
+        self.headline = name.isEmpty ? "Unlock every game" : "Unlock every game for \(name)"
         self.analyticsSurface = analyticsSurface
-        self.setupGameCover = (setupPlan?.firstGameID).flatMap { id in
-            NativeGame.featured.first { $0.shippingID == id }?.cover
-        }
+        self.setupCopy = setupPlan.map { .init(headline: $0.title, subtitle: $0.paywallSubtitle) }
         self.records = records
         self.reminders = reminders
         self.origin = origin
@@ -54,10 +52,10 @@ struct NativeStorefrontHost: View {
         Group {
             if let reminders {
                 NativeReminderStorefrontContent(store: store, websiteRestore: allowsWebsiteRestore ? websiteRestore : nil,
-                    headline: headline, setupGameCover: setupGameCover, reminders: reminders)
+                    headline: headline, setupCopy: setupCopy, reminders: reminders)
             } else {
                 FamilyStorefrontView(store: store, websiteRestore: allowsWebsiteRestore ? websiteRestore : nil,
-                    headline: headline, mascot: setupGameCover == nil ? "echo-cheer" : "toy-box-echo", setupGameCover: setupGameCover)
+                    headline: headline, setupCopy: setupCopy)
             }
         }
         .onChange(of: records.entitlement(for: origin)) { state in store.updateAccess(state) }
@@ -112,11 +110,11 @@ private struct NativeReminderStorefrontContent: View {
     let store: FamilyStorefrontStore
     let websiteRestore: FamilyEmailRestoreStore?
     let headline: String
-    let setupGameCover: String?
+    let setupCopy: FamilyStorefrontSetupCopy?
     @ObservedObject var reminders: NativeTrialReminderStore
     var body: some View {
         FamilyStorefrontView(store: store, websiteRestore: websiteRestore, headline: headline,
-            mascot: setupGameCover == nil ? "echo-cheer" : "toy-box-echo", setupGameCover: setupGameCover,
+            setupCopy: setupCopy,
             reminder: { reminders.trialReminderPromise(for: $0) })
             .task {
                 _ = await reminders.refreshAuthorization()
