@@ -34,6 +34,22 @@ private actor SyntheticStoreClient: FamilyStorefrontClient {
         return bought
     }
     func catalog(configuration: FamilyAccessConfiguration) async throws -> FamilyStorefrontCatalog { catalogCount += 1; return catalogValue }
+    private(set) var eligibilityCount = 0
+    private var eligibility = FamilyIntroEligibility.unknown
+    private var heldAnswers: [CheckedContinuation<Void, Never>]?
+    func monthlyTrialEligibility(configuration: FamilyAccessConfiguration) async -> FamilyIntroEligibility {
+        eligibilityCount += 1
+        if heldAnswers != nil { await withCheckedContinuation { heldAnswers?.append($0) } }
+        return eligibility
+    }
+    func setEligibility(_ value: FamilyIntroEligibility) { eligibility = value }
+    func holdEligibility() { heldAnswers = [] }
+    func answerEligibility(_ value: FamilyIntroEligibility) {
+        eligibility = value
+        let waiting = heldAnswers ?? []
+        heldAnswers = nil
+        waiting.forEach { $0.resume() }
+    }
     func setLookupError(_ error: FamilyPurchaseFailure?) { lookupError = error }
     func setBuyError(_ error: FamilyPurchaseFailure?) { buyError = error }
     func setBought(_ info: FamilyPurchaseCustomerInfo) { bought = info }
@@ -126,6 +142,7 @@ private actor SyntheticStoreClient: FamilyStorefrontClient {
         let (year, week) = paidPlans(config)
         let month = product(ids.monthly, price: "CHF 9.90", eligibility: eligibility)
         let client = SyntheticStoreClient(.init(products: [week, month, year], offeringProductIDs: ids.restorableIDs))
+        await client.setEligibility(eligibility)
         let store = try make(client, config: config)
         await store.open()
         return (store, client)
@@ -166,14 +183,131 @@ private actor SyntheticStoreClient: FamilyStorefrontClient {
             XCTAssertTrue(store.offers.leadWithYearly)
             let month = try XCTUnwrap(store.offers.last)
             XCTAssertEqual(month.kind, .monthly)
-            XCTAssertEqual(month.terms, .chargedToday)
+            XCTAssertEqual(month.terms, eligibility == .unknown ? .unconfirmed : .chargedToday)
             XCTAssertNil(month.sureTrial)
+            if eligibility == .unknown {
+                XCTAssertNil(month.shortTerms)
+                XCTAssertEqual(month.termsNote, "Apple shows your exact terms before you confirm.")
+                XCTAssertFalse(month.purchaseDisclosure.contains("today"))
+            } else {
+                XCTAssertEqual(month.shortTerms, "Charged today · Cancel anytime")
+                XCTAssertNil(month.termsNote)
+            }
             XCTAssertEqual(month.localizedPrice + month.priceSuffix, "CHF 9.90/month")
             for text in [month.shortTerms ?? "", month.purchaseDisclosure] {
                 XCTAssertFalse(text.lowercased().contains("free") || text.lowercased().contains("trial")
                                || text.lowercased().contains("remind"), text)
             }
         }
+    }
+
+    /// The live adapter's catalog never knows eligibility; the answer comes beside it.
+    private func waitingStore(trial: FamilyTrialEligibility = .init(), owner: @escaping @MainActor () -> String? = { "a|" })
+        async throws -> (FamilyStorefrontStore, SyntheticStoreClient) {
+        var config = try FamilyAccessConfiguration.bundled()
+        config.freeMode = false
+        let (year, _) = paidPlans(config)
+        let month = product(config.products.monthly, price: "CHF 9.90", eligibility: .unknown)
+        let client = SyntheticStoreClient(.init(products: [month, year], offeringProductIDs: config.products.restorableIDs))
+        await client.holdEligibility()
+        let store = FamilyStorefrontStore(configuration: config, initialAccess: .init(), client: client,
+            actualBundleIdentifier: "com.speaksona.app", trial: trial, trialOwner: owner,
+            persistAppleAccess: { .init(active: $0.active, checkedAt: $0.lastAuthoritativeRefresh) })
+        return (store, client)
+    }
+    private func settle() async { for _ in 0..<40 { await Task.yield(); try? await Task.sleep(nanoseconds: 1_000_000) } }
+
+    func testPricesShowBeforeAppleAnswersAndTheTrialArrivesLater() async throws {
+        let (store, client) = try await waitingStore()
+        await store.open()
+        XCTAssertEqual(store.phase, .ready)
+        XCTAssertEqual(store.offers.map(\.terms), [.chargedToday, .unconfirmed])
+        store.selectedProductID = FamilyStoreProductID.monthly
+        await settle()
+        await client.answerEligibility(.eligible)
+        await settle()
+        XCTAssertNotNil(store.offers.last?.sureTrial)
+        XCTAssertEqual(store.offers.map(\.kind), [.annual, .monthly])
+        XCTAssertEqual(store.selectedProductID, FamilyStoreProductID.monthly, "a late answer never moves the pick")
+    }
+
+    func testLateIneligibleAnswerShowsThePaidTerms() async throws {
+        let (store, client) = try await waitingStore()
+        await store.open(); await settle()
+        await client.answerEligibility(.ineligible); await settle()
+        XCTAssertEqual(store.offers.last?.terms, .chargedToday)
+        XCTAssertEqual(store.selectedOffer?.kind, .annual)
+    }
+
+    func testTermsHoldStillDuringAPurchaseAndUpdateAfterItIsCancelled() async throws {
+        let (store, client) = try await waitingStore()
+        await store.open(); await settle()
+        store.selectedProductID = FamilyStoreProductID.monthly
+        await client.setBuyError(.cancelled)
+        await client.observeTransaction { [weak store, weak client] in
+            await client?.answerEligibility(.eligible)
+            for _ in 0..<40 { await Task.yield(); try? await Task.sleep(nanoseconds: 1_000_000) }
+            XCTAssertEqual(store?.operation, .purchasing)
+            XCTAssertEqual(store?.offers.last?.terms, .unconfirmed)
+            XCTAssertEqual(store?.selectedProductID, FamilyStoreProductID.monthly)
+        }
+        await store.purchaseSelected()
+        XCTAssertNotNil(store.offers.last?.sureTrial)
+        XCTAssertEqual(store.selectedProductID, FamilyStoreProductID.monthly)
+    }
+
+    func testTermsAndPickHoldStillWhileWaitingForApproval() async throws {
+        let (store, client) = try await waitingStore()
+        await store.open(); await settle()
+        store.selectedProductID = FamilyStoreProductID.monthly
+        await client.setBuyError(.pending)
+        await store.purchaseSelected()
+        XCTAssertTrue(store.awaitingApproval)
+        await client.answerEligibility(.eligible); await settle()
+        XCTAssertEqual(store.offers.last?.terms, .unconfirmed)
+        await store.load(); await settle()
+        await store.open(); await settle()
+        XCTAssertEqual(store.offers.last?.terms, .unconfirmed)
+        XCTAssertEqual(store.selectedProductID, FamilyStoreProductID.monthly)
+    }
+
+    func testAnEarlyAnswerFromSetupIsReadyWithThePrices() async throws {
+        let trial = FamilyTrialEligibility()
+        await trial.check(for: "a|") { .eligible }
+        let (store, _) = try await waitingStore(trial: trial)
+        await store.open()
+        XCTAssertNotNil(store.offers.last?.sureTrial, "no wait for the second check")
+        let (other, _) = try await waitingStore(trial: trial, owner: { "b|" })
+        await other.open()
+        XCTAssertEqual(other.offers.last?.terms, .unconfirmed, "another owner starts with no answer")
+    }
+
+    func testAPurchaseForgetsTheAnswer() async throws {
+        let trial = FamilyTrialEligibility()
+        await trial.check(for: "a|") { .eligible }
+        let (store, _) = try await waitingStore(trial: trial)
+        await store.open()
+        await store.purchaseSelected()
+        XCTAssertNil(trial.known(for: "a|"))
+    }
+
+    func testEligibilityIsHeldForOneOwnerAndOnlyWhenDefinite() async {
+        let trial = FamilyTrialEligibility(limit: 0.05)
+        await trial.check(for: "a|") { .unknown }
+        XCTAssertNil(trial.known(for: "a|"))
+        await trial.check(for: "a|") { .eligible }
+        XCTAssertEqual(trial.known(for: "a|"), .eligible)
+        XCTAssertNil(trial.known(for: "b|")); XCTAssertNil(trial.known(for: nil))
+        await trial.check(for: "a|") { XCTFail("already answered"); return .ineligible }
+        await trial.check(for: "a|", again: true) { .unknown }
+        XCTAssertEqual(trial.known(for: "a|"), .eligible)
+        await trial.check(for: "a|", again: true) { try? await Task.sleep(nanoseconds: 1_000_000_000); return .ineligible }
+        XCTAssertEqual(trial.known(for: "a|"), .eligible, "a check that never answers is given up")
+        await trial.check(for: "b|") { .ineligible }
+        XCTAssertEqual(trial.known(for: "b|"), .ineligible)
+        XCTAssertNil(trial.known(for: "a|"))
+        trial.forget()
+        XCTAssertNil(trial.known(for: "b|"))
     }
 
     func testReminderWordsSayTwoDaysAndOnlyPromiseWhenOn() {

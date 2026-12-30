@@ -60,6 +60,8 @@ import SonaFamilyStorefront
     private let configuration: FamilyAccessConfiguration
     private let readRevision: () async throws -> UUID?
     private let persist: (FamilyAppleAccessUpdate) async throws -> Void
+    private let trial: FamilyTrialEligibility?
+    private let trialOwner: String?
     private let isCurrent: () -> Bool
     private let now: () -> Date
     private var configuring: Task<Void, Error>?
@@ -67,8 +69,10 @@ import SonaFamilyStorefront
     init(client: (any FamilyStorefrontClient)?, configuration: FamilyAccessConfiguration,
          readRevision: @escaping () async throws -> UUID?,
          persist: @escaping (FamilyAppleAccessUpdate) async throws -> Void,
+         trial: FamilyTrialEligibility? = nil, trialOwner: String? = nil,
          isCurrent: @escaping () -> Bool, now: @escaping () -> Date = { Date() }) {
         self.client = client; self.configuration = configuration
+        self.trial = trial; self.trialOwner = trialOwner
         self.readRevision = readRevision; self.persist = persist
         self.isCurrent = isCurrent; self.now = now
     }
@@ -79,6 +83,14 @@ import SonaFamilyStorefront
         try await configuring!.value
         try Task.checkCancellation()
         return client
+    }
+
+    /// Asked while the parent is still answering setup, so the price screen
+    /// usually has Apple's answer. Nothing waits for it.
+    func checkTrial() async {
+        guard let client, configuration.offersMonthlyTrial, isCurrent() else { return }
+        let configuration = self.configuration
+        await trial?.check(for: trialOwner) { await client.monthlyTrialEligibility(configuration: configuration) }
     }
 
     func checkOwnership() async {

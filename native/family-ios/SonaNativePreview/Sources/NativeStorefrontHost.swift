@@ -36,6 +36,7 @@ struct NativeStorefrontHost: View {
         _store = StateObject(wrappedValue: FamilyStorefrontStore(
             configuration: configuration, initialAccess: records.entitlement(for: origin),
             client: Self.makeClient(),
+            trial: records.trialEligibility, trialOwner: { records.scope },
             readAppleRevision: { try await records.appleAccessRevision(for: origin) },
             onReminderEvent: { event in reminders?.receiveStorefront(event) },
             persistAppleAccess: { patch in

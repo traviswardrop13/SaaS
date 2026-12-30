@@ -679,7 +679,12 @@ import SonaFamilyMigration
         }
         if step == .ready, !draft.submitted {
             startPreflight(form, owner: captured)
+            checkTrial(form, owner: captured) // again only if the first got no answer
         }
+    }
+    private func checkTrial(_ form: NativeSetupForm, owner captured: NativeFamilyChildID) {
+        guard form.showSales, priceFollows, !draft.submitted, let probe = makeStoreProbe?(captured) else { return }
+        Task { await probe.checkTrial() }
     }
     private func startPreflight(_ form: NativeSetupForm, owner captured: NativeFamilyChildID) {
         guard !draft.submitted else { return }
@@ -756,6 +761,7 @@ import SonaFamilyMigration
             owner = captured; preparingOwner = nil; form = value; draft = restored
             try draftStore(captured).save(restored)
             loading = false
+            checkTrial(value, owner: captured)
             entered(restored.step, form: value)
         } catch {
             guard !Task.isCancelled, visible, loadToken == token else { return }

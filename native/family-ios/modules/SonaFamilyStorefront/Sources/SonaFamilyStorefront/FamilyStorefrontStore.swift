@@ -22,7 +22,10 @@ public struct FamilyStorefrontCatalog: Sendable {
 }
 
 public protocol FamilyStorefrontClient: FamilyPurchaseClient {
+    /// With a monthly trial on sale this does not wait for eligibility: it
+    /// answers unknown, and `monthlyTrialEligibility` is asked beside it.
     func catalog(configuration: FamilyAccessConfiguration) async throws -> FamilyStorefrontCatalog
+    func monthlyTrialEligibility(configuration: FamilyAccessConfiguration) async -> FamilyIntroEligibility
 }
 
 /// Persist this patch against the captured household/origin, not whichever child
@@ -103,15 +106,22 @@ public final class FamilyStorefrontStore: ObservableObject {
     private var pendingPatch: FamilyAppleAccessUpdate?
     private var pendingSuccess: FamilyStorefrontNotice?
     private var loadingID: UUID?
+    private let trial: FamilyTrialEligibility
+    private let trialOwner: @MainActor () -> String?
+    private var trialTask: Task<Void, Never>?
+    private var offeringProductIDs: Set<String> = []
+    private var shownEligibility: FamilyIntroEligibility?
 
     public convenience init(configuration: FamilyAccessConfiguration,
                             initialAccess: FamilyEntitlementState,
                             client: (any FamilyStorefrontClient)? = nil,
+                            trial: FamilyTrialEligibility = .init(),
+                            trialOwner: @escaping @MainActor () -> String? = { "household" },
                             readAppleRevision: @escaping @MainActor () async throws -> UUID?,
                             onReminderEvent: @escaping @MainActor (FamilyStorefrontReminderEvent) -> Void = { _ in },
                             persistAppleAccess: @escaping @MainActor (FamilyAppleAccessUpdate) async throws -> NativeFamilyAppleAccess) {
         self.init(configuration: configuration, initialAccess: initialAccess, client: client,
-                  actualBundleIdentifier: Bundle.main.bundleIdentifier,
+                  actualBundleIdentifier: Bundle.main.bundleIdentifier, trial: trial, trialOwner: trialOwner,
                   readAppleRevision: readAppleRevision, onReminderEvent: onReminderEvent, persistAppleAccess: persistAppleAccess)
     }
 
@@ -119,10 +129,12 @@ public final class FamilyStorefrontStore: ObservableObject {
     // always checks the actual process bundle, never a caller-provided Boolean.
     init(configuration: FamilyAccessConfiguration, initialAccess: FamilyEntitlementState,
          client: (any FamilyStorefrontClient)?, actualBundleIdentifier: String?,
+         trial: FamilyTrialEligibility = .init(), trialOwner: @escaping @MainActor () -> String? = { "household" },
          readAppleRevision: @escaping @MainActor () async throws -> UUID? = { nil },
          onReminderEvent: @escaping @MainActor (FamilyStorefrontReminderEvent) -> Void = { _ in },
                             persistAppleAccess: @escaping @MainActor (FamilyAppleAccessUpdate) async throws -> NativeFamilyAppleAccess) {
         self.configuration = configuration; self.access = initialAccess; self.client = client
+        self.trial = trial; self.trialOwner = trialOwner
         self.readAppleRevision = readAppleRevision
         self.persistAppleAccess = persistAppleAccess
         self.onReminderEvent = onReminderEvent
@@ -166,6 +178,7 @@ public final class FamilyStorefrontStore: ObservableObject {
         if configuration.freeMode { offers = []; phase = .alreadyOpen; return }
         notice = nil; phase = .loading; operation = .loading
         let request = UUID(); loadingID = request
+        askAboutTrial(client)
         // Match the shipping price card's four-second visible wait. A late SDK
         // answer can finish its own work but cannot replace this screen's state.
         let watchdog = Task { [weak self] in
@@ -208,9 +221,10 @@ public final class FamilyStorefrontStore: ObservableObject {
                 $0.purchase.localizedPrice == $0.display.localizedPrice &&
                 ($0.purchase.introductoryOffer == nil || configuration.allowsIntroductoryOffer(on: $0.purchase.identifier))
             }
-            offers = FamilyStoreCompatibility.offers(configuration: configuration,
-                products: products.map(\.display), offeringProductIDs: catalog.offeringProductIDs,
-                alreadyPremium: access.premium)
+            offeringProductIDs = catalog.offeringProductIDs
+            // A purchase waiting for approval keeps the terms it was made under.
+            if !awaitingApproval { shownEligibility = trial.known(for: trialOwner()) }
+            offers = currentOffers()
             selectedProductID = offers.first(where: { $0.productID == selectedProductID })?.productID ?? offers.first?.productID
             phase = offers.isEmpty ? .unavailable : .ready
         } catch {
@@ -220,11 +234,45 @@ public final class FamilyStorefrontStore: ObservableObject {
         }
     }
 
+    /// Asked beside the prices, never in front of them.
+    private func askAboutTrial(_ client: any FamilyStorefrontClient) {
+        guard configuration.offersMonthlyTrial, !awaitingApproval, !access.premium else { return }
+        let configuration = self.configuration, trial = self.trial, owner = trialOwner()
+        trialTask?.cancel()
+        trialTask = Task { [weak self] in
+            await trial.check(for: owner, again: true) { await client.monthlyTrialEligibility(configuration: configuration) }
+            guard !Task.isCancelled else { return }
+            self?.applyTrialAnswer()
+        }
+    }
+    /// A late answer changes the monthly row's terms and nothing else, and
+    /// waits while a parent is buying, restoring or waiting for approval.
+    private func applyTrialAnswer() {
+        guard phase == .ready, !busy, !awaitingApproval, !needsSaveRetry,
+              let known = trial.known(for: trialOwner()), known != shownEligibility else { return }
+        let before = shownEligibility
+        shownEligibility = known
+        let updated = currentOffers()
+        guard updated.map(\.productID) == offers.map(\.productID) else { shownEligibility = before; return }
+        offers = updated
+    }
+    private func currentOffers() -> [FamilyStoreOffer] {
+        let displayed = products.map { product -> SonaFamilyAccess.FamilyStoreProduct in
+            var display = product.display
+            if let shownEligibility, configuration.offersMonthlyTrial, display.identifier == configuration.products.monthly {
+                display.eligibility = shownEligibility
+            }
+            return display
+        }
+        return FamilyStoreCompatibility.offers(configuration: configuration, products: displayed,
+            offeringProductIDs: offeringProductIDs, alreadyPremium: access.premium)
+    }
+
     public func purchaseSelected() async {
         guard canPurchase, let continuity, let offer = selectedOffer,
               let product = products.first(where: { $0.purchase.identifier == offer.productID }) else { return }
         operation = .purchasing; notice = nil
-        defer { operation = nil }
+        defer { operation = nil; applyTrialAnswer() }
         switch await continuity.purchase(product: product.purchase, parentInitiated: true) {
         case .purchased(let info):
             pendingReminderOffer = nil
@@ -246,7 +294,7 @@ public final class FamilyStorefrontStore: ObservableObject {
     public func restore() async {
         guard canRestore, let continuity else { return }
         operation = .restoring; notice = nil
-        defer { operation = nil }
+        defer { operation = nil; applyTrialAnswer() }
         switch await continuity.restore(parentInitiated: true) {
         case .restored(let info):
             if let pending = pendingReminderOffer {
@@ -273,6 +321,7 @@ public final class FamilyStorefrontStore: ObservableObject {
     }
 
     private func saveVerifiedGrant(using continuity: FamilyPurchaseContinuity, success: FamilyStorefrontNotice) async {
+        trial.forget() // a trial just used must never be offered again
         let state = await continuity.accessState()
         let patch = FamilyAppleAccessUpdate(active: true, lastAuthoritativeRefresh: state.lastAppleRefresh, source: .purchaseOrRestore)
         if await saveApple(patch, success: success) { phase = .alreadyOpen; offers = []; selectedProductID = nil }

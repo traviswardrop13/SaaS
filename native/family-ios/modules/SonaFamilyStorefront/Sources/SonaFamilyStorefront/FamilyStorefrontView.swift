@@ -152,13 +152,15 @@ public struct FamilyStorefrontView: View {
                         Text(selected.shortTerms ?? "No commitment · Cancel anytime")
                             .foregroundStyle(selected.sureTrial == nil ? muted : ink)
                             .accessibilityIdentifier("family-store-cancellation")
-                        // Keep this line's room for both plans whenever one has
-                        // it, so choosing a plan moves nothing under a finger.
-                        if store.offers.contains(where: { reminder($0) != .none }) {
-                            let promise = reminder(selected)
-                            Text(promise.text ?? " ").foregroundStyle(muted)
-                                .accessibilityHidden(promise == .none)
-                                .accessibilityIdentifier("family-store-reminder")
+                        // Monthly always keeps this line's room, so choosing a
+                        // plan or a late answer from Apple moves nothing under
+                        // a finger.
+                        if store.offers.contains(where: { $0.kind == .monthly }) {
+                            let promise = reminder(selected).text
+                            let second = promise ?? selected.termsNote
+                            Text(second ?? " ").foregroundStyle(muted)
+                                .accessibilityHidden(second == nil)
+                                .accessibilityIdentifier(promise == nil ? "family-store-terms-note" : "family-store-reminder")
                         }
                     }
                     .font(.system(size: small ? 14 : 15, weight: .semibold, design: .rounded))
@@ -446,9 +448,12 @@ public struct FamilyStorefrontView: View {
                     VStack(alignment: .leading, spacing: 3) {
                         Text(title(offer)).font(.system(size: 18, weight: .bold, design: .rounded)).foregroundStyle(ink).lineLimit(1)
                         if !family && typeSize >= .xLarge { Text(amount(offer)).font(.headline).fixedSize(horizontal: false, vertical: true) }
-                        if family, offer.sureTrial != nil {
-                            Text(rowLine(offer)).font(.system(size: 14, weight: .bold, design: .rounded))
-                                .foregroundStyle(accent).lineLimit(1).minimumScaleFactor(0.85)
+                        if family, offer.kind == .monthly {
+                            // One line in every state, so the row never changes height.
+                            let free = offer.sureTrial != nil
+                            Text(free ? rowLine(offer) : "Cancel anytime")
+                                .font(.system(size: 14, weight: .bold, design: .rounded))
+                                .foregroundStyle(free ? accent : muted).lineLimit(1).minimumScaleFactor(0.85)
                         }
                         if !family {
                             Text(rowLine(offer)).font(.subheadline).foregroundStyle(muted)
@@ -573,6 +578,7 @@ public struct FamilyStorefrontView: View {
         switch offer.terms {
         case .onePayment: return "One-time payment"
         case .chargedToday: return "Charged today"
+        case .unconfirmed: return "Cancel anytime"
         case .freeTrial(let period, let sure):
             let n = period.unit == .week ? period.count * 7 : period.count
             let unit = period.unit == .week ? "day" : period.unit.rawValue
@@ -619,7 +625,7 @@ public enum FamilyTrialReminderPromise: Equatable, Sendable {
 extension Array where Element == FamilyStoreOffer {
     var leadWithYearly: Bool {
         first?.kind == .annual && allSatisfy {
-            $0.kind != .lifetime && ($0.terms == .chargedToday || $0.sureTrial != nil)
+            $0.kind != .lifetime && ($0.terms == .chargedToday || $0.terms == .unconfirmed || $0.sureTrial != nil)
         }
     }
 }
@@ -643,7 +649,11 @@ extension FamilyStoreOffer {
         if let sureTrial {
             return "\(Self.duration(sureTrial)) free, then \(localizedPrice)\(priceSuffix) until you cancel."
         }
-        return kind == .monthly ? "Charged today · Cancel anytime" : nil
+        return kind == .monthly && terms == .chargedToday ? "Charged today · Cancel anytime" : nil
+    }
+    /// While Apple has not answered: true for every buyer, and promises nothing.
+    var termsNote: String? {
+        terms == .unconfirmed ? "Apple shows your exact terms before you confirm." : nil
     }
     var purchaseDisclosure: String {
         let renewal = "Renews at \(localizedPrice) \(cadence) unless cancelled. Manage or cancel in your Apple Account settings."
@@ -654,6 +664,8 @@ extension FamilyStoreOffer {
             let duration = Self.duration(period)
             if sure { return "\(duration) free. " + renewal }
             return "Only new subscribers get \(duration) free. Otherwise Apple charges \(localizedPrice) today. " + renewal + " Apple shows your exact terms before you confirm."
+        case .unconfirmed:
+            return renewal + " Apple shows your exact terms before you confirm."
         case .chargedToday:
             return "Apple charges \(localizedPrice) today. " + renewal
         }

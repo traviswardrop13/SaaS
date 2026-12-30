@@ -92,12 +92,31 @@ public actor RevenueCatFamilyStorefrontClient: FamilyStorefrontClient {
             if configuration.sellYearly && offered.contains(configuration.products.annual) { ids.append(configuration.products.annual) }
             actual = await Purchases.shared.products(ids)
         }
-        let trials = actual.filter { $0.introductoryDiscount != nil }.map(\.productIdentifier)
+        // The monthly trial's answer is asked separately, so a slow one never
+        // holds back the prices. Older catalogs still ask here.
+        let trials = monthly ? [] : actual.filter { $0.introductoryDiscount != nil }.map(\.productIdentifier)
         let eligible = trials.isEmpty ? [:] : await Self.eligibility(for: trials)
         let projected = actual.compactMap { Self.project($0, eligibility: eligible[$0.productIdentifier] ?? .unknown) }
         registered = Dictionary(projected.map { ($0.purchase.identifier, $0.purchase) }, uniquingKeysWith: { _, last in last })
         await purchases.register(products: actual.filter { registered[$0.productIdentifier] != nil })
         return FamilyStorefrontCatalog(products: projected, offeringProductIDs: offered)
+    }
+
+    /// Reads eligibility only. It never signs in, restores or buys.
+    public func monthlyTrialEligibility(configuration: FamilyAccessConfiguration) async -> FamilyIntroEligibility {
+        let id = configuration.products.monthly
+        guard configuration.offersMonthlyTrial, id == FamilyStoreProductID.monthly,
+              (try? await configurePreservingIdentity()) != nil else { return .unknown }
+        let answer = await Purchases.shared.checkTrialOrIntroDiscountEligibility(productIdentifiers: [id])
+        return Self.display(answer[id]?.status ?? .unknown)
+    }
+    private nonisolated static func display(_ eligibility: IntroEligibilityStatus) -> FamilyIntroEligibility {
+        switch eligibility {
+        case .eligible: return .eligible
+        case .ineligible, .noIntroOfferExists: return .ineligible
+        case .unknown: return .unknown
+        @unknown default: return .unknown
+        }
     }
 
     /// Unanswered means unknown, and unknown never promises a trial. The wait
@@ -155,18 +174,11 @@ public actor RevenueCatFamilyStorefrontClient: FamilyStorefrontClient {
             guard period.displayText != nil else { return nil }
             intro = .free(period); displayIntro = .free(.init(count: count, unit: displayUnit))
         } else { intro = nil; displayIntro = .none }
-        let displayEligibility: FamilyIntroEligibility
-        switch eligibility {
-        case .eligible: displayEligibility = .eligible
-        case .ineligible, .noIntroOfferExists: displayEligibility = .ineligible
-        case .unknown: displayEligibility = .unknown
-        @unknown default: displayEligibility = .unknown
-        }
         return FamilyStorefrontProduct(
             purchase: SonaFamilyMigration.FamilyStoreProduct(identifier: product.productIdentifier,
                 localizedPrice: product.localizedPriceString, billingPeriod: billing, introductoryOffer: intro),
             display: SonaFamilyAccess.FamilyStoreProduct(identifier: product.productIdentifier,
-                localizedPrice: product.localizedPriceString, introduction: displayIntro, eligibility: displayEligibility))
+                localizedPrice: product.localizedPriceString, introduction: displayIntro, eligibility: display(eligibility)))
     }
 }
 #endif

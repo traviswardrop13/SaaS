@@ -1180,7 +1180,8 @@ struct SonaNativePreviewApp: App {
             persist: { patch in
                 _ = try await records.recordAppleAccess(active: patch.active, checkedAt: patch.lastAuthoritativeRefresh,
                                                        origin: owner.origin, source: patch.source)
-            }, isCurrent: { records.activeID == owner })
+            }, trial: records.trialEligibility, trialOwner: NativeFamilyState.scope(of: owner),
+            isCurrent: { records.activeID == owner })
     }
 
     private func presentSetupContinuation(_ session: SetupSession) {

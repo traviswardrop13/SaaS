@@ -44,6 +44,9 @@ public struct FamilyStoreProduct: Sendable {
 public enum FamilyOfferTerms: Equatable, Sendable {
     case freeTrial(FamilyStorePeriod, confirmedEligible: Bool)
     case chargedToday
+    /// Apple has not said yet whether this buyer gets the free days, so the
+    /// screen says neither: no trial, and no claim about today.
+    case unconfirmed
     case onePayment
 }
 public struct FamilyStoreOffer: Equatable, Sendable {
@@ -129,11 +132,10 @@ public enum FamilyStoreCompatibility {
     private static func product(_ kind: FamilyProductKind, configuration: FamilyAccessConfiguration, products: [FamilyStoreProduct]) -> FamilyStoreProduct? {
         products.first { $0.identifier == configuration.products.id(for: kind) && !$0.localizedPrice.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
     }
-    /// A trial is promised only to a buyer Apple has confirmed for it. Anyone
-    /// else, an unanswered check included, sees the plain price charged today.
+    /// A trial is promised only to a buyer Apple has confirmed for it.
     private static func confirmedTerms(_ product: FamilyStoreProduct) -> FamilyOfferTerms? {
         guard let terms = subscriptionTerms(product) else { return nil }
-        if case .freeTrial(_, confirmedEligible: false) = terms { return .chargedToday }
+        if case .freeTrial(_, confirmedEligible: false) = terms { return .unconfirmed }
         return terms
     }
     private static func subscriptionTerms(_ product: FamilyStoreProduct) -> FamilyOfferTerms? {

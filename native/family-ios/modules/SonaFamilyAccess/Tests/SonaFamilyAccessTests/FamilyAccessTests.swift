@@ -39,7 +39,8 @@ final class FamilyAccessTests: XCTestCase {
         for eligibility: FamilyIntroEligibility in [.ineligible, .unknown] {
             let plans = try sellingPlans(eligibility: eligibility)
             XCTAssertEqual(plans.map(\.kind), [.annual, .monthly])
-            XCTAssertEqual(plans.map(\.terms), [.chargedToday, .chargedToday])
+            // Unknown is neither a trial nor a claim that today is charged.
+            XCTAssertEqual(plans.map(\.terms), [.chargedToday, eligibility == .unknown ? .unconfirmed : .chargedToday])
         }
         XCTAssertEqual(try sellingPlans(introduction: .none, eligibility: .eligible).last?.terms, .chargedToday)
     }
