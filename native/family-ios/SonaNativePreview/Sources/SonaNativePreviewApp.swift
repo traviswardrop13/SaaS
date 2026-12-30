@@ -1386,7 +1386,8 @@ struct SonaNativePreviewApp: App {
         return {
             AnyView(NativeStorefrontHost(records: records, configuration: configuration, origin: origin,
                 allowsWebsiteRestore: allowsWebsiteRestore, reminders: trialReminders,
-                childName: player.displayName, setupPlan: setupPlan)
+                childName: player.displayName, setupPlan: setupPlan,
+                analyticsSurface: setupPlan == nil ? "store" : "setup")
                 .id(origin))
         }
     }
