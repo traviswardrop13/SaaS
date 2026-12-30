@@ -96,6 +96,20 @@ private final class TestAPI: StudioRemote {
         local.bind(b)
         try local.remove(other.id, owner: second)
         precondition(local.parent.isEmpty)
+        // Release has no Studio library. It removes the same files by itself,
+        // with a sibling's work left alone and nothing to find the second time.
+        for owner in [first, second] {
+            let art = StudioFiles.art(owner, in: temporary)
+            try FileManager.default.createDirectory(at: art, withIntermediateDirectories: true)
+            try Data("journey".utf8).write(to: art.appendingPathComponent("journey-v1.json"))
+            try Data("shelf".utf8).write(to: temporary.appendingPathComponent(owner.file))
+        }
+        try StudioFiles.erase(first, in: temporary)
+        try StudioFiles.erase(first, in: temporary)
+        let left = Set(try FileManager.default.contentsOfDirectory(atPath: temporary.path))
+        precondition(!left.contains(first.file) && !left.contains(first.file + ".art"), "a removed child's work stayed")
+        precondition(left.contains(second.file) && left.contains(second.file + ".art"), "a sibling lost their work")
+        try StudioFiles.erase(second, in: temporary)
         // Pre-World shelves migrate in place. A child's work never becomes a
         // new activity, a saved assignment, a practice event or a server field.
         try JSONEncoder().encode([book]).write(to: temporary.appendingPathComponent(first.file))

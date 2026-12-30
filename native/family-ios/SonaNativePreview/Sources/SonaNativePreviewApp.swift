@@ -1009,7 +1009,8 @@ struct SonaNativePreviewApp: App {
             }
         case .setupStore, .contentStore:
             SonaNavigation {
-                if let storefront = storefront(setupPlan: destination == .setupStore ? setupHandoff?.plan : nil) {
+                if let storefront = storefront(allowsWebsiteRestore: destination == .setupStore,
+                                               setupPlan: destination == .setupStore ? setupHandoff?.plan : nil) {
                     storefront()
                 }
             }
@@ -1356,7 +1357,7 @@ struct SonaNativePreviewApp: App {
     private var parentPremiumRestore: (() -> AnyView)? {
         guard let household = records.document?.primaryFamily else { return nil }
         return {
-            AnyView(NativeParentPremiumRestoreView(store: records.parentPremium, origin: household.origin)
+            AnyView(NativeWebsiteRestoreHost(records: records, origin: household.origin)
                 .id(household.origin.rawValue + "|" + household.sourceFingerprint))
         }
     }
@@ -1409,10 +1410,15 @@ struct SonaNativePreviewApp: App {
         defer { clearingRemovedPlayers = false }
         for child in pending {
             do {
-                #if DEBUG || SONA_STUDIO
+                // Release has no Studio, but an earlier version may have left
+                // this child's games, books and drawings on the phone.
                 guard let fingerprint = records.document?.sourceFingerprints[child.origin.rawValue] else { continue }
-                try studio.erase(StudioOwner(origin: child.origin.rawValue, slot: child.slot,
-                                             fingerprint: fingerprint, preview: false))
+                let owner = StudioOwner(origin: child.origin.rawValue, slot: child.slot,
+                                        fingerprint: fingerprint, preview: false)
+                #if DEBUG || SONA_STUDIO
+                try studio.erase(owner)
+                #else
+                try StudioFiles.erase(owner)
                 #endif
                 ArcadeLedger(owner: arcadeOwner(child)).erase()
                 bookmarks(child).erase()

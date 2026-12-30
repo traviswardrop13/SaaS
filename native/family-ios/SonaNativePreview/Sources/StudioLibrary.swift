@@ -1,8 +1,5 @@
-#if DEBUG || SONA_STUDIO
 import Foundation
-import Combine
 import CryptoKit
-import ImageIO
 
 /// A different roster, device preview, origin or child slot has its own shelf.
 /// None of this identity is part of the generation request.
@@ -15,6 +12,34 @@ struct StudioOwner: Equatable {
         return SHA256.hash(data: Data(key.utf8)).map { String(format: "%02x", $0) }.joined() + ".json"
     }
 }
+
+/// Where Studio keeps a child's work. In every build, because a phone updated
+/// from a version with Studio still holds these files when a child is removed.
+enum StudioFiles {
+    static var root: URL {
+        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("SonaStudio", isDirectory: true)
+    }
+
+    static func art(_ owner: StudioOwner, in root: URL) -> URL {
+        root.appendingPathComponent(owner.file + ".art", isDirectory: true)
+    }
+
+    /// The private art and journey folder first, then the shelf itself.
+    static func erase(_ owner: StudioOwner, in root: URL = StudioFiles.root) throws {
+        try removeIfPresent(art(owner, in: root))
+        try removeIfPresent(root.appendingPathComponent(owner.file))
+    }
+
+    static func removeIfPresent(_ url: URL) throws {
+        do { try FileManager.default.removeItem(at: url) }
+        catch CocoaError.fileNoSuchFile { return }
+    }
+}
+
+#if DEBUG || SONA_STUDIO
+import Combine
+import ImageIO
 
 struct StudioConnection: Equatable {
     let ticket, code: String
@@ -575,8 +600,7 @@ private struct StudioArchive: Codable {
     private let api: any StudioRemote
 
     init(root: URL? = nil, api: any StudioRemote = StudioAPI()) {
-        self.root = root ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("SonaStudio", isDirectory: true)
+        self.root = root ?? StudioFiles.root
         self.api = api
     }
 
@@ -713,8 +737,7 @@ private struct StudioArchive: Codable {
 
     func erase(_ owner: StudioOwner) throws {
         if owner == context?.owner { bind(nil) }
-        try removeIfPresent(artDirectory(owner))
-        try removeIfPresent(root.appendingPathComponent(owner.file))
+        try StudioFiles.erase(owner, in: root)
     }
 
     // Stored alongside this profile's private art. Erasing the profile removes
@@ -795,7 +818,7 @@ private struct StudioArchive: Codable {
     // Private illustrations use separate JPEG files to keep progression and
     // paint writes small. A random activity ID is never used as a path.
     private func artDirectory(_ owner: StudioOwner, _ itemID: String? = nil) -> URL {
-        let folder = root.appendingPathComponent(owner.file + ".art", isDirectory:true)
+        let folder = StudioFiles.art(owner, in: root)
         guard let itemID else { return folder }
         let key = SHA256.hash(data: Data(itemID.utf8)).map { String(format:"%02x",$0) }.joined()
         return folder.appendingPathComponent(key,isDirectory:true)
@@ -855,8 +878,7 @@ private struct StudioArchive: Codable {
     }
 
     private func removeIfPresent(_ url: URL) throws {
-        do { try FileManager.default.removeItem(at:url) }
-        catch CocoaError.fileNoSuchFile { return }
+        try StudioFiles.removeIfPresent(url)
     }
 
     private func validPaints(_ colors: StudioPaints, for item: StudioActivity) -> Bool {
