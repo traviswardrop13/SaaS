@@ -102,19 +102,29 @@ const EVENTS = new Set([
   "onboarding_finished",
   "game started",
   "game completed",
+  "paywall shown",
+  "plan offered",
+  "plan selected",
+  "paywall dismissed",
+  "purchase started",
+  "purchase completed",
 ]);
 // `plan` and `surface` join the list for the events above, and `level` (2 or
 // 3) for "level played". Still no name, no age, no email, no word a child
 // said — an unlisted key is dropped silently, which is the whole point of an
 // allow-list. `kind`, `item` and `cost` are the Buddy Shop's ("characters",
 // "dragon", 150): a catalog entry and its coin price, never a balance.
-const PROPS = new Set(["sound", "game", "duration_seconds", "attempts_count", "code", "plan", "surface", "source", "level", "kind", "item", "cost", "days", "platform", "setup_step", "question", "choice", "environment", "app_version", "app_build", "session_id"]);
+const PROPS = new Set(["sound", "game", "duration_seconds", "attempts_count", "code", "plan", "surface", "source", "level", "kind", "item", "cost", "days", "platform", "setup_step", "question", "choice", "environment", "app_version", "app_build", "session_id", "price", "trial", "trial_days"]);
 const NATIVE_STEPS = new Set(["welcome", "name", "rachel", "interests", "therapy", "sounds", "demo", "minutes", "moment", "companion", "updates", "ready", "remind"]);
-const NATIVE_QUESTIONS = new Set(["interests", "therapy", "sounds", "minutes", "moment", "companion", "updates", "mode"]);
-const NATIVE_CHOICES = new Set(["dinosaurs", "music", "sports", "food", "t_yes", "t_none", "t_no", "3", "5", "10", "beforeSchool", "afterSchool", "afterDinner", "flexible", "me", "grownup", "sibling", "turns", "given", "skipped", "speech", "play", "R", "S", "L", "TH", "THV", "P", "B", "M", "N", "T", "D", "K", "G", "F", "V", "Z", "SH", "CH", "J"]);
+// The speech-therapy yes/no answer is not collected: the app keeps it on the phone.
+const NATIVE_QUESTIONS = new Set(["interests", "sounds", "minutes", "moment", "companion", "updates", "mode"]);
+const NATIVE_CHOICES = new Set(["dinosaurs", "music", "sports", "food", "3", "5", "10", "beforeSchool", "afterSchool", "afterDinner", "flexible", "me", "grownup", "sibling", "turns", "given", "skipped", "speech", "play", "R", "S", "L", "TH", "THV", "P", "B", "M", "N", "T", "D", "K", "G", "F", "V", "Z", "SH", "CH", "J"]);
 const NATIVE_GAMES = new Set(["slice", "bubbles", "peekaboo", "tiles", "stack", "run", "sprint", "glide", "rise", "hoops", "soccer", "dino", "feed", "racecar", "treasure", "space", "balloon", "flower", "rocket", "snowman", "train", "stars", "cake", "robot", "castle", "pizza"]);
 const NATIVE_SOUNDS = new Set(["R", "S", "L", "TH", "THV", "P", "B", "M", "N", "T", "D", "K", "G", "F", "V", "Z", "SH", "CH", "J"]);
-const NATIVE_SURFACES = new Set(["setup", "rewalk", "arcade", "practice", "daily", "home"]);
+const NATIVE_SURFACES = new Set(["setup", "rewalk", "arcade", "practice", "daily", "home", "store"]);
+const NATIVE_PLANS = new Set(["annual", "weekly", "monthly", "lifetime"]);
+const NATIVE_TRIALS = new Set(["none", "free"]);
+const NATIVE_PRICE = /^[A-Za-z0-9$€£¥₹₩.,+\-\s]{1,40}$/;
 
 export async function POST(req: NextRequest) {
   try {
@@ -148,6 +158,10 @@ export async function POST(req: NextRequest) {
       if (typeof props.game === "string" && !NATIVE_GAMES.has(props.game)) delete props.game;
       if (typeof props.sound === "string" && !NATIVE_SOUNDS.has(props.sound)) delete props.sound;
       if (typeof props.surface === "string" && !NATIVE_SURFACES.has(props.surface)) delete props.surface;
+      if (typeof props.plan === "string" && !NATIVE_PLANS.has(props.plan)) delete props.plan;
+      if (typeof props.trial === "string" && !NATIVE_TRIALS.has(props.trial)) delete props.trial;
+      if (typeof props.price === "string" && (!NATIVE_PRICE.test(props.price) || !/[0-9]/.test(props.price))) delete props.price;
+      if (typeof props.trial_days === "number") props.trial_days = Math.max(0, Math.min(366, Math.round(props.trial_days)));
       if (typeof props.session_id === "string" && !/^[A-Za-z0-9_-]{8,40}$/.test(props.session_id)) delete props.session_id;
       if (typeof props.app_version === "string" && !/^[A-Za-z0-9._-]{1,40}$/.test(props.app_version)) delete props.app_version;
       if (typeof props.app_build === "string" && !/^[A-Za-z0-9._-]{1,40}$/.test(props.app_build)) delete props.app_build;
