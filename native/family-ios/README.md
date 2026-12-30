@@ -21,15 +21,17 @@ Open `SonaNativePreview.xcodeproj` and run the SonaNativePreview scheme on an iP
 
 ## Release settings
 
-The next release is 1.0.20 (19): the AI builder (Studio) is out of Release, see `Release.xcconfig`. The release before it is 1.0.19 (18). It uses the existing family identifier and automatic signing. Release includes Studio and Journeys with family Premium access. Debug uses the Sona Worlds review identifier. The release app does not contain the review-only entitlement shortcuts.
+The next release is 1.0.20 (21): the AI builder (Studio) is out of Release, see `Release.xcconfig`. The release before it is 1.0.19 (18). It uses the existing family identifier and automatic signing. Release has no Studio shelf, so games and books saved in Studio by 1.0.19 or earlier do not open in it. Their files stay on the phone until that child is removed, which deletes them. Debug builds still include Studio. Debug uses the Sona Worlds review identifier. The release app does not contain the review-only entitlement shortcuts.
 
 ### Family subscription plans
 
-The Swift paywall reads the separate RevenueCat offering `family_annual_weekly`. Keep the default offering available for older builds. Both packages grant `full`. Each new visit starts on Yearly, marked Recommended. Weekly appears below it when available. A pending purchase keeps the selected product during refresh. Check that both choices fit without scrolling and that the total shown beneath **Start practicing!** matches the selected plan. Both use localized Apple prices, with no introductory offer or trial reminders. Creating and revising in Studio is included with either plan. Existing Premium grants also enable creation on this device. Previously saved and therapist-assigned activities remain playable after Premium ends.
+The Swift paywall reads the separate RevenueCat offering `family_annual_weekly`. Keep the default offering available for older builds. Both packages grant `full`. Each new visit starts on Yearly, marked Recommended. Weekly appears below it when available. A pending purchase keeps the selected product during refresh. Check that both choices fit without scrolling and that the total shown beneath **Start practicing!** matches the selected plan. Both use localized Apple prices, with no introductory offer or trial reminders. In builds that include Studio (Debug, or Release with its three flags added back), either plan and existing Premium grants enable creating and revising, and saved and therapist-assigned activities remain playable after Premium ends. The 1.0.20 Release has none of this.
 
 The local StoreKit configuration `tests/Sona Annual Weekly.storekit` also contains the older monthly trial and lifetime products for regression testing. It is separate from the synced catalog and is not included in the release. Verify both selections, the first charge, renewal period and Restore Purchases in the Apple sandbox before release. Check the weekly review screenshot in App Store Connect and include the weekly subscription with its first review.
 
 ### Test an original activity
+
+These steps need a build that includes Studio. The 1.0.20 Release does not.
 
 1. Open **Games → Create a game** or **Books → Create a book**. Pass the adult check. On a locked profile, buy or restore Premium in the sandbox and confirm the original format is still selected. Check that an expired subscription cannot create or save.
 2. Select R, enter “A dinosaur race in space” and choose **Review idea → Build offline**. Review all four rounds, then request “Make round two a swipe.” Save, restart and use **Revise a copy**. Check that the first game still plays and neither version appears under a sibling. Only the approved project and its fixed design choices should be in the local archive.
