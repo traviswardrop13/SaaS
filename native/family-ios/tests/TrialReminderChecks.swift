@@ -63,7 +63,7 @@ import SonaFamilyStorefront
     }
 
     static func main() async {
-        await timing(); await priceWords(); await purchases(); await answers(); await laterChecks(); await question()
+        await timing(); stepWords(); await priceWords(); await purchases(); await answers(); await laterChecks(); await question()
         print("PASS \(count) trial reminder checks")
     }
 
@@ -79,6 +79,20 @@ import SonaFamilyStorefront
         let day = NativeTrialReminderPolicy.localDay(finish - 48 * hour, timeZone: TimeZone(identifier: "UTC")!)
         check(!nudges.isEmpty && !nudges.contains { $0.id.hasSuffix(day.replacingOccurrences(of: "-", with: "")) },
               "a legacy daily reminder skips the trial reminder's day")
+    }
+
+    static func stepWords() {
+        let trial = NativeConfirmedTrial(endsAt: end, renewalPrice: "CHF 9.90/month")
+        check(trial.reminderTerms == "We’ll remind you 2 days before your trial ends. Then CHF 9.90/month.", "the reminder body, with the store's price")
+        check(NativeTrialReminderPolicy.trialLead == 2 * NativeTrialReminderPolicy.day, "the body's 2 days is the real lead")
+        let ended = "Your trial ends in 7 days. Then CHF 9.90/month."
+        check(trial.endTerms(now: now) == ended && trial.endTerms(now: now.addingTimeInterval(120)) == ended, "the whole trial, just after it starts")
+        check(trial.endTerms(now: now.addingTimeInterval(36 * 3_600)) == "Your trial ends in 5 days. Then CHF 9.90/month.", "never more days than are left")
+        let late = trial.endTerms(now: end.addingTimeInterval(-30 * 3_600))
+        check(late.hasPrefix("Your trial ends on ") && late.hasSuffix(". Then CHF 9.90/month."), "a date once under 2 days")
+        for words in [ended, late] {
+            check(!words.lowercased().contains("remind") && !words.lowercased().contains("notif"), "no reminder set, none promised")
+        }
     }
 
     static func priceWords() async {

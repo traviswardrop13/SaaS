@@ -22,6 +22,10 @@ for name in ('NativeFamilySetupView.swift', 'NativeSetupPreflight.swift', 'Nativ
     assert 'enableTrialReminder' not in text and 'requestAuthorization' not in text, name
 assert (src / 'NativeTrialReminderStore.swift').read_text().count('client.requestAuthorization()') == 1
 assert step_view.count('controller.turnOn()') == 1 and 'Button { controller.turnOn() }' in step_view
+# The promise shows only beside the question; every other answer shows the plain end.
+question, other = step_view.split('if asking {', 1)[1].split('} else {', 1)
+assert 'Text(controller.trial.reminderTerms)' in question and step_view.count('reminderTerms') == 1
+assert 'Text(controller.trial.endTerms())' in other and step_view.count('endTerms') == 1
 
 with tempfile.TemporaryDirectory(prefix='sona-trial-reminder-') as tmp:
     package = Path(tmp)

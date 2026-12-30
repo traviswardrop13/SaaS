@@ -71,7 +71,6 @@ import SwiftUI
     }
 
     private var asking: Bool { [.asking, .requesting].contains(controller.phase) }
-    private var ends: String { controller.trial.endsAt.formatted(.dateTime.month(.wide).day()) }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -82,7 +81,7 @@ import SwiftUI
                         .fixedSize(horizontal: false, vertical: true)
                         .accessibilityAddTraits(.isHeader).accessibilityIdentifier("trial-reminder-title")
                     if asking {
-                        Text("Your monthly trial ends on \(ends). If you allow notifications, we’ll remind you 2 days before. It then renews at \(controller.trial.renewalPrice) unless you cancel.")
+                        Text(controller.trial.reminderTerms)
                             .accessibilityIdentifier("trial-reminder-terms")
                         notification
                     } else {
@@ -91,7 +90,7 @@ import SwiftUI
                              : "Notifications are off, so Sona won’t send a reminder.")
                             .font(.system(.headline, design: .rounded))
                             .accessibilityIdentifier("trial-reminder-status")
-                        Text("Your monthly trial ends on \(ends). It then renews at \(controller.trial.renewalPrice) unless you cancel. Manage or cancel in your Apple Account settings.")
+                        Text(controller.trial.endTerms())
                             .accessibilityIdentifier("trial-reminder-terms")
                     }
                 }

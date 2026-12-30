@@ -49,6 +49,18 @@ public struct NativeConfirmedTrial: Equatable, Sendable {
     /// The store's localized price with its period, such as "$9.99/month".
     public let renewalPrice: String
     public init(endsAt: Date, renewalPrice: String) { self.endsAt = endsAt; self.renewalPrice = renewalPrice }
+
+    /// Beside the reminder question.
+    public var reminderTerms: String {
+        "We’ll remind you 2 days before your trial ends. Then \(renewalPrice)."
+    }
+    /// With no reminder set, so it promises none. Whole days left, never
+    /// rounded up beyond the hour since the purchase; a date once under two.
+    public func endTerms(now: Date = Date()) -> String {
+        let days = Int(((endsAt.timeIntervalSince(now) + 3_600) / 86_400).rounded(.down))
+        let when = days >= 2 ? "in \(days) days" : "on \(endsAt.formatted(.dateTime.month(.wide).day()))"
+        return "Your trial ends \(when). Then \(renewalPrice)."
+    }
 }
 public enum NativeTrialReminderOutcome: Equatable, Sendable { case scheduled, notificationsOff, notScheduled }
 public struct NativeTrialReminderStep: Equatable, Sendable {
