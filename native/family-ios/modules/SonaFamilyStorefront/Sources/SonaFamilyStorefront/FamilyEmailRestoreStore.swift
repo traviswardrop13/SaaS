@@ -7,6 +7,13 @@ public enum FamilyEmailRestoreError: Error, Equatable { case invalidEmail, unava
 /// Only a confirmed endpoint answer returns Bool; a request failure throws.
 public protocol FamilyEmailRestoreClient: Sendable {
     func subscriptionActive(email: String) async throws -> Bool
+    /// The same answer with the type and end date the server gave.
+    func websiteAnswer(email: String) async throws -> NativeFamilyWebsiteAnswer
+}
+public extension FamilyEmailRestoreClient {
+    func websiteAnswer(email: String) async throws -> NativeFamilyWebsiteAnswer {
+        .init(active: try await subscriptionActive(email: email))
+    }
 }
 
 /// The existing family subscription endpoint, never a checkout, SDK identity
@@ -39,13 +46,15 @@ public struct FamilyWebsiteSubscriptionClient: FamilyEmailRestoreClient {
     /// The server's subscription lookup is case-sensitive. Ask for the address
     /// as typed first, because a plan can be stored with capitals, then for its
     /// lowercase spelling. Only two confirmed answers of no make a no.
+    public func websiteAnswer(email: String) async throws -> NativeFamilyWebsiteAnswer {
+        let typed = try await confirmed(email: email), lower = email.lowercased()
+        return typed.active || lower == email ? typed : try await confirmed(email: lower)
+    }
     public func subscriptionActive(email: String) async throws -> Bool {
-        if try await confirmed(email: email) { return true }
-        let lower = email.lowercased()
-        return lower == email ? false : try await confirmed(email: lower)
+        try await websiteAnswer(email: email).active
     }
 
-    private func confirmed(email: String) async throws -> Bool {
+    private func confirmed(email: String) async throws -> NativeFamilyWebsiteAnswer {
         let request = try Self.request(email: email)
         do {
             let (data, response) = try await session.data(for: request, delegate: WebsiteRestoreRedirectGuard())
@@ -53,12 +62,38 @@ public struct FamilyWebsiteSubscriptionClient: FamilyEmailRestoreClient {
                   let reply = try? JSONDecoder().decode(Reply.self, from: data), reply.ok, let active = reply.active else {
                 throw FamilyEmailRestoreError.invalidResponse
             }
-            return active
+            return Self.answer(active: active, kind: reply.kind, exp: reply.exp)
         } catch let error as FamilyEmailRestoreError { throw error }
         catch is CancellationError { throw CancellationError() }
         catch { throw FamilyEmailRestoreError.unavailable }
     }
-    private struct Reply: Decodable { let ok: Bool; let active: Bool? }
+    /// `exp` is milliseconds, and 0 or missing means no end. An end date that
+    /// cannot be read leaves the type unnamed, so it never reads as "forever".
+    private static func answer(active: Bool, kind: String?, exp: Exp) -> NativeFamilyWebsiteAnswer {
+        guard active, let kind else { return .init(active: active) }
+        switch (kind, exp) {
+        case (NativeFamilyWebsiteAnswer.once, _), (NativeFamilyWebsiteAnswer.subscription, _): return .init(active: true, kind: kind)
+        case (NativeFamilyWebsiteAnswer.apple, .none): return .init(active: true, kind: kind)
+        case (NativeFamilyWebsiteAnswer.apple, .at(let end)): return .init(active: true, kind: kind, expiresAt: end)
+        default: return .init(active: true)
+        }
+    }
+    private enum Exp { case none, at(Date), unreadable }
+    private struct Reply: Decodable {
+        let ok: Bool, active: Bool?, kind: String?, exp: Exp
+        private enum Key: String, CodingKey { case ok, active, kind, exp }
+        init(from decoder: Decoder) throws {
+            let values = try decoder.container(keyedBy: Key.self)
+            ok = try values.decode(Bool.self, forKey: .ok)
+            active = try values.decodeIfPresent(Bool.self, forKey: .active)
+            // Optional detail. A strange one must not fail a parent's Restore.
+            kind = try? values.decodeIfPresent(String.self, forKey: .kind)
+            if !values.contains(.exp) || (try? values.decodeNil(forKey: .exp)) == true { exp = .none }
+            else if let ms = try? values.decode(Double.self, forKey: .exp), ms.isFinite, ms >= 0, ms < 1e14 {
+                exp = ms == 0 ? .none : .at(Date(timeIntervalSince1970: ms / 1_000))
+            } else { exp = .unreadable }
+        }
+    }
 }
 
 private final class WebsiteRestoreRedirectGuard: NSObject, URLSessionTaskDelegate {
@@ -96,7 +131,7 @@ public enum FamilyEmailRestoreNotice: Equatable, Sendable {
     private let onChanged: @MainActor () async -> Void
     private var pending: Pending?
     private struct Pending {
-        let active: Bool; let email: String; let checkedAt: Date
+        let answer: NativeFamilyWebsiteAnswer; let email: String; let checkedAt: Date
         let token: NativeFamilyWebsiteRestoreToken; let operationID: UUID
     }
 
@@ -120,9 +155,9 @@ public enum FamilyEmailRestoreNotice: Equatable, Sendable {
         do {
             let token = try await repository.websiteRestoreToken(for: origin)
             try Task.checkCancellation()
-            let active = try await client.subscriptionActive(email: address)
+            let reply = try await client.websiteAnswer(email: address)
             try Task.checkCancellation()
-            let answer = Pending(active: active, email: address, checkedAt: Date(), token: token, operationID: UUID())
+            let answer = Pending(answer: reply, email: address, checkedAt: Date(), token: token, operationID: UUID())
             pending = answer
             await save(answer)
         } catch { notice = .unavailable }
@@ -136,8 +171,9 @@ public enum FamilyEmailRestoreNotice: Equatable, Sendable {
     private func save(_ answer: Pending) async {
         guard let repository else { return }
         do {
-            let result = try await repository.recordWebsiteRestore(active: answer.active, email: answer.email,
-                checkedAt: answer.checkedAt, origin: origin, expected: answer.token, operationID: answer.operationID)
+            let result = try await repository.recordWebsiteRestore(active: answer.answer.active, email: answer.email,
+                checkedAt: answer.checkedAt, origin: origin, expected: answer.token, operationID: answer.operationID,
+                kind: answer.answer.kind, expiresAt: answer.answer.expiresAt)
             pending = nil; needsSaveRetry = false
             switch result {
             case .recorded(let saved): notice = saved.active ? .restored : .noSubscription

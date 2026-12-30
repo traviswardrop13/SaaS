@@ -166,6 +166,13 @@ struct SonaNativePreviewApp: App {
         })
     }
 
+    /// A game or story is open or opening, or the child is in Books, whose
+    /// reader opens inside that tab. Website access is never removed meanwhile.
+    private var playing: Bool {
+        experience != nil || practiceLoad != nil || arcadeLevelLoad != nil || sheet == .arcadeLevels ||
+            queuedSetupPractice != nil || section == .books
+    }
+
     private func syncRemindersForCurrentRoute() async {
         records.stageReminderUpgrade(into: trialReminders)
         let nonHome = section != .home || experience != nil || sheet != nil
@@ -458,6 +465,7 @@ struct SonaNativePreviewApp: App {
                 await records.retireOldRecordings()
                 await clearRemovedPlayers()
                 await syncRemindersForCurrentRoute()
+                await records.refreshWebsiteAccess(mayRemove: { !playing })
             }
             #if DEBUG || SONA_STUDIO
             .onChange(of: studioSeats) { seats in
@@ -537,14 +545,20 @@ struct SonaNativePreviewApp: App {
                     records.flushWeeklyReportOnLeavingPractice()
                     if let owner = records.activeID { Task { await syncPracticeProgress(owner: owner, flush: true) } }
                 }
-                Task { await syncRemindersForCurrentRoute() }
+                Task {
+                    await syncRemindersForCurrentRoute()
+                    await records.applyHeldWebsiteRemoval(mayRemove: { !playing })
+                }
             }
             .onChange(of: section) { destination in
                 #if DEBUG || SONA_STUDIO
                 if destination != .games { showingWorld = false }
                 #endif
                 if destination != .books { records.flushWeeklyReportOnLeavingPractice() }
-                Task { await syncRemindersForCurrentRoute() }
+                Task {
+                    await syncRemindersForCurrentRoute()
+                    await records.applyHeldWebsiteRemoval(mayRemove: { !playing })
+                }
             }
             .onChange(of: sheet) { _ in Task { await syncRemindersForCurrentRoute() } }
             .onChange(of: scenePhase) { phase in
@@ -558,6 +572,7 @@ struct SonaNativePreviewApp: App {
                         await records.retireOldRecordings()
                         await clearRemovedPlayers()
                         await syncRemindersForCurrentRoute()
+                        await records.refreshWebsiteAccess(mayRemove: { !playing })
                     }
                 } else if phase == .background {
                     sessionGameAfterSettings = nil

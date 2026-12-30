@@ -29,6 +29,10 @@ The Swift paywall reads the separate RevenueCat offering `family_annual_weekly`.
 
 The local StoreKit configuration `tests/Sona Annual Weekly.storekit` also contains the older monthly trial and lifetime products for regression testing. It is separate from the synced catalog and is not included in the release. Verify both selections, the first charge, renewal period and Restore Purchases in the Apple sandbox before release. Check the weekly review screenshot in App Store Connect and include the weekly subscription with its first review.
 
+### Website access
+
+Access restored with a website email is checked again at launch and when the app comes back to the front, at most once a day (`FamilyWebsiteAccessRefresher`). Lifetime access is never removed by this. A subscription, or an App Store plan past its end date, is turned off only after two clear "not active" answers at least three days apart, and never while a game, book or story is open. A failed or unclear reply changes nothing. Records saved by 1.0.19 have no type and are never removed; a successful answer gives them one. `python3 tests/website-recheck.py` checks the play rule, and the Storefront package tests the rest.
+
 ### Test an original activity
 
 These steps need a build that includes Studio. The 1.0.20 Release does not.

@@ -157,6 +157,7 @@ final class NativeFamilyState: ObservableObject {
     @Published private(set) var summary: NativePracticeSummary?
     private var repository: NativeFamilyRepository?
     private var reportStore: NativeFamilyReportStore?
+    private var websiteRefresher: FamilyWebsiteAccessRefresher?
     private var opening = false
     private var publishGeneration: UInt64 = 0
     private var checkingApple: Set<LegacyOrigin> = []
@@ -412,6 +413,22 @@ final class NativeFamilyState: ObservableObject {
         FamilyEmailRestoreStore(repository: repository, origin: origin, client: client) { [weak self] in
             try? await self?.refresh()
         }
+    }
+
+    /// Beside the Apple refresh, for access restored with a website email.
+    func refreshWebsiteAccess(mayRemove: @MainActor () -> Bool) async {
+        guard let repository, document?.activeChild != nil, let origin = document?.primaryOrigin else { return }
+        let refresher = websiteRefresher ?? FamilyWebsiteAccessRefresher(repository: repository) { [weak self] in
+            try? await self?.refresh()
+        }
+        websiteRefresher = refresher
+        await refresher.refreshIfDue(origin: origin, mayRemove: mayRemove)
+        // Play may have ended while the answer was being saved.
+        await refresher.applyHeldRemoval(mayRemove: mayRemove)
+    }
+
+    func applyHeldWebsiteRemoval(mayRemove: @MainActor () -> Bool) async {
+        await websiteRefresher?.applyHeldRemoval(mayRemove: mayRemove)
     }
 
     func appleAccessRevision(for origin: LegacyOrigin) async throws -> UUID? {
