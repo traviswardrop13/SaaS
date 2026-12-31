@@ -234,7 +234,7 @@ private struct Fixture: Decodable {
         let book = reader(page)
         book.beginAfterNarration()
         await waitFor("Book automatically asks after narration") { book.phase == .listening }
-        expect(audio.spoken == ["Can you say... rocket."] && audio.requests == 1, "Voice uses the page word and count")
+        expect(audio.spoken == ["Say rocket, two times."] && audio.requests == 1, "Voice uses the page word and count")
         audio.quiet()
         audio.now += 12_001
         book.advance()
@@ -465,7 +465,7 @@ private struct Fixture: Decodable {
         expect(Transport.requests.count == 2 && other.encodedAudio != nil && other.encodedAudio != first.encodedAudio,
                "A different voice fetches a different clip")
 
-        let word = "Can you say... rocket."
+        let word = "Say rocket, two times."
         guard await hold(word) else { return }
         Task { @MainActor in Transport.held?.reply(keep: false) }
         let ephemeral = try await narrator.authoredPrompt(word, voice: "pine", volume: 1)
