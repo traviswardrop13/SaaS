@@ -298,6 +298,10 @@ struct SonaNativePreviewApp: App {
     }
 
     private func storyAllowed(_ story: DailyStory) -> Bool {
+        #if DEBUG
+        // The demo child has no Premium, and most review pictures are of Premium books.
+        if records.isPreview, ProcessInfo.processInfo.arguments.contains("--picture") { return true }
+        #endif
         let access = family.libraryAccess
         return access.allowsPractice && access.allowsBook(named: story.book.title)
     }

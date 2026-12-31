@@ -27,19 +27,23 @@ device=$(xcrun simctl list devices available | grep -E "^ +$kind" | grep -oE '[0
 [ -n "$device" ] || { echo "::error::no $kind here"; exit 1; }
 
 ready=0
-for try in 1 2 3; do
+for try in 1 2; do
   say "starting the $kind, try $try"
-  if sim 360 bootstatus "$device" -b && sim 180 install "$device" "$app"; then ready=1; break; fi
+  sim 420 bootstatus "$device" -b >/dev/null && { ready=1; break; }
   sim 60 shutdown "$device"; sim 60 erase "$device"
 done
 [ $ready = 1 ] || { echo "::error::the $kind never started"; finish; exit 1; }
-# A phone that has just started is still busy with its own chores.
-for wait in $(seq 1 16); do
+# A phone that has just started is busy with its own chores for minutes, and
+# putting the app on it before they end is what kept timing out.
+for wait in $(seq 1 24); do
   load=$(sysctl -n vm.loadavg | awk '{print int($2)}')
-  [ "$load" -lt 8 ] && break
+  [ "$load" -lt 25 ] && break
   sleep 15
 done
 say "settled"; busy
+sim 420 install "$device" "$app" || sim 420 install "$device" "$app" || {
+  echo "::error::the app would not go on the $kind"; finish; exit 1; }
+say "installed"
 
 failed=0
 for page in "$@"; do
