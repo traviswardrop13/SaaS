@@ -113,6 +113,8 @@ const ok = (n, p, extra) => { if (!p) fails++; console.log((p ? "PASS " : "FAIL 
   ok("the relay still drops unlisted keys rather than passing them through",
     /if \(!PROPS\.has\(k\)\) continue;/.test(relay),
     "an allow-list that warns instead of dropping is a deny-list with extra steps");
+  ok("the relay drops the replay-test click id and does not drop a real ad click",
+    /fbclid=XYZ123\(\?:&\|\$\)/.test(relay) && /req\.headers\.get\("referer"\)/.test(relay));
   const nativeEvents = (relay.match(/const EVENTS = new Set\(\[([\s\S]*?)\]\)/) || ["", ""])[1];
   for (const ev of ["app_opened", "session ended", "onboarding started", "setup step", "onboarding choice", "onboarding completed", "game started", "game completed", "paywall shown", "plan offered", "plan selected", "paywall dismissed", "purchase started", "purchase completed"]) {
     ok(`relay accepts native event "${ev}"`, nativeEvents.includes(`"${ev}"`),

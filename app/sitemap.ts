@@ -1,7 +1,7 @@
 import type { MetadataRoute } from "next";
 
 // The pages someone should land on from a search, and nothing else.
-// The homepage is for clinicians. The family landing has its own URL. The app
+// speaksona.com itself opens the App Store; the clinicians' page is /slp. The family landing has its own URL. The app
 // screens are the product, not answers to a search, and the noindex pages
 // (slp.html, slp-login.html, join.html, try.html, /families, the founder
 // pages) must never be listed. `shiptest` holds it to that.
@@ -11,7 +11,7 @@ const BASE = "https://www.speaksona.com";
 
 export default function sitemap(): MetadataRoute.Sitemap {
   return [
-    { url: `${BASE}/`, changeFrequency: "weekly", priority: 1 },
+    { url: `${BASE}/slp`, changeFrequency: "weekly", priority: 1 },
     { url: `${BASE}/for-parents`, changeFrequency: "monthly", priority: 0.6 },
     { url: `${BASE}/creators`, changeFrequency: "monthly", priority: 0.5 },
     { url: `${BASE}/privacy.html`, changeFrequency: "monthly", priority: 0.3 },

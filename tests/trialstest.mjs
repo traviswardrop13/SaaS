@@ -212,6 +212,18 @@ await scenario("the routes", async () => {
   ok("…and relays what this site sent, with only what the allow-list lets through (never a name)",
     cap.length === 4 && cap[0].e === "free trial started" && !/name/.test(cap[0].p) && /days/.test(cap[0].p) && cap[1].e === "played today", cap);
 
+  CAPTURED.length = 0;
+  const click = { e: "practice started", p: { sound: "R" }, fid: FID };
+  await send(click, { origin: SITE, referer: SITE + "/onboarding.html?utm_source=ad&fbclid=XYZ123", "x-real-ip": "198.51.100.9" });
+  ok("the relay drops a post whose Referer carries the replay suite's fake click id",
+    CAPTURED.length === 0, CAPTURED.map((c) => c.event));
+  await send(click, { origin: SITE, referer: SITE + "/onboarding.html?utm_source=ad&fbclid=XYZ1234", "x-real-ip": "198.51.100.10" });
+  ok("…and keeps a real click id that only starts with those letters",
+    CAPTURED.length === 1 && CAPTURED[0].event === "practice started", CAPTURED.map((c) => c.event));
+  await send(click, { origin: SITE, referer: SITE + "/parents.html?fbclid=IwAR0realClick", "x-real-ip": "198.51.100.11" });
+  ok("…and keeps an ordinary ad click",
+    CAPTURED.length === 2 && CAPTURED[1].event === "practice started", CAPTURED.map((c) => c.event));
+
   const native = (p) => ({ e: "purchase completed", fid: FID, p: { source: "family-ios", platform: "ios-native", plan: "monthly", trial: "free", trial_days: 3, surface: "setup", ...p } });
   const last = () => CAPTURED[CAPTURED.length - 1];
   CAPTURED.length = 0;
