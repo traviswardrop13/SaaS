@@ -743,8 +743,10 @@ private struct BookArtwork: View {
     var crop: BookArtCrop? = nil
     let emoji: String
     let mode: ContentMode
-    /// A reading page: the picture as big as it goes. It may lose a tenth of
-    /// an edge, never more, and a soft copy of it fills what is left over.
+    /// A reading page: the picture runs down behind the words and as wide as it
+    /// can go, losing at most a twelfth of each side. A tall phone has room left
+    /// above a square picture, and the picture's own top edge, stretched and
+    /// softened, carries its sky (or wall) on up there.
     var bleed = false
     var retryable = true
     var imageDescription = ""
@@ -760,19 +762,34 @@ private struct BookArtwork: View {
             ZStack {
                 BookPalette.mint.opacity(0.55)
                 if let image {
-                    let whole = min(geometry.size.width / image.size.width, geometry.size.height / image.size.height)
-                    let filled = max(geometry.size.width / image.size.width, geometry.size.height / image.size.height)
-                    let scale = bleed ? min(filled, whole * 1.1) : mode == .fill ? filled : whole
-                    if bleed && scale < filled {
+                    let room = geometry.size
+                    let whole = min(room.width / image.size.width, room.height / image.size.height)
+                    let filled = max(room.width / image.size.width, room.height / image.size.height)
+                    let scale = bleed ? min(filled, whole * 1.2) : mode == .fill ? filled : whole
+                    let height = image.size.height * scale
+                    let above = bleed ? room.height - height : 0
+                    let blend = above > 1 ? CGFloat(0.14) : 0
+                    if above > 1, let edge = image.topEdge {
+                        Image(uiImage: edge).resizable().scaleEffect(y: -1)
+                            .frame(width: image.size.width * scale, height: above + height * blend)
+                            .blur(radius: 14, opaque: true)
+                            .frame(width: room.width, height: room.height, alignment: .top)
+                            .clipped().accessibilityHidden(true)
+                    } else if bleed && scale < filled {
                         Image(uiImage: image).resizable().scaledToFill()
-                            .frame(width: geometry.size.width, height: geometry.size.height)
+                            .frame(width: room.width, height: room.height)
                             .scaleEffect(1.15).blur(radius: 24, opaque: true)
                             .clipped().accessibilityHidden(true)
                     }
                     Image(uiImage: image)
                         .resizable()
-                        .frame(width: image.size.width * scale, height: image.size.height * scale)
-                        .frame(width: geometry.size.width, height: geometry.size.height)
+                        .frame(width: image.size.width * scale, height: height)
+                        .mask(LinearGradient(stops: [
+                            .init(color: blend > 0 ? .clear : .black, location: 0),
+                            .init(color: .black, location: blend),
+                            .init(color: .black, location: 1)
+                        ], startPoint: .top, endPoint: .bottom))
+                        .frame(width: room.width, height: room.height, alignment: above > 1 ? .bottom : .center)
                         .clipped()
                         .accessibilityLabel(Text(imageDescription))
                         .accessibilityHidden(imageDescription.isEmpty)
@@ -806,6 +823,16 @@ private struct BookArtwork: View {
                 failed = true
             }
         }
+    }
+}
+
+private extension UIImage {
+    /// The first few rows of the picture.
+    var topEdge: UIImage? {
+        guard let picture = cgImage,
+              let rows = picture.cropping(to: CGRect(x: 0, y: 0, width: picture.width, height: max(2, picture.height / 25)))
+        else { return nil }
+        return UIImage(cgImage: rows)
     }
 }
 
