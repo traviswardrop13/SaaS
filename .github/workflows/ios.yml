@@ -1,0 +1,110 @@
+name: ios
+# Builds the Swift family app on GitHub's own Mac (free for a public repo), so
+# a change can be compiled and looked at without anyone's laptop. It signs
+# nothing and holds no Apple account: putting a build on a phone or in the App
+# Store still needs Travis's Apple sign-in.
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "native/family-ios/**"
+      - ".github/workflows/ios.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    working-directory: native/family-ios
+
+jobs:
+  app:
+    # The project was last saved by Xcode 27.
+    runs-on: xcode-27
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        configuration: [Release]
+    steps:
+      - uses: actions/checkout@v4
+      - run: xcodebuild -version
+      - name: Build for the simulator
+        run: |
+          set -o pipefail
+          xcodebuild build -project SonaNativePreview.xcodeproj -scheme SonaNativePreview \
+            -configuration ${{ matrix.configuration }} -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath "$RUNNER_TEMP/build" ARCHS=arm64 CODE_SIGNING_ALLOWED=NO \
+            > "$RUNNER_TEMP/build.log" 2>&1 || { grep -E "error:|BUILD FAILED" "$RUNNER_TEMP/build.log" | sort -u | head -60; tail -30 "$RUNNER_TEMP/build.log"; exit 1; }
+          tail -3 "$RUNNER_TEMP/build.log"
+          cd "$RUNNER_TEMP/build/Build/Products"/*-iphonesimulator
+          # Swift libraries that came with iOS 26: insisting on one closes the app
+          # at once on every older iPhone.
+          for code in ./*.app/SonaNativePreview ./*.app/*.debug.dylib; do
+            [ -e "$code" ] || continue
+            if xcrun otool -L "$code" | grep -vi weak | grep -E "libswiftWebKit|FoundationModels"; then
+              echo "::error::$code needs a library older iPhones do not have"; exit 1
+            fi
+          done
+          tar -czf "$RUNNER_TEMP/app.tgz" ./*.app && ls -lh "$RUNNER_TEMP/app.tgz"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: built-${{ matrix.configuration }}
+          path: ${{ runner.temp }}/app.tgz
+          compression-level: 0
+          retention-days: 1
+
+  # Opened on a Mac with an older iPhone inside. On the Xcode 27 Macs the
+  # pretend iPhone's own background chores (searchd, voicebankingd...) put the
+  # load near 600 with our app idle at 0%, and two Macs were lost (31 Dec 2026).
+  pictures:
+    name: pictures (${{ matrix.configuration }}, ${{ matrix.device }}, ${{ matrix.mac }})
+    needs: app
+    runs-on: ${{ matrix.mac }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        # macos-26 holds an iOS 26 iPhone, macos-15 an iOS 18 one: families
+        # have both, and a version that opens on one can close at once on the other.
+        include:
+          - { configuration: Release, device: iPhone, mac: macos-15, pages: open }
+          - { configuration: Release, device: iPad, mac: macos-15, pages: open }
+          - { configuration: Release, device: iPhone, mac: macos-26, pages: open }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: built-${{ matrix.configuration }}
+          path: ${{ runner.temp }}/app
+      - name: Open it and take pictures
+        timeout-minutes: 45
+        run: |
+          tar -xzf "$RUNNER_TEMP/app/app.tgz" -C "$RUNNER_TEMP/app"
+          tests/cloud-pictures.sh "$RUNNER_TEMP/app/"*.app "$RUNNER_TEMP/pictures" ${{ matrix.device }} ${{ matrix.pages }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        timeout-minutes: 8
+        with:
+          name: pictures-${{ matrix.configuration }}-${{ matrix.device }}-${{ matrix.mac }}
+          path: ${{ runner.temp }}/pictures
+          retention-days: 7
+
+  families:
+    runs-on: xcode-27
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check the family rules
+        run: swift test --package-path modules/SonaFamilyRules
+      - name: Check moving a family over from the older app
+        if: always()
+        run: swift test --package-path modules/SonaFamilyMigration
