@@ -75,13 +75,13 @@ So:
   2026: "I don't want that at the bottom ... underneath where the red hearts
   are").** No coloured bar under any game. `ArcadeBanner.swift` holds the one
   line ("Say rrrr to slow it down!", gold when the game has just sped up;
-  Travis, 31 Dec 2026, took "It's getting faster!" out), SLOW-MO!, and the
+  Travis, 31 Dec 2026: Echo says "It's getting faster!", the screen does not), SLOW-MO!, and the
   pause card. The top-left button pauses; leaving is on the pause card.
 - **Games speed up every 8 seconds, the same for every age (Travis, 30 Dec
   2026: "pick up speed faster"; `ArcadePace`).** 20% faster at 8 seconds, then
   12% more every 8 seconds, up to three times the starting speed. Saying the
   sound drops it to 55% for 3 seconds. Not Dino Dig. It was 15 and 6 seconds.
-- **Echo says it: "Say rrrr to slow it down!"**, at the
+- **Echo says it: "It's getting faster! Say rrrr to slow it down!"**, at the
   first speed-up and then every other one (`saySpeedUp`), never over the
   child or while their sound is slowing the game. His voice says the words and
   Rachel's own recording the sound; all three parts or nothing (never the
@@ -105,8 +105,9 @@ So:
   mouth can hold (R S L TH THV SH F V Z M N) the sound must be held, or Apple
   must write it down as the sound; a wobbly try has until it ends. K, G, P...
   are as before. **Known:** a held "ahhh" still passes for "rrrr", and the
-  charge screen still counts any voice of the right broad kind. **For
-  Rachel:** both, and whether a short "er" Apple misses should count.
+  charge screen still counts any voice of the right broad kind. Travis,
+  the same day, of the charge screen: "it doesn't need to be stricter". **For
+  Rachel:** whether a short "er" Apple misses should count in play.
 - **Settings ends with the version** ("Sona 1.0.21 (31) · Test version").
 - **Today's story, no more daily adventure (Travis, 30 Dec 2026: "drop
   today's adventure ... just have it be books ... the reward is to play a

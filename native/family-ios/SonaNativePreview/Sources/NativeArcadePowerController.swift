@@ -130,7 +130,7 @@ import SonaSpeechCore
     /// computer voice bends a bare "rrrr". All three parts or nothing.
     private static func speedUpPrompts(_ selection: NativeArcadeCheckpointSelection) async -> [PracticePrompt] {
         guard let take = voice.bareTake(selection: selection),
-              let first = await voice.lead("Say", selection: selection),
+              let first = await voice.lead("It's getting faster! Say", selection: selection),
               let last = await voice.lead("to slow it down!", selection: selection) else { return [] }
         return [first, take, last]
     }
@@ -147,7 +147,7 @@ import SonaSpeechCore
         }
     }
 
-    /// "Say rrrr to slow it down!" False when it is not
+    /// "It's getting faster! Say rrrr to slow it down!" False when it is not
     /// the moment: the child is talking or a try is still being checked.
     /// Everything heard while Echo talks is thrown away, so his voice can never
     /// count as the child's.

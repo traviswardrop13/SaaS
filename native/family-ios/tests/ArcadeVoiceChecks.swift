@@ -586,7 +586,7 @@ private struct Fixture: Decodable {
         await power.interrupt()
     }
 
-    /// "Say rrrr to slow it down!"
+    /// "It's getting faster! Say rrrr to slow it down!"
     static func speedUp(_ f: Fixture) async {
         let a = Input(), target = f.cards[0]
         let power = NativeArcadePowerController(isCurrent: { a.current }, credit: { a.credits.append($0); return false },
