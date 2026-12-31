@@ -11,7 +11,6 @@ struct ArcadeRoundView: View {
     @Environment(\.arcadeRoundContext) private var arcadeRound
     @Environment(\.guidedReplay) private var guidedReplay
     @Environment(\.guidedArcadeExit) private var guidedArcadeExit
-    @Environment(\.guidedArcadeRestoredLives) private var restoredLives
     @Environment(\.arcadePowerEffect) private var power
     @Environment(\.arcadeStartingHearts) private var startingHearts
     @Environment(\.speechGameProgress) private var speechGameProgress
@@ -71,7 +70,6 @@ struct ArcadeRoundView: View {
         }
         .onDisappear { piano.stop() }
         .onChange(of: scenePhase) { phase in if phase != .active { piano.stop() } }
-        .onChange(of: restoredLives) { _ in lives.restore(at: ProcessInfo.processInfo.systemUptime) }
         .preference(key: NativeArcadePowerBoardPreference.self, value: NativeArcadePowerBoard(
             playing: powerBoard && !stackCelebrating && moves < goal && lives.hearts > 0 && (game != .tiles || moves > 0),
             fractionComplete: game == .tiles ? nil : Double(moves) / Double(goal),

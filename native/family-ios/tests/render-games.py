@@ -217,7 +217,6 @@ struct NativeArcadeRoundContext {
 }
 extension EnvironmentValues {
     var arcadeRoundContext: NativeArcadeRoundContext? { nil }
-    var guidedArcadeRestoredLives: Int { 0 }
 }
 typealias UIEvent = NSEvent
 class UITouch: NSObject { func location(in scene: SKScene) -> CGPoint { .zero } }
