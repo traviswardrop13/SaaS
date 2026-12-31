@@ -353,7 +353,7 @@ struct SonaNativePreviewApp: App {
             Color.clear.onAppear(perform: close)
         } else if let round = route.round, let game = story.game {
             // The story was this run's warm-up, so it opens without a charge
-            // and never spends a ranked arcade try.
+            // and keeps no score.
             let live = { current() && family.libraryAccess.allows(game) }
             NativeGuidedArcadeView(game: game, ledger: ArcadeLedger(owner: arcadeOwner(owner)),
                 isCurrent: live, load: {

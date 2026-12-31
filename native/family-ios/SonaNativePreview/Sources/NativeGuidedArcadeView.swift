@@ -2,7 +2,7 @@ import Combine
 import SwiftUI
 
 /// The prize after Today's story. It is the ordinary game, but the story was
-/// its warm-up: it opens without a charge-up and never spends a ranked try.
+/// its warm-up: it opens without a charge-up and keeps no score.
 private struct StoryRewardKey: EnvironmentKey { static let defaultValue = false }
 
 extension EnvironmentValues {
@@ -97,7 +97,7 @@ extension EnvironmentValues {
             guard board.playing else { return }
             self.reward = reward
             let day = ArcadeCalendar.day()
-            // A story's prize is an unranked run even with two tries left.
+            // A story's prize is not kept as a saved run.
             ticket = reward
                 ? ArcadeLedger.Ticket(id: id, day: day, game: game.shippingID, number: nil)
                 : ledger.start(game: game.shippingID, id: id, day: day)

@@ -8,14 +8,14 @@ Open `SonaNativePreview.xcodeproj` and run the SonaNativePreview scheme on an iP
 
 1. In setup, pick a sound. Check the optional Fruit Slice preview against the selected sound. Try slow motion, return to normal speed and skip the demo on a second visit. The preview never asks to listen or credits a rep. Confirm the game, book and optional routine match the plan.
 2. Under **Games**, choose Flappy Glide, Sound Sprint, Piano Tiles, Fruit Slice, Rise Up or Dino Dig. Only eligible games appear. The other built-in IDs remain decodable for existing data. Family-made activities stay separate.
-3. Give four distinct accepted reps and pause. Resume and give a fifth. The first move starts the run and spends a ranked try. In the five moving games, a new rep slows play before it gradually recovers. Keep moving to avoid losing hearts. In Dino Dig it widens the brush. Finish all eight discoveries.
-4. Play again, charge and finish another run. A third run is practice. Open the streak card. The board sums the higher rep count of the two ranked attempts in each game, including five reps per charge. Tries reset at local midnight. Book reps and further practice still count toward the streak. To compare two fictional players, enable **Family leaderboard settings** on each profile behind the adult check. Each must have a ranked attempt today. Otherwise the board shows personal best days.
+3. Give four distinct accepted reps and pause. Resume and give a fifth. The first move starts the run. In the five moving games, a new rep slows play before it gradually recovers. Keep moving to avoid losing hearts. In Dino Dig it widens the brush. Finish all eight discoveries.
+4. Play again, charge and finish another run. The end screen shows one number: how many times the child said their sound, including the five from the charge. There is no leaderboard and no limit on tries. Games and books both count toward the days in a row on Home.
 5. Open **Grown-ups → Sona Studio → From scratch → More ways to create → Offline builder**. Try “Make a dinosaur race in space,” then “Make round two a swipe.” Review the result, save it, and return to Games to see the child's shelf. See the [creator guide](STUDIO-WORLDS.md) and [Imagine walkthrough](Review/IMAGINE.md).
 
 ## Try Today's story
 
 1. Tap the big card on Home. It opens one book from the child's own shelf, for the sound they practice. Echo reads each page, then asks "Can you say rabbit?", twice, at every age. Skip moves on. Close and reopen to come back to the same page. Progress stays separate for each profile.
-2. After the last page, **Play!** opens a game as the prize: a whole ordinary run, with no charge-up, that never spends a ranked try. Leave before it and the card on Home becomes the game. Once a run ends, the card says "Come back tomorrow!".
+2. After the last page, **Play!** opens a game as the prize: a whole ordinary run, with no charge-up. Leave before it and the card on Home becomes the game. Once a run ends, the card says "Come back tomorrow!".
 3. The book changes at local midnight. Every book for the sound has a turn before one comes back. Eight sounds (P, M, N, T, D, V, J, voiced TH) have a single book, so theirs repeats every day until there are more.
 4. Under **Grown-ups**, check active player, sounds, practice preferences, Premium, therapist access and help. Check longer text with a larger font size, including the player switcher, permission screens and delete confirmation.
 

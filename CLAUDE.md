@@ -108,12 +108,24 @@ So:
   charge screen still counts any voice of the right broad kind. Travis,
   the same day, of the charge screen: "it doesn't need to be stricter". **For
   Rachel:** whether a short "er" Apple misses should count in play.
+- **No leaderboard, no ranked tries, one big number (Travis, 31 Dec 2026).**
+  The Games page has no "Daily leaderboard" and no "Best today"; a finished
+  game says "12 times you said rrrr!", Play again, and nothing else.
+  `ArcadeLedger` stays only to remember which games a child has played.
+  Travis also said **no treasure chest**: do not put chests, coins or a shop on
+  Home or after a game (the older rewards screen behind the days-in-a-row line
+  is as it was).
+- **48 more books are written, not in the app:** six each for P, M, N, T, D, V,
+  J and the voiced TH, which had one each (`design/more-books/`: edit
+  `books.txt`, run `build.py`, which checks every asked word by a pronouncing
+  dictionary, then `page.py` for Rachel's page). They go on the shelf only
+  after **Rachel** okays the words and each page has its picture.
 - **Settings ends with the version** ("Sona 1.0.21 (31) · Test version").
 - **Today's story, no more daily adventure (Travis, 30 Dec 2026: "drop
   today's adventure ... just have it be books ... the reward is to play a
   game afterwards").** Home's big card is one book from the child's own shelf
   for their sound (`DailyStory`), a new one each day, then a whole game as the
-  prize, with no charge-up and no ranked try (`storyReward`). The two have
+  prize, with no charge-up (`storyReward`). The two have
   nothing to do with each other. The old adventures are off Home and Games
   (`showsFoundAdventures`); ten that were built around one sound are books now
   (R S L Z F K G SH CH TH, `story-*` in `Books.json`, without their last page
