@@ -27,11 +27,22 @@ jobs:
     runs-on: xcode-27
     env:
       DEVELOPER_DIR: /Applications/Xcode_27.2.app
-    timeout-minutes: 120
+    timeout-minutes: 75
     strategy:
       fail-fast: false
       matrix:
-        configuration: [Debug, Release]
+        # One Mac per device, and the pretend phone starts once on each: a
+        # second start on the same Mac took the whole Mac down (31 Dec 2026).
+        include:
+          - configuration: Debug
+            device: iPhone
+            pages: open play:glide pause:glide play:run play:rise play:tiles play:slice play:dino games home rosie-red-wagon:0 rosie-red-wagon:5 story-robo:3 rory-rainbow:-1 read
+          - configuration: Debug
+            device: iPad
+            pages: play:glide pause:glide games home rosie-red-wagon:0 rosie-red-wagon:5 story-robo:3 rory-rainbow:-1 read
+          - configuration: Release
+            device: iPhone
+            pages: open
     steps:
       - uses: actions/checkout@v4
       - run: xcodebuild -version
@@ -43,46 +54,16 @@ jobs:
             -derivedDataPath "$RUNNER_TEMP/build" ARCHS=arm64 CODE_SIGNING_ALLOWED=NO \
             > "$RUNNER_TEMP/build.log" 2>&1 || { grep -E "error:|BUILD FAILED" "$RUNNER_TEMP/build.log" | sort -u | head -60; tail -30 "$RUNNER_TEMP/build.log"; exit 1; }
           tail -3 "$RUNNER_TEMP/build.log"
-      - name: Open it and take a picture
-        timeout-minutes: 35
+      - name: Open it and take pictures
+        timeout-minutes: 45
         run: |
           app=$(find "$RUNNER_TEMP/build/Build/Products" -maxdepth 2 -name '*.app' | head -1)
-          tests/cloud-pictures.sh "$app" "$RUNNER_TEMP/pictures" iPhone open
-      - name: Take pictures of Home, the books and the games on an iPhone
-        if: matrix.configuration == 'Debug' && !cancelled()
-        timeout-minutes: 35
-        run: |
-          app=$(find "$RUNNER_TEMP/build/Build/Products" -maxdepth 2 -name '*.app' | head -1)
-          tests/cloud-pictures.sh "$app" "$RUNNER_TEMP/pictures" iPhone \
-            home rosie-red-wagon:0 rosie-red-wagon:5 story-robo:3 rory-rainbow:-1 read \
-            games play:glide pause:glide play:run play:rise play:tiles play:slice play:dino
-      - uses: actions/upload-artifact@v4
-        if: matrix.configuration == 'Debug' && !cancelled()
-        timeout-minutes: 8
-        with:
-          name: pictures-iPhone
-          path: ${{ runner.temp }}/pictures
-          retention-days: 7
-      - name: Take pictures of Home, the books and the games on an iPad
-        if: matrix.configuration == 'Debug' && !cancelled()
-        timeout-minutes: 35
-        run: |
-          app=$(find "$RUNNER_TEMP/build/Build/Products" -maxdepth 2 -name '*.app' | head -1)
-          tests/cloud-pictures.sh "$app" "$RUNNER_TEMP/pictures" iPad \
-            home rosie-red-wagon:0 rosie-red-wagon:5 story-robo:3 rory-rainbow:-1 read \
-            games play:glide pause:glide
-      - uses: actions/upload-artifact@v4
-        if: matrix.configuration == 'Debug' && !cancelled()
-        timeout-minutes: 8
-        with:
-          name: pictures-iPad
-          path: ${{ runner.temp }}/pictures
-          retention-days: 7
+          tests/cloud-pictures.sh "$app" "$RUNNER_TEMP/pictures" ${{ matrix.device }} ${{ matrix.pages }}
       - uses: actions/upload-artifact@v4
         if: always()
         timeout-minutes: 8
         with:
-          name: app-${{ matrix.configuration }}
+          name: app-${{ matrix.configuration }}-${{ matrix.device }}
           path: |
             ${{ runner.temp }}/build.log
             ${{ runner.temp }}/pictures
