@@ -43,20 +43,24 @@ function* profiles() {
     }
 }
 
-// Use each shipped page's own key. The two-saying book request leaves the
-// age gate, unkeyed pages and talking-story policy intact.
+// Every page of every shipped book asks for its own word, two times, at any
+// age (Travis, 30 and 31 Dec 2026). A creation keeps the age gate and may
+// have a page with no word; the talking-story policy is intact.
 const { books } = JSON.parse(readFileSync(resolve(project, 'SonaNativePreview/Content/Books.json'), 'utf8'));
-S.saveProfile({ childAge: '9' });
 let requests = 0;
-for (const { title, sound, pages } of books) {
-    const captions = pages.map(p => p.text);
-    for (const { text: caption, key: word } of pages) {
-        const selected = read('bookWord', { title, sound, caption, captions, word });
-        if (!word) { assert.equal(selected.word, null); continue; }
-        assert.equal(selected.word.toLowerCase(), word.toLowerCase(), title);
-        assert.equal(selected.sayings, 2, title);
-        assert.equal(selected.promptPieces.map(p => p.text).join(''), selected.word, title);
-        requests++;
+for (const childAge of ['3', '9']) {
+    S.saveProfile({ childAge });
+    for (const { title, sound, pages } of books) {
+        const captions = pages.map(p => p.text);
+        for (const { text: caption, key: word } of pages) {
+            assert.ok(word, `${title} has a page with no word: ${caption}`);
+            const selected = read('bookWord', { title, sound, caption, captions, word, anyAge: true });
+            assert.equal(selected.word?.toLowerCase(), word.toLowerCase(), title);
+            assert.equal(selected.sayings, 2, title);
+            assert.equal(selected.promptPieces.map(p => p.text).join(''), selected.word, title);
+            assert.ok(selected.captionPieces.some(p => p.key), `${title}: ${word} is not in "${caption}"`);
+            requests++;
+        }
     }
 }
 const rocket = { sound: 'R', word: 'rocket', caption: 'The rocket is stuck in mud.' };
@@ -64,7 +68,7 @@ assert.equal(read('bookWord', { ...rocket, word: null }).word, null);
 assert.equal(read('storyWord', rocket).sayings, S.STORY_SAY_TIMES);
 S.saveProfile({ childAge: '3' });
 assert.equal(read('bookWord', rocket).word, null);
-console.log(`PASS   ${books.length} books, ${requests} page-specific requests, age gate and story counts`);
+console.log(`PASS   ${books.length} books, ${requests} page requests (every page, ages 3 and 9), age gate and story counts`);
 
 let selections = 0, prompts = 0, checkpoints = 0;
 const fixture = { gates: [], feed: null };
