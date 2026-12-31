@@ -149,7 +149,7 @@ enum NativeFamilyAnalytics {
     static func priceOK(_ value: String) -> Bool {
         guard (1...40).contains(value.count),
               value.unicodeScalars.contains(where: { CharacterSet.decimalDigits.contains($0) }) else { return false }
-        let marks = CharacterSet(charactersIn: ".,-+'\u{00a0}\u{202f}")
+        let marks = CharacterSet(charactersIn: ".,-+'\u{00a0}\u{202f}\u{066b}\u{066c}")
         return value.unicodeScalars.allSatisfy { scalar in
             CharacterSet.letters.contains(scalar)
                 || CharacterSet.decimalDigits.contains(scalar)
