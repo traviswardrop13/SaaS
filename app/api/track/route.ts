@@ -124,7 +124,7 @@ const NATIVE_SOUNDS = new Set(["R", "S", "L", "TH", "THV", "P", "B", "M", "N", "
 const NATIVE_SURFACES = new Set(["setup", "rewalk", "arcade", "practice", "daily", "home", "store"]);
 const NATIVE_PLANS = new Set(["annual", "weekly", "monthly", "lifetime"]);
 const NATIVE_TRIALS = new Set(["none", "free"]);
-const NATIVE_PRICE = /^[\p{L}\p{N}\p{Sc}\p{Zs}.,+\-']{1,40}$/u;
+const NATIVE_PRICE = /^[\p{L}\p{N}\p{Sc}\p{Zs}.,+\-'٫٬]{1,40}$/u;
 
 export async function POST(req: NextRequest) {
   try {

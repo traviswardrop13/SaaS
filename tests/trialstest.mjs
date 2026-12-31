@@ -219,9 +219,9 @@ await scenario("the routes", async () => {
   ok("a monthly free trial keeps its localized price",
     last() && last().event === "purchase completed" && last().properties.plan === "monthly" && last().properties.trial === "free"
     && last().properties.trial_days === 3 && last().properties.price === "₺59,99", last() && last().properties);
-  await send(native({ price: "٥٩ ر.س" }), { origin: SITE, "x-real-ip": "198.51.100.21" });
-  ok("…including a price written with non-Latin digits",
-    last() && last().properties.price === "٥٩ ر.س", last() && last().properties);
+  await send(native({ price: "٥٩٫٩٩ ر.س" }), { origin: SITE, "x-real-ip": "198.51.100.21" });
+  ok("…including a fractional price written with Arabic digits and separators",
+    last() && last().properties.price === "٥٩٫٩٩ ر.س", last() && last().properties);
   await send(native({ price: "Mia@home" }), { origin: SITE, "x-real-ip": "198.51.100.22" });
   ok("…and drops a price that is not a price, while the event still arrives",
     last() && last().event === "purchase completed" && last().properties.price === undefined, last() && last().properties);
