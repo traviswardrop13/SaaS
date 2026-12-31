@@ -207,15 +207,15 @@ try {
     });
     await new Promise((resolve) => local.listen(0, "127.0.0.1", resolve));
     const port = local.address().port;
-    const probe = await chromium.launch(launchOpts([RESOLVER]));
+    // Same browser the suite launched, so a main launch that drops the
+    // resolver fails here too.
     try {
-      const context = await probe.newContext({ serviceWorkers: "block" });
+      const context = await browser.newContext({ serviceWorkers: "block" });
       const page = await context.newPage();
       await page.goto("http://us.i.posthog.com:" + port + "/bypass", { timeout: 5000 });
       await page.goto("http://app.speaksona.com:" + port + "/bypass", { timeout: 5000 });
       await context.close();
     } finally {
-      await probe.close();
       local.close();
     }
     ok("a request that skips the fake lands on this machine, not on PostHog or speaksona.com",
