@@ -236,6 +236,9 @@ struct ArcadeChargeScene<Controls: View>: View {
                 .animation(pop, value: bounce)
             }
         }
+        // A capsule takes any height it is offered: paused, the row grew into
+        // tall bars down the whole screen.
+        .fixedSize(horizontal: false, vertical: true)
         .padding(7)
         .background(color(0x2b2043), in: Capsule())
         .overlay(Capsule().strokeBorder(.white.opacity(0.8), lineWidth: 2))
