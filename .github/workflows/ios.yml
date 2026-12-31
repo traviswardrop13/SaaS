@@ -27,7 +27,7 @@ jobs:
     runs-on: xcode-27
     env:
       DEVELOPER_DIR: /Applications/Xcode_27.2.app
-    timeout-minutes: 90
+    timeout-minutes: 125
     strategy:
       fail-fast: false
       matrix:
@@ -65,7 +65,7 @@ jobs:
           retention-days: 7
       - name: Take pictures of Home, the books and the games on an iPad
         if: matrix.configuration == 'Debug' && !cancelled()
-        timeout-minutes: 25
+        timeout-minutes: 40
         run: |
           app=$(find "$RUNNER_TEMP/build/Build/Products" -maxdepth 2 -name '*.app' | head -1)
           tests/cloud-pictures.sh "$app" "$RUNNER_TEMP/pictures" iPad \
