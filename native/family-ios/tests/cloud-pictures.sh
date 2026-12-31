@@ -4,9 +4,12 @@
 # "open" is an ordinary launch that must still be running 20 seconds later.
 # Every simulator command has a time limit: on 31 Dec 2026 two of them hung for
 # half an hour, and the run ended with no picture and no log.
+# Everything said also goes to <folder>/log.txt,
+# because GitHub throws a job's own log away when it loses the Mac.
 set -u
 app=$1; out=$2; kind=$3; shift 3
 mkdir -p "$out"
+exec > >(tee -a "$out/log.txt") 2>&1
 say() { echo "$(date +%H:%M:%S) $*"; }
 limit() { local s=$1; shift; perl -e 'alarm shift; exec @ARGV or exit 127' "$s" "$@"; }
 sim() { local s=$1; shift; limit "$s" xcrun simctl "$@"; }
@@ -16,8 +19,26 @@ busy() {
   uptime | sed 's/.*load/  load/'
   ps -Ao pcpu,rss,comm -r | sed -n 2,7p | awk '{printf "  %5s%% %6d MB  ", $1, $2/1024; $1=$2=""; n=split($0,a,"/"); print a[n]}'
 }
+# Every 5 seconds: what our app is using. A page that runs away is written down
+# (what it was doing, too) and stopped before it takes the Mac with it.
+guard() {
+  local pid cpu rss hot=0
+  while sleep 5; do
+    pid=$(pgrep -f "/$(basename "$app")/" | head -1); [ -n "$pid" ] || continue
+    read -r cpu rss < <(ps -o pcpu=,rss= -p "$pid") || continue
+    echo "  $(date +%H:%M:%S) app ${cpu}% $((rss/1024)) MB"
+    if [ "${cpu%.*}" -gt 90 ]; then hot=$((hot+1)); else hot=0; fi
+    [ $hot = 4 ] && limit 30 sample "$pid" 2 -file "$out/busy-$(cat "$out/now").txt" >/dev/null 2>&1
+    if [ "$rss" -gt 1800000 ]; then
+      echo "::error::the app reached $((rss/1024)) MB on $(cat "$out/now" 2>/dev/null)"
+      limit 30 sample "$pid" 2 -file "$out/runaway.txt" >/dev/null 2>&1
+      kill -9 "$pid"; touch "$out/runaway"
+    fi
+  done
+}
 # A pretend phone left running can starve the upload that follows.
 finish() {
+  [ -n "${watch:-}" ] && kill "$watch" 2>/dev/null
   sim 40 shutdown "$device" || { pkill -9 -f launchd_sim; pkill -9 -f CoreSimulatorService; }
   busy
 }
@@ -26,6 +47,7 @@ id=$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$app/Info.plist")
 device=$(xcrun simctl list devices available | grep -E "^ +$kind" | grep -oE '[0-9A-F-]{36}' | head -1)
 [ -n "$device" ] || { echo "::error::no $kind here"; exit 1; }
 
+xcrun simctl list devices available | grep -E "^--|$device" | grep -B1 "$device"
 ready=0
 for try in 1 2; do
   say "starting the $kind, try $try"
@@ -44,11 +66,17 @@ say "settled"; busy
 sim 420 install "$device" "$app" || sim 420 install "$device" "$app" || {
   echo "::error::the app would not go on the $kind"; finish; exit 1; }
 say "installed"
+on=$SECONDS
+guard & watch=$!
+# Stopped from outside (GitHub's time limit): take the app down too, or it goes
+# on using the Mac and the pictures never upload.
+trap 'kill $watch; pkill -9 -f "/$(basename "$app")/"; exit 1' INT TERM
 
 failed=0
 for page in "$@"; do
+  [ $SECONDS -lt $(( on + 1200 )) ] || { echo "::error::no time left for $page"; failed=1; break; }
   name="$kind-$(echo "$page" | tr ':' '-')"
-  say "$name"
+  say "$name"; echo "$name" > "$out/now"
   sim 30 terminate "$device" "$id" 2>/dev/null
   if [ "$page" = open ]; then args=(--demo-roster); wait=20
   else args=(--demo-roster --picture "$page" -sona.preview.welcome YES); wait=9; fi
@@ -70,5 +98,6 @@ for page in "$@"; do
     sim 60 spawn "$device" launchctl list | grep "$id" || { echo "::error::the app closed by itself"; failed=1; }
   fi
 done
+[ -e "$out/runaway" ] && failed=1
 finish
 exit $failed
