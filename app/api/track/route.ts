@@ -129,6 +129,10 @@ const NATIVE_PRICE = /^[A-Za-z0-9$€£¥₹₩.,+\-\s]{1,40}$/;
 export async function POST(req: NextRequest) {
   try {
     if (foreignOrigin(req)) return NextResponse.json({ ok: true });
+    // replaytest.mjs opens setup at this fake ad click. Parent pages talk to
+    // PostHog directly, so this is only a backstop if a test post reaches here.
+    // A real Facebook click id is never this string.
+    if (/[?&]fbclid=XYZ123(?:&|$)/.test(req.headers.get("referer") || "")) return NextResponse.json({ ok: true });
     const limited = await rateLimit(req, { key: "track", limit: 120, windowSec: 60, v6prefix: true });
     if (limited) return NextResponse.json({ ok: true });
     const raw = await req.text(); // sendBeacon posts text/plain
