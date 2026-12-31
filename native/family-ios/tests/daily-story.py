@@ -13,7 +13,7 @@ source = project / "SonaNativePreview/Sources"
 game = (source / "GamesView.swift").read_text()
 game = game[game.index("enum NativeGame:"):game.index("    var cover:")] + "}\n"
 sounds = re.search(r"static let sounds = \[.*?\]", (source / "GrownUpsView.swift").read_text()).group()
-calendar = (source / "DailyArcade.swift").read_text().split("struct ArcadeStanding:")[0]
+calendar = (source / "DailyArcade.swift").read_text().split("/// No voice, words")[0]
 runner = r'''
 @main struct Check {
     SOUNDS

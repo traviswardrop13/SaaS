@@ -253,43 +253,27 @@ extension EnvironmentValues {
                         resume: { run.resume() }, exit: { run.leave(onExit) })
     }
 
-    private var unit: String {
-        switch game {
-        case .sprint: return "stars caught"
-        case .rise: return "blocks pushed"
-        case .glide: return "gates in a row"
-        case .tiles: return "notes in a row"
-        case .slice: return "fruit in a row"
-        default: return "bones found"
-        }
-    }
+    /// One big number: how many times the child said their sound. No ranks, no
+    /// tries left, no other scores (Travis, 31 Dec 2026).
     private var result: some View {
-        let count = game == .dino ? 8 : max(run.score, round?.record?.roundBest ?? 0)
-        let best = max(count, round?.startingBest ?? 0)
-        let today = ledger.board(ArcadeCalendar.day())
-        let left = today.left(game.shippingID)
+        let said = run.total, sound = run.ear.title
         return ScrollView {
-            VStack(spacing: 16) {
-                Image("echo-cheer").resizable().scaledToFit().frame(height: 124).accessibilityHidden(true)
-                Text(game == .dino ? "Dinosaur found!" : "Great effort!")
+            VStack(spacing: 18) {
+                Image("echo-cheer").resizable().scaledToFit().frame(height: 170).accessibilityHidden(true)
+                Text(game == .dino ? "Dinosaur found!" : "Great job!")
                     .font(.system(.largeTitle, design: .rounded).weight(.heavy))
-                VStack(spacing: 6) {
-                    Text("\(run.total) reps").font(.system(size: 44, weight: .black, design: .rounded))
-                        .foregroundStyle(SonaPalette.teal)
-                    if !reward { Text("5 to start · \(run.liveReps) while playing").font(.subheadline.bold()) }
-                    Divider().padding(.vertical, 6)
-                    Text("\(count) \(unit)").font(.title3.bold())
-                    if game != .dino { Text("Best ever · \(best)").font(.subheadline) }
-                }.padding(20).frame(maxWidth: .infinity)
-                    .background(.white, in: RoundedRectangle(cornerRadius: 24))
-                if !reward, today.best(game.shippingID) > 0 {
-                    Text("Best today: \(today.best(game.shippingID))").font(.headline)
+                if said > 0 {
+                    VStack(spacing: 2) {
+                        Text("\(said)").font(.system(size: 96, weight: .black, design: .rounded))
+                            .foregroundStyle(SonaPalette.teal)
+                        Text("\(said == 1 ? "time" : "times") you said \(sound.isEmpty ? "your sound" : sound)!")
+                            .font(.system(.title3, design: .rounded).weight(.heavy))
+                    }
+                    .accessibilityElement(children: .combine)
+                    .accessibilityIdentifier("arcade-result-count")
                 }
-                if !reward, run.ticket?.number == nil {
-                    Text("Practice round · Your reps still count toward your streak.")
-                }
-                Button(reward || left > 0 ? "Play again" : "Play for practice") { run.leave(onReplay) }
-                    .buttonStyle(RoundActionStyle())
+                Button("Play again") { run.leave(onReplay) }
+                    .buttonStyle(RoundActionStyle()).padding(.top, 8)
                 Button(reward ? "Back to Home" : "Back to games") { run.leave(onExit) }.frame(minHeight: 44)
             }
             .multilineTextAlignment(.center)

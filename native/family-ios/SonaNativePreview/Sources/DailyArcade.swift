@@ -28,22 +28,6 @@ enum ArcadeCalendar {
     }
 }
 
-struct ArcadeStanding: Identifiable {
-    let id: String
-    let reps: Int
-    let rank: Int
-
-    static func ranked(_ entries: [(String, Int)]) -> [Self] {
-        let sorted = entries.filter { $0.1 > 0 }.sorted { $0.1 == $1.1 ? $0.0 < $1.0 : $0.1 > $1.1 }
-        var rows: [Self] = []
-        for (name, value) in sorted {
-            let place = rows.last.flatMap { $0.reps == value ? $0.rank : nil } ?? rows.count + 1
-            rows.append(Self(id: name, reps: value, rank: place))
-        }
-        return rows
-    }
-}
-
 /// No voice, words, sounds, names or accounts. We only store a maximum of
 /// two score entries per game and local day. The practice ledger stays canonical.
 struct ArcadeLedger {
@@ -76,10 +60,6 @@ struct ArcadeLedger {
         return decoded
     }
     func board(_ day: String) -> Board { history[day] ?? Board() }
-    var joinsFamilyBoard: Bool {
-        get { defaults.bool(forKey: key + ".share") }
-        nonmutating set { defaults.set(newValue, forKey: key + ".share") }
-    }
     func erase() {
         defaults.removeObject(forKey: key)
         defaults.removeObject(forKey: key + ".share")

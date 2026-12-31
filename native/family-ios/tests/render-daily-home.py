@@ -38,7 +38,7 @@ for style, size in [('title',58),('title2',55),('title3',53),('headline',53),('s
 for image in ('buddy.asset', 'prize.cover','image).resizable()'):
     home = home.replace('Image('+image, 'assetImage('+image)
 gallery = src('GamesView').split('struct GamesView:')[0]
-daily = src('DailyArcadeView').split('private struct DailyBoardView:')[0]
+daily = src('DailyArcadeView')
 swift = tab_data + (root/'modules/SonaFamilyStorefront/Sources/SonaFamilyStorefront/EchoAction.swift').read_text() + home + gallery + src('DailyArcade') + daily + src('BookCatalog') + src('DailyStory') + src('DailyStoryProgress') + r"""
 struct NativeHomeArtwork: View {
     let paths: [String]
@@ -75,7 +75,6 @@ struct TabStrip: View {
 }
 enum Destination { case games, books }
 
-struct DailyBoardView: View { let daily:DailyArcadeContext; var body:some View { EmptyView() } }
 
 @main struct Snap {
     @MainActor static func main() throws {
@@ -86,7 +85,7 @@ struct DailyBoardView: View { let daily:DailyArcadeContext; var body:some View {
         for (w,h) in [(320,474),(375,573),(390,730),(440,828),(768,900)] {
             for n in [0,8,12,-1,-2,-3,-4,-5] { // 8: read, the game is next. 12: done.
                 let dates: Set<String> = n == -2 ? [] : [day,ArcadeCalendar.shift(day,days:-1)]
-                let context = DailyArcadeContext(owner:UUID().uuidString,household:[],dates:dates,games:NativeGame.featured)
+                let context = DailyArcadeContext(owner:UUID().uuidString,dates:dates,games:NativeGame.featured)
                 let assigned = n == -1 || n == -3 || n == -4
                 let large = n == -4
                 var cursor = DailyStoryProgress()

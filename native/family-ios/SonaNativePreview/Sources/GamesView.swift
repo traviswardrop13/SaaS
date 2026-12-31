@@ -159,7 +159,6 @@ struct GamesView: View {
                     .buttonStyle(SonaPressStyle())
                     .accessibilityIdentifier("games-my-world")
                 }
-                DailyArcadeTile()
 
                 if showPowers && !games.isEmpty {
                     Text("Say your sound as you play to use your voice power.")
@@ -216,7 +215,6 @@ struct GamesView: View {
                                                 .accessibilityHidden(true)
                                         }
                                     }
-                                    if unlocked { DailyAttemptsLabel(game: game) }
                                     if unlocked, let card = levelCards[game.shippingID], card.allowed {
                                         if card.info.pick > 1 { Text("Level \(card.info.pick)").font(.caption.bold()).foregroundStyle(SonaPalette.teal) }
                                         if card.best > 0 { Label("Best: \(card.best)", systemImage: "trophy.fill").font(.caption.bold()).foregroundStyle(SonaPalette.teal) }

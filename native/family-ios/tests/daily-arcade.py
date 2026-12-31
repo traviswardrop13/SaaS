@@ -57,9 +57,6 @@ with tempfile.TemporaryDirectory() as temp:
         defer { prefs.removePersistentDomain(forName:suite) }
         let first = ArcadeLedger(owner:"a", defaults:prefs)
         let second = ArcadeLedger(owner:"b", defaults:prefs)
-        precondition(!first.joinsFamilyBoard && !second.joinsFamilyBoard)
-        first.joinsFamilyBoard = true
-        precondition(ArcadeLedger(owner:"a",defaults:prefs).joinsFamilyBoard && !second.joinsFamilyBoard)
         let d="2026-12-17"
         let id = UUID()
         precondition(first.board(d).total == 0)
@@ -85,11 +82,9 @@ with tempfile.TemporaryDirectory() as temp:
         precondition(ArcadeCalendar.streak(days,on:"2026-03-10")==3)
         precondition(ArcadeCalendar.streak(days,on:"2026-03-11")==0)
         precondition(ArcadeCalendar.streak(["2026-12-31","2027-01-01"],on:"2027-01-01")==2)
-        let ranked = ArcadeStanding.ranked([("You",11),("Fox",12),("Owl",11),("Star",0)])
-        precondition(ranked.map(\.rank) == [1,2,2])
         restored.erase()
-        precondition(first.board(d).total==0 && !first.joinsFamilyBoard)
-        print("PASS 6 boards, daily tries/replay/midnight, owner and deletion, streak, ties, motion at 30/60/120 Hz")
+        precondition(first.board(d).total==0)
+        print("PASS 6 games, played today/replay/midnight, owner and deletion, streak, motion at 30/60/120 Hz")
     }
 }
 """)
