@@ -115,6 +115,28 @@ const ok = (n, p, extra) => { if (!p) fails++; console.log((p ? "PASS " : "FAIL 
     "an allow-list that warns instead of dropping is a deny-list with extra steps");
   ok("the relay drops the replay-test click id and does not drop a real ad click",
     /fbclid=XYZ123\(\?:&\|\$\)/.test(relay) && /req\.headers\.get\("referer"\)/.test(relay));
+  const nativeEvents = (relay.match(/const EVENTS = new Set\(\[([\s\S]*?)\]\)/) || ["", ""])[1];
+  for (const ev of ["app_opened", "session ended", "onboarding started", "setup step", "onboarding choice", "onboarding completed", "game started", "game completed", "paywall shown", "plan offered", "plan selected", "paywall dismissed", "purchase started", "purchase completed"]) {
+    ok(`relay accepts native event "${ev}"`, nativeEvents.includes(`"${ev}"`),
+      "the native app fires it, so a missing allow-list entry looks like nobody opened the app");
+  }
+  ok("native paywall counts accept monthly with a free trial, and a storefront price",
+    /NATIVE_PLANS/.test(relay) && /"monthly"/.test(relay) && /NATIVE_TRIALS/.test(relay) && /"free"/.test(relay)
+    && /"price"/.test(props) && /"trial_days"/.test(props));
+  ok("native paywall counts still drop a receipt, transaction or customer id",
+    !/"receipt"|"transaction"|"customer_id"|"revenuecat"/.test(props));
+  ok("native Swift events keep platform ios-native, distinct from the web shell's ios",
+    /platform: "ios-native"/.test(relay) && /incoming\.platform === "ios-native"/.test(relay));
+  ok("native choice values are a fixed catalog, not free text",
+    /NATIVE_CHOICES/.test(relay) && /beforeSchool/.test(relay));
+  const nativeQuestions = (relay.match(/const NATIVE_QUESTIONS = new Set\(\[[\s\S]*?\]\)/) || [""])[0];
+  const nativeChoices = (relay.match(/const NATIVE_CHOICES = new Set\(\[[\s\S]*?\]\)/) || [""])[0];
+  ok("the relay does not accept the speech-therapy answer",
+    nativeQuestions.length > 0 && nativeChoices.length > 0
+    && !/"therapy"/.test(nativeQuestions) && !/"t_yes"|"t_none"|"t_no"/.test(nativeChoices),
+    "the therapy yes/no answer stays on the phone");
+  ok("native onboarding uses setup_step, not the banned trophy-road step key",
+    /"setup_step"/.test(props) && !/"step"/.test(props));
   ok("identity is the anonymous family id, never a name",
     /ph\.identify\(window\.Sona\.fid\(\)\)/.test(analytics) && /never a name or email/.test(analytics));
   ok("platform, product, price and trial are allowed and still not a child",
