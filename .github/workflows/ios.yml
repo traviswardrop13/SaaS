@@ -48,13 +48,14 @@ jobs:
         run: |
           app=$(find "$RUNNER_TEMP/build/Build/Products" -maxdepth 2 -name '*.app' | head -1)
           tests/cloud-pictures.sh "$app" "$RUNNER_TEMP/pictures" iPhone open
-      - name: Take pictures of Home and the books on an iPhone
+      - name: Take pictures of Home, the books and the games on an iPhone
         if: matrix.configuration == 'Debug' && !cancelled()
         timeout-minutes: 35
         run: |
           app=$(find "$RUNNER_TEMP/build/Build/Products" -maxdepth 2 -name '*.app' | head -1)
           tests/cloud-pictures.sh "$app" "$RUNNER_TEMP/pictures" iPhone \
-            home rosie-red-wagon:0 rosie-red-wagon:5 story-robo:3 rory-rainbow:-1 read
+            home rosie-red-wagon:0 rosie-red-wagon:5 story-robo:3 rory-rainbow:-1 read \
+            games play:glide pause:glide play:run play:rise play:tiles play:slice play:dino
       - uses: actions/upload-artifact@v4
         if: matrix.configuration == 'Debug' && !cancelled()
         timeout-minutes: 8
@@ -62,13 +63,14 @@ jobs:
           name: pictures-iPhone
           path: ${{ runner.temp }}/pictures
           retention-days: 7
-      - name: Take pictures of Home and the books on an iPad
+      - name: Take pictures of Home, the books and the games on an iPad
         if: matrix.configuration == 'Debug' && !cancelled()
         timeout-minutes: 35
         run: |
           app=$(find "$RUNNER_TEMP/build/Build/Products" -maxdepth 2 -name '*.app' | head -1)
           tests/cloud-pictures.sh "$app" "$RUNNER_TEMP/pictures" iPad \
-            home rosie-red-wagon:0 rosie-red-wagon:5 story-robo:3 rory-rainbow:-1 read
+            home rosie-red-wagon:0 rosie-red-wagon:5 story-robo:3 rory-rainbow:-1 read \
+            games play:glide pause:glide
       - uses: actions/upload-artifact@v4
         if: matrix.configuration == 'Debug' && !cancelled()
         timeout-minutes: 8
@@ -84,43 +86,6 @@ jobs:
           path: |
             ${{ runner.temp }}/build.log
             ${{ runner.temp }}/pictures
-          retention-days: 7
-
-  game-pictures:
-    # Alone on its own Mac: the simulator is slow enough that a long list of
-    # pages has cost the whole run its pictures.
-    runs-on: xcode-27
-    env:
-      DEVELOPER_DIR: /Applications/Xcode_27.2.app
-    timeout-minutes: 60
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - kind: iPhone
-            pages: play:glide pause:glide play:run games play:slice play:tiles play:rise play:dino
-          - kind: iPad
-            pages: play:glide pause:glide games
-    steps:
-      - uses: actions/checkout@v4
-      - name: Build for the simulator
-        run: |
-          set -o pipefail
-          xcodebuild build -project SonaNativePreview.xcodeproj -scheme SonaNativePreview \
-            -configuration Debug -destination 'generic/platform=iOS Simulator' \
-            -derivedDataPath "$RUNNER_TEMP/build" ARCHS=arm64 CODE_SIGNING_ALLOWED=NO \
-            > "$RUNNER_TEMP/build.log" 2>&1 || { grep -E "error:|BUILD FAILED" "$RUNNER_TEMP/build.log" | sort -u | head -60; exit 1; }
-      - name: Take pictures of the games
-        timeout-minutes: 40
-        run: |
-          app=$(find "$RUNNER_TEMP/build/Build/Products" -maxdepth 2 -name '*.app' | head -1)
-          tests/cloud-pictures.sh "$app" "$RUNNER_TEMP/pictures" ${{ matrix.kind }} ${{ matrix.pages }}
-      - uses: actions/upload-artifact@v4
-        if: always()
-        timeout-minutes: 8
-        with:
-          name: games-${{ matrix.kind }}
-          path: ${{ runner.temp }}/pictures
           retention-days: 7
 
   games:
@@ -142,3 +107,17 @@ jobs:
       - name: Check the family rules
         if: always()
         run: swift test --package-path modules/SonaFamilyRules
+      - name: Draw the games without a simulator
+        if: always()
+        timeout-minutes: 15
+        run: |
+          python3 -m venv "$RUNNER_TEMP/venv" && "$RUNNER_TEMP/venv/bin/pip" install -q pillow
+          "$RUNNER_TEMP/venv/bin/python" tests/render-games.py --voice --only glide sprint rise tiles slice dino --out "$RUNNER_TEMP/games"
+          mkdir -p "$RUNNER_TEMP/drawn" && cp "$RUNNER_TEMP"/games/*.png "$RUNNER_TEMP"/games/*.jpg "$RUNNER_TEMP/drawn/"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        timeout-minutes: 8
+        with:
+          name: games-drawn
+          path: ${{ runner.temp }}/drawn
+          retention-days: 7
