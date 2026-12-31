@@ -107,7 +107,7 @@ So:
   are as before. **Known:** a held "ahhh" still passes for "rrrr", and the
   charge screen still counts any voice of the right broad kind. **For
   Rachel:** both, and whether a short "er" Apple misses should count.
-- **Settings ends with the version** ("Sona 1.0.20 (19) · Test version").
+- **Settings ends with the version** ("Sona 1.0.21 (31) · Test version").
 - **Today's story, no more daily adventure (Travis, 30 Dec 2026: "drop
   today's adventure ... just have it be books ... the reward is to play a
   game afterwards").** Home's big card is one book from the child's own shelf
@@ -121,6 +121,12 @@ So:
   a Skip under it. Until then a child under the sound's usual age (7 for R)
   was never asked (`anyAge` in `host.js`). **For Rachel:** asking at any age,
   and twice a page.
+- **Once the mic is allowed, the bottom of a page is one row** (Travis, 31 Dec
+  2026: "I want this bottom stuff to be simpler ... I like the idea of saying
+  the word 2 times"): a round mic, "Can you say rabbit?", two circles that
+  fill, a small Skip. Tapping the row says the word again, or listens again
+  after a quiet spell (the mic turns purple, "Tap the mic, then say it"). The
+  Yes / Not now question shows once on a phone.
 - **The picture fills the screen** in the reader (`BookArtwork.bleed`): it
   runs down behind the words, loses at most a twelfth of each side, and on a
   tall phone its own top edge, softened, carries the sky on above it.
@@ -131,7 +137,9 @@ So:
   fails if the app insists on such a library; 1.0.19 has the same call.
 - `.github/workflows/ios.yml` builds the app on GitHub's Mac, runs its checks
   and takes pictures of Home, the books and the games on every PR.
-- App Store words for 1.0.20: `native/family-ios/Review/APP-STORE-1.0.20.md`.
+- **1.0.20 is only the iOS 18 launch fix** (`claude/ios-crash-fix`, the live 1.0.19
+  and nothing else). All of the above is 1.0.21; its App Store words:
+  `native/family-ios/Review/APP-STORE-1.0.21.md`.
 
 **The grown-ups' pages, simplified (Travis, 5 Nov 2026: "simplify drastically
 the settings").** This supersedes every older note below that puts a goal

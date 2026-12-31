@@ -419,7 +419,29 @@ struct NativeBookReader: View {
         .frame(maxWidth: .infinity)
     }
 
+    #if DEBUG
+    /// "--picture rosie-red-wagon:5:1" is that page with the microphone on and
+    /// one saying heard, which a cloud Mac with no microphone cannot reach.
+    private static let pictureSayings: Int? = {
+        let args = ProcessInfo.processInfo.arguments
+        guard let at = args.firstIndex(of: "--picture"), args.indices.contains(at + 1) else { return nil }
+        let parts = args[at + 1].split(separator: ":")
+        return parts.count == 3 ? Int(parts[2]) : nil
+    }()
+    #endif
+
     @ViewBuilder private var readingControls: some View {
+        #if DEBUG
+        if let said = Self.pictureSayings, !isCover, !isEnd {
+            BookWordRow(word: shownWord, spoken: currentPage.key ?? "", status: "", symbol: "mic.fill",
+                        done: said, total: 2, onTap: {}, onSkip: {})
+        } else { liveControls }
+        #else
+        liveControls
+        #endif
+    }
+
+    @ViewBuilder private var liveControls: some View {
         if let moment = playback.moment, let spokenReading {
             ReadingSpeechMomentView(plan: moment, isCurrent: {
                 spokenReading.isCurrent() && playback.moment?.id == moment.id
@@ -437,11 +459,8 @@ struct NativeBookReader: View {
             Button("Resume reading") { Task { await preparePage() } }
                 .buttonStyle(EchoAction.Style())
         } else if waitingForWord {
-            VStack(spacing: 6) {
-                BookWordRow(word: shownWord, spoken: currentPage.key ?? "",
-                            status: playback.narrating ? "Echo is reading" : "Listen…", symbol: "waveform", total: 2)
-                Color.clear.frame(height: 44) // The space Skip takes when it is the child's turn.
-            }
+            BookWordRow(word: shownWord, spoken: currentPage.key ?? "", status: "",
+                        symbol: "waveform", total: 2, keepsSkipPlace: true)
         } else {
             VStack(spacing: 8) {
                 // No microphone: a grown-up can still ask.

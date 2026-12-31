@@ -420,7 +420,7 @@ struct SonaNativePreviewApp: App {
             openDailyGame(prize, owner: owner, replacing: nil)
             return
         }
-        guard wanted.count == 2, let page = Int(wanted[1]), let catalog = try? NativeBookCatalog.bundled.get(),
+        guard wanted.count >= 2, let page = Int(wanted[1]), let catalog = try? NativeBookCatalog.bundled.get(),
               let book = catalog.books.first(where: { $0.id == String(wanted[0]) }) else { return }
         let picture = DailyStory(day: story.day, sound: book.sound, book: book, game: story.game)
         bookmarks(owner).turn(to: page, in: picture)
