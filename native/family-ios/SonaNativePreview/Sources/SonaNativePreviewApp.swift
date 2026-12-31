@@ -1008,7 +1008,8 @@ struct SonaNativePreviewApp: App {
             }
         case .setupStore, .contentStore:
             SonaNavigation {
-                if let storefront = storefront(setupPlan: destination == .setupStore ? setupHandoff?.plan : nil) {
+                if let storefront = storefront(setupPlan: destination == .setupStore ? setupHandoff?.plan : nil,
+                                               analyticsSurface: destination == .setupStore ? "setup" : "store") {
                     storefront()
                 }
             }
@@ -1337,13 +1338,15 @@ struct SonaNativePreviewApp: App {
         }
     }
 
-    private func storefront(allowsWebsiteRestore: Bool = false, setupPlan: NativeSetupPlanSummary? = nil) -> (() -> AnyView)? {
+    private func storefront(allowsWebsiteRestore: Bool = false, setupPlan: NativeSetupPlanSummary? = nil,
+                            analyticsSurface: String = "store") -> (() -> AnyView)? {
         guard let origin = records.document?.primaryOrigin,
               let configuration = try? FamilyAccessConfiguration.bundled() else { return nil }
         return {
             AnyView(NativeStorefrontHost(records: records, configuration: configuration, origin: origin,
                 allowsWebsiteRestore: allowsWebsiteRestore, reminders: trialReminders,
-                childName: player.displayName, setupPlan: setupPlan)
+                childName: player.displayName, setupPlan: setupPlan,
+                analyticsSurface: analyticsSurface)
                 .id(origin))
         }
     }

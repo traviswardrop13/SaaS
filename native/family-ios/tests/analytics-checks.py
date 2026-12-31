@@ -8,6 +8,7 @@ root = Path(__file__).resolve().parents[1]
 analytics = (root / "SonaNativePreview/Sources/NativeFamilyAnalytics.swift").read_text()
 setup = (root / "SonaNativePreview/Sources/NativeFamilySetupView.swift").read_text()
 app = (root / "SonaNativePreview/Sources/SonaNativePreviewApp.swift").read_text()
+host = (root / "SonaNativePreview/Sources/NativeStorefrontHost.swift").read_text()
 privacy = (root / "SonaNativePreview/PrivacyInfo.xcprivacy").read_text()
 
 fails = 0
@@ -23,6 +24,8 @@ needed = [
     "onboarding choice", "onboarding completed", "onboarding_finished",
     "game opened", "practice started", "practice completed",
     "game started", "game completed", "played today",
+    "paywall shown", "plan offered", "plan selected",
+    "paywall dismissed", "purchase started", "purchase completed",
 ]
 for event in needed:
     ok(f"native analytics lists {event}", f'"{event}"' in analytics)
@@ -59,6 +62,24 @@ ok("sanitize refuses a name-shaped choice",
    'case "choice": if choices.contains(value)' in analytics)
 ok("capture never throws into the caller",
    "URLSession.shared.dataTask" in analytics and "try!" not in analytics)
+ok("paywall counts wait until the storefront has loaded offers",
+   "NativeFamilyAnalytics.paywallLoaded" in host and "store.phase == .ready" in host)
+ok("plan, price and trial come from the loaded offer, including monthly with a free trial",
+   '"monthly"' in analytics and '"free"' in analytics and "trial_days" in analytics
+   and "offer.localizedPrice" in host and "freeTrial" in host)
+ok("purchase completed is the verified purchase, even if the screen closes while access is saved",
+   "case .purchased" in host and "purchaseCompleted" in host
+   and "recoveredSale" not in host and "notice == .restored" not in host)
+ok("a setup visit is labeled from the sheet, not from optional display copy",
+   'analyticsSurface: destination == .setupStore ? "setup" : "store"' in app
+   and "setupPlan == nil" not in app)
+ok("localized storefront prices keep their currency sign",
+   "currencySymbol" in analytics and "decimalDigits" in analytics)
+ok("paywall events stay off the storefront view and store",
+   "NativeFamilyAnalytics" not in (root / "modules/SonaFamilyStorefront/Sources/SonaFamilyStorefront/FamilyStorefrontView.swift").read_text()
+   and "NativeFamilyAnalytics" not in (root / "modules/SonaFamilyStorefront/Sources/SonaFamilyStorefront/FamilyStorefrontStore.swift").read_text())
+ok("the allow-list has no receipt, transaction or customer id",
+   not re.search(r'"(receipt|transaction|customer|revenuecat|email)"', analytics.split("static let props", 1)[1].split("]", 1)[0]))
 
 print(fails and f"{fails} FAILURES" or "ALL GREEN")
 sys.exit(1 if fails else 0)

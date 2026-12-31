@@ -69,6 +69,8 @@ The game checks compile Swift controllers or extract the actual gesture and moti
 
 The app sends allow-listed counts to `https://app.speaksona.com/api/track`. The server forwards them to PostHog. The phone does not load PostHog, does not record the screen, and does not send a child's name, age, email, free text, audio, transcript or practice word. The identifier is a random value minted on the phone. Debug builds mark `environment` as `debug`; the App Store build marks `production`. Native events carry `platform` = `ios-native` and `source` = `family-ios`. A failed count never blocks setup or play.
 
+The plan screen also counts, once per visit, that the paywall was shown, which plans the storefront loaded, which plan was selected, that the paywall was dismissed, that a purchase started, and that a purchase completed. Those counts carry the plan (`annual`, `weekly`, `monthly`, `lifetime`), the price the storefront loaded, and whether that plan had a free trial. They never carry a receipt, transaction or customer id.
+
 ## What still needs a device
 
 - Verify permission denial, recovery, backgrounding during a word and switching audio routes. A child should have to resume listening explicitly. A turn must never charge twice.

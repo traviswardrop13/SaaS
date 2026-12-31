@@ -18,13 +18,18 @@ enum NativeFamilyAnalytics {
         "onboarding started", "setup step", "onboarding choice",
         "onboarding completed", "onboarding_finished",
         "game opened", "practice started", "practice completed",
-        "game started", "game completed", "played today"
+        "game started", "game completed", "played today",
+        "paywall shown", "plan offered", "plan selected",
+        "paywall dismissed", "purchase started", "purchase completed"
     ]
     static let props: Set<String> = [
         "setup_step", "question", "choice", "sound", "game",
         "duration_seconds", "attempts_count", "surface",
-        "platform", "environment", "app_version", "app_build", "session_id", "source"
+        "platform", "environment", "app_version", "app_build", "session_id", "source",
+        "plan", "price", "trial", "trial_days"
     ]
+    static let plans: Set<String> = ["annual", "weekly", "monthly", "lifetime"]
+    static let trials: Set<String> = ["none", "free"]
     static let steps: Set<String> = [
         "welcome", "name", "rachel", "interests", "therapy", "sounds", "demo",
         "minutes", "moment", "companion", "updates", "ready", "remind"
@@ -53,7 +58,7 @@ enum NativeFamilyAnalytics {
         "K", "G", "F", "V", "Z", "SH", "CH", "J"
     ]
     static let surfaces: Set<String> = [
-        "setup", "rewalk", "arcade", "practice", "daily", "home"
+        "setup", "rewalk", "arcade", "practice", "daily", "home", "store"
     ]
 
     private static let lock = NSLock()
@@ -70,6 +75,13 @@ enum NativeFamilyAnalytics {
     private static var gameSound = ""
     private static var gameAttempts = 0
     private static var sessionOpen = false
+    private static var paywallVisit = false
+    private static var paywallCounted = false
+    private static var paywallPurchased = false
+    private static var lastPlanSelected = ""
+    private static var offeredPlans: Set<String> = []
+    private static var purchaseAttemptOpen = false
+    private static var paywallSurface = "store"
 
     static func distinctID(defaults: UserDefaults = .standard) -> String {
         if let held = defaults.string(forKey: idKey), held.range(of: "^[A-Za-z0-9_-]{8,40}$", options: .regularExpression) != nil {
@@ -117,6 +129,9 @@ enum NativeFamilyAnalytics {
                 case "sound": if sounds.contains(value) { clean[key] = value }
                 case "game": if games.contains(value) { clean[key] = value }
                 case "surface": if surfaces.contains(value) { clean[key] = value }
+                case "plan": if plans.contains(value) { clean[key] = value }
+                case "trial": if trials.contains(value) { clean[key] = value }
+                case "price": if priceOK(value) { clean[key] = value }
                 case "platform": if value == "ios-native" { clean[key] = value }
                 case "environment": if value == "debug" || value == "production" { clean[key] = value }
                 case "source": if value == "family-ios" { clean[key] = value }
@@ -127,6 +142,27 @@ enum NativeFamilyAnalytics {
             }
         }
         return clean
+    }
+
+    /// Storefront prices vary by country. Keep a short price-shaped string and
+    /// refuse anything that could carry a name, email or receipt.
+    static func priceOK(_ value: String) -> Bool {
+        guard (1...40).contains(value.count),
+              value.unicodeScalars.contains(where: { CharacterSet.decimalDigits.contains($0) }) else { return false }
+        let marks = CharacterSet(charactersIn: ".,-+'\u{00a0}\u{202f}\u{066b}\u{066c}")
+        return value.unicodeScalars.allSatisfy { scalar in
+            CharacterSet.letters.contains(scalar)
+                || CharacterSet.decimalDigits.contains(scalar)
+                || CharacterSet.whitespaces.contains(scalar)
+                || marks.contains(scalar)
+                || scalar.properties.generalCategory == .currencySymbol
+        }
+    }
+
+    static func trialDays(count: Int, unit: String) -> Int {
+        if unit == "week" { return max(0, count) * 7 }
+        if unit == "day" { return max(0, count) }
+        return 0
     }
 
     static func capture(_ event: String, _ properties: [String: Any] = [:],
@@ -329,5 +365,107 @@ enum NativeFamilyAnalytics {
         if defaults.string(forKey: playedDayKey) == day { return }
         defaults.set(day, forKey: playedDayKey)
         capture("played today", ["surface": "home"], defaults: defaults)
+    }
+
+    static func paywallAppeared(surface: String) {
+        lock.lock()
+        paywallVisit = true
+        paywallCounted = false
+        paywallPurchased = false
+        lastPlanSelected = ""
+        offeredPlans = []
+        purchaseAttemptOpen = false
+        paywallSurface = surfaces.contains(surface) ? surface : "store"
+        lock.unlock()
+    }
+
+    /// Count the visit once, after the storefront has actually loaded offers.
+    static func paywallLoaded(offers: [(plan: String, price: String, trial: String, trialDays: Int)],
+                              selected: (plan: String, price: String, trial: String, trialDays: Int)?,
+                              surface: String) {
+        lock.lock()
+        let first = paywallVisit && !paywallCounted
+        if first { paywallCounted = true }
+        let door = surfaces.contains(surface) ? surface : paywallSurface
+        lock.unlock()
+        guard first, let selected, plans.contains(selected.plan) else { return }
+        capture("paywall shown", paywallProps(selected, surface: door))
+        for offer in offers {
+            lock.lock()
+            let fresh = offeredPlans.insert(offer.plan).inserted
+            lock.unlock()
+            guard fresh, plans.contains(offer.plan) else { continue }
+            capture("plan offered", paywallProps(offer, surface: door))
+        }
+        planSelected(selected, surface: door)
+    }
+
+    static func planSelected(_ offer: (plan: String, price: String, trial: String, trialDays: Int), surface: String) {
+        lock.lock()
+        let changed = lastPlanSelected != offer.plan
+        if changed { lastPlanSelected = offer.plan }
+        let door = surfaces.contains(surface) ? surface : paywallSurface
+        let open = paywallVisit
+        lock.unlock()
+        guard open, changed, plans.contains(offer.plan) else { return }
+        capture("plan selected", paywallProps(offer, surface: door))
+    }
+
+    static func purchaseAttemptEnded() {
+        lock.lock()
+        purchaseAttemptOpen = false
+        lock.unlock()
+    }
+
+    static func purchaseStarted(_ offer: (plan: String, price: String, trial: String, trialDays: Int), surface: String) {
+        lock.lock()
+        let first = !purchaseAttemptOpen
+        if first { purchaseAttemptOpen = true }
+        let door = surfaces.contains(surface) ? surface : paywallSurface
+        lock.unlock()
+        guard first, plans.contains(offer.plan) else { return }
+        capture("purchase started", paywallProps(offer, surface: door))
+    }
+
+    /// Only a verified successful purchase. Restore, cancel and pending do not count.
+    static func purchaseCompleted(_ offer: (plan: String, price: String, trial: String, trialDays: Int), surface: String) {
+        lock.lock()
+        let first = !paywallPurchased
+        if first { paywallPurchased = true }
+        let door = surfaces.contains(surface) ? surface : paywallSurface
+        lock.unlock()
+        guard first, plans.contains(offer.plan) else { return }
+        capture("purchase completed", paywallProps(offer, surface: door))
+    }
+
+    static func paywallLeft() {
+        lock.lock()
+        let shown = paywallCounted
+        let bought = paywallPurchased
+        let plan = lastPlanSelected
+        let door = paywallSurface
+        paywallVisit = false
+        paywallCounted = false
+        paywallPurchased = false
+        lastPlanSelected = ""
+        offeredPlans = []
+        purchaseAttemptOpen = false
+        lock.unlock()
+        guard shown, !bought else { return }
+        var props: [String: Any] = ["surface": door]
+        if plans.contains(plan) { props["plan"] = plan }
+        capture("paywall dismissed", props)
+    }
+
+    private static func paywallProps(_ offer: (plan: String, price: String, trial: String, trialDays: Int),
+                                     surface: String) -> [String: Any] {
+        var props: [String: Any] = [
+            "plan": offer.plan,
+            "trial": trials.contains(offer.trial) ? offer.trial : "none",
+            "trial_days": max(0, offer.trialDays),
+            "surface": surface
+        ]
+        if priceOK(offer.price) { props["price"] = offer.price }
+        return props
     }
 }
