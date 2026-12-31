@@ -93,12 +93,22 @@ enum NativeFamilyAnalytics {
         return minted
     }
 
+    /// "production" only for a real App Store install. The relay keeps no third
+    /// value, so every other build says "debug".
+    ///
+    /// Apple names the receipt "sandboxReceipt" for development-signed and
+    /// TestFlight builds and "receipt" for the App Store. The name is there
+    /// before the file is, so only the name is read. A provisioning profile
+    /// also marks a development build, even with no receipt name; App Store
+    /// installs carry none. A simulator says "receipt", so it is ruled out first.
     static func environment(bundle: Bundle = .main) -> String {
-        #if DEBUG
+        #if DEBUG || targetEnvironment(simulator)
         return "debug"
         #else
-        let ident = bundle.bundleIdentifier ?? ""
-        return ident.contains("worlds-review") ? "debug" : "production"
+        if (bundle.bundleIdentifier ?? "").contains("worlds-review") { return "debug" }
+        if bundle.appStoreReceiptURL?.lastPathComponent == "sandboxReceipt" { return "debug" }
+        if bundle.url(forResource: "embedded", withExtension: "mobileprovision") != nil { return "debug" }
+        return "production"
         #endif
     }
 

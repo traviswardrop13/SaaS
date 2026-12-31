@@ -165,15 +165,28 @@ private actor SyntheticStoreClient: FamilyStorefrontClient {
         XCTAssertEqual(bought, FamilyStoreProductID.monthly)
     }
 
-    func testEligibleMonthlyStatesItsTrialThenTheStorePrice() async throws {
+    func testTheLineUnderThePlansIsTheSameForBothPlansInEveryTrialState() async throws {
+        for eligibility: FamilyIntroEligibility in [.eligible, .ineligible, .unknown] {
+            let (store, _) = try await shippingStore(eligibility)
+            XCTAssertEqual(store.offers.map(\.kind), [.annual, .monthly])
+            XCTAssertEqual(store.selectedOffer?.kind, .annual, "Yearly is picked first")
+            XCTAssertEqual(store.offers.last?.sureTrial != nil, eligibility == .eligible)
+            for id in [FamilyStoreProductID.annual, FamilyStoreProductID.monthly] {
+                store.selectedProductID = id
+                XCTAssertEqual(store.selectedOffer?.productID, id)
+                XCTAssertEqual(store.selectedOffer?.planNote, "No commitment · Cancel anytime", "\(id) \(eligibility)")
+            }
+        }
+    }
+
+    func testEligibleMonthlyKeepsItsTrialAndTheStorePrice() async throws {
         let (store, _) = try await shippingStore(.eligible)
         let month = try XCTUnwrap(store.offers.last)
         XCTAssertNotNil(month.sureTrial)
         XCTAssertEqual(month.priceSuffix, "/month")
-        XCTAssertEqual(month.shortTerms, "7 days free, then CHF 9.90/month until you cancel.")
         XCTAssertTrue(month.purchaseDisclosure.contains("Renews at CHF 9.90"))
         XCTAssertEqual(store.offers.first?.priceSuffix, "/year")
-        XCTAssertNil(store.offers.first?.shortTerms)
+        XCTAssertNil(store.offers.first?.sureTrial)
     }
 
     func testIneligibleOrUncheckedMonthlyShowsThePlainPriceAndNoTrial() async throws {
@@ -185,16 +198,9 @@ private actor SyntheticStoreClient: FamilyStorefrontClient {
             XCTAssertEqual(month.kind, .monthly)
             XCTAssertEqual(month.terms, eligibility == .unknown ? .unconfirmed : .chargedToday)
             XCTAssertNil(month.sureTrial)
-            if eligibility == .unknown {
-                XCTAssertNil(month.shortTerms)
-                XCTAssertEqual(month.termsNote, "Apple shows your exact terms before you confirm.")
-                XCTAssertFalse(month.purchaseDisclosure.contains("today"))
-            } else {
-                XCTAssertEqual(month.shortTerms, "Charged today · Cancel anytime")
-                XCTAssertNil(month.termsNote)
-            }
+            if eligibility == .unknown { XCTAssertFalse(month.purchaseDisclosure.contains("today")) }
             XCTAssertEqual(month.localizedPrice + month.priceSuffix, "CHF 9.90/month")
-            for text in [month.shortTerms ?? "", month.purchaseDisclosure] {
+            for text in [month.planNote, month.purchaseDisclosure] {
                 XCTAssertFalse(text.lowercased().contains("free") || text.lowercased().contains("trial")
                                || text.lowercased().contains("remind"), text)
             }

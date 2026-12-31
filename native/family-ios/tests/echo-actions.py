@@ -8,9 +8,18 @@ view = (store/'FamilyStorefrontView.swift').read_text()
 offer = view.split('private func familyOffer(', 1)[1].split('private var offerPage:', 1)[0]
 assert 'Create games and books with Studio' not in view, 'Unreleased creator is advertised'
 assert not any(s in offer for s in ('ScrollView', 'Billed today', 'Renews at'))
-assert offer.count('No commitment · Cancel anytime') == 1
-assert offer.index('Unlock every game') < offer.index('benefits') < offer.index('planRows') < offer.index('No commitment · Cancel anytime') < offer.index('purchaseButton') < offer.index('footerLinks')
-assert 'selected.shortTerms ??' in offer and 'reminder(selected)' in offer
+assert offer.index('Unlock every game') < offer.index('benefits') < offer.index('planRows') < offer.index('planNote(') < offer.index('purchaseButton') < offer.index('footerLinks')
+# One line between the plans and the button, for every plan and trial state.
+assert view.count('var planNote: String { "No commitment · Cancel anytime" }') == 1
+between = offer.split('planRows(', 1)[1].split('purchaseButton(', 1)[0]
+assert between.count('planNote(selected') == 1 and 'Text(' not in between and 'reminder' not in between, 'More words between the plans and the button'
+note = view.split('private func planNote(', 1)[1].split('private func purchaseButton(', 1)[0]
+assert note.count('Text(') == 1 and 'Text(offer.planNote)' in note
+unsaved = view.split('store.offers.leadWithYearly {\n                    planNote', 1)[1].split('} else if', 1)[0]
+assert unsaved.split() == '(offer, size: 15) purchaseButton(offer, compact: false)'.split()
+assert not any(s in view for s in ('until you cancel', 'Charged today · Cancel anytime', 'shortTerms', 'termsNote'))
+# Monthly's row names the trial only once Apple has confirmed it for this buyer.
+assert 'let free = offer.sureTrial != nil' in view and 'Text(free ? rowLine(offer) : "Cancel anytime")' in view
 assert 'Text("Best Offer")' in view and 'Recommended' not in view
 assert '.accessibilityHint(offer.purchaseDisclosure)' in view and 'family-store-restore' in view
 # Setup is the same offer as everywhere else, plus the first-session card.

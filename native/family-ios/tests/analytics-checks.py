@@ -74,8 +74,9 @@ ok("the privacy manifest declares purchase history once, for analytics, not link
    len(history) == 1 and not history[0]["NSPrivacyCollectedDataTypeLinked"]
    and not history[0]["NSPrivacyCollectedDataTypeTracking"]
    and history[0]["NSPrivacyCollectedDataTypePurposes"] == ["NSPrivacyCollectedDataTypePurposeAnalytics"])
-ok("debug and production are distinguished",
-   'return "debug"' in analytics and 'return ident.contains("worlds-review") ? "debug" : "production"' in analytics)
+ok("debug and production are distinguished (analytics-environment.py runs it)",
+   "#if DEBUG || targetEnvironment(simulator)" in analytics and 'lastPathComponent == "sandboxReceipt"' in analytics
+   and analytics.count('return "production"') == 1 and 'payload["environment"] = environment()' in analytics)
 ok("native events are marked ios-native",
    'payload["platform"] = "ios-native"' in analytics and 'payload["source"] = "family-ios"' in analytics)
 

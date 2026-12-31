@@ -130,24 +130,10 @@ public struct FamilyStorefrontView: View {
                     VStack(spacing: small ? 10 : 14) {
                         planRows(compact: small, family: true)
                     }
-                    VStack(spacing: 3) {
-                        Text(selected.shortTerms ?? "No commitment · Cancel anytime")
-                            .foregroundStyle(selected.sureTrial == nil ? muted : ink)
-                            .accessibilityIdentifier("family-store-cancellation")
-                        // Monthly always keeps this line's room, so choosing a
-                        // plan or a late answer from Apple moves nothing under
-                        // a finger.
-                        if store.offers.contains(where: { $0.kind == .monthly }) {
-                            let promise = reminder(selected).text
-                            let second = promise ?? selected.termsNote
-                            Text(second ?? " ").foregroundStyle(muted)
-                                .accessibilityHidden(second == nil)
-                                .accessibilityIdentifier(promise == nil ? "family-store-terms-note" : "family-store-reminder")
-                        }
-                    }
-                    .font(.system(size: small ? 14 : 15, weight: .semibold, design: .rounded))
-                    .lineLimit(1).minimumScaleFactor(0.7)
-                    .padding(.top, gap)
+                    // The same words for every plan and every answer from Apple,
+                    // so nothing moves under a finger.
+                    planNote(selected, size: small ? 14 : 15)
+                        .padding(.top, gap)
                     purchaseButton(selected, compact: small)
                         .padding(.top, small ? 8 : 12)
                     footerLinks
@@ -386,7 +372,11 @@ public struct FamilyStorefrontView: View {
         case .ready:
             VStack(spacing: 12) {
                 planRows(compact: false, family: store.offers.leadWithYearly)
-                if let offer = store.selectedOffer {
+                if let offer = store.selectedOffer, store.offers.leadWithYearly {
+                    planNote(offer, size: 15)
+                    purchaseButton(offer, compact: false)
+                } else if let offer = store.selectedOffer {
+                    // Older catalogs only: monthly first, or a one-time payment.
                     if let trial = timelineDays(offer) { timeline(offer, days: trial) }
                     Text(offer.purchaseDisclosure)
                         .font(.subheadline).foregroundStyle(ink)
@@ -465,6 +455,15 @@ public struct FamilyStorefrontView: View {
                 .accessibilityAddTraits(picked ? .isSelected : [])
                 .accessibilityIdentifier("family-store-product-\(offer.kind.rawValue)")
         }
+    }
+
+    /// The only text between the plans and the button.
+    private func planNote(_ offer: FamilyStoreOffer, size: CGFloat) -> some View {
+        Text(offer.planNote)
+            .font(.system(size: size, weight: .semibold, design: .rounded))
+            .foregroundStyle(muted)
+            .lineLimit(1).minimumScaleFactor(0.7)
+            .accessibilityIdentifier("family-store-cancellation")
     }
 
     private func purchaseButton(_ offer: FamilyStoreOffer, compact: Bool) -> some View {
@@ -616,17 +615,9 @@ extension FamilyStoreOffer {
         case .lifetime: return ""
         }
     }
-    /// The visible line under the plans. Yearly keeps the screen's own words.
-    var shortTerms: String? {
-        if let sureTrial {
-            return "\(Self.duration(sureTrial)) free, then \(localizedPrice)\(priceSuffix) until you cancel."
-        }
-        return kind == .monthly && terms == .chargedToday ? "Charged today · Cancel anytime" : nil
-    }
-    /// While Apple has not answered: true for every buyer, and promises nothing.
-    var termsNote: String? {
-        terms == .unconfirmed ? "Apple shows your exact terms before you confirm." : nil
-    }
+    /// The one line under the plans (Travis, 30 Dec 2026): the same for Yearly
+    /// and Monthly, whatever Apple says about the trial.
+    var planNote: String { "No commitment · Cancel anytime" }
     var purchaseDisclosure: String {
         let renewal = "Renews at \(localizedPrice) \(cadence) unless cancelled. Manage or cancel in your Apple Account settings."
         switch terms {
