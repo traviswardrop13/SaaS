@@ -77,6 +77,7 @@ struct ArcadeBannerPill: View {
             }
         }
         .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .compositingGroup()
         .shadow(color: .black.opacity(0.16), radius: 1, y: 3)
     }
 }
@@ -125,7 +126,7 @@ struct ArcadePauseCard: View {
                 Text(title).font(.system(.subheadline, design: .rounded).weight(.semibold))
                     .foregroundStyle(SonaPalette.muted)
             }
-            .multilineTextAlignment(.center).padding(.horizontal, 22)
+            .multilineTextAlignment(.center).padding(.horizontal, 22).padding(.top, 14)
             Label("\(reps) \(reps == 1 ? "rep" : "reps") so far", systemImage: "star.fill")
                 .font(.system(.headline, design: .rounded).weight(.heavy))
                 .foregroundStyle(SonaPalette.teal)
@@ -149,6 +150,8 @@ struct ArcadePauseCard: View {
         .foregroundStyle(SonaPalette.ink)
         .clipShape(RoundedRectangle(cornerRadius: 32, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 32, style: .continuous).strokeBorder(.white, lineWidth: 3))
+        // One shape first, or every word and button inside casts its own shadow.
+        .compositingGroup()
         .shadow(color: .black.opacity(0.28), radius: 24, y: 12)
         .frame(maxWidth: 350)
         .padding(22)

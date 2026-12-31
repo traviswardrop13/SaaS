@@ -56,7 +56,13 @@ for page in "$@"; do
   for try in 1 2; do
     sim 150 launch "$device" "$id" "${args[@]}" || continue
     sleep $wait
-    sim 90 io "$device" screenshot "$out/$name.png" && { taken=1; break; }
+    # A blank page is a small file: the app is still opening, so look again.
+    for look in 1 2 3 4; do
+      sim 90 io "$device" screenshot "$out/$name.png" && taken=1
+      [ "$(stat -f %z "$out/$name.png" 2>/dev/null || echo 0)" -gt 400000 ] && break
+      sleep 12
+    done
+    [ $taken = 1 ] && break
   done
   busy
   [ $taken = 1 ] || { echo "::error::no picture of $name"; failed=1; }
