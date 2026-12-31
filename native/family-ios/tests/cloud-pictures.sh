@@ -94,10 +94,24 @@ for page in "$@"; do
   done
   busy
   [ $taken = 1 ] || { echo "::error::no picture of $name"; failed=1; }
-  if [ "$page" = open ]; then
-    sim 60 spawn "$device" launchctl list | grep "$id" || { echo "::error::the app closed by itself"; failed=1; }
-  fi
+  sim 60 spawn "$device" launchctl list | grep "$id" || { echo "::error::the app closed by itself on $name"; failed=1; }
 done
 [ -e "$out/runaway" ] && failed=1
+# The app closing by itself leaves Apple's crash report behind; say why here.
+sleep 10
+for report in $(find ~/Library/Logs/DiagnosticReports -name 'SonaNative*' 2>/dev/null | head -4); do
+  cp "$report" "$out/"; echo "::error::the app crashed: $(basename "$report")"; failed=1
+  python3 - "$report" <<'PY'
+import json, sys
+head, body = open(sys.argv[1]).read().split("\n", 1)
+r = json.loads(body)
+print(json.dumps({k: r.get(k) for k in ("exception", "termination", "asi", "osVersion")}, indent=1)[:3000])
+images = r.get("usedImages", [])
+for t in r.get("threads", []):
+    if t.get("triggered"):
+        for f in t["frames"][:25]:
+            print("  ", images[f["imageIndex"]].get("name"), f.get("symbol"), f.get("sourceFile"), f.get("sourceLine"))
+PY
+done
 finish
 exit $failed

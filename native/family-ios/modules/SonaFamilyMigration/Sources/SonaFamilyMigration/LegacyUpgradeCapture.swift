@@ -33,8 +33,7 @@ public final class LegacyUpgradeCapture: LegacyOriginCapturing {
         defer { document.detach() }
         try await document.open()
         try Task.checkCancellation()
-        let result = try await document.webView.callAsyncJavaScript(Self.purgeScript, arguments: [:],
-                                                                   in: nil, contentWorld: .defaultClient)
+        let result = try await document.webView.runLegacyScript(Self.purgeScript)
         guard result as? Bool == true, LegacyWebViewReader.matches(document.webView.url, origin) else {
             throw MigrationError.invalidCapture
         }
@@ -49,8 +48,7 @@ public final class LegacyUpgradeCapture: LegacyOriginCapturing {
         let redacted = try LegacyPlayerRedaction.redact(source.storage, child: child)
         var tracked = source.storage
         var updated = redacted
-        if let undo = try await document.webView.callAsyncJavaScript("return localStorage.getItem('_sonaPreRestore');",
-            arguments: [:], in: nil, contentWorld: .defaultClient) as? String {
+        if let undo = try await document.webView.runLegacyScript("return localStorage.getItem('_sonaPreRestore');") as? String {
             tracked["_sonaPreRestore"] = undo
             updated["_sonaPreRestore"] = try LegacyPlayerRedaction.redactUndo(undo, child: child)
         }
@@ -60,7 +58,7 @@ public final class LegacyUpgradeCapture: LegacyOriginCapturing {
         guard LegacyWebViewReader.matches(document.webView.url, child.origin) else { throw MigrationError.wrongOrigin }
         let original: [String: Any] = Dictionary(uniqueKeysWithValues: affected.map { ($0, tracked[$0] as Any? ?? NSNull()) })
         let replacements: [String: Any] = Dictionary(uniqueKeysWithValues: affected.map { ($0, updated[$0] as Any? ?? NSNull()) })
-        let result = try await document.webView.callAsyncJavaScript("""
+        let result = try await document.webView.runLegacyScript("""
             for (const key of Object.keys(expected)) {
                 if (localStorage.getItem(key) !== expected[key]) return false;
             }
@@ -69,7 +67,7 @@ public final class LegacyUpgradeCapture: LegacyOriginCapturing {
             if (replacement["sona.kids.v1"] === null) localStorage.removeItem("sona.kids.v1");
             for (const key of keys) if (replacement[key] === null) localStorage.removeItem(key);
             return Object.keys(replacement).every(key => localStorage.getItem(key) === replacement[key]);
-            """, arguments: ["expected": original, "replacement": replacements], in: nil, contentWorld: .defaultClient)
+            """, arguments: ["expected": original, "replacement": replacements])
         guard result as? Bool == true else { throw MigrationError.verificationFailed }
     }
 
