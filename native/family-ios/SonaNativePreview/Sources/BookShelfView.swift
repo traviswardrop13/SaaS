@@ -21,6 +21,8 @@ struct BookShelfView: View {
     var onFinished: (String) -> Void = { _ in }
     var onLocked: () -> Void = {}
     var spokenReading: NativeReadingAccess?
+    /// The practice plan's words. Books that ask for them come first.
+    var goalWords: [String] = []
     @Binding var bookmarks: [String: BookBookmark]
 
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -40,8 +42,14 @@ struct BookShelfView: View {
             let firstOpen = first.isOpen(on: day), secondOpen = second.isOpen(on: day)
             if firstOpen != secondOpen { return firstOpen }
             if !firstOpen { return (first.opens ?? "") < (second.opens ?? "") }
-            return false // Stable source order for all currently open books.
+            // Otherwise the stable source order for all currently open books.
+            return planned(first) > planned(second)
         }
+    }
+
+    /// How many of this book's pages ask for a word in the practice plan.
+    private func planned(_ book: NativeBook) -> Int {
+        goalWords.isEmpty ? 0 : book.pages.filter { $0.key.map { goalWords.contains($0.lowercased()) } == true }.count
     }
 
     private var continuingBook: NativeBook? {

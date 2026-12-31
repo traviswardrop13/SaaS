@@ -54,6 +54,8 @@ struct NativePracticeSummary: Decodable, Equatable {
     let quest: Quest
     var home: NativeHomePresentation? = nil
     var practiceDates: [String]? = nil
+    /// The practice plan's words, while its sound is the one being practised.
+    var goalWords: [String]? = nil
 }
 
 struct NativePracticeSelection: Decodable {
@@ -135,6 +137,8 @@ struct NativeRuleFields: Encodable, Sendable {
     var timezoneOffsetMinutes: Int?
     var rewalk: Bool?
     var interests: [String]?
+    var note: String?
+    var words: [String]?
 }
 
 @MainActor

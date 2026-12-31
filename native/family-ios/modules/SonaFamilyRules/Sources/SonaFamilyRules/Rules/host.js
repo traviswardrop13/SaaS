@@ -355,6 +355,8 @@
             bookSound: chosen ? sound : "",
             pinnedSound: profile.targetSound || "",
             soundChoices: Sona.targetSoundOptions(),
+            // Only while the plan's sound is the one being practised.
+            goalWords: nativeGoalPlan.words(sound).map(word => word.w),
             preferredGameIDs: Sona.homeworkGames(),
             homework: hw ? { id: String(hw.id || ""), title: String(hw.title || ""), note: String(hw.note || ""),
                 pos: String(hw.pos || ""), start: String(hw.start || ""), due: String(hw.due || ""), by: String(hw.by || ""),
@@ -384,6 +386,12 @@
         case "ensureCalendar": return summary();
         case "setupForm": return setupForm(p);
         case "completeSetup": return completeSetup(p);
+        case "goalPlan": return nativeGoalPlan.current();
+        case "goalNote": return { note: nativeGoalPlan.withoutNames(p.note) };
+        case "goalDraft": return nativeGoalPlan.draft(p.note, p.sound ? { sound: p.sound, pos: p.pos, words: p.words } : null);
+        case "goalPlace": return nativeGoalPlan.shape(p.sound, p.pos, p.words || []);
+        case "goalSave": return nativeGoalPlan.save(p);
+        case "goalClear": return nativeGoalPlan.clear();
         case "changeFocus":
             if (!Sona.homeworkSounds().length && Sona.ALL_SOUNDS.includes(p.sound)) {
                 const current = Sona.targetSoundOptions();
@@ -413,7 +421,8 @@
             });
             return summary();
         case "rungWin":
-            return nativeWithPracticeOccurrence(p, () => Sona.rungWin(p.sound, p.rung, p.pos));
+            return nativeWithPracticeOccurrence(p, () => nativeGoalPlan.mayWin(p.sound, p.rung, p.pos)
+                ? Sona.rungWin(p.sound, p.rung, p.pos) : Sona.rungOf(p.sound, p.pos));
         case "roundReady":
             nativeWithPracticeOccurrence(p, () => {
                 if (p.advance) Sona.rotAdvance();
@@ -500,7 +509,11 @@
                 patch.interests = selectedInterests(p).concat(legacy);
             }
             if (!before.assignmentPosition) {
-                if (p.pos !== before.position && before.positions.some(position => position.enabled && position.value === p.pos)) patch.wordPosition = p.pos;
+                if (p.pos !== before.position && before.positions.some(position => position.enabled && position.value === p.pos)) {
+                    // Picking a place by hand is a new choice, so an older plan's words go.
+                    patch.wordPosition = p.pos;
+                    patch.goalPlan = null;
+                }
                 if (p.start !== before.start && ["", "syllable", "word", "sentence"].includes(p.start)) patch.ladderStart = p.start;
             }
             Sona.saveProfile(patch);

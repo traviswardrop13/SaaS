@@ -54,6 +54,9 @@ struct SonaNativePreviewApp: App {
         #if DEBUG || SONA_STUDIO
         case studioCatalog
         #endif
+        #if DEBUG
+        case planPicture
+        #endif
         var id: String { rawValue }
     }
 
@@ -408,6 +411,16 @@ struct SonaNativePreviewApp: App {
         guard records.isPreview, let owner = records.activeID, let story = dailyStory,
               let at = args.firstIndex(of: "--picture"), args.indices.contains(at + 1) else { return }
         if args[at + 1] == "read" { bookmarks(owner).finishReading(story); today = Date(); return }
+        if args[at + 1] == "plan" { sheet = .planPicture; return }
+        if args[at + 1] == "plan-game" {
+            // Flappy Glide's charge-up asking for a word from a saved plan.
+            Task {
+                let _: PracticePlan = try await records.write(.goalSave, input: .init(sound: "R", pos: "f", words: ["car", "star"]), owner: owner)
+                let _: NativePracticeSummary = try await records.write(.roundReady, input: .init(sound: "R", advance: true), owner: owner)
+                startPractice(.glide)
+            }
+            return
+        }
         let wanted = args[at + 1].split(separator: ":")
         guard wanted.count >= 2, let page = Int(wanted[1]), let catalog = try? NativeBookCatalog.bundled.get(),
               let book = catalog.books.first(where: { $0.id == String(wanted[0]) }) else { return }
@@ -896,6 +909,7 @@ struct SonaNativePreviewApp: App {
                           onFinished: { [owner = records.activeID] title in recordBook(title, owner: owner) },
                           onLocked: openStoreIfEligible,
                           spokenReading: readingAccess(owner: records.activeID, book: true, isCurrent: { section == .books }),
+                          goalWords: records.summary?.goalWords ?? [],
                           bookmarks: readingPlaces)
                 .id(player.id)
                 .tag(Destination.books)
@@ -1053,6 +1067,12 @@ struct SonaNativePreviewApp: App {
                 }.padding()
             }
         #endif
+        #if DEBUG
+        case .planPicture:
+            SonaNavigation {
+                PracticePlanView(records: records, example: "She’s working on R at the end of words, like car, star and squirrel.")
+            }
+        #endif
         case .grownUps:
             GrownUpsView(
                 targetSound: targetSoundBinding,
@@ -1072,6 +1092,9 @@ struct SonaNativePreviewApp: App {
                 focusOptions: records.summary?.soundChoices ?? [],
                 onToggleFocus: toggleFocus,
                 sessionQuickStart: sessionQuickStart,
+                practicePlan: practicePlan,
+                practicePlanLine: practicePlanLine,
+                practicePlanLocked: practicePlanLocked,
                 playerSettings: { AnyView(NativeFamilyPreferencesView(records: records)) },
                 onFamilyLogin: {
                     openLoginAfterSettings = true
@@ -1134,6 +1157,22 @@ struct SonaNativePreviewApp: App {
                   family.libraryAccess.allows(sessionGame.game) {
             openGame(sessionGame.game)
         }
+    }
+
+    /// Part of Premium wherever Sona can sell it. A phone that cannot buy
+    /// never meets a locked door it has no way through.
+    private var practicePlanLocked: Bool {
+        !family.libraryAccess.premium && family.libraryAccess.offersLockedContent
+    }
+
+    private var practicePlan: (() -> AnyView)? {
+        if practicePlanLocked { return storefront() }
+        return { AnyView(PracticePlanView(records: records)) }
+    }
+
+    private var practicePlanLine: String? {
+        guard let summary = records.summary, let words = summary.goalWords, !words.isEmpty else { return nil }
+        return summary.sessionFocus + " · " + words.joined(separator: ", ")
     }
 
     private var sessionQuickStart: (() -> TherapistQuickStartView)? {
