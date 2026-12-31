@@ -43,31 +43,37 @@ import SonaSpeechCore
     }
     private func leave() { Task { await model.close(); onExit() } }
 
-    /// Under a book page: one row, so the picture keeps the screen.
+    /// Under a book page: one row and nothing else, so the picture keeps the
+    /// screen (Travis, 31 Dec 2026: "once they allow the sound, I want this
+    /// bottom stuff to be simpler"). A tap on it does the one useful thing: say
+    /// the word again, or listen again after a quiet spell. Words show only
+    /// when somebody has to do something. The buttons are the microphone
+    /// question's, asked once on a phone, and "Keep reading" with no microphone.
     @ViewBuilder private var page: some View {
         if let plan = model.plan {
             VStack(spacing: 6) {
                 if model.phase != .unavailable {
                     BookWordRow(word: emphasizedWord ?? AttributedString(plan.word), spoken: plan.word,
-                                status: model.status, symbol: symbol, done: model.sayings, total: plan.sayTimes,
-                                onHear: canHear ? { model.hearAgain() } : nil)
+                                status: [.primer, .nudge, .paused].contains(model.phase) ? model.status : "",
+                                symbol: symbol, done: model.sayings, total: plan.sayTimes,
+                                waitingForTap: waitingForTap, tapLabel: waitingForTap ? "Listen again" : "Hear it",
+                                onTap: waitingForTap ? { model.retryAfterTap() } : canHear ? { model.hearAgain() } : nil,
+                                onSkip: model.phase == .primer ? nil : onSkip.map { skip in
+                                    { Task { await model.close(); skip() } }
+                                })
                 } else {
                     Text(model.status).font(.system(.subheadline, design: .rounded).weight(.semibold))
                         .multilineTextAlignment(.center).accessibilityIdentifier("reading-speech-status")
                 }
-                if ![.listening, .gap, .opening, .speaking].contains(model.phase) { controls }
-                if let onSkip, model.phase != .unavailable {
-                    Button { Task { await model.close(); onSkip() } } label: {
-                        Text("Skip this word").font(.footnote).frame(minHeight: 44).contentShape(Rectangle())
-                    }.accessibilityIdentifier("reading-speech-skip")
-                }
+                if [.primer, .unavailable].contains(model.phase) { controls }
             }.frame(maxWidth: .infinity)
         }
     }
-    private var canHear: Bool { [.listening, .gap, .opening, .speaking, .nudge, .paused].contains(model.phase) }
+    private var waitingForTap: Bool { [.nudge, .paused].contains(model.phase) }
+    private var canHear: Bool { [.listening, .gap, .opening, .speaking].contains(model.phase) }
     private var symbol: String {
         switch model.phase {
-        case .listening, .gap: return "mic.fill"
+        case .listening, .gap, .nudge, .paused, .primer: return "mic.fill"
         case .heard: return "checkmark"
         case .checking, .saving: return "ellipsis"
         default: return "waveform"
@@ -127,7 +133,7 @@ import SonaSpeechCore
             primary(model.needsToSave ? "Try saving again" : "Tap the mic",
                     symbol: model.needsToSave ? "arrow.clockwise" : "mic.fill") { model.retryAfterTap() }
                 .accessibilityIdentifier("reading-speech-retry")
-            if closing == nil { hearIt }
+            hearIt
         case .listening, .gap, .opening, .speaking:
             hearIt
         case .unavailable:
@@ -160,15 +166,27 @@ struct BookWordRow: View {
     let spoken, status, symbol: String
     var done = 0
     var total = 0
-    var onHear: (() -> Void)?
+    /// The microphone has stopped: the round button turns the app's purple.
+    var waitingForTap = false
+    var tapLabel = "Hear it"
+    var onTap: (() -> Void)?
+    /// Keeps Skip's place before it is the child's turn, so the words stay put.
+    var keepsSkipPlace = false
+    var onSkip: (() -> Void)?
 
     private let teal = Color(red: 0.067, green: 0.498, blue: 0.518)
 
     var body: some View {
         HStack(spacing: 11) {
-            Image(systemName: symbol).font(.system(size: 20, weight: .heavy)).foregroundStyle(.white)
-                .frame(width: 44, height: 44).background(teal, in: Circle()).accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 2) {
+            Button { onTap?() } label: {
+                Image(systemName: symbol).font(.system(size: 21, weight: .heavy)).foregroundStyle(.white)
+                    .frame(width: 48, height: 48).background(waitingForTap ? EchoAction.fill : teal, in: Circle())
+            }
+            .buttonStyle(.plain).allowsHitTesting(onTap != nil)
+            .accessibilityHidden(onTap == nil)
+            .accessibilityLabel(tapLabel)
+            .accessibilityIdentifier(waitingForTap ? "reading-speech-retry" : "reading-speech-replay")
+            VStack(alignment: .leading, spacing: 4) {
                 (Text("Can you say ") + Text(word) + Text("?"))
                     .font(.system(.title3, design: .rounded).weight(.bold))
                     .fixedSize(horizontal: false, vertical: true)
@@ -176,28 +194,38 @@ struct BookWordRow: View {
                     .accessibilityIdentifier("reading-speech-word")
                 HStack(spacing: 8) {
                     if total > 1 {
-                        HStack(spacing: 4) {
+                        HStack(spacing: 6) {
                             ForEach(0..<total, id: \.self) { n in
                                 Image(systemName: n < done ? "checkmark.circle.fill" : "circle")
                             }
                         }
-                        .foregroundStyle(teal)
+                        .font(.system(.title3, design: .rounded).weight(.bold)).foregroundStyle(teal)
                         .accessibilityElement(children: .ignore)
                         .accessibilityLabel("\(done) of \(total) sayings heard")
                         .accessibilityIdentifier("reading-speech-count")
                     }
-                    Text(status.isEmpty ? " " : status).accessibilityIdentifier("reading-speech-status")
-                }.font(.system(.footnote, design: .rounded).weight(.semibold))
-            }.frame(maxWidth: .infinity, alignment: .leading)
-            if let onHear {
-                Button(action: onHear) {
-                    Image(systemName: "speaker.wave.2.fill").font(.headline).foregroundStyle(teal)
-                        .frame(width: 48, height: 48).background(.white, in: RoundedRectangle(cornerRadius: 15))
+                    if !status.isEmpty {
+                        Text(status).font(.system(.footnote, design: .rounded).weight(.semibold))
+                            .fixedSize(horizontal: false, vertical: true)
+                            .accessibilityIdentifier("reading-speech-status")
+                    }
                 }
-                .accessibilityLabel("Hear it").accessibilityIdentifier("reading-speech-replay")
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
+            .onTapGesture { onTap?() }
+            if onSkip != nil || keepsSkipPlace {
+                Button { onSkip?() } label: {
+                    Text("Skip").font(.system(.footnote, design: .rounded).weight(.semibold))
+                        .foregroundStyle(Color(red: 0.35, green: 0.36, blue: 0.42))
+                        .frame(minWidth: 48, minHeight: 48).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .opacity(onSkip == nil ? 0 : 1).disabled(onSkip == nil).accessibilityHidden(onSkip == nil)
+                .accessibilityLabel("Skip this word").accessibilityIdentifier("reading-speech-skip")
             }
         }
-        .padding(.horizontal, 11).padding(.vertical, 8)
+        .padding(.leading, 11).padding(.trailing, 6).padding(.vertical, 8)
         .background(Color(red: 0.88, green: 0.96, blue: 0.93), in: RoundedRectangle(cornerRadius: 22))
     }
 }

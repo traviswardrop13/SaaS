@@ -1,6 +1,6 @@
-# App Store words for 1.0.20
+# App Store words for 1.0.21
 
-Paste these in App Store Connect when 1.0.20 is submitted, not before: 1.0.19 does not do all of this. The screenshots can stay. They never showed Sona Studio, only the What's New note did.
+Paste these in App Store Connect when 1.0.21 is submitted, not before: 1.0.20 does not do all of this. The screenshots can stay. They never showed Sona Studio, only the What's New note did.
 
 ## What's New
 

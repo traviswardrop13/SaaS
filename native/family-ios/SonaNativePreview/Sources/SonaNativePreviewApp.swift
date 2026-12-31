@@ -409,7 +409,7 @@ struct SonaNativePreviewApp: App {
               let at = args.firstIndex(of: "--picture"), args.indices.contains(at + 1) else { return }
         if args[at + 1] == "read" { bookmarks(owner).finishReading(story); today = Date(); return }
         let wanted = args[at + 1].split(separator: ":")
-        guard wanted.count == 2, let page = Int(wanted[1]), let catalog = try? NativeBookCatalog.bundled.get(),
+        guard wanted.count >= 2, let page = Int(wanted[1]), let catalog = try? NativeBookCatalog.bundled.get(),
               let book = catalog.books.first(where: { $0.id == String(wanted[0]) }) else { return }
         let picture = DailyStory(day: story.day, sound: book.sound, book: book, game: story.game)
         bookmarks(owner).turn(to: page, in: picture)
