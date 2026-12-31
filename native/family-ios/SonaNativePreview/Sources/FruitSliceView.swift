@@ -12,10 +12,10 @@ struct FruitSliceView: View {
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
-    @Environment(\.willPlayArcadeGameAudio) private var willPlayAudio
+    @Environment(\.mayPlayArcadeCue) private var mayPlayCue
     @Environment(\.arcadeBuddy) private var arcadeBuddy
     @StateObject private var game: FruitSliceGame
-    @StateObject private var chime = PianoVoice()
+    @StateObject private var cues = ArcadeCuePlayer()
 
     init(stage: Int = 0, onLifeLost: (() -> Void)? = nil, onRoundFinished: @escaping () -> Void = {}) {
         self.onLifeLost = onLifeLost
@@ -27,7 +27,7 @@ struct FruitSliceView: View {
     var body: some View {
         ZStack(alignment: .top) {
             FruitOrchardBackdrop()
-                .ignoresSafeArea(edges: [.top, .horizontal])
+                .ignoresSafeArea()
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
             SpriteView(scene: game.scene, options: [.allowsTransparency])
@@ -40,18 +40,22 @@ struct FruitSliceView: View {
                     if voiceOver, !paused { game.scene.accessibleSlice() }
                 }
                 .allowsHitTesting(!paused)
+                .ignoresSafeArea(edges: .bottom)
             FruitStand(buddy: arcadeBuddy)
-            ArcadeRunHeader(symbol: "leaf.fill", count: game.longest, unit: "best fruit streak",
-                            hearts: game.hearts, close: close)
-            if game.sliced == 0 {
-                Text(voiceOver ? "Double tap to slice" : "Swipe through the fruit")
-                    .font(.system(size: 18, weight: .heavy, design: .rounded))
-                    .foregroundStyle(.white)
-                    .padding(.horizontal, 18).padding(.vertical, 9)
-                    .background(Color(red: 0.03, green: 0.18, blue: 0.23).opacity(0.84), in: Capsule())
-                    .padding(.top, 78)
-                    .allowsHitTesting(false)
-                    .accessibilityHidden(true)
+                .ignoresSafeArea(edges: .bottom)
+            VStack(spacing: 8) {
+                ArcadeRunHeader(symbol: "leaf.fill", count: game.longest, unit: "best fruit streak",
+                                hearts: game.hearts, close: close)
+                ArcadeBannerSlot().padding(.horizontal, 14)
+                if game.sliced == 0 {
+                    Text(voiceOver ? "Double tap to slice" : "Swipe through the fruit")
+                        .font(.system(size: 18, weight: .heavy, design: .rounded))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 18).padding(.vertical, 9)
+                        .background(Color(red: 0.03, green: 0.18, blue: 0.23).opacity(0.84), in: Capsule())
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                }
             }
         }
         .onAppear {
@@ -64,22 +68,19 @@ struct FruitSliceView: View {
             game.scene.setPower(power)
             game.prepareHaptics()
         }
-        .task { await chime.prepare() }
+        .task { await cues.prepare() }
         .onDisappear {
-            chime.stop()
             game.scene.isPaused = true
             game.scene.resetClock()
         }
         .onChange(of: game.sliced) { count in
-            guard count > 0, !paused, !power.suppressesAudio, let volume = power.effectsVolume, volume > 0 else { return }
-            let pitch = [0, 2, 4, 5, 6][(count - 1) % 5]
-            if willPlayAudio(PianoSound.duration(pitch)) { chime.play(pitch, volume: volume * 0.34) }
+            guard count > 0, !paused, !power.suppressesAudio else { return }
+            cues.play(.slash, volume: power.effectsVolume, allowed: mayPlayCue)
         }
         .onChange(of: reduceMotion) { game.scene.setReduceMotion($0) }
         .onChange(of: paused) { paused in
             game.scene.isPaused = paused
             game.scene.resetClock()
-            if paused { chime.stop() }
         }
         .onChange(of: power) { game.scene.setPower($0) }
         .onChange(of: game.hearts) { if $0 == 0 { onLifeLost?() } }
@@ -478,7 +479,7 @@ private final class FruitSliceScene: SKScene {
             sign.fontColor = hit.gold ? .yellow : .white
             sign.fontSize = min(25, size.width * 0.058)
             sign.text = hit.gold ? "Golden!" : strokeCount > 1 ? "\(strokeCount) in one swipe!" : "\(progress.streak) in a row!"
-            sign.position = CGPoint(x: size.width / 2, y: size.height - 94)
+            sign.position = CGPoint(x: size.width / 2, y: size.height - 132)
             sign.zPosition = 22
             addChild(sign)
             sign.run(.sequence([.wait(forDuration: 0.50), .fadeOut(withDuration: 0.22), .removeFromParent()]))

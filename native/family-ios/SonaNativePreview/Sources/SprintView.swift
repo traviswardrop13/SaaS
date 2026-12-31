@@ -118,6 +118,7 @@ struct SprintView: View {
     @StateObject private var cues = ArcadeCuePlayer()
     @State private var course = SprintCourse()
     @State private var prepared = false
+    @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
     private var lane: Int { course.lane }
     private var progress: TimeInterval { course.progress }
     private var pickupTime: TimeInterval { course.pickupTime }
@@ -133,10 +134,11 @@ struct SprintView: View {
 
     var body: some View {
         ZStack {
-            track.ignoresSafeArea(edges: [.top, .horizontal])
+            track.ignoresSafeArea()
             ArcadeSlowGlow(on: power.slowing && course.running, reduceMotion: reduceMotion)
             VStack(spacing: 10) {
                 header
+                ArcadeBannerSlot()
                 Spacer()
                 if !course.started {
                     VStack(spacing: 4) {
@@ -154,7 +156,8 @@ struct SprintView: View {
                     .allowsHitTesting(false)
                     Spacer()
                 }
-                laneButtons
+                // The whole road takes taps and swipes. VoiceOver needs buttons.
+                if voiceOver { laneButtons }
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 8)
@@ -188,13 +191,7 @@ struct SprintView: View {
 
     private var header: some View {
         HStack(spacing: 8) {
-            Button(action: close) {
-                Image(systemName: "xmark")
-                    .frame(width: 46, height: 46)
-                    .font(.system(size: 20, weight: .bold))
-                    .background(cream, in: Circle())
-            }
-            .accessibilityLabel("Back to games")
+            ArcadeLeaveButton(fill: cream, close: close)
             if onLifeLost != nil {
                 NativeArcadeHearts(count: course.lives.hearts)
                     .frame(maxWidth: .infinity, minHeight: 34)
@@ -429,9 +426,7 @@ struct SprintView: View {
     private func chooseLane(_ index: Int) {
         guard scenePhase == .active, power.speed > 0 else { return }
         advance()
-        let before = course.lane
         course.steer(index, at: now)
-        if course.lane != before { play(.lane) }
     }
 
     private func play(_ cue: ArcadeCue) {

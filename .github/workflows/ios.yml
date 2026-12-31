@@ -65,7 +65,9 @@ jobs:
             device=$(xcrun simctl list devices available | grep -E "^ +$kind" | grep -oE '[0-9A-F-]{36}' | head -1)
             xcrun simctl bootstatus "$device" -b
             xcrun simctl install "$device" "$app"
-            for page in home rosie-red-wagon:0 rosie-red-wagon:5 story-robo:3 rory-rainbow:-1 read; do
+            pages="home rosie-red-wagon:0 rosie-red-wagon:5 story-robo:3 rory-rainbow:-1 read games play:glide pause:glide"
+            if [ "$kind" = iPhone ]; then pages="$pages play:run play:rise play:tiles play:slice play:dino"; fi
+            for page in $pages; do
               xcrun simctl terminate "$device" "$id" || true
               xcrun simctl launch "$device" "$id" --demo-roster --picture "$page" -sona.preview.welcome YES
               sleep 9

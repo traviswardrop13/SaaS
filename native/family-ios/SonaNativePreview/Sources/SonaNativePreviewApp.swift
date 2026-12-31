@@ -286,8 +286,10 @@ struct SonaNativePreviewApp: App {
         let day = ArcadeCalendar.day(today)
         let shelf = catalog.shelf(sound: selectedSound, on: day).filter { $0.isOpen(on: day) }
         let open = shelf.filter { access.allowsBook(named: $0.title) }
+        // The prize is a game the child already has, never one still being earned.
+        let unlocks = arcadeUnlocks
         return DailyStory.selected(day: day, sound: selectedSound, books: open.isEmpty ? shelf : open,
-                                   games: DailyStory.games.filter(access.allows))
+                                   games: DailyStory.games.filter { access.allows($0) && unlocks.isOpen($0) })
     }
 
     private var dailyProgress: DailyStoryProgress {
@@ -399,12 +401,21 @@ struct SonaNativePreviewApp: App {
     #if DEBUG
     /// For review pictures of the demo phone: "--picture rosie-red-wagon:3"
     /// opens that page, and "--picture read" shows Home after the story.
+    /// "games", "play:glide" and "pause:glide" show the arcade.
     private func openForPicture() {
         let args = ProcessInfo.processInfo.arguments
         guard records.isPreview, let owner = records.activeID, let story = dailyStory,
               let at = args.firstIndex(of: "--picture"), args.indices.contains(at + 1) else { return }
         if args[at + 1] == "read" { bookmarks(owner).finishReading(story); today = Date(); return }
+        if args[at + 1] == "games" { section = .games; return }
         let wanted = args[at + 1].split(separator: ":")
+        if wanted.count == 2, ["play", "pause"].contains(wanted[0]),
+           let game = NativeGame.featured.first(where: { $0.shippingID == String(wanted[1]) }) {
+            let prize = DailyStory(day: story.day, sound: story.sound, book: story.book, game: game)
+            bookmarks(owner).finishReading(prize)
+            openDailyGame(prize, owner: owner, replacing: nil)
+            return
+        }
         guard wanted.count == 2, let page = Int(wanted[1]), let catalog = try? NativeBookCatalog.bundled.get(),
               let book = catalog.books.first(where: { $0.id == String(wanted[0]) }) else { return }
         let picture = DailyStory(day: story.day, sound: book.sound, book: book, game: story.game)
@@ -820,16 +831,27 @@ struct SonaNativePreviewApp: App {
     private var dailyArcade: DailyArcadeContext? {
         guard let child = records.activeID, let familyData = records.document?.primaryFamily else { return nil }
         let peers = familyData.children.map { arcadeOwner($0.id) }
+        let unlocks = arcadeUnlocks
         return DailyArcadeContext(owner: arcadeOwner(child), household: peers,
                                   dates: Set(records.summary?.practiceDates ?? []),
-                                  games: NativeGame.featured.filter { family.libraryAccess.allows($0) })
+                                  games: NativeGame.featured.filter { family.libraryAccess.allows($0) && unlocks.isOpen($0) })
+    }
+
+    private var arcadeUnlocks: ArcadeUnlocks {
+        guard let child = records.activeID, let summary = records.summary else { return ArcadeUnlocks() }
+        // A game this child has already played, or was given, stays open.
+        var kept = Set(summary.bestGameIDs).union(summary.preferredGameIDs ?? [])
+        for day in ArcadeLedger(owner: arcadeOwner(child)).history.values { kept.formUnion(day.games.keys) }
+        for game in NativeGame.featured where player.completedGames.contains(game.id) { kept.insert(game.shippingID) }
+        return ArcadeUnlocks(reps: summary.totalReps, kept: kept)
     }
 
     private var gamesShelf: some View {
         NativeArcadeLevelCards(access: arcadeLevelsAccess, refresh: experience?.id ?? "") {
             GamesView(completed: player.completedGames, access: family.libraryAccess,
                       preferredGameIDs: Set(records.summary?.preferredGameIDs ?? []), foundStories: foundStories,
-                      onReplayStory: { openFoundStory($0) }, onWorld: worldAction, onPlay: openGame)
+                      onReplayStory: { openFoundStory($0) }, onWorld: worldAction,
+                      unlocks: arcadeUnlocks, onRead: { section = .books }, onPlay: openGame)
         }
     }
 
@@ -1541,6 +1563,7 @@ struct SonaNativePreviewApp: App {
     private func openGame(_ game: NativeGame) {
         guard family.libraryAccess.shows(game) else { return }
         guard family.libraryAccess.allows(game) else { openStoreIfEligible(); return }
+        guard arcadeUnlocks.isOpen(game) else { section = .games; return }
         guard arcadeLevelLoad == nil, practiceLoad == nil, experience == nil,
               let owner = records.activeID, let access = arcadeLevelsAccess else { return }
         let token = UUID(); arcadeLevelLoad = token

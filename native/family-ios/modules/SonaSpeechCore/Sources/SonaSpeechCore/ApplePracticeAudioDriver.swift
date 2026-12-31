@@ -1,6 +1,7 @@
 import Foundation
 #if os(iOS)
 import AVFoundation
+import SonaAudioGuard
 import Speech
 import UIKit
 
@@ -134,7 +135,12 @@ public final class ApplePracticeAudioDriver: NSObject, PracticeAudioDriver {
                                   options: [.defaultToSpeaker, .allowBluetoothA2DP])
             try audio.setActive(true)
             let fresh = AVAudioEngine()
-            let input = fresh.inputNode
+            // Apple's audio engine does not return an error when the phone's
+            // sound setup changes under it, for example as a speaker connects.
+            // It stops the whole app. Turn that into "Try again" instead.
+            var node: AVAudioInputNode?
+            try Self.guarded { node = fresh.inputNode }
+            guard let input = node else { throw DriverError.unavailable }
             let hardware = input.inputFormat(forBus: 0)
             let format = input.outputFormat(forBus: 0)
             guard hardware.sampleRate > 0, hardware.channelCount > 0,
@@ -149,12 +155,18 @@ public final class ApplePracticeAudioDriver: NSObject, PracticeAudioDriver {
             engine = fresh
             frameHandler = onFrame
             interruptionHandler = onInterruption
-            input.installTap(onBus: 0, bufferSize: 1024, format: format) { buffer, time in
-                inputRing.append(buffer, time: time)
+            try Self.guarded {
+                input.installTap(onBus: 0, bufferSize: 1024, format: format) { buffer, time in
+                    inputRing.append(buffer, time: time)
+                }
             }
             tapInstalled = true
-            fresh.prepare()
-            try fresh.start()
+            var refused: Error?
+            try Self.guarded {
+                fresh.prepare()
+                do { try fresh.start() } catch { refused = error }
+            }
+            if let refused { throw refused }
             micLive = true
             meter = Timer(timeInterval: 1.0 / 60.0, repeats: true) { [weak self] _ in
                 Task { @MainActor in self?.emitFrame(generation: generation) }
@@ -165,6 +177,10 @@ public final class ApplePracticeAudioDriver: NSObject, PracticeAudioDriver {
             sessionOff()
             throw error
         }
+    }
+
+    private static func guarded(_ work: () -> Void) throws {
+        guard SonaAudioAttempt(work) else { throw DriverError.unavailable }
     }
 
     /// The recognizer shares the existing input tap; it cannot open another mic.
@@ -273,17 +289,31 @@ public final class ApplePracticeAudioDriver: NSObject, PracticeAudioDriver {
 
     public func playPrompt(_ prompt: PracticePrompt) async throws {
         stopPlayback()
-        let generation = playbackGeneration
         guard !micLive, engine == nil, !recognitionStopping, !Task.isCancelled else {
             throw DriverError.unavailable
         }
+        try await play(prompt, overMicrophone: false)
+    }
+
+    /// The live microphone owns the audio session, so leave it as it is.
+    /// Changing the category here would tear the input down.
+    public func playOverMicrophone(_ prompt: PracticePrompt) async throws {
+        stopPlayback()
+        guard micLive, prompt.systemSpeech == nil, !Task.isCancelled else { throw DriverError.unavailable }
+        try await play(prompt, overMicrophone: true)
+    }
+
+    private func play(_ prompt: PracticePrompt, overMicrophone: Bool) async throws {
+        let generation = playbackGeneration
         guard !prompt.isMuted else { return }
         // Assets must be bundled/cached by the app before a turn starts. No
         // remote URL is accepted, including a URL accidentally passed as a part.
         guard prompt.parts.allSatisfy({ $0.fileURL.isFileURL }) else { throw DriverError.playbackFailed }
-        let audio = AVAudioSession.sharedInstance()
-        try audio.setCategory(.soloAmbient, mode: .default, options: [])
-        try audio.setActive(true)
+        if !overMicrophone {
+            let audio = AVAudioSession.sharedInstance()
+            try audio.setCategory(.soloAmbient, mode: .default, options: [])
+            try audio.setActive(true)
+        }
         if let speech = prompt.systemSpeech {
             try await playInstalledSpeech(speech, volume: prompt.volume, generation: generation)
             return
@@ -393,8 +423,11 @@ public final class ApplePracticeAudioDriver: NSObject, PracticeAudioDriver {
         frameHandler = nil
         ring?.deactivate()
         if !mediaReset, let engine {
-            if engine.isRunning { engine.stop() }
-            if tapInstalled { engine.inputNode.removeTap(onBus: 0) }
+            let tapped = tapInstalled
+            try? Self.guarded {
+                if engine.isRunning { engine.stop() }
+                if tapped { engine.inputNode.removeTap(onBus: 0) }
+            }
         }
         tapInstalled = false
         engine = nil

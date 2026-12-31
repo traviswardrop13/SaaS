@@ -398,7 +398,7 @@ func sprite(named: String) -> SKSpriteNode { SKSpriteNode(color: .white, size: .
         runner.tapLane(1)
         check(runner.cues.played.count == 1, "Sprint: tapping the lane we are in must be silent")
         runner.tapLane(2)
-        check(runner.cues.played.last == .lane, "Sprint: changing lanes makes a sound")
+        check(runner.course.lane == 2 && runner.cues.played.count == 1, "Sprint: changing lanes is silent, so the mic keeps hearing the child")
         let compact = FlyingScene(game: .glide)
         compact.size = CGSize(width: 320, height: 480)
         compact.reduceMotion = true

@@ -1,22 +1,19 @@
 import Foundation
 
-/// The short sounds of the three moving games: Flappy Glide, Rise Up and Sound
-/// Sprint. Made on the phone, no files. The microphone is open the whole time
-/// these games run and cannot listen through a sound of ours, so every one is
-/// short, and `minor` ones (a tap, a lane change) are the first to be left out.
+/// The short sounds of Flappy Glide, Rise Up, Sound Sprint and Fruit Slice.
+/// Made on the phone, no files. The microphone is open the whole time these
+/// games run and cannot listen through a sound of ours, so every one is short,
+/// and a tap or a lane change makes none at all.
 enum ArcadeCue: Hashable {
-    case flap, lane, push, bump, gold, cheer
+    case slash, push, bump, gold, cheer
     /// Climbs one step for each star in a row.
     case star(Int)
 
-    static let all: [ArcadeCue] = [.flap, .lane, .push, .bump, .gold, .cheer] + (0..<5).map(ArcadeCue.star)
-
-    var minor: Bool { self == .flap || self == .lane }
+    static let all: [ArcadeCue] = [.slash, .push, .bump, .gold, .cheer] + (0..<5).map(ArcadeCue.star)
 
     var duration: TimeInterval {
         switch self {
-        case .flap: return 0.12
-        case .lane: return 0.09
+        case .slash: return 0.16
         case .push: return 0.15
         case .star: return 0.20
         case .bump: return 0.24
@@ -56,8 +53,10 @@ enum ArcadeCue: Hashable {
         }
 
         switch self {
-        case .flap: air(500, 1_300, gain: 0.55)
-        case .lane: air(1_100, 2_600, gain: 0.40)
+        case .slash:
+            // A blade through the air, then the soft thump of the cut.
+            air(7_500, 900, gain: 0.85)
+            tone(210, 90, at: 0.07, for: 0.09, gain: 0.22)
         case .push:
             tone(300, 120, at: 0, for: 0.15, gain: 0.42)
             air(1_800, 500, gain: 0.30)

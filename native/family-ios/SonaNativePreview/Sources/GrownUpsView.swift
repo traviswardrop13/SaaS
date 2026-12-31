@@ -274,8 +274,23 @@ struct GrownUpsView: View {
             .foregroundStyle(GrownUpsPalette.teal)
             .buttonStyle(SonaPressStyle())
             .frame(maxWidth: .infinity)
+
+            Text(Self.version)
+                .font(.footnote).monospacedDigit()
+                .foregroundStyle(GrownUpsPalette.muted)
+                .frame(maxWidth: .infinity)
+                .accessibilityIdentifier("grownups-version")
         }
         .buttonStyle(FamilySettingsPress())
+    }
+
+    /// Which build this phone has, for "is this the test version?".
+    private static var version: String {
+        let info = Bundle.main.infoDictionary
+        let number = info?["CFBundleShortVersionString"] as? String ?? "?"
+        let build = info?["CFBundleVersion"] as? String ?? "?"
+        let test = Bundle.main.appStoreReceiptURL?.lastPathComponent == "sandboxReceipt"
+        return "Sona \(number) (\(build))" + (test ? " · Test version" : "")
     }
 
     @ViewBuilder private var legalLinks: some View {

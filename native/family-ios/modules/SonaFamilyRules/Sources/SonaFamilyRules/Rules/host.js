@@ -368,6 +368,7 @@
             practiceDates: Sona.practiceDates(),
             ring: Sona.todayRing(),
             weekReps: Sona.weekReps(0),
+            totalReps: Sona.repWeeks(52).weeks.reduce((sum, week) => sum + week.reps, 0),
             parentProgress: parentProgress(),
             booksRead: Object.keys(books).filter(title => !!books[title]),
             oldReadSounds: Sona.ALL_SOUNDS.filter(sound => gameHistory[sound] && gameHistory[sound].story && gameHistory[sound].story.done),

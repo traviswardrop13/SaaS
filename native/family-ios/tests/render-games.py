@@ -282,7 +282,7 @@ boards = arcade + discovery + [
     'NativeSpeechGameProgress', 'NativeArcadePowerBoard', 'NativeArcadeDifficulty',
     'NativeArcadeMotionClock', 'StoryMovePower', 'NativeRobotCircuit', 'NativeChefPower',
     'NativeRaceCourse', 'NativeSpaceFlight', 'NativeDinoDig', 'NativeDinoBoard',
-    'ArcadeRoundView', 'SprintView', 'JourneyGamesView', 'NativeTreasureBoard',
+    'ArcadeBanner', 'ArcadeRoundView', 'SprintView', 'JourneyGamesView', 'NativeTreasureBoard',
     'NativeRaceBoard', 'NativeSpaceFlightBoard', 'MakerGamesView', 'MeadowGamesView',
     'StoryGamesView', 'StoryVillageGamesView', 'StoryWorkshopGamesView',
     'DiscoveryGamesView', 'FlyingGamesView', 'FruitSliceView', 'NativeFeedRound',

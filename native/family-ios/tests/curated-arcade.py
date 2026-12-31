@@ -15,7 +15,8 @@ policy = (access / 'FamilyAccessPolicy.swift').read_text().replace('import SonaF
 shelf = (src / 'GamesView.swift').read_text().split('private var games: [NativeGame] {')[1].split('    private var columns:')[0]
 road = (src / 'NativeArcadeLevelViews.swift').read_text().split('struct NativeArcadeLevelsRoadSection:')[1]
 road = road[road.index('let games = '):road.index('VStack(alignment:')]
-source = policy + """
+unlocks = (src / 'ArcadeUnlocks.swift').read_text()
+source = policy + unlocks + """
 public struct LegacyPromiseCompatibility {
     let hasFreeEraPromise = false, hasFoundingPromise = false, keepsFreeVersion = false
     let storage: [String:String] = [:]
@@ -85,6 +86,15 @@ for legacy in [[], ["stack","rocket"], ["removed","parked"]] {
 }
 let mixed = FamilyLibraryAccess(link:nil, games:["rise","stack","tiles"])
 precondition(mixed.selectedGameCount == 2 && mixed.firstGame == .tiles && !mixed.allows(.rise))
+let start = ArcadeUnlocks(reps: 0)
+precondition(NativeGame.featured.filter(start.isOpen) == [.glide, .sprint, .tiles, .slice], "Four games are open from the start")
+precondition(start.left(.rise) == 30 && start.left(.dino) == 60 && start.next(from: NativeGame.featured) == .rise)
+let day = ArcadeUnlocks(reps: 30)
+precondition(day.isOpen(.rise) && day.left(.dino) == 30 && day.next(from: NativeGame.featured) == .dino, "A day at the goal opens one game")
+precondition(!ArcadeUnlocks(reps: 29).isOpen(.rise) && ArcadeUnlocks(reps: 60).next(from: NativeGame.featured) == nil)
+precondition(NativeGame.allCases.allSatisfy(ArcadeUnlocks().isOpen), "Nothing is locked before the reps are read")
+let had = ArcadeUnlocks(reps: 3, kept: ["dino", "run"])
+precondition(had.isOpen(.dino) && !had.isOpen(.rise), "A game already played or assigned is never taken away")
 print("PASS six featured games, preferred picks, Trophy Road, all historical IDs, blocked/paid/free, mixed and empty assignments")
 '''
 with tempfile.TemporaryDirectory(prefix='sona-curation-') as tmp:

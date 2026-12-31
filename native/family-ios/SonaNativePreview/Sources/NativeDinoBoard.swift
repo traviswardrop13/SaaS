@@ -58,6 +58,7 @@ struct NativeDinoDigRound: View {
                     }
                     .padding(.horizontal, 14).padding(.vertical, 7)
                     .background(.white.opacity(0.9), in: Capsule())
+                    ArcadeBannerSlot()
                     excavation(motor)
                     NativeDinoCollectionRow(catalog: motor.catalog, collection: motor.collection)
                         .frame(height: 42)

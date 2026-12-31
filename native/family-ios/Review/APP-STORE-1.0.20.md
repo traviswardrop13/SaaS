@@ -10,7 +10,9 @@ Your child's voice works better in the games!
 - Every book page asks your child to say a word, and the pictures fill the screen.
 - Ten new books, for R, S, L, Z, F, K, G, SH, CH and TH.
 - Say the sound in a normal voice and the game slows right down.
-- Games speed up every 15 seconds, and Echo reminds your child to say their sound.
+- Games speed up every 8 seconds, and Echo reminds your child to say their sound.
+- Games fill the whole screen, with softer sounds and a new pause screen.
+- Rise Up and Dino Dig are earned by saying your sound in books and games.
 - The charge-up before each game is back, with a big Echo.
 - Flappy Glide, Rise Up and Sound Sprint have new sounds and effects.
 - Fruit Slice has a sunny new orchard and its own fruit stand.

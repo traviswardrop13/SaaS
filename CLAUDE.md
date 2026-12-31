@@ -58,9 +58,8 @@ So:
 - **Flappy Glide, Rise Up and Sound Sprint have sounds and effects**
   (`ArcadeCue`, made on the phone). The mic cannot listen through our own
   sounds, so they give way to the child (`mayPlayCue`): none plays over a
-  voice, taps wait for a 0.4 s gap, and a run of them ends after 0.9 s. A new
-  sound in these games must go through it. A gold edge shows while the child's
-  sound is slowing the game.
+  voice, and a run of them ends after 0.9 s. A new sound in these games must
+  go through it. A gold edge shows while the child's sound is slowing the game.
 - **Fruit Slice is a sunny orchard with a fruit stand (25 Dec 2026).** The
   charge screen's painting at full colour (the pale, blurred market is gone),
   a counter the fruit jump out from behind with Echo and the child's buddy on
@@ -72,17 +71,35 @@ So:
 - **Quick sounds (K, G, CH, P...) get longer quiet:** taps make no sound and
   1.5 seconds pass between the game's other sounds (`mayPlayCue`), because a
   "k" is over before a short gap comes.
-- **Games speed up every 15 seconds, the same for every age (Travis, 25 Dec
-  2026; `ArcadePace`).** 20% faster at 15 seconds, then 10% more every 15
-  seconds, up to three times the starting speed (nearly five minutes in).
-  Saying the sound still drops it to 55% for 6 seconds. Not Dino Dig.
+- **Games fill the screen, and the words sit under the hearts (Travis, 30 Dec
+  2026: "I don't want that at the bottom ... underneath where the red hearts
+  are").** No coloured bar under any game. `ArcadeBanner.swift` holds the one
+  line ("It's getting faster! Say rrrr to slow it down!"), SLOW-MO!, and the
+  pause card. The top-left button pauses; leaving is on the pause card.
+- **Games speed up every 8 seconds, the same for every age (Travis, 30 Dec
+  2026: "pick up speed faster"; `ArcadePace`).** 20% faster at 8 seconds, then
+  12% more every 8 seconds, up to three times the starting speed. Saying the
+  sound drops it to 55% for 3 seconds. Not Dino Dig. It was 15 and 6 seconds.
 - **Echo says it: "It's getting faster! Say rrrr to slow it down!"**, at the
   first speed-up and then every other one (`saySpeedUp`), never over the
   child or while their sound is slowing the game. His voice says the words and
   Rachel's own recording the sound; all three parts or nothing (never the
-  robot voice). **The mic is closed while he talks**, so he can never count as
-  the child. The bar under the game says "Faster!" at every speed-up.
+  robot voice). **The mic stays open while he talks or our chime plays, and
+  everything it hears then is thrown away** (`deafUntil`), so he can never
+  count as the child. Closing and reopening it froze the game each time.
   **For Rachel:** how often he asks, and the same speed for ages 2 to 4.
+- **Game sounds play at 0.3 of the volume** (`gameShare`), and a tap makes no
+  sound at all. Fruit Slice makes a slash (`ArcadeCue.slash`), not piano notes.
+- **A grown-up's deep voice charges a game up too.** A held sound at 75 to 100
+  Hz used to be ignored; it counts now when the pitch is steady and there is
+  speech energy above it, so a hum still does not. **For Rachel:** it changes
+  what counts as practice.
+- **Two games are earned (Travis, 30 Dec 2026; `ArcadeUnlocks`).** Flappy
+  Glide, Sound Sprint, Piano Tiles and Fruit Slice are open; Rise Up opens at
+  30 reps and Dino Dig at 60, from practice, books or games (30 is one day's
+  goal). A game already played, or picked by the child's therapist, stays
+  open. It sits on top of what the family's plan allows, never instead of it.
+- **Settings ends with the version** ("Sona 1.0.20 (19) · Test version").
 - **Today's story, no more daily adventure (Travis, 30 Dec 2026: "drop
   today's adventure ... just have it be books ... the reward is to play a
   game afterwards").** Home's big card is one book from the child's own shelf
@@ -99,7 +116,7 @@ So:
 - **The picture fills the screen** in the reader (`BookArtwork.bleed`): it
   loses at most a tenth of an edge, and a soft copy of it fills the rest.
 - `.github/workflows/ios.yml` builds the app on GitHub's Mac, runs its checks
-  and takes pictures of Home and the books on every PR.
+  and takes pictures of Home, the books and the games on every PR.
 - App Store words for 1.0.20: `native/family-ios/Review/APP-STORE-1.0.20.md`.
 
 **The grown-ups' pages, simplified (Travis, 5 Nov 2026: "simplify drastically

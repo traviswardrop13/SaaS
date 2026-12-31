@@ -1,0 +1,25 @@
+/// Four games are open from the start. The other two are earned with reps from
+/// anywhere: practice, a book or another game. The daily goal is 30, so a day
+/// at the goal opens one game, and a child who does more gets there sooner.
+///
+/// This is on top of `FamilyLibraryAccess`, which decides what a family has.
+struct ArcadeUnlocks: Equatable {
+    static let goals: [NativeGame: Int] = [.rise: 30, .dino: 60]
+
+    /// Nil before the reps have been read. Nothing is locked on a guess.
+    var reps: Int?
+    /// Already played, or chosen by the child's speech therapist. Never taken away.
+    var kept: Set<String> = []
+
+    func isOpen(_ game: NativeGame) -> Bool { left(game) == 0 }
+
+    func left(_ game: NativeGame) -> Int {
+        guard let goal = Self.goals[game], let reps, !kept.contains(game.shippingID) else { return 0 }
+        return max(0, goal - reps)
+    }
+
+    /// The closest game still to earn.
+    func next(from games: [NativeGame]) -> NativeGame? {
+        games.filter { !isOpen($0) }.min { left($0) < left($1) }
+    }
+}

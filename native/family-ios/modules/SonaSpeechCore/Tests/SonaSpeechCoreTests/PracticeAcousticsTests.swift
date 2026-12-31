@@ -53,6 +53,40 @@ final class PracticeAcousticsTests: XCTestCase {
                                      shapeSpectrumBytes: shape, isAvailable: available)
     }
 
+    /// A long steady tone. `bright` adds the energy a mouth makes above 350 Hz.
+    private func deep(_ hertz: Double, _ time: Double, bright: Bool) -> PracticeAcousticFrame {
+        let start = time / 1000 * rate
+        let samples = (0..<1024).map { index -> Float in
+            let phase: Double = 2 * Double.pi * hertz * (start + Double(index)) / rate
+            var total = 0.2 * sin(phase)
+            if bright { for harmonic in 2...24 { total += 0.12 / Double(harmonic) * sin(Double(harmonic) * phase) } }
+            return Float(total)
+        }
+        var bins = [Float](repeating: -110, count: 512), shape = [UInt8](repeating: 0, count: 256)
+        for index in 0...3 { bins[index] = -25 }
+        if bright { for index in 4...20 { bins[index] = -45 } }
+        for index in [2, 4, 6, 8] { shape[index] = 230 }
+        return PracticeAcousticFrame(timestampMilliseconds: time, sampleRate: rate, samples: samples, spectrumDecibels: bins,
+                                     energyRMS: 0.17, shapeSpectrumBytes: shape, isAvailable: true)
+    }
+
+    /// A grown-up holding "rrrr" at 85 Hz used to be ignored however loud it was.
+    func testHeldDeepVoiceCountsAndHumOrRumbleDoesNot() {
+        func reps(_ hertz: Double, bright: Bool) -> Int {
+            var detector = prepared()
+            for time in stride(from: 1000.0, through: 1400, by: 20) { _ = detector.process(frame(.room, time)) }
+            for time in stride(from: 1420.0, through: 2920, by: 20) { _ = detector.process(deep(hertz, time, bright: bright)) }
+            var last = 0
+            for time in stride(from: 2940.0, through: 3400, by: 20) { last = detector.process(frame(.room, time)).totalReps }
+            return last
+        }
+        for hertz in [80.0, 85, 95] {
+            XCTAssertEqual(reps(hertz, bright: true), 1, "A \(hertz) Hz voice held for 1.5 seconds")
+            XCTAssertEqual(reps(hertz, bright: false), 0, "A \(hertz) Hz hum is not a voice")
+        }
+        for hertz in [50.0, 60] { XCTAssertEqual(reps(hertz, bright: true), 0, "Mains buzz at \(hertz) Hz") }
+    }
+
     private func prepared(requiredReps: Int = 5) -> PracticeAcoustics {
         var detector = PracticeAcoustics(requiredReps: requiredReps)
         detector.beginRoomMeasurement(atMilliseconds: 0)

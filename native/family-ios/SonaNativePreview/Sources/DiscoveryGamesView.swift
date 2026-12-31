@@ -124,16 +124,9 @@ struct DiscoveryGamesView: View {
     private func content(boardHeight: CGFloat?) -> some View {
         VStack(spacing: 14) {
             HStack {
-                Button {
+                ArcadeLeaveButton(fill: .white.opacity(0.9), identifier: "discovery-close") {
                     if let guidedExit { guidedExit() } else { dismiss() }
-                } label: {
-                    Image(systemName: "xmark")
-                        .font(.body.weight(.bold))
-                        .frame(width: 46, height: 46)
-                        .background(.white.opacity(0.9), in: Circle())
                 }
-                .accessibilityLabel("Back to games")
-                .accessibilityIdentifier("discovery-close")
                 Spacer(minLength: 0)
                 Text(game.title)
                     .font(.system(.title2, design: .rounded).weight(.heavy))
