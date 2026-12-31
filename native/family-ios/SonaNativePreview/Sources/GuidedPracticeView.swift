@@ -7,18 +7,21 @@ import SonaSpeechCore
     @StateObject private var model: GuidedPracticeController
 
     private let game: NativeGame?
+    private let pieces: (String) -> [(text: String, marked: Bool)]
 
-    init(plan: GuidedPracticePlan?, game: NativeGame? = nil, isCurrent: @escaping @MainActor () -> Bool,
+    init(plan: GuidedPracticePlan?, game: NativeGame? = nil,
+         pieces: @escaping (String) -> [(text: String, marked: Bool)] = { _ in [] }, isCurrent: @escaping @MainActor () -> Bool,
          apply: @escaping @MainActor (PracticeFlowMachine.Effect) async throws -> Void,
          onReady: @escaping @MainActor (PracticeFlowMachine.Ready) -> Void) {
         self.game = game
+        self.pieces = pieces
         _model = StateObject(wrappedValue: GuidedPracticeController(plan: plan, arcadeGameID: game?.shippingID, isCurrent: isCurrent, apply: apply, onReady: onReady))
     }
 
     var body: some View {
         Group {
             if let game, model.presentation != .unavailable {
-                ArcadeChargeScene(game: game, target: model.targetText, reps: model.reps, total: model.requiredReps,
+                ArcadeChargeScene(game: game, target: model.targetText, pieces: pieces(model.targetText), reps: model.reps, total: model.requiredReps,
                     phase: model.presentation, status: model.status, echo: echoArt, canReplay: model.canReplay,
                     close: { Task { await model.close(); dismiss() } }, pause: { model.pause() },
                     replay: { model.replay(slow: $0) }) { controls }
@@ -67,9 +70,8 @@ import SonaSpeechCore
                     VStack(spacing: 10) {
                         Text("Say")
                             .font(.system(.title3, design: .rounded).weight(.semibold))
-                        Text(model.targetText)
+                        Text(model.targetText, pieces: pieces(model.targetText), orange: Color(red: 0.78, green: 0.34, blue: 0.15))
                             .font(.system(size: model.targetText.count > 20 ? 30 : 56, weight: .heavy, design: .rounded))
-                            .foregroundStyle(Color(red: 0.78, green: 0.34, blue: 0.15))
                             .multilineTextAlignment(.center)
                             .accessibilityIdentifier("guided-target")
                         Text("\(model.reps) of \(model.requiredReps)")

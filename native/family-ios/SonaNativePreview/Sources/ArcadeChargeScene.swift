@@ -35,6 +35,18 @@ struct ArcadePracticeBackdrop: View {
     }
 }
 
+extension Text {
+    /// A practice word with only its sound's letters orange; the whole of it
+    /// when nothing says which letters those are ("rrrr").
+    init(_ whole: String, pieces: [(text: String, marked: Bool)], orange: Color) {
+        let parts = pieces.isEmpty ? [(text: whole, marked: true)] : pieces
+        self = parts.reduce(Text(verbatim: "")) { line, part in
+            let text = Text(verbatim: part.text)
+            return line + (part.marked ? text.foregroundColor(orange) : text)
+        }
+    }
+}
+
 /// Charging a game up, laid out as the website's page was: Echo stands big in
 /// the game's own scene, over five empty places that fill as the child talks.
 /// The turn controller owns all progress. The scene only visualizes accepted reps.
@@ -42,6 +54,7 @@ struct ArcadeChargeScene<Controls: View>: View {
     typealias Phase = GuidedPracticeController.Presentation
     let game: NativeGame
     let target: String
+    var pieces: [(text: String, marked: Bool)] = []
     let reps, total: Int
     let phase: Phase
     let status, echo: String
@@ -169,7 +182,7 @@ struct ArcadeChargeScene<Controls: View>: View {
                         .font(.system(size: small ? 28 : 36, weight: .heavy, design: .rounded))
                 } else {
                     (Text("Say ").font(.system(size: small ? 22 : 27, weight: .heavy, design: .rounded))
-                        + Text(verbatim: target).foregroundColor(color(0xc4511c))
+                        + Text(target, pieces: pieces, orange: color(0xc4511c))
                         .font(.system(size: target.count > 15 ? 25 : (small ? 34 : 42), weight: .heavy, design: .rounded)))
                         .accessibilityIdentifier("guided-target")
                 }

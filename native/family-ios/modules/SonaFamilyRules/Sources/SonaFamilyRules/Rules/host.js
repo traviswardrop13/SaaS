@@ -408,7 +408,14 @@
                 outcomes: Sona.outcomes(), sessions: progress.totals && progress.totals.sessions || 0,
                 streak: progress.streak && progress.streak.count || 0 };
         }
-        case "practiceTarget": return nativeChargeTarget(p);
+        case "practiceTarget": {
+            // Only the practice sound's letters are coloured, as everywhere else:
+            // a plan can open a game on "car", not just on "rrrr".
+            const round = nativeChargeTarget(p), mark = item => item && Object.assign({}, item, {
+                pieces: soundSegments(item.level !== "isolation" && item.display || item.t, round.sound, item.pos || round.practicePosition) });
+            round.target = mark(round.target); round.easier = mark(round.easier);
+            return round;
+        }
         case "attempt":
             if (!Sona.ALL_SOUNDS.includes(p.sound) || !Number.isInteger(p.reps) || p.reps < 1 || p.reps > 5 ||
                 typeof p.pass !== "boolean" || !["isolation", "syllable", "word", "sentence"].includes(p.level)) {

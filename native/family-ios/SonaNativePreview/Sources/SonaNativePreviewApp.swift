@@ -982,7 +982,7 @@ struct SonaNativePreviewApp: App {
                 .environment(\.arcadeBuddy, selectedArcadeBuddy)
                 .id(destination.id)
             } else {
-                GuidedPracticeView(plan: destination.selection.plan, game: destination.game,
+                GuidedPracticeView(plan: destination.selection.plan, game: destination.game, pieces: destination.selection.pieces,
                     isCurrent: { !reminderExiting && records.activeID == destination.owner && self.experience?.id == experience.id },
                     apply: { effect in try await applyPractice(effect, to: destination) },
                     onReady: { ready in

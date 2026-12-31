@@ -110,6 +110,10 @@ for (const age of ['3', '7']) for (const sound of ['P', 'B', 'M', 'N', 'T', 'D',
             for (const game of ['glide', 'run', 'tiles', 'slice', 'rise', 'dino']) {
                 const round = p.run('practiceTarget', { game: `arcade-${game}.html` });
                 assert.equal(round.sound, sound);
+                for (const item of [round.target, round.easier]) if (item) {
+                    assert.equal(item.pieces.map(piece => piece.text).join(''), item.level !== 'isolation' && item.display || item.t);
+                    assert.ok(item.pieces.some(piece => piece.marked));
+                }
                 assert.equal(round.selectedRung, ['isolation', 'syllable', 'word', 'sentence'].indexOf(round.target.level));
                 if (round.easier) assert.ok(['isolation', 'syllable'].includes(round.easier.level) || round.target.level === 'sentence');
                 if (game === 'glide') asked.push(round.target);
@@ -128,6 +132,19 @@ ok('once the sound is earned, a word may open the day', () => {
     const p = phone(); saveR(p);
     p.run('rungWin', { sound: 'R', rung: 0, pos: 'f' }); p.run('rungWin', { sound: 'R', rung: 0, pos: 'f' });
     assert.ok(['car', 'star'].includes(p.run('practiceTarget').target.word));
+});
+ok("only the practice sound's letters are orange", () => {
+    const orange = item => item.pieces.filter(piece => piece.marked).map(piece => piece.text).join('');
+    for (const [sound, pos, word, letters] of [['R', 'f', 'car', ['r', 'ar']], ['S', 'f', 'bus', ['s']], ['R', 'b', 'tree', ['r', 'tr']]]) {
+        const p = phone();
+        p.run('goalSave', { sound, pos, words: [word] });
+        const first = p.run('practiceTarget', { game: 'arcade-glide.html' }).target;
+        assert.equal(orange(first), first.t, 'a bare sound is orange whole');
+        p.storage['sona.today.v1'] = JSON.stringify({ d: today(p), n: 1 });
+        const round = p.run('practiceTarget', { game: 'arcade-glide.html' });
+        assert.equal(round.target.word, word);
+        assert.ok(letters.includes(orange(round.target)), `${word}: ${orange(round.target)}`);
+    }
 });
 ok('a phone that cannot check a word is only ever asked the sound', () => {
     const p = phone(); saveR(p);
