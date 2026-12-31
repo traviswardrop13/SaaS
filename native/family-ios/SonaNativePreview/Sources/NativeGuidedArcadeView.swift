@@ -326,7 +326,7 @@ extension EnvironmentValues {
     /// Empty when there is nothing worth covering the board for.
     private var line: (text: String, bright: Bool) {
         #if DEBUG
-        if ArcadePicture.posing { return dino ? ("Say rrrr to brush more", false) : ("It’s getting faster! Say rrrr to slow it down!", true) }
+        if ArcadePicture.posing { return dino ? ("Say rrrr to brush more", false) : ("Say rrrr to slow it down!", true) }
         #endif
         if run.state == .ready {
             // The other boards open with their own card about the first move.
@@ -335,8 +335,8 @@ extension EnvironmentValues {
         guard !ear.title.isEmpty, ear.phase == .listening else { return ("", false) }
         if ear.askAgain { return ("One more time! Say \(ear.title)", true) }
         if dino { return ("Say \(ear.title) to brush more", false) }
-        if ear.talking || meter.faster { return ("It’s getting faster! Say \(ear.title) to slow it down!", true) }
-        return ("Say \(ear.title) to slow it down", false)
+        // Gold for a moment when the game has just sped up.
+        return ("Say \(ear.title) to slow it down!", ear.talking || meter.faster)
     }
 
     var body: some View {

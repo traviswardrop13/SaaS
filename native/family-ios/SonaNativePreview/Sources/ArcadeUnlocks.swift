@@ -6,6 +6,10 @@
 struct ArcadeUnlocks: Equatable {
     static let goals: [NativeGame: Int] = [.rise: 30, .dino: 60]
 
+    /// Off: every game is open (Travis, 31 Dec 2026: "leave them all unlocked
+    /// for right now"). True brings the locks back, on the locked cards alone.
+    static let on = false
+
     /// Nil before the reps have been read. Nothing is locked on a guess.
     var reps: Int?
     /// Already played, or chosen by the child's speech therapist. Never taken away.
@@ -16,10 +20,5 @@ struct ArcadeUnlocks: Equatable {
     func left(_ game: NativeGame) -> Int {
         guard let goal = Self.goals[game], let reps, !kept.contains(game.shippingID) else { return 0 }
         return max(0, goal - reps)
-    }
-
-    /// The closest game still to earn.
-    func next(from games: [NativeGame]) -> NativeGame? {
-        games.filter { !isOpen($0) }.min { left($0) < left($1) }
     }
 }

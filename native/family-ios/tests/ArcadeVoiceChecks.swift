@@ -405,7 +405,8 @@ private struct Fixture: Decodable {
         power.retry()
         await wait(f.game + " mic recovered") { power.phase == .listening }
         a.emit(45)
-        a.say(target)
+        // With no word check on this phone, the sound has to be held.
+        a.emit(40, voice: true); a.emit(28)
         await wait(f.game + " acoustic fallback") { a.credits.count == 4 }
         await power.interrupt()
         check(!a.opened && a.opens == 3 && a.credits.last?.gateID != a.credits.first?.gateID,
@@ -490,6 +491,38 @@ private struct Fixture: Decodable {
         await power.interrupt()
     }
 
+    /// "Not sure" used to be a yes: a quick noise slowed the game for "rrrr".
+    static func shortNoise(_ f: Fixture) async {
+        for apple in [true, false] {
+            let a = Input()
+            a.recognition = apple
+            let power = NativeArcadePowerController(isCurrent: { true }, credit: { a.credits.append($0); return false },
+                driver: a, nowMilliseconds: { a.now })
+            power.install(f.cards[0])
+            power.poll(playing: true)
+            guard await wait("short noise opens", { power.phase == .listening }) else { return }
+            a.emit(45)
+            for _ in 0..<3 {
+                a.transcript = ""
+                a.emit(9, voice: true); a.emit(60)
+                await wait("a quick noise is asked for again, Apple \(apple)") { power.askAgain }
+                a.emit(60)
+                try? await Task.sleep(nanoseconds: 10_000_000)
+            }
+            check(a.credits.isEmpty, "a quick noise never counts as \(f.cards[0].bare.text), Apple \(apple)")
+            // Starts wobbly, then settles: it has until the sound ends.
+            for i in 0..<48 { a.emit(1, voice: (i / 4).isMultiple(of: 2), extra: Input.lowTone) }
+            a.emit(40, voice: true); a.emit(50)
+            await wait("a wobbly start still counts once it is held, Apple \(apple)") { a.credits.count == 1 }
+            if apple {
+                a.transcript = f.cards[0].bare.text
+                a.emit(9, voice: true); a.emit(60)
+                await wait("a quick good try Apple heard still counts") { a.credits.count == 2 }
+            }
+            await power.interrupt()
+        }
+    }
+
     /// A "k" is over in a moment, so its games leave the microphone longer gaps.
     static func quickSound(_ selection: NativeArcadeCheckpointSelection) async {
         let a = Input()
@@ -553,7 +586,7 @@ private struct Fixture: Decodable {
         await power.interrupt()
     }
 
-    /// "It's getting faster! Say rrrr to slow it down!"
+    /// "Say rrrr to slow it down!"
     static func speedUp(_ f: Fixture) async {
         let a = Input(), target = f.cards[0]
         let power = NativeArcadePowerController(isCurrent: { a.current }, credit: { a.credits.append($0); return false },
@@ -568,7 +601,7 @@ private struct Fixture: Decodable {
         try? await Task.sleep(nanoseconds: 20_000_000)
         a.emit(3, voice: true)
         check(power.hearing && !power.saySpeedUp() && a.opened, "Echo never talks over the child")
-        a.emit(10, voice: true); a.emit(40)
+        a.emit(40, voice: true); a.emit(40)
         guard await wait("the child's try still counts", { a.credits.count == 1 && power.phase == .listening }) else { return }
         a.emit(20)
         a.holdCue = true
@@ -655,6 +688,7 @@ private struct Fixture: Decodable {
         await recovery(fixtures[0])
         await continuousListening(fixtures[0])
         await ordinaryVoice(fixtures[0])
+        await shortNoise(fixtures[0])
         await overlappingMusic(fixtures.first { $0.game == "tiles" }!)
         await boostAudio(fixtures[0].cards[0])
         let data = try Data(contentsOf: URL(fileURLWithPath: CommandLine.arguments[1]))

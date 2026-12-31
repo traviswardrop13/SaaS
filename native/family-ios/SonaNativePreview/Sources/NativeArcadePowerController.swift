@@ -44,6 +44,8 @@ import SonaSpeechCore
     private var quietSince: Double?
     private var armed = false
     private var held = HeldSoundMeter()
+    /// A voice was heard but not yet held. The rest of it may still settle.
+    private var unproven = false
     private var askAgainUntil = -Double.infinity
     private var speakerUntil = -Double.infinity
     /// Everything heard up to here is thrown away: it is our own voice or chime.
@@ -128,7 +130,7 @@ import SonaSpeechCore
     /// computer voice bends a bare "rrrr". All three parts or nothing.
     private static func speedUpPrompts(_ selection: NativeArcadeCheckpointSelection) async -> [PracticePrompt] {
         guard let take = voice.bareTake(selection: selection),
-              let first = await voice.lead("It's getting faster! Say", selection: selection),
+              let first = await voice.lead("Say", selection: selection),
               let last = await voice.lead("to slow it down!", selection: selection) else { return [] }
         return [first, take, last]
     }
@@ -145,7 +147,7 @@ import SonaSpeechCore
         }
     }
 
-    /// "It's getting faster! Say rrrr to slow it down!" False when it is not
+    /// "Say rrrr to slow it down!" False when it is not
     /// the moment: the child is talking or a try is still being checked.
     /// Everything heard while Echo talks is thrown away, so his voice can never
     /// count as the child's.
@@ -249,6 +251,7 @@ import SonaSpeechCore
         if talking { talking = false }
         deafUntil = -Double.infinity
         held.reset()
+        unproven = false
         guard capture != nil else { return }
         capture = nil
         driver.setInterruptionHandler(nil)
@@ -333,13 +336,20 @@ import SonaSpeechCore
                 if self.current(id) { self.recognizing = nil }
             }
         }
-        guard armed else { held.reset(); return }
-        let burst = detector.ingest(frame) != nil
+        guard armed else { held.reset(); unproven = false; return }
+        var burst = detector.ingest(frame) != nil
         // A held "rrrr" or "sss" is its own proof. Slow the game at once: no
         // wait for Apple, which has no way to write a bare sound down.
-        let steady = HeldSoundMeter.sounds.contains(selection.sound)
-            && held.ingest(frame, threshold: threshold) && detector.allowsFamily
+        let holdable = HeldSoundMeter.sounds.contains(selection.sound)
+        let steady = holdable && held.ingest(frame, threshold: threshold) && detector.allowsFamily
+        if holdable, !steady {
+            // A child's "rrrr" can wobble before it settles, so it has until it
+            // ends. Only then is it a short noise, for Apple to decide.
+            if burst { unproven = true }
+            burst = unproven && quietSince.map { time - $0 >= 120 } ?? false
+        }
         guard burst || steady else { return }
+        unproven = false
         held.reset()
         armed = quietSince.map { time - $0 >= 120 } ?? false
         detector = .init(family: selection.family, requiresWord: false,
@@ -349,14 +359,20 @@ import SonaSpeechCore
             guard let self, self.current(id) else { return }
             let result = self.recognitionStarted && !steady ? await self.driver.finishRecognition() : .unavailable
             guard self.current(id) else { return }
+            // A sound that can be held must be held, or be written down by Apple
+            // as the sound. "Not sure" used to be a yes, so a quick "bah" or a
+            // laugh slowed the game for "rrrr" (Travis, 31 Dec 2026). A quick
+            // sound ("k", "ch") cannot be held, and Apple is often unsure of it,
+            // so there only a clear different word is turned down.
             let rejected: Bool
-            if case .onDevice(let transcript) = result {
-                rejected = PracticeWordVerdict.evaluate(transcript: transcript, sound: selection.sound,
-                    word: selection.bare.text, level: "isolation", position: selection.bare.position) == .fail
-            } else {
-                // Optional local recognition can veto a sound but never
-                // replace the family-shaped acoustic evidence above.
+            if steady {
                 rejected = false
+            } else if case .onDevice(let transcript) = result {
+                let verdict = PracticeWordVerdict.evaluate(transcript: transcript, sound: selection.sound,
+                    word: selection.bare.text, level: "isolation", position: selection.bare.position)
+                rejected = holdable ? verdict != .pass : verdict == .fail
+            } else {
+                rejected = holdable
             }
             var playCue = false
             if rejected {

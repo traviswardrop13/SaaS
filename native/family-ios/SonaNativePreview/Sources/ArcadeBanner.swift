@@ -63,9 +63,9 @@ struct ArcadeBannerPill: View {
             if let symbol { Image(systemName: symbol).accessibilityHidden(true) }
             Text(text).lineLimit(2).minimumScaleFactor(0.75).multilineTextAlignment(.center)
         }
-        .font(.system(.subheadline, design: .rounded).weight(.heavy))
+        .font(.system(.title3, design: .rounded).weight(.heavy))
         .foregroundStyle(ArcadeBannerPalette.ink)
-        .padding(.horizontal, 15).padding(.top, 8).padding(.bottom, remaining == nil ? 8 : 11)
+        .padding(.horizontal, 18).padding(.top, 9).padding(.bottom, remaining == nil ? 9 : 12)
         .background(bright ? ArcadeBannerPalette.gold : ArcadeBannerPalette.cream)
         .overlay(alignment: .bottomLeading) {
             if let remaining {

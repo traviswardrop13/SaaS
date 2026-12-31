@@ -160,7 +160,6 @@ struct GamesView: View {
                     .accessibilityIdentifier("games-my-world")
                 }
                 DailyArcadeTile()
-                if let next = unlocks.next(from: games.filter(access.allows)) { nextGame(next) }
 
                 if showPowers && !games.isEmpty {
                     Text("Say your sound as you play to use your voice power.")
@@ -326,26 +325,6 @@ struct GamesView: View {
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Locked. \(done) of \(goal) reps")
-    }
-
-    private func nextGame(_ game: NativeGame) -> some View {
-        let left = unlocks.left(game)
-        return Button { earning = game } label: {
-            HStack(spacing: 12) {
-                Image(systemName: "lock.open.fill").font(.title3.bold())
-                    .frame(width: 44, height: 44).background(.white, in: Circle())
-                    .accessibilityHidden(true)
-                Text("\(left) more \(left == 1 ? "rep" : "reps") to open \(game.title)")
-                    .font(.system(.headline, design: .rounded).weight(.heavy))
-                    .multilineTextAlignment(.leading)
-                    .fixedSize(horizontal: false, vertical: true)
-                Spacer(minLength: 0)
-            }
-            .padding(12)
-            .background(SonaPalette.yellow, in: RoundedRectangle(cornerRadius: 20))
-        }
-        .buttonStyle(SonaPressStyle())
-        .accessibilityIdentifier("games-next-unlock")
     }
 
     private func filterButton(_ title: String, showsGentle: Bool) -> some View {

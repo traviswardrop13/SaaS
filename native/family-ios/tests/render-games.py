@@ -547,7 +547,7 @@ for key, view in entries.items():
     if key in featured and args.charge is None:
         view += rf'.environment(\.arcadePowerEffect, {arcade_effect})'
         if args.voice:
-            line = 'Say rrrr to brush more' if key == 'dino' else 'It’s getting faster! Say rrrr to slow it down!'
+            line = 'Say rrrr to brush more' if key == 'dino' else 'Say rrrr to slow it down!'
             bright = 'false' if key == 'dino' else 'true'
             view += (rf'.environment(\.arcadeBanner, AnyView(ArcadeBannerPill(text:"{line}", bright:{bright}).frame(maxWidth:480)))'
                      r'.environment(\.arcadePause, {})')

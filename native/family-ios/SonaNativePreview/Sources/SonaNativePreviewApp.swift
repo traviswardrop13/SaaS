@@ -842,7 +842,7 @@ struct SonaNativePreviewApp: App {
     }
 
     private var arcadeUnlocks: ArcadeUnlocks {
-        guard let child = records.activeID, let summary = records.summary else { return ArcadeUnlocks() }
+        guard ArcadeUnlocks.on, let child = records.activeID, let summary = records.summary else { return ArcadeUnlocks() }
         // A game this child has already played, or was given, stays open.
         var kept = Set(summary.bestGameIDs).union(summary.preferredGameIDs ?? [])
         for day in ArcadeLedger(owner: arcadeOwner(child)).history.values { kept.formUnion(day.games.keys) }
