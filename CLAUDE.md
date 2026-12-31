@@ -120,6 +120,14 @@ So:
   `books.txt`, run `build.py`, which checks every asked word by a pronouncing
   dictionary, then `page.py` for Rachel's page). They go on the shelf only
   after **Rachel** okays the words and each page has its picture.
+- **The new books' pictures are made with code, not an image service**
+  (Travis, 31 Dec 2026: "no im not using open ai", then "we can do other
+  types thats fine"). `tools/clay/kit.py` is a toy box of soft clay shapes and
+  characters built in Blender (`pip install bpy`), free; one file a book
+  (`runaway_pizza.py`), `draw.sh` draws four pictures at a time, `preview.py`
+  puts a book on one sheet with its words. A page's asked word must be the
+  clear thing in its picture. Never send book art to a paid service without
+  asking them.
 - **Settings ends with the version** ("Sona 1.0.21 (31) · Test version").
 - **Today's story, no more daily adventure (Travis, 30 Dec 2026: "drop
   today's adventure ... just have it be books ... the reward is to play a
