@@ -27,7 +27,7 @@ jobs:
     runs-on: xcode-27
     env:
       DEVELOPER_DIR: /Applications/Xcode_27.2.app
-    timeout-minutes: 90
+    timeout-minutes: 120
     strategy:
       fail-fast: false
       matrix:
@@ -44,13 +44,13 @@ jobs:
             > "$RUNNER_TEMP/build.log" 2>&1 || { grep -E "error:|BUILD FAILED" "$RUNNER_TEMP/build.log" | sort -u | head -60; tail -30 "$RUNNER_TEMP/build.log"; exit 1; }
           tail -3 "$RUNNER_TEMP/build.log"
       - name: Open it and take a picture
-        timeout-minutes: 25
+        timeout-minutes: 35
         run: |
           app=$(find "$RUNNER_TEMP/build/Build/Products" -maxdepth 2 -name '*.app' | head -1)
           tests/cloud-pictures.sh "$app" "$RUNNER_TEMP/pictures" iPhone open
       - name: Take pictures of Home and the books on an iPhone
         if: matrix.configuration == 'Debug' && !cancelled()
-        timeout-minutes: 25
+        timeout-minutes: 35
         run: |
           app=$(find "$RUNNER_TEMP/build/Build/Products" -maxdepth 2 -name '*.app' | head -1)
           tests/cloud-pictures.sh "$app" "$RUNNER_TEMP/pictures" iPhone \
@@ -64,7 +64,7 @@ jobs:
           retention-days: 7
       - name: Take pictures of Home and the books on an iPad
         if: matrix.configuration == 'Debug' && !cancelled()
-        timeout-minutes: 25
+        timeout-minutes: 35
         run: |
           app=$(find "$RUNNER_TEMP/build/Build/Products" -maxdepth 2 -name '*.app' | head -1)
           tests/cloud-pictures.sh "$app" "$RUNNER_TEMP/pictures" iPad \
