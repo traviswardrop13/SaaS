@@ -191,7 +191,7 @@ struct UIImpactFeedbackGenerator {
     enum Style { case light, medium }
     init(style: Style) {}
     func prepare() {}
-    func impactOccurred(intensity: CGFloat) {}
+    func impactOccurred(intensity: CGFloat = 1) {}
 }
 struct UINotificationFeedbackGenerator {
     enum Style { case success }
