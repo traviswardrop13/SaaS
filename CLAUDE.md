@@ -99,6 +99,11 @@ So:
 - **The picture fills the screen** in the reader (`BookArtwork.bleed`): it
   runs down behind the words, loses at most a twelfth of each side, and on a
   tall phone its own top edge, softened, carries the sky on above it.
+- **The app must open on every iPhone back to iOS 15.** On 31 Dec 2026 both
+  versions closed at launch on iOS 18: one WebKit call (`callAsyncJavaScript`,
+  the `async` one) needs a library that came with iOS 26. Use
+  `runLegacyScript`. `ios.yml` opens both versions on an iOS 18 iPhone and
+  fails if the app insists on such a library; 1.0.19 has the same call.
 - `.github/workflows/ios.yml` builds the app on GitHub's Mac, runs its checks
   and takes pictures of Home and the books on every PR.
 - App Store words for 1.0.20: `native/family-ios/Review/APP-STORE-1.0.20.md`.
