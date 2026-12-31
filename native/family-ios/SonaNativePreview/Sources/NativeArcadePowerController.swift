@@ -8,6 +8,18 @@ import SonaSpeechCore
     enum Phase { case idle, starting, listening, feedback, unavailable, interrupted }
     @Published private(set) var phase = Phase.idle
     @Published private(set) var title = ""
+    /// The mic can hear a voice right now, so the bar can show it.
+    @Published private(set) var hearing = false
+    /// Heard a clear different word. The bar asks again; nothing is taken away.
+    @Published private(set) var askAgain = false
+    /// Echo is saying the game got faster. The mic is off and the board silent.
+    @Published private(set) var talking = false
+
+    private static let voice = NativeArcadeCheckpointAudio()
+    private let speedUpLine: (NativeArcadeCheckpointSelection) async -> [PracticePrompt]
+    private var speedUp: [PracticePrompt] = []
+    private var fetching: Task<Void, Never>?
+    private var fetchAgainAt = -Double.infinity
 
     private let isCurrent: () -> Bool
     // True only on transition into a newly earned boost. Repeated practice
@@ -30,15 +42,20 @@ import SonaSpeechCore
     private var previousFrame: Double?
     private var quietSince: Double?
     private var armed = false
+    private var held = HeldSoundMeter()
+    private var askAgainUntil = -Double.infinity
     private var speakerUntil = -Double.infinity
     private var overlapUntil = -Double.infinity
+    private var cueRunStart = -Double.infinity
 
     init(isCurrent: @escaping () -> Bool, credit: @escaping (GameSayingCredit) async throws -> Bool,
          driver: PracticeAudioDriver? = nil,
+         speedUpLine: ((NativeArcadeCheckpointSelection) async -> [PracticePrompt])? = nil,
          nowMilliseconds: @escaping () -> Double = { ProcessInfo.processInfo.systemUptime * 1_000 },
          occurrenceNow: @escaping () -> NativePracticeOccurrence = { .capture() }) {
         self.isCurrent = isCurrent
         self.credit = credit
+        self.speedUpLine = speedUpLine ?? { await Self.speedUpPrompts($0) }
         self.now = nowMilliseconds
         self.occurrenceNow = occurrenceNow
         #if os(iOS)
@@ -104,7 +121,50 @@ import SonaSpeechCore
         if current(id) { phase = .listening }
     }
 
+    /// Echo's words around Rachel's own recording of the sound, because a
+    /// computer voice bends a bare "rrrr". All three parts or nothing.
+    private static func speedUpPrompts(_ selection: NativeArcadeCheckpointSelection) async -> [PracticePrompt] {
+        guard let take = voice.bareTake(selection: selection),
+              let first = await voice.lead("It's getting faster! Say", selection: selection),
+              let last = await voice.lead("to slow it down!", selection: selection) else { return [] }
+        return [first, take, last]
+    }
+
+    /// Fetch the line before it is needed. A slow voice service never holds the game.
+    func prepareSpeedUp() {
+        guard speedUp.isEmpty, fetching == nil, now() >= fetchAgainAt,
+              let selection, selection.voiceOn, selection.volume > 0 else { return }
+        fetchAgainAt = now() + 10_000
+        fetching = Task { [weak self] in
+            guard let line = await self?.speedUpLine(selection), let self else { return }
+            self.speedUp = line
+            self.fetching = nil
+        }
+    }
+
+    /// "It's getting faster! Say rrrr to slow it down!" False when it is not
+    /// the moment: the child is talking or a try is still being checked. The
+    /// mic is closed while Echo talks, so his voice can never count as the
+    /// child's, and it opens again right after.
+    func saySpeedUp() -> Bool {
+        guard phase == .listening, let id = capture, current(id), !hearing, recognizing == nil,
+              !detector.hasBurst, let selection else { return false }
+        guard !speedUp.isEmpty else { prepareSpeedUp(); return false }
+        let line = speedUp
+        talking = true
+        recognizing = Task { [weak self] in
+            guard let self, self.current(id) else { return }
+            await self.play(line, tail: min(250, selection.voiceTailMilliseconds), for: id)
+            if self.current(id) { self.recognizing = nil }
+        }
+        return true
+    }
+
     private func playCue(_ id: UUID, volume: Float) async {
+        await play([.init(text: "", encodedAudio: PianoSound.boostChime, volume: volume * 0.6)], for: id)
+    }
+
+    private func play(_ prompts: [PracticePrompt], tail: Double = 0, for id: UUID) async {
         // Keep the board moving. Detach the tap for one short local chime,
         // then resume the original gate and sequence. Never treat time off
         // the mic as the quiet needed between two distinct attempts.
@@ -112,11 +172,18 @@ import SonaSpeechCore
         inputGeneration += 1
         previousFrame = nil
         quietSince = nil
+        hearing = false
+        held.reset()
         _ = await driver.closeMicrophone()
-        guard current(id) else { return }
-        try? await driver.playPrompt(.init(text: "", encodedAudio: PianoSound.boostChime, volume: volume * 0.6))
+        for prompt in prompts {
+            guard current(id) else { return }
+            try? await driver.playPrompt(prompt)
+        }
+        if tail > 0 { try? await Task.sleep(nanoseconds: UInt64(tail * 1_000_000)) }
         guard current(id) else { return }
         await startInput(id)
+        // A stop while the mic was opening has already cleared this.
+        if current(id), talking { talking = false }
     }
 
     func retry() {
@@ -127,12 +194,30 @@ import SonaSpeechCore
 
     /// Always let the game play. The capture side filters our own sounds.
     func willPlayGameAudio(duration: TimeInterval) -> Bool {
-        guard isCurrent(), let selection, selection.volume > 0 else { return false }
+        guard isCurrent(), !talking, let selection, selection.volume > 0 else { return false }
         if duration.isFinite && duration > 0 {
             let end = now() + duration * 1_000 + 120
             overlapUntil = max(overlapUntil, min(end, speakerUntil))
             speakerUntil = max(speakerUntil, end)
         }
+        return true
+    }
+
+    /// The moving games' cues give way to the child. We cannot listen through
+    /// our own sound, so nothing plays over a voice we can hear, a minor cue
+    /// waits for a real gap, and a run of cues ends after 0.9 seconds. A quick
+    /// sound ("k", "ch") is over before a gap comes, so its games skip minor
+    /// cues and keep a longer gap after the rest.
+    func mayPlayCue(duration: TimeInterval, minor: Bool) -> Bool {
+        guard isCurrent(), let selection, selection.volume > 0, !hearing, !talking,
+              duration.isFinite, duration > 0 else { return false }
+        let time = now(), end = time + duration * 1_000 + 120
+        let rest = time - speakerUntil
+        let quick = !HeldSoundMeter.sounds.contains(selection.sound)
+        if minor && (quick || rest < 400) { return false }
+        if quick && rest >= 0 && rest < 1_500 { return false }
+        if rest >= 250 { cueRunStart = time } else if end - cueRunStart > 900 { return false }
+        speakerUntil = max(speakerUntil, end)
         return true
     }
 
@@ -157,6 +242,10 @@ import SonaSpeechCore
 
     private func stop(_ next: Phase) {
         if phase != next { phase = next }
+        if hearing { hearing = false }
+        if askAgain { askAgain = false }
+        if talking { talking = false }
+        held.reset()
         guard capture != nil else { return }
         capture = nil
         driver.setInterruptionHandler(nil)
@@ -181,7 +270,10 @@ import SonaSpeechCore
         let started = await driver.startRecognition(words: [selection.bare.text], maxMilliseconds: 15_000)
         guard current(id) else { return }
         recognitionStarted = started
-        refreshAt = now() + 12_000
+        // Start a fresh check every few quiet seconds. The word check reads
+        // everything since it began, so a grown-up's "Go, go!" from ten seconds
+        // ago used to turn down the child's own good sound.
+        refreshAt = now() + 4_000
     }
 
     private func receive(_ frame: PracticeAcousticFrame, from id: UUID) {
@@ -191,9 +283,10 @@ import SonaSpeechCore
         guard time.isFinite, previousFrame.map({ time > $0 }) ?? true else { return }
         let gap = previousFrame.map { time - $0 > 100 } ?? false
         previousFrame = time
-        let threshold = max(0.05, (detector.roomFloor ?? 0) * 3.5)
+        let threshold = ArcadeCheckpointDetector.bar(roomFloor: detector.roomFloor ?? 0, timing: .livePower)
         guard let quiet = frame.quietObservation(threshold: threshold) else {
             quietSince = nil
+            held.reset()
             _ = detector.ingest(frame)
             return
         }
@@ -212,10 +305,15 @@ import SonaSpeechCore
         } else {
             quietSince = nil
         }
-        guard recognizing == nil else { return }
+        let voice = quietSince.map { time - $0 < 120 } ?? true
+        if hearing != voice { hearing = voice }
+        if askAgain, now() >= askAgainUntil { askAgain = false }
         // An entire held sound earns just one credit. In particular, elapsed
         // time without frames and our own speaker cannot count as a breath.
+        // A breath while the last try is still being checked does count, or a
+        // child who says it again quickly is missed.
         if !armed, let quietSince, time - quietSince >= 120 { armed = true }
+        guard recognizing == nil else { return }
         if now() >= refreshAt, !detector.hasBurst, quiet {
             recognizing = Task { [weak self] in
                 guard let self, self.current(id) else { return }
@@ -223,14 +321,21 @@ import SonaSpeechCore
                 if self.current(id) { self.recognizing = nil }
             }
         }
-        guard armed, detector.ingest(frame) != nil else { return }
+        guard armed else { held.reset(); return }
+        let burst = detector.ingest(frame) != nil
+        // A held "rrrr" or "sss" is its own proof. Slow the game at once: no
+        // wait for Apple, which has no way to write a bare sound down.
+        let steady = HeldSoundMeter.sounds.contains(selection.sound)
+            && held.ingest(frame, threshold: threshold) && detector.allowsFamily
+        guard burst || steady else { return }
+        held.reset()
         armed = quietSince.map { time - $0 >= 120 } ?? false
         detector = .init(family: selection.family, requiresWord: false,
                          roomFloor: detector.roomFloor, timing: .livePower)
         let occurrence = occurrenceNow()
         recognizing = Task { [weak self] in
             guard let self, self.current(id) else { return }
-            let result = self.recognitionStarted ? await self.driver.finishRecognition() : .unavailable
+            let result = self.recognitionStarted && !steady ? await self.driver.finishRecognition() : .unavailable
             guard self.current(id) else { return }
             let rejected: Bool
             if case .onDevice(let transcript) = result {
@@ -242,7 +347,11 @@ import SonaSpeechCore
                 rejected = false
             }
             var playCue = false
-            if !rejected {
+            if rejected {
+                self.askAgainUntil = self.now() + 2_000
+                self.askAgain = true
+            } else {
+                self.askAgain = false
                 self.sequence += 1
                 let event = GameSayingCredit(gateID: id, sequence: self.sequence,
                                              gameID: selection.gameID, sound: selection.sound,
@@ -265,6 +374,7 @@ import SonaSpeechCore
     // one continuous sound. Preserve a complete burst pending its verdict.
     private func breakPartialBurst(_ selection: NativeArcadeCheckpointSelection) {
         quietSince = nil
+        held.reset()
         guard !detector.hasBurst else { return }
         detector = .init(family: selection.family, requiresWord: false,
                          roomFloor: detector.roomFloor, timing: .livePower)

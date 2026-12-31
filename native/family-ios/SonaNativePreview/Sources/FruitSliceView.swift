@@ -13,6 +13,7 @@ struct FruitSliceView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
     @Environment(\.willPlayArcadeGameAudio) private var willPlayAudio
+    @Environment(\.arcadeBuddy) private var arcadeBuddy
     @StateObject private var game: FruitSliceGame
     @StateObject private var chime = PianoVoice()
 
@@ -39,6 +40,7 @@ struct FruitSliceView: View {
                     if voiceOver, !paused { game.scene.accessibleSlice() }
                 }
                 .allowsHitTesting(!paused)
+            FruitStand(buddy: arcadeBuddy)
             ArcadeRunHeader(symbol: "leaf.fill", count: game.longest, unit: "best fruit streak",
                             hearts: game.hearts, close: close)
             if game.sliced == 0 {
@@ -86,6 +88,41 @@ struct FruitSliceView: View {
     }
 
     private func close() { if let guidedArcadeExit { guidedArcadeExit() } else { dismiss() } }
+}
+
+/// The counter the fruit jump out from behind, with Echo and the child's buddy
+/// on it. It is a picture only: a finger goes straight through to the fruit.
+private struct FruitStand: View {
+    let buddy: String
+
+    var body: some View {
+        GeometryReader { area in
+            let width = area.size.width
+            let height = width * 545 / 1440
+            let top = height * 0.45                              // the counter's edge in the painting
+            let shown = min(height - top, area.size.height * 0.11)
+            ZStack(alignment: .topLeading) {
+                if let friend = NativeSetupArtworkLoader.image(path: "/assets/crafted/buddy-\(buddy)-peek.webp") {
+                    let side = min(width * 0.24, area.size.height * 0.14)
+                    Image(uiImage: friend).resizable().scaledToFit()
+                        .frame(width: side, height: side * 0.75)
+                        .offset(x: width * 0.05, y: top - side * 0.70)
+                }
+                if let stand = NativeSetupArtworkLoader.image(path: "/assets/crafted/fruit-stand-v2.webp") {
+                    Image(uiImage: stand).resizable().frame(width: width, height: height)
+                    Text("Fresh fruit!")
+                        .font(.system(size: height * 0.15, weight: .bold, design: .rounded))
+                        .foregroundStyle(.white.opacity(0.9))
+                        .position(x: width * 0.5, y: height * 0.655)
+                }
+            }
+            .frame(width: width, height: height, alignment: .topLeading)
+            .offset(y: area.size.height - top - shown)
+        }
+        .clipped()
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
 }
 
 private struct FruitSliceStageProgress {
@@ -145,6 +182,7 @@ private final class FruitSliceScene: SKScene {
     private let fruitNames = ["fruit-orange", "fruit-grapes", "fruit-lemon", "fruit-apple",
                               "fruit-kiwi", "fruit-strawberry", "fruit-watermelon"]
     private var textures: [String: SKTexture] = [:]
+    private var edges: [String: SKTexture] = [:]
     private var fruit: [Fruit] = []
     private var previousTime: TimeInterval?
     private var activeTime: TimeInterval = 0
@@ -303,6 +341,13 @@ private final class FruitSliceScene: SKScene {
         } else if let image = NativeSetupArtworkLoader.image(path: "/assets/crafted/\(name).webp") {
             let texture = SKTexture(image: image)
             textures[name] = texture
+            edges[name] = SKTexture(image: UIGraphicsImageRenderer(size: CGSize(width: 192, height: 192)).image { page in
+                let whole = CGRect(x: 0, y: 0, width: 192, height: 192)
+                image.draw(in: whole)
+                page.cgContext.setBlendMode(.sourceIn)
+                page.cgContext.setFillColor(UIColor.white.cgColor)
+                page.cgContext.fill(whole)
+            })
             node = SKSpriteNode(texture: texture)
         } else {
             node = SKSpriteNode(imageNamed: "fruit-orange")
@@ -329,6 +374,12 @@ private final class FruitSliceScene: SKScene {
             ring.lineWidth = 3
             ring.zPosition = -1
             node.addChild(ring)
+        }
+        if !gold, let texture = edges[name] {
+            // A white edge, like a sticker, so fruit stands out from the trees.
+            let edge = SKSpriteNode(texture: texture, size: CGSize(width: node.size.width * 1.09, height: node.size.height * 1.09))
+            edge.zPosition = -1
+            node.addChild(edge)
         }
         fruit.append(item)
         addChild(node)

@@ -1,38 +1,24 @@
 import Foundation
 
-/// A page is complete only after its spoken turn is saved. The game separates
-/// page eight from page nine, even across a restart or a failed mission.
+/// How far a child is in Today's story: the page they are on, then the game.
 struct DailyStoryProgress: Codable, Equatable {
-    private(set) var pagesRead = 0
-    private(set) var won = false
+    private(set) var page = 0
+    private(set) var read = false
+    private(set) var played = false
     enum Next: Equatable { case read(Int), play, finished }
 
-    var next: Next {
-        if pagesRead == DailyStory.gameBreak && !won { return .play }
-        return pagesRead == 12 ? .finished : .read(pagesRead)
+    func next(in story: DailyStory) -> Next {
+        if !read { return .read(page) }
+        return played || story.game == nil ? .finished : .play
     }
 
-    mutating func accept(page: Int) {
-        guard next == .read(page) else { return }
-        pagesRead += 1
-    }
-    mutating func win() {
-        guard next == .play else { return }
-        won = true
-    }
-
-    var shortcut: String {
-        switch next {
-        case .read(0): return "Read & play"
-        case .read(let index): return "Continue · Page \(index + 1) of 12"
-        case .play: return "Play the mission"
-        case .finished: return "Complete! New story tomorrow"
-        }
-    }
+    mutating func turn(to page: Int) { if !read { self.page = max(0, page) } }
+    mutating func finishReading() { read = true }
+    mutating func finishGame() { if read { played = true } }
 }
 
 struct DailyStoryBookmarks {
-    private let key: String
+    private let key, oldKey: String
     private let defaults: UserDefaults
     private struct Day: Codable {
         let day: String
@@ -40,23 +26,25 @@ struct DailyStoryBookmarks {
     }
 
     init(owner: String, defaults: UserDefaults = .standard) {
-        key = "sona.daily-story.bookmarks.v1." + owner
+        // v1 held the daily adventures, whose pages mean nothing here.
+        oldKey = "sona.daily-story.bookmarks.v1." + owner
+        key = "sona.daily-story.bookmarks.v2." + owner
         self.defaults = defaults
     }
 
     func progress(in story: DailyStory) -> DailyStoryProgress {
         dayRecord(story.day).progress[story.id] ?? .init()
     }
+    func next(in story: DailyStory) -> DailyStoryProgress.Next { progress(in: story).next(in: story) }
 
-    func accept(_ page: Int, in story: DailyStory) {
-        change(story) { $0.accept(page: page) }
+    func turn(to page: Int, in story: DailyStory) { change(story) { $0.turn(to: page) } }
+    func finishReading(_ story: DailyStory) { change(story) { $0.finishReading() } }
+    func finishGame(_ story: DailyStory) { change(story) { $0.finishGame() } }
+
+    func erase() {
+        defaults.removeObject(forKey: key)
+        defaults.removeObject(forKey: oldKey)
     }
-
-    func win(_ story: DailyStory) {
-        change(story) { $0.win() }
-    }
-
-    func erase() { defaults.removeObject(forKey: key) }
 
     private func dayRecord(_ day: String) -> Day {
         if let data = defaults.data(forKey: key),
@@ -71,21 +59,6 @@ struct DailyStoryBookmarks {
         guard progress != old else { return }
         record.progress[story.id] = progress
         if let data = try? JSONEncoder().encode(record) { defaults.set(data, forKey: key) }
-    }
-}
-
-extension DailyStory {
-    static func selected(day: String, sound: String, available: [NativeGame]) -> DailyStory? {
-        let active = games.filter { available.contains($0) }
-        guard !active.isEmpty else { return nil }
-        if active.count == games.count { return DailyStory(day: day, sound: sound) }
-        var utc = Calendar(identifier: .gregorian)
-        utc.timeZone = TimeZone(secondsFromGMT: 0)!
-        let parts = day.split(separator: "-").compactMap { Int($0) }
-        guard parts.count == 3,
-              let date = utc.date(from: DateComponents(year: parts[0], month: parts[1], day: parts[2])) else { return nil }
-        let ordinal = Int(date.timeIntervalSince1970 / 86400)
-        let index = ((ordinal % active.count) + active.count) % active.count
-        return DailyStory(day: day, sound: sound, game: active[index], cycleLength: active.count)
+        defaults.removeObject(forKey: oldKey)
     }
 }

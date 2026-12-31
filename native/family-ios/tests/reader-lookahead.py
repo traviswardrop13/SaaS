@@ -53,7 +53,7 @@ struct FixturePrompt { let text: String }
         }
         for _ in 0..<200 where !playback.narrating { try? await Task.sleep(nanoseconds:1_000_000) }
         precondition(playback.narrating && playback.moment == nil)
-        precondition(playback.narration.queued == ["Say rocket two times.", next])
+        precondition(playback.narration.queued == ["Say rocket, two times.", next])
         precondition(ApplePracticeAudioDriver.output == [caption.caption])
         ApplePracticeAudioDriver.hold = false
         await t.value

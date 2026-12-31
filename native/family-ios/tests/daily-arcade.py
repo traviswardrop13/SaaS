@@ -24,17 +24,23 @@ with tempfile.TemporaryDirectory() as temp:
                 pace.advance(to:t, active:true)
                 if frame == 30*hz || frame == 31*hz { pace.boost() }
                 if (32*hz...37*hz).contains(frame) {
-                    let normal = 0.90 + 0.70 * (1 - exp(-t / 65))
-                    let gentle = 0.90 + 0.34 * (1 - exp(-t / 85))
-                    precondition(abs(pace.speed / normal - 0.55) < 0.0001, "Spoken rep should set 55% speed for six seconds")
-                    precondition(abs(pace.speed(gentle:true) / gentle - 0.55) < 0.0001)
+                    precondition(abs(pace.speed / (0.90 * pace.climb) - 0.55) < 0.0001, "Spoken rep should set 55% speed for six seconds")
                 }
                 if frame == 37*hz + hz/2 { precondition(abs(pace.help - 0.5) < 0.001) }
-                if frame == 38*hz { precondition(pace.speed > 1.18 && pace.help == 0 && pace.remaining == 0) }
-                if frame == 60*hz { precondition(abs(pace.speed - 1.322) < 0.01) }
+                if frame == 38*hz { precondition(abs(pace.speed - 0.90 * 1.3) < 0.0001 && pace.help == 0 && pace.remaining == 0) }
+                // 20% faster after 15 seconds, then 10% more every 15 seconds.
+                for (seconds, times) in [(14, 1.0), (19, 1.2), (44, 1.3), (59, 1.4), (74, 1.5), (134, 1.9), (179, 2.2)] where frame == seconds*hz {
+                    precondition(abs(pace.speed - 0.90 * times) < 0.0001, "Speed at \(seconds) seconds")
+                    precondition(!pace.steppedUp || seconds == 19)
+                }
+                if frame == 16*hz { precondition(pace.steppedUp && pace.steps == 1 && pace.climb > 1 && pace.climb < 1.2) }
                 distance += pace.speed / Double(hz)
             }
-            precondition(pace.speed < 1.61 && distance > 230 && distance < 255)
+            precondition(distance > 235 && distance < 275, "distance \(distance)")
+            var long = pace
+            for t in 181...1200 { for part in 1...5 { long.advance(to:Double(t - 1) + Double(part)/5, active:true) } }
+            precondition(abs(long.speed - 2.7) < 0.0001, "The climb stops at three times the start")
+            precondition(!long.climbing && !long.steppedUp, "Nothing may say faster once it stops")
             pace.boost()
             pace.advance(to:180.25,active:true)
             let slowed = pace.speed

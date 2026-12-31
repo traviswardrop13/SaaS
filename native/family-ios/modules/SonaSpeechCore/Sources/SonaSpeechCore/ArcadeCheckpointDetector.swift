@@ -36,9 +36,20 @@ public struct ArcadeCheckpointDetector {
         self.roomFloor = roomFloor.flatMap { $0.isFinite && $0 >= 0 ? $0 : nil }
     }
 
+    /// How loud a sound must be. During play it is the charge screen's own bar
+    /// (PracticeAcoustics.roomBar): a voice that charged a game up must also be
+    /// loud enough to slow it down. At 0.05 an ordinary speaking voice charged
+    /// 5 of 5 and then slowed the game 0 of 5.
+    public static func bar(roomFloor: Double, timing: Timing) -> Double {
+        timing == .livePower ? max(0.035, roomFloor * 3) : max(0.05, roomFloor * 3.5)
+    }
+    /// True for a voice in the sound's broad family so far, false for the other.
+    public var allowsFamily: Bool { familyAllows(heldShape) }
+    private var heldShape = Shape()
+
     public mutating func ingest(_ frame: PracticeAcousticFrame) -> Candidate? {
         guard !finished else { return nil }
-        guard frame.quietObservation(threshold: 0.05) != nil else {
+        guard frame.quietObservation(threshold: Self.bar(roomFloor: 0, timing: timing)) != nil else {
             // Both ears drop unavailable frames. For an optional power, the
             // eight-second deadline still honors an already heard real burst.
             history.removeAll(keepingCapacity: true)
@@ -60,7 +71,8 @@ public struct ArcadeCheckpointDetector {
         }
         guard let roomFloor else { return nil }
         listeningReady = true
-        let threshold = max(0.05, roomFloor * 3.5)
+        let threshold = Self.bar(roomFloor: roomFloor, timing: timing)
+        if value.level > threshold { heldShape.add(value.shape) } else { heldShape = Shape() }
         var voiced = 0, shape = Shape(), burst = false
         // Rejudge an early saying after a quiet breath repairs the floor.
         for item in history {

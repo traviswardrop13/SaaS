@@ -41,6 +41,85 @@ So:
   just a failure with fewer words.
 
 ## Project
+**The Swift app after 1.0.19 went live (Travis, 23 Dec 2026; `native/family-ios`).**
+- **The AI builder (Studio) is out of the app.** Release leaves its three
+  build flags out and `studioContext` answers nil in Debug. The code stays;
+  adding the flags back in `Release.xcconfig` brings it back.
+- **Saying the sound slows the game with the voice that charged it.** In play
+  the loudness bar is the charge screen's (0.035, or 3x the room; it was 0.05),
+  and a held sound (`HeldSoundMeter`: R S L TH THV SH F V Z M N, steady for
+  250 ms) counts at once without Apple's word check, which wrote "Go" or
+  "Well" for a good "rrrr". Words still never count ("wow", "taco"), short
+  sounds (K, G, P...) still ask Apple, and the check forgets old talk after
+  4 seconds. **For Rachel:** what counts as held, and "One more time!" when a
+  different word is heard.
+- **The charge-up is the website's again:** big Echo over five places that
+  fill (fruit counter, keys, road, balloon, dig).
+- **Flappy Glide, Rise Up and Sound Sprint have sounds and effects**
+  (`ArcadeCue`, made on the phone). The mic cannot listen through our own
+  sounds, so they give way to the child (`mayPlayCue`): none plays over a
+  voice, taps wait for a 0.4 s gap, and a run of them ends after 0.9 s. A new
+  sound in these games must go through it. A gold edge shows while the child's
+  sound is slowing the game.
+- **Fruit Slice is a sunny orchard with a fruit stand (25 Dec 2026).** The
+  charge screen's painting at full colour (the pale, blurred market is gone),
+  a counter the fruit jump out from behind with Echo and the child's buddy on
+  it, and a white edge round each fruit so it stands out.
+- **Rise Up climbs past things and never starts over:** clouds, a bee and a
+  hot-air balloon, then planets and a rocket (`RiseSight`), at the sides and
+  behind play, slowed by the child's sound too, none under Reduce Motion. The
+  sky goes garden, clouds, stars, and stays in the stars.
+- **Quick sounds (K, G, CH, P...) get longer quiet:** taps make no sound and
+  1.5 seconds pass between the game's other sounds (`mayPlayCue`), because a
+  "k" is over before a short gap comes.
+- **Games speed up every 15 seconds, the same for every age (Travis, 25 Dec
+  2026; `ArcadePace`).** 20% faster at 15 seconds, then 10% more every 15
+  seconds, up to three times the starting speed (nearly five minutes in).
+  Saying the sound still drops it to 55% for 6 seconds. Not Dino Dig.
+- **Echo says it: "It's getting faster! Say rrrr to slow it down!"**, at the
+  first speed-up and then every other one (`saySpeedUp`), never over the
+  child or while their sound is slowing the game. His voice says the words and
+  Rachel's own recording the sound; all three parts or nothing (never the
+  robot voice). **The mic is closed while he talks**, so he can never count as
+  the child. The bar under the game says "Faster!" at every speed-up.
+  **For Rachel:** how often he asks, and the same speed for ages 2 to 4.
+- **Today's story, no more daily adventure (Travis, 30 Dec 2026: "drop
+  today's adventure ... just have it be books ... the reward is to play a
+  game afterwards").** Home's big card is one book from the child's own shelf
+  for their sound (`DailyStory`), a new one each day, then a whole game as the
+  prize, with no charge-up and no ranked try (`storyReward`). The two have
+  nothing to do with each other. The old adventures are off Home and Games
+  (`showsFoundAdventures`); ten that were built around one sound are books now
+  (R S L Z F K G SH CH TH, `story-*` in `Books.json`, without their last page
+  about the helper map). Eight sounds have one book, so theirs repeats.
+- **Every book page asks "Can you say rabbit?", at every age**, two sayings,
+  a Skip under it. Until then a child under the sound's usual age (7 for R)
+  was never asked (`anyAge` in `host.js`). **For Rachel:** asking at any age,
+  and twice a page.
+- **Once the mic is allowed, the bottom of a page is one row** (Travis, 31 Dec
+  2026: "I want this bottom stuff to be simpler ... I like the idea of saying
+  the word 2 times"): a round mic, "Can you say rabbit?", two circles that
+  fill, a small Skip. Tapping the row says the word again, or listens again
+  after a quiet spell (the mic turns purple, "Tap the mic, then say it"). The
+  Yes / Not now question shows once on a phone. **Echo says "Say Rosie, two
+  times."** (Travis, same day), then "One more time... Rosie." if he is asked
+  again after the first. `game-selections.mjs` fails if any page of any book
+  has no word to ask, at age 3 or 9. **For Rachel:** the word inside that
+  sentence, where Echo used to say it on its own after "Can you say...".
+- **The picture fills the screen** in the reader (`BookArtwork.bleed`): it
+  runs down behind the words, loses at most a twelfth of each side, and on a
+  tall phone its own top edge, softened, carries the sky on above it.
+- **The app must open on every iPhone back to iOS 15.** On 31 Dec 2026 both
+  versions closed at launch on iOS 18: one WebKit call (`callAsyncJavaScript`,
+  the `async` one) needs a library that came with iOS 26. Use
+  `runLegacyScript`. `ios.yml` opens both versions on an iOS 18 iPhone and
+  fails if the app insists on such a library; 1.0.19 has the same call.
+- `.github/workflows/ios.yml` builds the app on GitHub's Mac, runs its checks
+  and takes pictures of Home and the books on every PR.
+- **1.0.20 is only the iOS 18 launch fix** (`claude/ios-crash-fix`, the live 1.0.19
+  and nothing else). All of the above is 1.0.21; its App Store words:
+  `native/family-ios/Review/APP-STORE-1.0.21.md`.
+
 **The grown-ups' pages, simplified (Travis, 5 Nov 2026: "simplify drastically
 the settings").** This supersedes every older note below that puts a goal
 picker, a rep line, Saved tries, a summary box, "How scoring works", the review

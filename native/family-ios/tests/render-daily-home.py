@@ -35,11 +35,11 @@ home = home.replace('        GeometryReader { screen in', """
 for style, size in [('title',58),('title2',55),('title3',53),('headline',53),('subheadline',49)]:
     home = home.replace('.system(.'+style+', design: .rounded)', '(typeSize.isAccessibilitySize ? Font.system(size: '+str(size)+',design: .rounded) : Font.system(.'+style+', design: .rounded))')
     home = home.replace('.font(.'+style+')', '.font(typeSize.isAccessibilitySize ? Font.system(size: '+str(size)+') : .'+style+')')
-for image in ('buddy.asset', 'story.game.cover','image).resizable()'):
+for image in ('buddy.asset', 'prize.cover','image).resizable()'):
     home = home.replace('Image('+image, 'assetImage('+image)
 gallery = src('GamesView').split('struct GamesView:')[0]
 daily = src('DailyArcadeView').split('private struct DailyBoardView:')[0]
-swift = tab_data + (root/'modules/SonaFamilyStorefront/Sources/SonaFamilyStorefront/EchoAction.swift').read_text() + home + gallery + src('DailyArcade') + daily + src('DailyStory') + src('DailyStoryProgress') + r"""
+swift = tab_data + (root/'modules/SonaFamilyStorefront/Sources/SonaFamilyStorefront/EchoAction.swift').read_text() + home + gallery + src('DailyArcade') + daily + src('BookCatalog') + src('DailyStory') + src('DailyStoryProgress') + r"""
 struct NativeHomeArtwork: View {
     let paths: [String]
     var body: some View {
@@ -80,29 +80,28 @@ struct DailyBoardView: View { let daily:DailyArcadeContext; var body:some View {
 @main struct Snap {
     @MainActor static func main() throws {
         let day = ArcadeCalendar.day()
-        let story = DailyStory(day:"2026-12-17",sound:"R")
+        let catalog = try JSONDecoder().decode(NativeBookCatalog.self, from: Data(contentsOf: URL(fileURLWithPath: "SonaNativePreview/Content/Books.json")))
+        let story = DailyStory(day: day, sound: "R", book: catalog.books.first { $0.id == "rosie-red-wagon" }!, game: .slice)
         let output = URL(fileURLWithPath:CommandLine.arguments[1])
         for (w,h) in [(320,474),(375,573),(390,730),(440,828),(768,900)] {
-            for n in [0,8,12,-1,-2,-3,-4,-5] {
+            for n in [0,8,12,-1,-2,-3,-4,-5] { // 8: read, the game is next. 12: done.
                 let dates: Set<String> = n == -2 ? [] : [day,ArcadeCalendar.shift(day,days:-1)]
                 let context = DailyArcadeContext(owner:UUID().uuidString,household:[],dates:dates,games:NativeGame.featured)
                 let assigned = n == -1 || n == -3 || n == -4
                 let large = n == -4
                 var cursor = DailyStoryProgress()
-                for i in 0..<max(0,n) {
-                    if i == 8 { cursor.win() }
-                    cursor.accept(page:i)
-                }
+                if n >= 8 { cursor.finishReading() }
+                if n == 12 { cursor.finishGame() }
                 let layout = HomeLayout(height:CGFloat(h),large:large,story:n != -3,homework:assigned,
                                         streak:!dates.isEmpty,creation: HAS_CREATOR)
                 precondition(layout.scrolls == large)
                 if !large && n != -3 {
-                    precondition(layout.adventureHeight > layout.pictureHeight + layout.labelHeight)
+                    precondition(layout.storyHeight > layout.pictureHeight + layout.labelHeight)
                 }
                 let home = HomeView(buddy:PreviewBuddy(asset:n == 12 ? "buddy-fox" : "echo-welcome"),
                                     hasGames:n != -3, dailyStory:n == -3 ? nil : story,
                                     dailyProgress:cursor,hasHomework:assigned,
-                                    onHomework:{},storyAccess:n != -5,onAdventure:{},onOpen:{_ in},
+                                    onHomework:{},storyAccess:n != -5,onStory:{},onOpen:{_ in},
                                     onGrownUps:{},onBuddy:{},onRewards:{})
                 let content = VStack(spacing: 0) {
                     home.environment(\.dailyArcade, context).environment(\.colorScheme, .light)

@@ -24,6 +24,8 @@ struct SprintCourse {
     private(set) var lane = 1
     private(set) var next = 0
     private(set) var stars = 0
+    /// Stars since the last tumble. Only picks the next note.
+    private(set) var starRun = 0
     private(set) var lives: NativeArcadeLives
     private(set) var pickupTime: TimeInterval = -1
     private(set) var tumbleTime: TimeInterval = -1
@@ -53,7 +55,7 @@ struct SprintCourse {
                        hazard: nil, extraHazard: nil)
         }
         // Every group of three obstacles tests all three lanes exactly once.
-        // Even at 1.6× there's a full 1.57 seconds between hazard rows.
+        // Hazard rows are 1.57 seconds apart at 1.6×, and still 0.93 at the top 2.7×.
         let number = index / 2 - 1
         let order = variation(number / 3)
         let direction = order & 1 == 0 ? 1 : 2
@@ -86,10 +88,12 @@ struct SprintCourse {
         next += 1
         if marker.blocked(lane), lives.miss(at: activeSeconds, protected: false) {
             tumbleTime = progress
+            starRun = 0
             return lives.hearts == 0 ? .lost : .bump
         }
         if lane == marker.star {
             stars += 1
+            starRun += 1
             pickupTime = progress
             return .star
         }
@@ -110,6 +114,8 @@ struct SprintView: View {
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.arcadeBuddy) private var arcadeBuddy
+    @Environment(\.mayPlayArcadeCue) private var mayPlayCue
+    @StateObject private var cues = ArcadeCuePlayer()
     @State private var course = SprintCourse()
     @State private var prepared = false
     private var lane: Int { course.lane }
@@ -128,6 +134,7 @@ struct SprintView: View {
     var body: some View {
         ZStack {
             track.ignoresSafeArea(edges: [.top, .horizontal])
+            ArcadeSlowGlow(on: power.slowing && course.running, reduceMotion: reduceMotion)
             VStack(spacing: 10) {
                 header
                 Spacer()
@@ -155,6 +162,7 @@ struct SprintView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .foregroundStyle(SonaPalette.ink)
         .background(SonaPalette.teal.ignoresSafeArea())
+        .task { await cues.prepare() }
         .task(id: arcadeBuddy) {
             let names = ["sprint-lane", runnerName] + obstacles + trees
             var images: [String: UIImage] = [:]
@@ -242,16 +250,22 @@ struct SprintView: View {
                 runner(laneWidth: width, height: height)
                     .position(x: playerX, y: row)
 
+                burst(at: CGPoint(x: playerX, y: row))
+
                 if progress - pickupTime < 0.48 || progress - tumbleTime < 0.48 {
                     let hit = tumbleTime > pickupTime
                     let elapsed = progress - max(tumbleTime, pickupTime)
-                    Text(hit ? "Oops!" : "+1")
+                    Text(hit ? "Oops!" : course.stars.isMultiple(of: 10) ? "\(course.stars) stars!" : "+1")
+                        .fixedSize()
                         .font(.system(size: 23, weight: .heavy, design: .rounded))
                         .foregroundStyle(hit ? .white : SonaPalette.yellow)
                         .shadow(color: .black.opacity(0.7), radius: 1, y: 2)
                         .position(x: playerX, y: row - min(76, height * 0.13) - (reduceMotion ? 0 : elapsed * 55))
                 }
             }
+            // Slightly larger while it shakes, so no edge shows.
+            .scaleEffect(1 + 0.03 * jolt)
+            .offset(x: 5 * jolt * CGFloat(sin(progress * 55)))
             .clipped()
             .contentShape(Rectangle())
             .gesture(DragGesture(minimumDistance: 0).onEnded { value in
@@ -262,6 +276,27 @@ struct SprintView: View {
                 }
             })
             .accessibilityHidden(true)
+        }
+    }
+
+    /// 1 at a tumble, 0 a third of a second later.
+    private var jolt: CGFloat {
+        reduceMotion ? 0 : CGFloat(max(0, 1 - (progress - tumbleTime) / 0.35))
+    }
+
+    /// Stars fly out of a catch, dust out of a tumble.
+    @ViewBuilder private func burst(at point: CGPoint) -> some View {
+        let hit = tumbleTime > pickupTime
+        let part = CGFloat((progress - max(tumbleTime, pickupTime)) / 0.42)
+        if !reduceMotion && part < 1 {
+            ForEach(0..<6, id: \.self) { index in
+                let angle = Double(index) * .pi / 3 + 0.3
+                Image(hit ? "flying-cloud" : "flying-star").resizable().scaledToFit()
+                    .frame(width: hit ? 38 : 20, height: hit ? 38 : 20)
+                    .opacity(Double(1 - part))
+                    .position(x: point.x + 66 * part * CGFloat(cos(angle)),
+                              y: point.y + 66 * part * CGFloat(sin(angle)))
+            }
         }
     }
 
@@ -378,9 +413,13 @@ struct SprintView: View {
         switch course.advance(at: now, speed: power.speed) {
         case .star:
             _ = arcadeRound?.record?.recordStars()
+            play(course.stars.isMultiple(of: 10) ? .cheer : .star((course.starRun - 1) % 5))
         case .lost:
+            play(.bump)
             onLifeLost?()
-        case .bump, nil:
+        case .bump:
+            play(.bump)
+        case nil:
             break
         }
     }
@@ -390,7 +429,13 @@ struct SprintView: View {
     private func chooseLane(_ index: Int) {
         guard scenePhase == .active, power.speed > 0 else { return }
         advance()
+        let before = course.lane
         course.steer(index, at: now)
+        if course.lane != before { play(.lane) }
+    }
+
+    private func play(_ cue: ArcadeCue) {
+        cues.play(cue, volume: power.effectsVolume, allowed: mayPlayCue)
     }
 
     private func close() { if let guidedArcadeExit { guidedArcadeExit() } else { dismiss() } }

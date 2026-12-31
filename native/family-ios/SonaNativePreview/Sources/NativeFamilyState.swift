@@ -115,6 +115,7 @@ struct NativeRuleFields: Encodable, Sendable {
     var start: String?
     var captions: [String]?
     var caption: String?
+    var anyAge: Bool?
     var card: Int?
     var boostLevel: String?
     var boostAsk: String?

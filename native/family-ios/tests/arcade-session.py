@@ -18,9 +18,11 @@ def extract(name, start, end):
 # include the actual event and preference types sent by the ear and the board.
 host = "import Foundation\nimport Combine\n"
 host += extract("GamesView", "enum NativeGame:", "struct GamesView:")
-host += extract("NativeGuidedArcadeView", "struct DailyStoryMission {", "private struct DailyStoryMissionKey:")
 host += extract("NativeGuidedArcadeView", "@MainActor private final class ArcadeSession:",
                 "@MainActor struct NativeGuidedArcadeView")
+clock = "ProcessInfo.processInfo.systemUptime }"
+assert host.count(clock) == 1
+host = host.replace(clock, "ProcessInfo.processInfo.systemUptime + skipped }") + "\nnonisolated(unsafe) var skipped = 0.0\n"
 host += extract("NativeArcadePowerBoard", "struct NativeArcadePowerBoard:",
                 "struct NativeArcadePowerBoardPreference:")
 host += extract("GameSpeechGatePlan", "struct GameSayingCredit:", "@MainActor protocol GameSpeechPromptProviding")
@@ -44,6 +46,10 @@ struct NativeArcadeCheckpointSelection {
     var installs = 0, starts = 0, interrupts = 0
     var listening = false
     var cues = 0
+    var prepared = 0, asked = 0, said = 0
+    var free = true
+    func prepareSpeedUp() { prepared += 1 }
+    func saySpeedUp() -> Bool { asked += 1; if free { said += 1 }; return free }
     var shutdown: Hold?
     init(isCurrent: @escaping () -> Bool, credit: @escaping (GameSayingCredit) async throws -> Bool) {
         self.isCurrent = isCurrent
@@ -243,105 +249,78 @@ struct NativeArcadeCheckpointSelection {
               "neither player inherits an unverified late result")
     }
 
-    static func stories(_ prefs: UserDefaults) async throws {
+    /// Echo says the game is getting faster at 15 seconds, then every other
+    /// speed-up, never while the child's sound is slowing it.
+    static func speedUps(_ prefs: UserDefaults) async throws {
+        func play(_ run: ArcadeSession, _ seconds: Double) {
+            for _ in 0..<Int(seconds * 4) { skipped += 0.25; run.tick() }
+        }
+        let player = Owner(prefs), run = player.session(), gate = UUID()
+        await run.install { .init(gameID: "glide") }
+        check(run.ear.prepared == 1, "the line is fetched before it is needed")
+        play(run, 20)
+        check(run.ear.asked == 0, "nothing is said before the first move")
+        run.observe(.init(playing: true))
+        play(run, 14)
+        check(run.ear.said == 0, "nothing before the first speed-up")
+        play(run, 2)
+        check(run.ear.said == 1, "said at the first speed-up")
+        play(run, 27)
+        check(run.ear.said == 1, "and not at every one")
+        try await run.ear.send(1, gate)
+        play(run, 5)
+        check(run.pace.remaining > 0 && run.ear.asked == 1, "never while the sound is slowing the game")
+        play(run, 4)
+        check(run.ear.said == 2, "said once the slowdown is over")
+        run.ear.free = false
+        play(run, 28)
+        let tries = run.ear.asked
+        check(run.ear.said == 2 && tries > 2, "it waits for a quiet moment")
+        run.pause(); play(run, 60)
+        check(run.ear.asked == tries, "a paused game says nothing")
+        run.resume(); run.ear.free = true; play(run, 1)
+        check(run.ear.said == 3, "and says it then")
+        play(run, 400)
+        let last = run.ear.said
+        check(last > 5 && !run.pace.climbing, "it keeps saying so while the speed climbs")
+        play(run, 200)
+        check(run.ear.said == last, "and stops once the speed does")
+        run.finish {}
+        play(run, 60)
+        check(run.ear.said == last, "nothing after the game is over")
+        player.game = "dino"
+        let dig = player.session()
+        await dig.install { .init(gameID: "dino") }
+        dig.observe(.init(playing: true))
+        play(dig, 90)
+        check(dig.ear.prepared == 0 && dig.ear.asked == 0, "Dino Dig never speeds up")
+    }
+
+    static func rewards(_ prefs: UserDefaults) async throws {
         let player = Owner(prefs)
         player.ledger.erase()
-        let goals: [(NativeGame, Int)] = [(.glide, 3), (.sprint, 3), (.rise, 4), (.tiles, 5), (.slice, 4), (.dino, 8)]
-        check(Set(goals.map { $0.0 }) == Set(NativeGame.featured), "every featured board has one story mission")
-        for (game, goal) in goals {
+        for game in NativeGame.featured {
             player.game = game.shippingID
-            let run = player.session()
-            var events = [String]()
-            let mission = DailyStoryMission(game: game) { events.append("story") }
-            let wrong = DailyStoryMission(game: game == .glide ? .rise : .glide) { events.append("wrong") }
-            let complete = { (won: Bool) in events.append(won ? "win" : "lost") }
-            check(DailyStoryMission.goal(game) == goal && DailyStoryMission.instruction(game).contains(String(goal)),
-                  "\(game) missing or incorrect mission")
+            let run = player.session(), gate = UUID()
+            var ends = [Bool]()
             await run.install { .init(gameID: game.shippingID) }
-            run.observe(.init(playing: true, score: 100), mission: wrong)
-            run.observe(.init(score: 100), mission: mission)
-            run.observe(.init(playing: true, hearts: 0, score: 100), mission: mission)
-            run.boardCompleted { complete(true) }
-            check(run.state == .ready && run.score == 0 && run.ticket == nil && run.repCount(for: mission) == 0 &&
-                  events.isEmpty && !run.ear.listening, "\(game) wrong or inactive board cannot start a mission")
-            run.observe(.init(playing: true, score: 1), mission: mission)
-            let ticket = run.ticket!
-            check(run.total == 0 && ticket.number == nil && run.ear.listening && player.ledger.history.isEmpty,
-                  "\(game) no unearned charge or ranked try for a story")
-            let gate = UUID()
-            for n in 1...8 { try await run.ear.send(n, gate, game: game.shippingID) }
-            try await run.ear.send(8, gate, game: game.shippingID)
-            run.observe(.init(playing: true, score: goal - 1), mission: mission)
-            run.boardCompleted { complete(true) }
-            run.observe(.init(playing: true, score: goal))
-            run.observe(.init(playing: true, score: goal), mission: wrong)
-            run.pause()
-            run.observe(.init(playing: true, score: goal), mission: mission)
-            run.resume()
-            check(run.state == .playing && run.score == goal - 1 && run.total == 8 && events.isEmpty &&
-                  player.ledger.board(ticket.day).left(game.shippingID) == 2 && player.ledger.history.isEmpty,
-                  "\(game) no win from speech, pause, stale preference or early callback")
-            run.observe(.init(playing: true, score: goal), mission: mission)
-            if game == .dino {
-                check(run.state == .playing && events.isEmpty, "Dino must finish its save and roar")
-                run.boardCompleted { complete(true) }
-            }
-            run.finish { complete(false) }
-            run.boardCompleted { complete(true) }
-            run.observe(.init(playing: true, score: 100), mission: mission)
-            run.leave { events.append("leave") }
-            try await run.ear.send(9, gate, game: game.shippingID)
-            check(run.state == .storyWon && run.total == 8 && run.score == goal && !run.ear.listening &&
-                  !run.ear.isCurrent() && events.isEmpty, "\(game) win freezes before any result or extra score")
-            let close = Hold()
-            run.ear.shutdown = close
-            let task = Task {
-                await run.handOffStory(flush: { events.append("flush") }, onFinish: complete)
-            }
-            await until { close.blocked != nil }
-            await run.handOffStory(flush: { events.append("duplicate") }, onFinish: complete)
-            check(events.isEmpty && run.ear.interrupts == 1, "\(game) handoff waits for one microphone shutdown")
-            close.release()
-            await task.value
-            await run.handOffStory(flush: { events.append("duplicate") }, onFinish: complete)
-            check(events == ["flush", "win", "story"] && player.ledger.history.isEmpty,
-                  "\(game) flush, finish, and continue story exactly once")
+            run.observe(.init(score: 9), reward: true)
+            check(run.state == .ready && run.ticket == nil && run.repCount(reward: true) == 0, "\(game) waits for the first move")
+            run.observe(.init(playing: true, score: 1), reward: true)
+            check(run.total == 0 && run.ticket?.number == nil && run.ear.listening && player.ledger.history.isEmpty,
+                  "\(game) after a story: no pretend charge-up reps, no ranked try")
+            try await run.ear.send(1, gate, game: game.shippingID)
+            run.observe(.init(playing: true, score: 40), reward: true)
+            check(run.state == .playing && run.total == 1 && run.score == 40, "\(game) is a whole game, not a short mission")
+            run.finish { ends.append(game == .dino) }
+            run.finish { ends.append(false) }
+            check(run.state == .results && ends == [game == .dino] && player.ledger.history.isEmpty &&
+                  player.ledger.board(run.ticket!.day).left(game.shippingID) == 2, "\(game) ends once and ranks nothing")
         }
-
         player.game = "glide"
-        var wins = 0, losses = 0, replays = 0
-        let mission = DailyStoryMission(game: .glide) { wins += 1 }
-        let loss = player.session()
-        loss.observe(.init(playing: true, score: 2), mission: mission)
-        loss.observe(.init(playing: false, hearts: 0, score: 3), mission: mission)
-        for _ in 0..<2 { loss.finish { losses += 1 } }
-        loss.observe(.init(playing: true, score: 3), mission: mission)
-        await loss.handOffStory(flush: {}, onFinish: { _ in wins += 1 })
-        check(loss.state == .results && wins == 0 && losses == 1 && loss.score == 2,
-              "loss never advances the story")
-        loss.leave { replays += 1 }
-        await until { replays == 1 }
-        let retry = player.session()
-        retry.observe(.init(playing: true), mission: mission)
-        check(retry.total == 0 && retry.score == 0 && retry.ticket != loss.ticket, "fresh story retry")
-        retry.observe(.init(playing: true, score: 3), mission: mission)
-        let flush = Hold()
-        let handoff = Task { await retry.handOffStory(flush: { await flush.wait() }, onFinish: { _ in wins += 1 }) }
-        await until { flush.blocked != nil }
-        player.current = false
-        flush.release()
-        await handoff.value
-        check(wins == 0 && player.ledger.history.isEmpty, "stale player cannot finish or advance after flush")
-        player.current = true
         let ordinary = player.session()
         ordinary.observe(.init(playing: true, score: 10))
-        check(ordinary.state == .playing && ordinary.total == 5 && ordinary.ticket?.number == 1,
-              "normal game still counts its charge, reserves first try and runs past story goal")
-        player.game = "dino"
-        let dino = player.session()
-        dino.observe(.init(playing: true, score: 8))
-        dino.boardCompleted { wins += 1 }
-        check(dino.state == .results && wins == 1, "ordinary Dino completion keeps the result screen")
+        check(ordinary.total == 5 && ordinary.ticket?.number == 1, "a game from the shelf still counts its charge-up and its try")
     }
 
     static func main() async throws {
@@ -352,7 +331,8 @@ struct NativeArcadeCheckpointSelection {
         try await firstRun(owner)
         try await replay(owner)
         try await stale(owner)
-        try await stories(prefs)
+        try await rewards(prefs)
+        try await speedUps(prefs)
         print("ArcadeSession", checks, "checks,", failed, "failures")
         if failed > 0 { exit(1) }
     }

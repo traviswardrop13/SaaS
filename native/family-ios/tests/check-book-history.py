@@ -8,6 +8,7 @@ import tempfile
 
 PROJECT = Path(__file__).resolve().parents[1]
 SOURCE = PROJECT / "SonaNativePreview/Sources/BookShelfView.swift"
+MODELS = PROJECT / "SonaNativePreview/Sources/BookCatalog.swift"
 CATALOG = PROJECT / "SonaNativePreview/Content/Books.json"
 
 HARNESS = """
@@ -51,7 +52,8 @@ def main():
     card = source.index("    private func bookCard(")
     start = source.index("        let finished =", card)
     end = source.index("        return Button {", start)
-    models = source[source.index("private struct NativeBookCatalog:"):source.index("private enum BookCalendar")]
+    models = MODELS.read_text()
+    models = models[models.index("struct NativeBookCatalog:"):models.index("enum BookCalendar")]
     test = HARNESS.replace("FINISHED_EXPRESSION", source[start:end]).replace("MODELS", models)
     with tempfile.TemporaryDirectory(prefix="sona-book-history-") as folder:
         folder = Path(folder)

@@ -36,7 +36,7 @@ struct HomeView: View {
     var hasHomework = false
     let onHomework: () -> Void
     let storyAccess: Bool
-    let onAdventure: () -> Void
+    let onStory: () -> Void
     let onOpen: (Destination) -> Void
     let onGrownUps: () -> Void
     let onBuddy: () -> Void
@@ -89,7 +89,7 @@ struct HomeView: View {
                     adult
                 }
             }
-            if let dailyStory { adventure(dailyStory, layout: layout) }
+            if let dailyStory { today(dailyStory, layout: layout) }
             if hasHomework {
                 Button(action: onHomework) {
                     HStack(spacing: 8) {
@@ -165,11 +165,15 @@ struct HomeView: View {
         }.accessibilityIdentifier("home-grownups")
     }
 
-    private func adventure(_ story: DailyStory, layout: HomeLayout) -> some View {
-        let complete = dailyProgress.next == .finished
+    private func today(_ story: DailyStory, layout: HomeLayout) -> some View {
+        let next = dailyProgress.next(in: story)
+        let complete = next == .finished
+        // The story is read: its card becomes the game that comes after.
+        let prize = next == .play ? story.game : nil
         let icon = complete ? "checkmark" : storyAccess ? "play.fill" : "lock.fill"
         let circle: CGFloat = layout.tight ? 54 : 68
-        let heading = complete ? "Come back tomorrow!" : "Today’s adventure"
+        let heading = complete ? "Come back tomorrow!" : prize != nil ? "Story done! Now play" : "Today’s story"
+        let title = prize?.title ?? story.book.title
         let action = Image(systemName: icon)
             .font(.system(size: circle * 0.42, weight: .bold))
             .padding(.leading, icon == "play.fill" ? 4 : 0)
@@ -178,12 +182,14 @@ struct HomeView: View {
             .background(complete ? SonaPalette.teal : EchoAction.fill, in: Circle())
             .overlay(Circle().stroke(.white, lineWidth: 4))
             .shadow(color: .black.opacity(0.22), radius: 5, y: 3)
-        return Button(action: onAdventure) {
+        return Button(action: onStory) {
             VStack(alignment: .leading, spacing: 0) {
                 ZStack(alignment: .bottomLeading) {
                     SonaPalette.mint
-                        .overlay(Image(story.game.cover).resizable().scaledToFill())
-                        .overlay(NativeHomeArtwork(paths: story.pages.first.map { [$0.art] } ?? []))
+                        .overlay {
+                            if let prize { Image(prize.cover).resizable().scaledToFill() }
+                            else { NativeHomeArtwork(paths: [story.book.cover]) }
+                        }
                         .clipped()
                     if layout.scrolls {
                         action.frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -195,7 +201,7 @@ struct HomeView: View {
                                 Text(heading)
                                     .font(.system(complete ? .headline : .subheadline, design: .rounded).bold())
                                 if !complete {
-                                    Text(story.title)
+                                    Text(title)
                                         .font(.system(layout.tight ? .title3 : .title, design: .rounded).weight(.heavy))
                                         .lineLimit(2).minimumScaleFactor(0.76)
                                 }
@@ -204,11 +210,11 @@ struct HomeView: View {
                             action
                         }.padding(layout.tight ? 14 : 20)
                     }
-                }.frame(height: layout.adventureHeight)
+                }.frame(height: layout.storyHeight)
                 if layout.scrolls {
                     VStack(alignment: .leading, spacing: 5) {
                         Text(heading).font(.headline)
-                        if !complete { Text(story.title).font(.system(.title2, design: .rounded).weight(.heavy)) }
+                        if !complete { Text(title).font(.system(.title2, design: .rounded).weight(.heavy)) }
                     }.padding(14).fixedSize(horizontal: false, vertical: true)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .foregroundStyle(.white).background(SonaPalette.teal)
@@ -218,9 +224,9 @@ struct HomeView: View {
             .contentShape(RoundedRectangle(cornerRadius: 26))
         }
         .disabled(complete)
-        .accessibilityLabel(complete ? heading : heading + ", " + story.title)
-        .accessibilityValue(complete ? "" : storyAccess ? dailyProgress.shortcut : "Sona Premium")
-        .accessibilityIdentifier("home-adventure")
+        .accessibilityLabel(complete ? heading : heading + ", " + title)
+        .accessibilityValue(complete ? "" : !storyAccess ? "Sona Premium" : prize != nil ? "" : dailyProgress.page > 0 ? "Continue, page \(dailyProgress.page + 1)" : "Read, then play a game")
+        .accessibilityIdentifier("home-story")
     }
 
     @ViewBuilder private func tiles(_ layout: HomeLayout) -> some View {
@@ -249,7 +255,7 @@ struct HomeView: View {
 /// before dividing the remaining height between the painted illustrations.
 private struct HomeLayout {
     let tight, scrolls: Bool
-    let gap, inset, labelHeight, pictureHeight, adventureHeight: CGFloat
+    let gap, inset, labelHeight, pictureHeight, storyHeight: CGFloat
 
     init(height: CGFloat, large: Bool, story: Bool, homework: Bool, streak: Bool, creation: Bool) {
         tight = height < 600
@@ -263,7 +269,7 @@ private struct HomeLayout {
         let space = max(150, height - reserved)
         let fraction: CGFloat = story ? 0.32 : 1
         pictureHeight = scrolls ? 128 : min(story ? 214 : 270, (space * fraction).rounded(.down))
-        adventureHeight = scrolls ? 240 : min(438, space - pictureHeight)
+        storyHeight = scrolls ? 240 : min(438, space - pictureHeight)
     }
 }
 

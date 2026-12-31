@@ -36,7 +36,9 @@ struct ReadingSpeechMomentPlan {
     }
     func ask(again: Bool) -> String {
         if again { return "One more time... " + word + "." }
-        return kind == .book ? "Say " + word + " two times." : "Can you say... " + word + "."
+        // Travis, 31 Dec 2026: "make sure Echo says, say Rosie 2 times".
+        if kind == .book { return "Say " + word + ", two times." }
+        return "Can you say... " + word + "."
     }
     static let shapeFallbackLine = "Great trying. Let's turn the page."
 }
