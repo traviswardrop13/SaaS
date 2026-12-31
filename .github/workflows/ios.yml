@@ -48,20 +48,39 @@ jobs:
         run: |
           app=$(find "$RUNNER_TEMP/build/Build/Products" -maxdepth 2 -name '*.app' | head -1)
           tests/cloud-pictures.sh "$app" "$RUNNER_TEMP/pictures" iPhone open
-      - name: Take pictures of Home, the books and the games
-        if: matrix.configuration == 'Debug'
-        timeout-minutes: 45
+      - name: Take pictures of Home, the books and the games on an iPhone
+        if: matrix.configuration == 'Debug' && !cancelled()
+        timeout-minutes: 40
         run: |
           app=$(find "$RUNNER_TEMP/build/Build/Products" -maxdepth 2 -name '*.app' | head -1)
-          failed=0
-          for kind in iPhone iPad; do
-            pages="home rosie-red-wagon:0 rosie-red-wagon:5 story-robo:3 rory-rainbow:-1 read games play:glide pause:glide"
-            if [ "$kind" = iPhone ]; then pages="$pages play:run play:rise play:tiles play:slice play:dino"; fi
-            tests/cloud-pictures.sh "$app" "$RUNNER_TEMP/pictures" $kind $pages || failed=1
-          done
-          exit $failed
+          tests/cloud-pictures.sh "$app" "$RUNNER_TEMP/pictures" iPhone \
+            home rosie-red-wagon:0 rosie-red-wagon:5 story-robo:3 rory-rainbow:-1 read \
+            games play:glide pause:glide play:run play:rise play:tiles play:slice play:dino
+      - uses: actions/upload-artifact@v4
+        if: matrix.configuration == 'Debug' && !cancelled()
+        timeout-minutes: 8
+        with:
+          name: pictures-iPhone
+          path: ${{ runner.temp }}/pictures
+          retention-days: 7
+      - name: Take pictures of Home, the books and the games on an iPad
+        if: matrix.configuration == 'Debug' && !cancelled()
+        timeout-minutes: 25
+        run: |
+          app=$(find "$RUNNER_TEMP/build/Build/Products" -maxdepth 2 -name '*.app' | head -1)
+          tests/cloud-pictures.sh "$app" "$RUNNER_TEMP/pictures" iPad \
+            home rosie-red-wagon:0 rosie-red-wagon:5 story-robo:3 rory-rainbow:-1 read \
+            games play:glide pause:glide
+      - uses: actions/upload-artifact@v4
+        if: matrix.configuration == 'Debug' && !cancelled()
+        timeout-minutes: 8
+        with:
+          name: pictures-iPad
+          path: ${{ runner.temp }}/pictures
+          retention-days: 7
       - uses: actions/upload-artifact@v4
         if: always()
+        timeout-minutes: 8
         with:
           name: app-${{ matrix.configuration }}
           path: |

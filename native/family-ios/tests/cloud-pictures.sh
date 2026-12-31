@@ -11,6 +11,17 @@ say() { echo "$(date +%H:%M:%S) $*"; }
 limit() { local s=$1; shift; perl -e 'alarm shift; exec @ARGV or exit 127' "$s" "$@"; }
 sim() { local s=$1; shift; limit "$s" xcrun simctl "$@"; }
 
+# Who is using the Mac, so a slow run says whether it was our app.
+busy() {
+  uptime | sed 's/.*load/  load/'
+  ps -Ao pcpu,rss,comm -r | sed -n 2,7p | awk '{printf "  %5s%% %6d MB  ", $1, $2/1024; $1=$2=""; n=split($0,a,"/"); print a[n]}'
+}
+# A pretend phone left running can starve the upload that follows.
+finish() {
+  sim 40 shutdown "$device" || { pkill -9 -f launchd_sim; pkill -9 -f CoreSimulatorService; }
+  busy
+}
+
 id=$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$app/Info.plist")
 device=$(xcrun simctl list devices available | grep -E "^ +$kind" | grep -oE '[0-9A-F-]{36}' | head -1)
 [ -n "$device" ] || { echo "::error::no $kind here"; exit 1; }
@@ -21,7 +32,14 @@ for try in 1 2 3; do
   if sim 360 bootstatus "$device" -b && sim 180 install "$device" "$app"; then ready=1; break; fi
   sim 60 shutdown "$device"; sim 60 erase "$device"
 done
-[ $ready = 1 ] || { echo "::error::the $kind never started"; exit 1; }
+[ $ready = 1 ] || { echo "::error::the $kind never started"; finish; exit 1; }
+# A phone that has just started is still busy with its own chores.
+for wait in $(seq 1 16); do
+  load=$(sysctl -n vm.loadavg | awk '{print int($2)}')
+  [ "$load" -lt 8 ] && break
+  sleep 15
+done
+say "settled"; busy
 
 failed=0
 for page in "$@"; do
@@ -32,14 +50,15 @@ for page in "$@"; do
   else args=(--demo-roster --picture "$page" -sona.preview.welcome YES); wait=9; fi
   taken=0
   for try in 1 2; do
-    sim 90 launch "$device" "$id" "${args[@]}" || continue
+    sim 150 launch "$device" "$id" "${args[@]}" || continue
     sleep $wait
-    sim 60 io "$device" screenshot "$out/$name.png" && { taken=1; break; }
+    sim 90 io "$device" screenshot "$out/$name.png" && { taken=1; break; }
   done
+  busy
   [ $taken = 1 ] || { echo "::error::no picture of $name"; failed=1; }
   if [ "$page" = open ]; then
     sim 60 spawn "$device" launchctl list | grep "$id" || { echo "::error::the app closed by itself"; failed=1; }
   fi
 done
-sim 60 shutdown "$device"
+finish
 exit $failed
