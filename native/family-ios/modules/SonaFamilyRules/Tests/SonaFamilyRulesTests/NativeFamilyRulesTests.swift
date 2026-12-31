@@ -61,6 +61,29 @@ final class NativeFamilyRulesTests: XCTestCase {
         }
     }
 
+    /// tests/goal-plan.mjs holds the rules themselves. This is the app's own door to them.
+    func testAPracticePlanIsReadSavedAndAskedByTheGames() throws {
+        struct Input: Encodable { var sound, pos, note: String?; var words: [String]? }
+        var storage = family
+        let draft = try NativeFamilyRules.evaluate(.goalDraft, input: Input(note: "R at the end, like car and star"), storage: storage)
+        XCTAssertTrue(draft.changes.isEmpty)
+        XCTAssertEqual(try value(draft)["phrase"] as? String, "R at the end of words")
+        XCTAssertEqual((try value(draft)["words"] as? [String])?.prefix(2), ["car", "star"])
+        let saved = try NativeFamilyRules.evaluate(.goalSave, input: Input(sound: "R", pos: "f", words: ["car"]), storage: storage)
+        XCTAssertEqual(Array(saved.changes.keys), ["sona.profile.v1"])
+        storage.merge(saved.changes) { _, new in new }
+        XCTAssertEqual(try value(NativeFamilyRules.evaluate(.summary, input: [String: String](), storage: storage))["goalWords"] as? [String], ["car"])
+        func asked() throws -> String? {
+            let game = try value(NativeFamilyRules.evaluate(.practiceTarget, input: ["game": "arcade-glide.html"], storage: storage))
+            return (game["target"] as? [String: Any])?["level"] as? String
+        }
+        XCTAssertEqual(try asked(), "isolation")
+        let round = try NativeFamilyRules.evaluate(.roundReady, input: ["advance": true], storage: storage)
+        storage.merge(round.changes) { _, new in new }
+        XCTAssertEqual(try asked(), "word")
+        XCTAssertThrowsError(try NativeFamilyRules.evaluate(.goalSave, input: Input(sound: "R", pos: "f", words: ["poop"]), storage: storage))
+    }
+
     func testFiveToLaunchAndThreeWhilePlayingPersistAsEightRepsOnOnePracticeDay() throws {
         var storage = family
         struct Charge: Encodable {

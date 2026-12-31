@@ -139,6 +139,7 @@ struct NativeRuleFields: Encodable, Sendable {
     var interests: [String]?
     var note: String?
     var words: [String]?
+    var wordCheck: Bool?
 }
 
 @MainActor

@@ -1,3 +1,4 @@
+import Speech
 import SwiftUI
 import SonaFamilyMigration
 import SonaFamilyRules
@@ -17,6 +18,23 @@ struct PracticePlan: Decodable, Equatable {
     var choices: [Choice]?
     var places: [Place]?
     static let mostWords = 8
+}
+
+/// A whole word is checked by the iPhone's own speech recognizer, on the phone.
+/// Before a family has been asked for it, a word may still be asked: the
+/// charge-up asks for permission itself.
+enum PracticeWordCheck {
+    static var canAsk: Bool {
+        #if DEBUG
+        // A pretend iPhone has no recognizer, and the review picture is of a word.
+        if ProcessInfo.processInfo.arguments.contains("--picture") { return true }
+        #endif
+        switch SFSpeechRecognizer.authorizationStatus() {
+        case .authorized, .notDetermined:
+            return SFSpeechRecognizer(locale: Locale(identifier: "en-US"))?.supportsOnDeviceRecognition == true
+        default: return false
+        }
+    }
 }
 
 /// Asks Sona's server to read the note with AI. It answers only with a sound,
@@ -62,6 +80,7 @@ struct PracticePlanView: View {
     @State private var message = ""
     @State private var askingAI = false
     @State private var owner: NativeFamilyChildID?
+    @State private var canAskWords = true
     @FocusState private var typing: Bool
 
     private var trimmed: String { note.trimmingCharacters(in: .whitespacesAndNewlines) }
@@ -155,7 +174,7 @@ struct PracticePlanView: View {
                 }
                 if let places = plan.places, places.count > 1 {
                     Menu {
-                        Picker("Where in the word", selection: Binding(get: { plan.pos ?? "i" }, set: move)) {
+                        Picker("Where in the word", selection: Binding(get: { plan.pos ?? "i" }, set: { move(to: $0) })) {
                             ForEach(places) { Text($0.label).tag($0.id) }
                         }
                     } label: {
@@ -179,7 +198,9 @@ struct PracticePlanView: View {
                         .disabled(picked.isEmpty)
                         .accessibilityIdentifier("practice-plan-save")
                 } else {
-                    Text("Games start with the sound or one of these words, and take turns. During a game, your child still says just the sound.")
+                    Text(canAskWords
+                         ? "Games start with the sound or one of these words, and take turns. During a game, your child still says just the sound."
+                         : "This phone can’t check whole words right now, so games will ask for just the sound. To turn words on, open the iPhone’s Settings, then Privacy & Security, then Speech Recognition, and allow Sona.")
                         .font(.subheadline).foregroundStyle(GrownUpsPalette.muted)
                     Button("Stop using these words", role: .destructive, action: clear)
                         .font(.subheadline.weight(.semibold)).foregroundStyle(GrownUpsPalette.danger)
@@ -239,6 +260,7 @@ struct PracticePlanView: View {
 
     private func load() async {
         plan = nil; picked = []; saved = false; message = ""; note = ""
+        canAskWords = PracticeWordCheck.canAsk
         owner = records.activeID
         let child = owner
         guard let value: PracticePlan = try? await records.read(.goalPlan), current(child) else {

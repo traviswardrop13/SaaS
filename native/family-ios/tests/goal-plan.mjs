@@ -129,6 +129,12 @@ ok('once the sound is earned, a word may open the day', () => {
     p.run('rungWin', { sound: 'R', rung: 0, pos: 'f' }); p.run('rungWin', { sound: 'R', rung: 0, pos: 'f' });
     assert.ok(['car', 'star'].includes(p.run('practiceTarget').target.word));
 });
+ok('a phone that cannot check a word is only ever asked the sound', () => {
+    const p = phone(); saveR(p);
+    p.run('rungWin', { sound: 'R', rung: 0, pos: 'f' }); p.run('rungWin', { sound: 'R', rung: 0, pos: 'f' });
+    assert.equal(p.run('practiceTarget', { wordCheck: true }).target.level, 'word');
+    assert.equal(p.run('practiceTarget', { wordCheck: false }).target.level, 'isolation');
+});
 ok('a word said well never skips the steps in between', () => {
     const p = phone();
     p.run('goalSave', { sound: 'R', pos: 'i', words: ['rabbit'] });
@@ -180,6 +186,10 @@ ok('a brother or sister has their own plan', () => {
     p.storage['sona.kids.v1'] = JSON.stringify({ list: [{ slot: '' }, { slot: 'k2' }], active: 'k2', hi: 2 });
     p.storage['sona.profile.v1@k2'] = JSON.stringify({ childAge: '6', focusSounds: ['R'], onboarded: true });
     assert.deepEqual(p.run('summary').goalWords, []);
+});
+ok('saving a plan touches only the profile', () => {
+    const p = phone(), keys = Object.keys(p.storage); saveR(p);
+    assert.deepEqual(Object.keys(p.storage), keys);
 });
 ok('looking changes nothing', () => {
     const p = phone(); saveR(p);

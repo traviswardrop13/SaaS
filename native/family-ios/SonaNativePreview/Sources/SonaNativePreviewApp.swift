@@ -417,7 +417,7 @@ struct SonaNativePreviewApp: App {
             Task {
                 let _: PracticePlan = try await records.write(.goalSave, input: .init(sound: "R", pos: "f", words: ["car", "star"]), owner: owner)
                 let _: NativePracticeSummary = try await records.write(.roundReady, input: .init(sound: "R", advance: true), owner: owner)
-                startPractice(.glide)
+                startPractice(family.libraryAccess.allows(.glide) ? .glide : .slice)
             }
             return
         }
@@ -1709,7 +1709,8 @@ struct SonaNativePreviewApp: App {
             }
             do {
                 let round = try await capturedArcadeRound(for: game, prepared: preparedRound, retainingLevel: retainingLevel)
-                let selection: NativePracticeSelection = try await records.read(.practiceTarget, input: .init(game: game?.guidedPracticeFile))
+                let selection: NativePracticeSelection = try await records.read(.practiceTarget,
+                    input: .init(game: game?.guidedPracticeFile, wordCheck: PracticeWordCheck.canAsk))
                 guard records.activeID == owner, experience?.id == previous?.uuidString, practiceLoad == id else { return }
                 if let game, !family.libraryAccess.allows(game) { return }
                 if let setupGuide {
