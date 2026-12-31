@@ -27,7 +27,7 @@ jobs:
     runs-on: xcode-27
     env:
       DEVELOPER_DIR: /Applications/Xcode_27.2.app
-    timeout-minutes: 60
+    timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
@@ -44,34 +44,21 @@ jobs:
             > "$RUNNER_TEMP/build.log" 2>&1 || { grep -E "error:|BUILD FAILED" "$RUNNER_TEMP/build.log" | sort -u | head -60; tail -30 "$RUNNER_TEMP/build.log"; exit 1; }
           tail -3 "$RUNNER_TEMP/build.log"
       - name: Open it and take a picture
+        timeout-minutes: 25
         run: |
-          mkdir -p "$RUNNER_TEMP/pictures"
           app=$(find "$RUNNER_TEMP/build/Build/Products" -maxdepth 2 -name '*.app' | head -1)
-          id=$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$app/Info.plist")
-          phone=$(xcrun simctl list devices available | grep -E '^ +iPhone' | grep -oE '[0-9A-F-]{36}' | head -1)
-          xcrun simctl bootstatus "$phone" -b
-          xcrun simctl install "$phone" "$app"
-          xcrun simctl launch "$phone" "$id" --demo-roster
-          sleep 20
-          xcrun simctl io "$phone" screenshot "$RUNNER_TEMP/pictures/first-${{ matrix.configuration }}.png"
-          # Still running after 20 seconds, or it crashed on opening.
-          xcrun simctl spawn "$phone" launchctl list | grep "$id"
+          tests/cloud-pictures.sh "$app" "$RUNNER_TEMP/pictures" iPhone open
       - name: Take pictures of Home and the books
         if: matrix.configuration == 'Debug'
+        timeout-minutes: 45
         run: |
           app=$(find "$RUNNER_TEMP/build/Build/Products" -maxdepth 2 -name '*.app' | head -1)
-          id=$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$app/Info.plist")
+          failed=0
           for kind in iPhone iPad; do
-            device=$(xcrun simctl list devices available | grep -E "^ +$kind" | grep -oE '[0-9A-F-]{36}' | head -1)
-            xcrun simctl bootstatus "$device" -b
-            xcrun simctl install "$device" "$app"
-            for page in home rosie-red-wagon:0 rosie-red-wagon:5 story-robo:3 rory-rainbow:-1 read; do
-              xcrun simctl terminate "$device" "$id" || true
-              xcrun simctl launch "$device" "$id" --demo-roster --picture "$page" -sona.preview.welcome YES
-              sleep 9
-              xcrun simctl io "$device" screenshot "$RUNNER_TEMP/pictures/$kind-${page//:/-}.png"
-            done
+            tests/cloud-pictures.sh "$app" "$RUNNER_TEMP/pictures" $kind \
+              home rosie-red-wagon:0 rosie-red-wagon:5 story-robo:3 rory-rainbow:-1 read || failed=1
           done
+          exit $failed
       - uses: actions/upload-artifact@v4
         if: always()
         with:
