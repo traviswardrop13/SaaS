@@ -63,18 +63,28 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        # macos-26 holds an iOS 26 iPhone, macos-15 an iOS 18 one: families
+        # have both, and a version that opens on one can close at once on the other.
         include:
           - configuration: Debug
             device: iPhone
-            mac: macos-15
+            mac: macos-26
             pages: open home rory-rainbow:-1 rosie-red-wagon:0 rosie-red-wagon:5 story-robo:3 read
           - configuration: Debug
             device: iPad
-            mac: macos-15
+            mac: macos-26
             pages: home rory-rainbow:-1 rosie-red-wagon:0 rosie-red-wagon:5 story-robo:3 read
           - configuration: Release
             device: iPhone
             mac: macos-26
+            pages: open
+          - configuration: Release
+            device: iPhone
+            mac: macos-15
+            pages: open
+          - configuration: Debug
+            device: iPhone
+            mac: macos-15
             pages: open
     steps:
       - uses: actions/checkout@v4
@@ -91,7 +101,7 @@ jobs:
         if: always()
         timeout-minutes: 8
         with:
-          name: pictures-${{ matrix.configuration }}-${{ matrix.device }}
+          name: pictures-${{ matrix.configuration }}-${{ matrix.device }}-${{ matrix.mac }}
           path: ${{ runner.temp }}/pictures
           retention-days: 7
 
