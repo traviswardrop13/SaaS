@@ -32,6 +32,8 @@ final class NativeBuddyRefundTests: XCTestCase {
         context.objectForKeyedSubscript("nativeInstall").call(withArguments:[environment])
         context.evaluateScript("Date.now = function () { return \(now); };")
         context.evaluateScript(try String(contentsOf:rules.appendingPathComponent("sona.js")))
+        // The family summary an accepted try answers with reads the practice plan's words.
+        context.evaluateScript(try String(contentsOf:rules.appendingPathComponent("goal-plan.js")))
         let command = String(decoding:try JSONSerialization.data(withJSONObject:["operation":operation,"input":input]),as:UTF8.self)
         let raw = context.objectForKeyedSubscript("nativeRun").call(withArguments:[command])
         guard !exception, let text = raw?.toString(), let bytes = text.data(using:.utf8),
