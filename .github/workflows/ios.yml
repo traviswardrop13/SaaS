@@ -23,29 +23,15 @@ defaults:
 
 jobs:
   app:
-    name: app (${{ matrix.configuration }}, ${{ matrix.device }})
     # The project was last saved by Xcode 27.
     runs-on: xcode-27
     env:
       DEVELOPER_DIR: /Applications/Xcode_27.2.app
-    timeout-minutes: 75
+    timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:
-        # One Mac per device, and the pretend phone starts once on each: a
-        # second start on the same Mac took the whole Mac down (31 Dec 2026).
-        include:
-          - configuration: Debug
-            device: iPhone
-            first: open home
-            pages: rory-rainbow:-1 rosie-red-wagon:0 rosie-red-wagon:5 story-robo:3 read
-          - configuration: Debug
-            device: iPad
-            first: home
-            pages: rory-rainbow:-1 rosie-red-wagon:0 rosie-red-wagon:5 story-robo:3 read
-          - configuration: Release
-            device: iPhone
-            first: open
+        configuration: [Debug, Release]
     steps:
       - uses: actions/checkout@v4
       - run: xcodebuild -version
@@ -57,33 +43,56 @@ jobs:
             -derivedDataPath "$RUNNER_TEMP/build" ARCHS=arm64 CODE_SIGNING_ALLOWED=NO \
             > "$RUNNER_TEMP/build.log" 2>&1 || { grep -E "error:|BUILD FAILED" "$RUNNER_TEMP/build.log" | sort -u | head -60; tail -30 "$RUNNER_TEMP/build.log"; exit 1; }
           tail -3 "$RUNNER_TEMP/build.log"
-      - name: Open it and take the first pictures
-        timeout-minutes: 30
-        run: |
-          app=$(find "$RUNNER_TEMP/build/Build/Products" -maxdepth 2 -name '*.app' | head -1)
-          KEEP=1 tests/cloud-pictures.sh "$app" "$RUNNER_TEMP/pictures" ${{ matrix.device }} ${{ matrix.first }}
-      # Kept now, in case the Mac goes away on the pages that follow.
+          cd "$RUNNER_TEMP/build/Build/Products"/*-iphonesimulator
+          tar -czf "$RUNNER_TEMP/app.tgz" ./*.app && ls -lh "$RUNNER_TEMP/app.tgz"
       - uses: actions/upload-artifact@v4
-        if: always()
-        timeout-minutes: 5
         with:
-          name: first-${{ matrix.configuration }}-${{ matrix.device }}
-          path: ${{ runner.temp }}/pictures
-          retention-days: 7
-      - name: Take pictures of the books
-        if: matrix.pages && !cancelled()
-        timeout-minutes: 25
+          name: built-${{ matrix.configuration }}
+          path: ${{ runner.temp }}/app.tgz
+          compression-level: 0
+          retention-days: 1
+
+  # Opened on a Mac with an older iPhone inside. On the Xcode 27 Macs the
+  # pretend iPhone's own background chores (searchd, voicebankingd...) put the
+  # load near 600 with our app idle at 0%, and two Macs were lost (31 Dec 2026).
+  pictures:
+    name: pictures (${{ matrix.configuration }}, ${{ matrix.device }}, ${{ matrix.mac }})
+    needs: app
+    runs-on: ${{ matrix.mac }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - configuration: Debug
+            device: iPhone
+            mac: macos-15
+            pages: open home rory-rainbow:-1 rosie-red-wagon:0 rosie-red-wagon:5 story-robo:3 read
+          - configuration: Debug
+            device: iPad
+            mac: macos-15
+            pages: home rory-rainbow:-1 rosie-red-wagon:0 rosie-red-wagon:5 story-robo:3 read
+          - configuration: Release
+            device: iPhone
+            mac: macos-26
+            pages: open
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: built-${{ matrix.configuration }}
+          path: ${{ runner.temp }}/app
+      - name: Open it and take pictures
+        timeout-minutes: 45
         run: |
-          app=$(find "$RUNNER_TEMP/build/Build/Products" -maxdepth 2 -name '*.app' | head -1)
-          tests/cloud-pictures.sh "$app" "$RUNNER_TEMP/pictures" ${{ matrix.device }} ${{ matrix.pages }}
+          tar -xzf "$RUNNER_TEMP/app/app.tgz" -C "$RUNNER_TEMP/app"
+          tests/cloud-pictures.sh "$RUNNER_TEMP/app/"*.app "$RUNNER_TEMP/pictures" ${{ matrix.device }} ${{ matrix.pages }}
       - uses: actions/upload-artifact@v4
         if: always()
         timeout-minutes: 8
         with:
-          name: app-${{ matrix.configuration }}-${{ matrix.device }}
-          path: |
-            ${{ runner.temp }}/build.log
-            ${{ runner.temp }}/pictures
+          name: pictures-${{ matrix.configuration }}-${{ matrix.device }}
+          path: ${{ runner.temp }}/pictures
           retention-days: 7
 
   games:

@@ -4,8 +4,7 @@
 # "open" is an ordinary launch that must still be running 20 seconds later.
 # Every simulator command has a time limit: on 31 Dec 2026 two of them hung for
 # half an hour, and the run ended with no picture and no log.
-# Call it again for more pages: the pretend phone stays on in between, and
-# KEEP=1 leaves it on afterwards. Everything said also goes to <folder>/log.txt,
+# Everything said also goes to <folder>/log.txt,
 # because GitHub throws a job's own log away when it loses the Mac.
 set -u
 app=$1; out=$2; kind=$3; shift 3
@@ -40,7 +39,6 @@ guard() {
 # A pretend phone left running can starve the upload that follows.
 finish() {
   [ -n "${watch:-}" ] && kill "$watch" 2>/dev/null
-  [ "${KEEP:-0}" = 1 ] && { busy; return; }
   sim 40 shutdown "$device" || { pkill -9 -f launchd_sim; pkill -9 -f CoreSimulatorService; }
   busy
 }
@@ -49,7 +47,7 @@ id=$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$app/Info.plist")
 device=$(xcrun simctl list devices available | grep -E "^ +$kind" | grep -oE '[0-9A-F-]{36}' | head -1)
 [ -n "$device" ] || { echo "::error::no $kind here"; exit 1; }
 
-if [ ! -e "$out/../on-$kind" ]; then
+xcrun simctl list devices available | grep -E "^--|$device" | grep -B1 "$device"
 ready=0
 for try in 1 2; do
   say "starting the $kind, try $try"
@@ -68,10 +66,7 @@ say "settled"; busy
 sim 420 install "$device" "$app" || sim 420 install "$device" "$app" || {
   echo "::error::the app would not go on the $kind"; finish; exit 1; }
 say "installed"
-
-touch "$out/../on-$kind"
 on=$SECONDS
-fi
 guard & watch=$!
 # Stopped from outside (GitHub's time limit): take the app down too, or it goes
 # on using the Mac and the pictures never upload.
@@ -79,7 +74,7 @@ trap 'kill $watch; pkill -9 -f "/$(basename "$app")/"; exit 1' INT TERM
 
 failed=0
 for page in "$@"; do
-  [ $SECONDS -lt $(( ${on:-0} + 720 )) ] || { echo "::error::no time left for $page"; failed=1; break; }
+  [ $SECONDS -lt $(( on + 1200 )) ] || { echo "::error::no time left for $page"; failed=1; break; }
   name="$kind-$(echo "$page" | tr ':' '-')"
   say "$name"; echo "$name" > "$out/now"
   sim 30 terminate "$device" "$id" 2>/dev/null
