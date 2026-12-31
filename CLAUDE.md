@@ -127,7 +127,11 @@ So:
   the word 2 times"): a round mic, "Can you say rabbit?", two circles that
   fill, a small Skip. Tapping the row says the word again, or listens again
   after a quiet spell (the mic turns purple, "Tap the mic, then say it"). The
-  Yes / Not now question shows once on a phone.
+  Yes / Not now question shows once on a phone. **Echo says "Say Rosie, two
+  times."** (Travis, same day), then "One more time... Rosie." if he is asked
+  again after the first. `game-selections.mjs` fails if any page of any book
+  has no word to ask, at age 3 or 9. **For Rachel:** the word inside that
+  sentence, where Echo used to say it on its own after "Can you say...".
 - **The picture fills the screen** in the reader (`BookArtwork.bleed`): it
   runs down behind the words, loses at most a twelfth of each side, and on a
   tall phone its own top edge, softened, carries the sky on above it.
