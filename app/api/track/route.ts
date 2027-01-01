@@ -124,7 +124,7 @@ const NATIVE_SOUNDS = new Set(["R", "S", "L", "TH", "THV", "P", "B", "M", "N", "
 const NATIVE_SURFACES = new Set(["setup", "rewalk", "arcade", "practice", "daily", "home", "store"]);
 const NATIVE_PLANS = new Set(["annual", "weekly", "monthly", "lifetime"]);
 const NATIVE_TRIALS = new Set(["none", "free"]);
-const NATIVE_PRICE = /^[A-Za-z0-9$€£¥₹₩.,+\-\s]{1,40}$/;
+const NATIVE_PRICE = /^[\p{L}\p{N}\p{Sc}\p{Zs}.,+\-'٫٬]{1,40}$/u;
 
 export async function POST(req: NextRequest) {
   try {
@@ -164,8 +164,9 @@ export async function POST(req: NextRequest) {
       if (typeof props.surface === "string" && !NATIVE_SURFACES.has(props.surface)) delete props.surface;
       if (typeof props.plan === "string" && !NATIVE_PLANS.has(props.plan)) delete props.plan;
       if (typeof props.trial === "string" && !NATIVE_TRIALS.has(props.trial)) delete props.trial;
-      if (typeof props.price === "string" && (!NATIVE_PRICE.test(props.price) || !/[0-9]/.test(props.price))) delete props.price;
+      if (typeof props.price === "string" && (!NATIVE_PRICE.test(props.price) || !/\p{N}/u.test(props.price))) delete props.price;
       if (typeof props.trial_days === "number") props.trial_days = Math.max(0, Math.min(366, Math.round(props.trial_days)));
+      else delete props.trial_days;
       if (typeof props.session_id === "string" && !/^[A-Za-z0-9_-]{8,40}$/.test(props.session_id)) delete props.session_id;
       if (typeof props.app_version === "string" && !/^[A-Za-z0-9._-]{1,40}$/.test(props.app_version)) delete props.app_version;
       if (typeof props.app_build === "string" && !/^[A-Za-z0-9._-]{1,40}$/.test(props.app_build)) delete props.app_build;

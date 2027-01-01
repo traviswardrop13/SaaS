@@ -224,6 +224,26 @@ await scenario("the routes", async () => {
   ok("…and keeps an ordinary ad click",
     CAPTURED.length === 2 && CAPTURED[1].event === "practice started", CAPTURED.map((c) => c.event));
 
+  const native = (p) => ({ e: "purchase completed", fid: FID, p: { source: "family-ios", platform: "ios-native", plan: "monthly", trial: "free", trial_days: 3, surface: "setup", ...p } });
+  const last = () => CAPTURED[CAPTURED.length - 1];
+  CAPTURED.length = 0;
+  await send(native({ price: "₺59,99" }), { origin: SITE, "x-real-ip": "198.51.100.20" });
+  ok("a monthly free trial keeps its localized price",
+    last() && last().event === "purchase completed" && last().properties.plan === "monthly" && last().properties.trial === "free"
+    && last().properties.trial_days === 3 && last().properties.price === "₺59,99", last() && last().properties);
+  await send(native({ price: "٥٩٫٩٩ ر.س" }), { origin: SITE, "x-real-ip": "198.51.100.21" });
+  ok("…including a fractional price written with Arabic digits and separators",
+    last() && last().properties.price === "٥٩٫٩٩ ر.س", last() && last().properties);
+  await send(native({ price: "Mia@home" }), { origin: SITE, "x-real-ip": "198.51.100.22" });
+  ok("…and drops a price that is not a price, while the event still arrives",
+    last() && last().event === "purchase completed" && last().properties.price === undefined, last() && last().properties);
+  await send(native({ price: true, trial_days: "3" }), { origin: SITE, "x-real-ip": "198.51.100.23" });
+  ok("…and drops a price or trial length of the wrong type",
+    last() && last().properties.price === undefined && last().properties.trial_days === undefined, last() && last().properties);
+  await send(native({ price: "$59.99", trial_days: 400 }), { origin: SITE, "x-real-ip": "198.51.100.24" });
+  ok("…and a trial length is capped at 366 days",
+    last() && last().properties.trial_days === 366 && last().properties.price === "$59.99", last() && last().properties);
+
   // 120 a minute from one address; the rest dropped silently
   CAPTURED.length = 0;
   const flood = { origin: SITE, "x-real-ip": "192.0.2.77" };
