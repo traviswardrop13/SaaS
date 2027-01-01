@@ -1,4 +1,5 @@
 import Combine
+import StoreKit
 import SwiftUI
 
 /// The prize after Today's story. It is the ordinary game, but the story was
@@ -197,6 +198,7 @@ extension EnvironmentValues {
     @Environment(\.arcadeRoundContext) private var round
     @Environment(\.storyReward) private var reward
     @State private var loadAttempt = 0
+    @State private var reviewOffered = false
     private let clock = Timer.publish(every: 1.0 / 20, on: .main, in: .common).autoconnect()
 
     init(game: NativeGame, ledger: ArcadeLedger,
@@ -291,7 +293,50 @@ extension EnvironmentValues {
         }
         .background(SonaPalette.paper.ignoresSafeArea())
         .task { await round?.record?.flush() }
+        .background(ReviewPrompt(offered: $reviewOffered))
     }
+}
+
+/// Apple's own review prompt, over the results of the first finished game.
+private struct ReviewPrompt: View {
+    @Binding var offered: Bool
+
+    var body: some View {
+        if #available(iOS 16, *) {
+            ReviewRequest(offered: $offered)
+        } else {
+            Color.clear.task {
+                await askForReview(offered: $offered) { SKStoreReviewController.requestReview(in: $0) }
+            }
+        }
+    }
+}
+
+// Its own view because a view that also runs on iOS 15 cannot hold this
+// environment value.
+@available(iOS 16, *) private struct ReviewRequest: View {
+    @Environment(\.requestReview) private var requestReview
+    @Binding var offered: Bool
+
+    var body: some View {
+        Color.clear.task { await askForReview(offered: $offered) { _ in requestReview() } }
+    }
+}
+
+/// Leaving the results cancels the wait, and nothing is asked or saved: the
+/// next finished game tries again. `offered` belongs to the whole game, because
+/// "Play again" puts the old results back for a moment while the new one loads.
+@MainActor private func askForReview(offered: Binding<Bool>, request: (UIWindowScene) -> Void) async {
+    let gate = ReviewPromptGate()
+    guard !offered.wrappedValue, gate.mayAsk else { return }
+    offered.wrappedValue = true
+    try? await Task.sleep(nanoseconds: UInt64(ReviewPromptGate.delay * 1_000_000_000))
+    // Apple shows nothing unless the app is in front, so don't spend the one ask.
+    guard !Task.isCancelled,
+          let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene })
+              .first(where: { $0.activationState == .foregroundActive }),
+          gate.claim() else { return }
+    request(scene)
 }
 
 /// Pauses the run when a call or another app takes the microphone.

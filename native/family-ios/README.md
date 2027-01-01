@@ -33,6 +33,10 @@ The trial reminder is asked about once, after Apple confirms a monthly trial: be
 
 The local StoreKit configuration `tests/Sona Annual Weekly.storekit` contains the yearly, monthly trial, weekly and lifetime products. It is separate from the synced catalog and is not included in the release. Verify both selections, the first charge, renewal period and Restore Purchases in the Apple sandbox before release. Check both an eligible and an already-used-trial Apple account.
 
+### App Store review prompt
+
+Sona asks for Apple's own review prompt once per install (`ReviewPromptGate`), one second after the results of the first finished game appear, won or lost, from Games or after Today's story. Leaving the results sooner asks nothing, and the next finished game tries again. Launches with `--picture` or `--demo-roster`, and XCTest, never ask. Apple decides whether the prompt appears, and never shows it in TestFlight. Nothing is counted. `python3 tests/review-prompt.py` checks the rule.
+
 ### Website access
 
 Access restored with a website email is checked again at launch and when the app comes back to the front, at most once a day (`FamilyWebsiteAccessRefresher`). Lifetime access is never removed by this. A subscription, or an App Store plan past its end date, is turned off only after two clear "not active" answers at least three days apart, and never while a game, book or story is open. A failed or unclear reply changes nothing. Records saved by 1.0.19 have no type and are never removed; a successful answer gives them one. `python3 tests/website-recheck.py` checks the play rule, and the Storefront package tests the rest.
@@ -57,6 +61,7 @@ Use a Mac with Xcode and its command line tools, Python 3.9 or newer, Pillow and
 python3 tests/check-games.py
 python3 tests/render-daily-home.py
 python3 tests/daily-story.py
+python3 tests/review-prompt.py
 python3 tests/guide-snapshot.py
 python3 tests/voice-fruit-frame.py
 python3 tests/render-games.py --powered
