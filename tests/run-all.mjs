@@ -59,6 +59,7 @@ const SUITES = [
   "childgamestest.mjs", // CHILDGAMES1: the games a therapist picks for a child: hidden on Home, never sold, never access, gone with a grown-up's no
   "slpapptest.mjs", // SLPAPP1: the clinicians' own app: sign-in by the emailed code, the dashboard there selling nothing, Delete my account (code kept closed, syncs dropped, old community posts scrubbed), the /slps loop
   "caseloadtest.mjs", // CASELOAD1: the clinician's plans ($59.99 for you, $59.99 more for the caseload) — who is covered, grandfathering, own phone, parent invites
+  "practiceplantest.mjs", // the app's practice plan: a note becomes a sound, a place and Sona's own words, nothing else
   "ttsroutetest.mjs", // voice provider, delivery cache, safe fallback and request deadline
   "voiceclienttest.mjs", // actual playback source, old-cache refresh and complete spoken turns
   "chargepacingtest.mjs", // listen/model/child-turn handoff and replay ordering

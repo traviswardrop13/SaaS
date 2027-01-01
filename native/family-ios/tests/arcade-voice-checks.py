@@ -26,7 +26,7 @@ import fs from 'node:fs';
 import vm from 'node:vm';
 const folder = 'modules/SonaFamilyRules/Sources/SonaFamilyRules/Rules/';
 const context = vm.createContext({});
-for (const name of ['host', 'sona', 'gamecontent', 'story-game-copy', 'charge-selection', 'arcade-checkpoint-selection']) {
+for (const name of ['host', 'sona', 'gamecontent', 'story-game-copy', 'goal-plan', 'charge-selection', 'arcade-checkpoint-selection']) {
     const source = fs.readFileSync(folder + name + '.js', 'utf8');
     vm.runInContext(source.replace('try { _reportTouch(); } catch (e) {}', ''), context);
     if (name === 'host') context.nativeInstall(JSON.stringify({storage:{},access:{premium:true},canSell:true}));

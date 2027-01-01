@@ -37,7 +37,10 @@ let ACCT = acct;
 // one fixture per state the page must draw, plus /api/charter for the one
 // line that names the family price. Every other /api/* call is logged, so a
 // page view that writes anything is caught.
-const PERIOD_END = Math.floor(new Date(2027, 8, 24, 12).getTime() / 1000);
+// Always next year: the page names the year only when it is not this one, so a
+// fixed 2027 failed on every branch from 1 January 2027.
+const END_YEAR = new Date().getFullYear() + 1;
+const PERIOD_END = Math.floor(new Date(END_YEAR, 8, 24, 12).getTime() / 1000);
 // SONA PRO (12 Nov 2026) is the one plan on sale; "paid" and "cancelling"
 // below are a yearly caseload plan bought before then, still renewing.
 const TRIAL_END = Math.floor(new Date(2026, 10, 26, 12).getTime() / 1000);
@@ -251,8 +254,8 @@ try {
     ok("…and Manage billing opens the billing portal the server returned",writes.filter(w=>w.path==="/api/slp/plan/portal"&&w.method==="POST").length===1&&/\/stripe-portal-fixture$/.test(pg.url()),pg.url());
     ok("no runtime errors",errors.length===0,errors.join("; "));
     await ctx.close();
-    for(const [state,want] of [["pro",/^Sona Pro · renews Sep 24, 2027$/],["procancelling",/^Sona Pro · ends Sep 24, 2027$/],["pastdue",/^Sona Pro · your last payment didn't go through\. Update your card in Manage billing\.$/],
-      ["paid",/^Your yearly plan · renews Sep 24, 2027$/],["cancelling",/^Your yearly plan · ends Sep 24, 2027$/],["clinic",/^Sona Clinic · renews Sep 24, 2027$/],["clinictrial",/^Sona Clinic · free trial until Nov 26(, 2026)?$/],["cliniccancelling",/^Sona Clinic · ends Sep 24, 2027$/]]){
+    for(const [state,want] of [["pro",new RegExp(`^Sona Pro · renews Sep 24, ${END_YEAR}$`)],["procancelling",new RegExp(`^Sona Pro · ends Sep 24, ${END_YEAR}$`)],["pastdue",/^Sona Pro · your last payment didn't go through\. Update your card in Manage billing\.$/],
+      ["paid",new RegExp(`^Your yearly plan · renews Sep 24, ${END_YEAR}$`)],["cancelling",new RegExp(`^Your yearly plan · ends Sep 24, ${END_YEAR}$`)],["clinic",new RegExp(`^Sona Clinic · renews Sep 24, ${END_YEAR}$`)],["clinictrial",/^Sona Clinic · free trial until Nov 26(, 2026)?$/],["cliniccancelling",new RegExp(`^Sona Clinic · ends Sep 24, ${END_YEAR}$`)]]){
       PLAN=plan(state);({ctx,pg}=await open("#settings"));await pg.waitForTimeout(150);
       c=await line(pg);
       ok(state+": "+want.source.replace(/\\/g,"")+", with Manage billing",c.shown&&want.test(c.line)&&c.manage,JSON.stringify(c));

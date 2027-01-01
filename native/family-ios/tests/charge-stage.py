@@ -26,6 +26,9 @@ for name in ('sprint-lane', 'piano-stage', 'glide-countryside', 'game/rise-garde
     assert name in stage and (root / 'Artwork/crafted' / (name+'.webp')).stat().st_size > 100, name
 for binding in ('reps: model.reps', 'total: model.requiredReps', 'model.startAfterConsent()', 'model.replay(slow: false)', 'model.replay(slow: true)', 'model.retryQuietAfterTap()', 'model.pause()'):
     assert binding in view, binding
+# Paused, the row of five once stretched into bars down the whole screen.
+row = stage[stage.index('private var progress: some View'):stage.index('private func microphone')]
+assert '.fixedSize(horizontal: false, vertical: true)\n        .padding(7)' in row
 assert '.advance(' not in stage and 'Timer.publish' not in stage
 for screen in ('GuidedPracticeView', 'GameSpeechGateView', 'NativeFeedRound'):
     text = (sources / (screen + '.swift')).read_text()

@@ -54,6 +54,8 @@ struct NativePracticeSummary: Decodable, Equatable {
     let quest: Quest
     var home: NativeHomePresentation? = nil
     var practiceDates: [String]? = nil
+    /// The practice plan's words, while its sound is the one being practised.
+    var goalWords: [String]? = nil
 }
 
 struct NativePracticeSelection: Decodable {
@@ -62,7 +64,9 @@ struct NativePracticeSelection: Decodable {
         let level: String
         let word, say, display, pos: String?
         let cueFirst: Bool?
+        var pieces: [Piece]? = nil
     }
+    struct Piece: Decodable { let text: String; let marked: Bool }
     struct Cue: Decodable { let tip: String }
     let sound: String
     let practicePosition: String
@@ -78,6 +82,12 @@ struct NativePracticeSelection: Decodable {
     let humanClipsEnabled: Bool
     let praiseLine: String?
     let gameTitle: String
+
+    /// The words on screen, split so only the practice sound's letters are orange.
+    func pieces(_ shown: String) -> [(text: String, marked: Bool)] {
+        let found = [target, easier].compactMap { $0?.pieces }.first { $0.map(\.text).joined() == shown }
+        return (found ?? []).map { (text: $0.text, marked: $0.marked) }
+    }
 
     var plan: GuidedPracticePlan? {
         func content(_ item: Item) -> PracticeFlowContent? {
@@ -135,6 +145,9 @@ struct NativeRuleFields: Encodable, Sendable {
     var timezoneOffsetMinutes: Int?
     var rewalk: Bool?
     var interests: [String]?
+    var note: String?
+    var words: [String]?
+    var wordCheck: Bool?
 }
 
 @MainActor

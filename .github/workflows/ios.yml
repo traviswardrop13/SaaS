@@ -77,11 +77,11 @@ jobs:
           - configuration: Debug
             device: iPhone
             mac: macos-26
-            pages: open home rory-rainbow:-1 rosie-red-wagon:0 rosie-red-wagon:5 rosie-red-wagon:5:1 story-robo:3 read
+            pages: open home rory-rainbow:-1 rosie-red-wagon:0 rosie-red-wagon:5 rosie-red-wagon:5:1 story-robo:3 read plan plan-game
           - configuration: Debug
             device: iPad
             mac: macos-26
-            pages: home rory-rainbow:-1 rosie-red-wagon:0 rosie-red-wagon:5 rosie-red-wagon:5:1 story-robo:3 read
+            pages: home rory-rainbow:-1 rosie-red-wagon:0 rosie-red-wagon:5 rosie-red-wagon:5:1 story-robo:3 read plan plan-game
           - configuration: Release
             device: iPhone
             mac: macos-26
@@ -129,6 +129,9 @@ jobs:
             echo "::endgroup::"
           done
           exit $failed
+      - name: Check the practice plan
+        if: always()
+        run: node tests/goal-plan.mjs
       - name: Check the family rules
         if: always()
         run: swift test --package-path modules/SonaFamilyRules

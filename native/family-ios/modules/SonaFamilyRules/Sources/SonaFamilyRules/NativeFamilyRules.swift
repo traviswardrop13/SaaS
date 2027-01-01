@@ -14,6 +14,7 @@ public enum NativeFamilyRules {
         case bookWord, storyWord, storyEnding
         case feedGame, feedCount, feedGrowth
         case backupExport, backupImport, backupUndo
+        case goalPlan, goalNote, goalDraft, goalPlace, goalSave, goalClear
         case arcadeCheckpoint
         case arcadeLevelCatalog, arcadeLevelInfo, arcadeLevelAsk, arcadeLevelSet, arcadeBest, arcadeBestOffer
         case dinoCollection, dinoCollectionSave
@@ -49,7 +50,7 @@ public enum NativeFamilyRules {
         let input: Arguments
     }
     private static let resources = Result { () throws -> [(String, String)] in
-        try ["host", "sona", "gamecontent", "story-game-copy", "charge-selection", "say-game-selection", "book-word-selection", "feed-selection", "arcade-checkpoint-selection"].map { file in
+        try ["host", "sona", "gamecontent", "story-game-copy", "goal-plan", "charge-selection", "say-game-selection", "book-word-selection", "feed-selection", "arcade-checkpoint-selection"].map { file in
             guard let url = Bundle.module.url(forResource: file, withExtension: "js", subdirectory: "Rules"),
                   let source = try? String(contentsOf: url, encoding: .utf8)
             else { throw EvaluationError.invalidResources }

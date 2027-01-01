@@ -18,6 +18,9 @@ struct GrownUpsView: View {
     var focusOptions: [String] = []
     var onToggleFocus: (String) -> Void = { _ in }
     var sessionQuickStart: (() -> TherapistQuickStartView)?
+    var practicePlan: (() -> AnyView)?
+    var practicePlanLine: String?
+    var practicePlanLocked = false
     var playerSettings: (() -> AnyView)?
     let onFamilyLogin: () -> Void
     let onChangePassword: (String, String) async throws -> Void
@@ -124,6 +127,15 @@ struct GrownUpsView: View {
         VStack(alignment: .leading, spacing: 20) {
             playerCard
             FamilySettingsGroup(title: "Practice") {
+                if let practicePlan {
+                    NavigationLink { practicePlan() } label: {
+                        FamilySettingsRow(title: "Practice plan", symbol: "text.badge.checkmark", tint: GrownUpsPalette.purple,
+                                          subtitle: practicePlanLine ?? "Type what your child is working on, and the games ask for it.",
+                                          value: practicePlanLocked ? "Premium" : nil)
+                    }
+                    .accessibilityIdentifier("grownups-practice-plan")
+                    divider
+                }
                 NavigationLink {
                     ParentProgressView(selectedSound: displayedSound, snapshot: practice?.parentProgress,
                                        onSendProgress: onSendProgress)

@@ -47,6 +47,10 @@ function nativeChargeTarget(options) {
     // shuffle still varies WHICH syllable each round gets.
     var SEQ=ITEMS.slice(); for(var si=SEQ.length-1;si>0;si--){ var sj=(Math.random()*(si+1))|0, st=SEQ[si]; SEQ[si]=SEQ[sj]; SEQ[sj]=st; }
     var ITEM=SEQ[0];
+    // A grown-up's practice plan: some charge-ups ask one of its words. Never on
+    // a phone that cannot check a word: the game would wait on it for good.
+    var GOAL=options.wordCheck===false?null:nativeGoalPlan.charge(SOUND,POS);
+    if(GOAL){ ITEM=GOAL; useRung=2; }
     // A day that starts above the sound (START) never has a sound round, so
     // its first round carries the mouth cue instead (sayLine). Marked on the
     // item so sayLine reads nothing but ITEM (voicetest3 runs its source).

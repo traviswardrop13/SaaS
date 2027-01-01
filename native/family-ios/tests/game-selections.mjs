@@ -16,7 +16,7 @@ function load(name) {
 }
 load('host');
 context.nativeInstall(JSON.stringify({ storage: {}, access: { premium: true }, canSell: true }));
-for (const name of ['sona', 'gamecontent', 'story-game-copy', 'charge-selection',
+for (const name of ['sona', 'gamecontent', 'story-game-copy', 'goal-plan', 'charge-selection',
     'say-game-selection', 'book-word-selection', 'feed-selection', 'arcade-checkpoint-selection']) load(name);
 
 const S = context.Sona;
