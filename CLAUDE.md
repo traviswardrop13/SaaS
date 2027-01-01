@@ -127,8 +127,9 @@ So:
   for ages 2 to 4 stay held, and a speech therapist's homework always wins.
   The phone can read a note by itself; `/api/family/plan` reads it better, but
   only once it is on main. Child names come out before a note is sent.
-  **For Rachel:** whole words opening a game, words only from Sona's list, and
-  the prompt in `lib/practicePlan.ts`.
+  **Whole words are OK to open a game** (answered in chat, 31 Dec 2026, to the
+  question put to Rachel). **Still for Rachel:** words only from Sona's list,
+  and the prompt in `lib/practicePlan.ts`.
 - `.github/workflows/ios.yml` builds the app on GitHub's Mac, runs its checks
   and takes pictures of Home and the books on every PR.
 - **1.0.20 is only the iOS 18 launch fix** (`claude/ios-crash-fix`, the live 1.0.19
