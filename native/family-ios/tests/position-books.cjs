@@ -6,12 +6,13 @@ const vm = require("node:vm");
 const root = path.resolve(process.argv[2] || path.join(__dirname, ".."));
 const read = file => readFileSync(path.join(root, file), "utf8");
 const catalog = name => JSON.parse(read("SonaNativePreview/Content/" + name + ".json"));
-function reader(age) {
+function reader(age, homework = null, profile = {}) {
     const context = vm.createContext({});
     const load = name => vm.runInContext(read("modules/SonaFamilyRules/Sources/SonaFamilyRules/Rules/" + name + ".js"), context);
     load("host");
     context.nativeInstall(JSON.stringify({ storage: {
-        "sona.profile.v1": JSON.stringify({ onboarded: true, childAge: String(age), focusSounds: ["S"] })
+        "sona.profile.v1": JSON.stringify({ onboarded: true, childAge: String(age), focusSounds: ["S"], ...profile }),
+        ...(homework && { "sona.homework.v1": JSON.stringify({ hw: homework }) })
     }}));
     load("sona");
     load("book-word-selection");
@@ -28,6 +29,31 @@ assert.equal(select(sample).position, "m", "Book reader must carry the actual wo
 assert.equal(select(sample, "storyWord").position, "");
 assert.equal(select({ ...sample, pos: "unknown" }).position, "");
 assert.equal(reader(3)(sample).word, null);
+// The younger reader should get the same two turns as an older reader, but
+// only on pages matching this child's current assignment.
+const assigned = { id: "practice", sounds: ["L", "s"], pos: "m" };
+for (const [age, pos, word] of [[3, "i", "soup"], [4, "m", "messy"], [3, "f", "face"]]) {
+    const page = { sound: "S", pos, word, caption: "Look at " + word + "." };
+    assert.deepEqual(reader(age, { ...assigned, pos })(page), select(page), pos);
+}
+for (const pos of ["", "mix"]) {
+    assert.equal(reader(4, { ...assigned, pos })(sample).word, "messy");
+}
+for (const patch of [
+    { sounds: ["SH"] }, { sounds: [], repsPerDay: 10 }, { pos: "i" },
+    { start: "2999-01-01" }, { due: "2000-01-01" }, { words: ["missing"] }, { words: [null] }
+]) {
+    assert.deepEqual(reader(4, { ...assigned, ...patch })(sample), reader(4)(sample));
+}
+assert.equal(reader(4, { ...assigned, words: ["Messy"] })(sample).word, "messy");
+assert.equal(reader(4, { ...assigned, words: [] })(sample).word, "messy");
+assert.equal(reader(4, assigned, { slpShare: false })(sample).word, null);
+assert.equal(reader(4, assigned)({ ...sample, word: null }).word, null);
+assert.equal(reader(4, assigned)({ ...sample, pos: undefined }).word, null);
+// The shelf sets anyAge, so it asks with or without homework.
+assert.equal(reader(3)({ ...sample, anyAge: true }).word, "messy");
+assert.equal(reader(4)(sample, "storyWord").word, "messy");
+assert.equal(reader(5)(sample).word, "messy");
 const all = catalog("Books").books;
 const originals = new Map(all.map(b => [b.id, b]));
 const titles = new Set(all.map(b => b.title.toLowerCase()));
@@ -65,6 +91,7 @@ for (const book of supplement.books) {
     assert(!covers.has(cover), cover);
     covers.add(cover);
     increment(sound, pos);
+    const assignedReader = reader(3, { sounds: [sound], pos });
     for (const { scene, key: word, text: caption } of pages) {
         const label = [title, scene, word].join(" / ");
         const picture = art.pages[scene - 1];
@@ -72,7 +99,9 @@ for (const book of supplement.books) {
         const bytes = readFileSync(path.join(root, picture.art.replace("/assets/", "Artwork/")));
         assert.equal(bytes.subarray(8,12).toString(), "WEBP", label);
         assert(/^[a-z]+$/.test(word), label);
-        const output = select({ title, sound, pos, word, caption, captions: pages.map(p => p.text) });
+        const input = { title, sound, pos, word, caption, captions: pages.map(p => p.text) };
+        const output = select(input);
+        assert.deepEqual(assignedReader(input), output, label);
         assert.equal(output.position, pos, label);
         assert.equal(output.word?.toLowerCase(), word, label);
         assert.equal(output.sayings, 2, label);

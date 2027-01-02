@@ -233,12 +233,25 @@
             return part ? [{ text: part.replace(/&(amp|lt|gt|quot|#39);/g, (_, key) => escaped[key]), marked }] : [];
         });
     }
+    function assignedBookWord(p, position) {
+        // Only classified shelf books carry a position. Studio also uses bookWord.
+        if (!position || !Sona.homeworkSounds().includes(p.sound)) return false;
+        const hw = Sona.homework();
+        if (!hw || (hw.pos && hw.pos !== "mix" && hw.pos !== position)) return false;
+        if (hw.words == null) return true;
+        return Array.isArray(hw.words) && (!hw.words.length ||
+            hw.words.some(word => typeof word === "string" && word.toLowerCase() === p.word.toLowerCase()));
+    }
     // The bookshelf only shows books for the sound a grown-up or therapist
     // chose, so every page asks for its word at any age, as the games do
-    // (anyAge; Travis, 30 Dec 2026). A creation without it keeps the age check.
+    // (anyAge; Travis, 30 Dec 2026). A request without it keeps the age check,
+    // and active homework naming the page's sound is the exception to that.
     function readingWord(p, book) {
         const profile = Sona.getProfile(), age = parseInt(profile.childAge, 10) || 0, norm = Sona.soundNorm(p.sound);
-        const hasWord = Sona.ALL_SOUNDS.includes(p.sound) && typeof p.word === "string" && p.word && !(book && !p.anyAge && age && norm && age < norm);
+        const position = book && ["i", "m", "f"].includes(p.pos) ? p.pos : "";
+        const belowBookAge = book && !p.anyAge && age && norm && age < norm;
+        const hasWord = Sona.ALL_SOUNDS.includes(p.sound) && typeof p.word === "string" && p.word
+            && (!belowBookAge || assignedBookWord(p, position));
         const word = hasWord ? (book ? nativeBookWord(p) : p.word) : null;
         const caption = typeof p.caption === "string" ? p.caption : "";
         const pieces = [];
@@ -254,8 +267,7 @@
                 pieces.push({ text: caption.slice(token.index + token[0].length), marked: false });
             }
         }
-        const position = book && word && ["i", "m", "f"].includes(p.pos) ? p.pos : "";
-        return { word, sound: p.sound || "", position, sayings: book ? 2 : Sona.STORY_SAY_TIMES,
+        return { word, sound: p.sound || "", position: word ? position : "", sayings: book ? 2 : Sona.STORY_SAY_TIMES,
             promptPieces: word ? soundSegments(word, p.sound, position || "i") : [], captionPieces: pieces,
             voiceID: profile.voiceId || "", voiceOn: profile.voiceOn !== false && profile.soundOn !== false,
             volume: profile.volume == null ? 0.8 : Number(profile.volume) };
