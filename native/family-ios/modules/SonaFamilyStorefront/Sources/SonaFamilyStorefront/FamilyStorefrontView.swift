@@ -246,24 +246,25 @@ public struct FamilyStorefrontView: View {
     /// One fixed height for both plans: the review always, and the free week's
     /// three steps above it.
     private func proof(_ selected: FamilyStoreOffer?, small: Bool) -> some View {
-        VStack(spacing: small ? 6 : 12) {
+        // With no timeline the review has the room to itself, so it is bigger.
+        let days = selected.flatMap(timelineDays), alone = days == nil
+        return VStack(spacing: small ? 6 : 12) {
             Spacer(minLength: 0)
-            if let selected, let days = timelineDays(selected) {
-                familyTimeline(selected, days: days)
-            }
-            VStack(spacing: 1) {
-                HStack(spacing: 3) {
+            if let selected, let days { familyTimeline(selected, days: days) }
+            VStack(spacing: alone ? 6 : 1) {
+                HStack(spacing: alone ? 5 : 3) {
                     ForEach(0..<5, id: \.self) { _ in Image(systemName: "star.fill") }
                 }
-                .font(.system(size: small ? 15 : 18)).foregroundStyle(star)
+                .font(.system(size: (small ? 15 : 18) + (alone ? 8 : 0))).foregroundStyle(star)
                 (Text(FamilyStorefrontWords.review).fontWeight(.bold).foregroundColor(ink)
                  + Text("  " + FamilyStorefrontWords.reviewer).foregroundColor(muted))
-                    .font(.system(size: 15, weight: .medium, design: .rounded))
+                    .font(.system(size: alone ? 18 : 15, weight: .medium, design: .rounded))
                     .lineLimit(1).minimumScaleFactor(0.75)
             }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("Five star App Store review. " + FamilyStorefrontWords.review + " " + FamilyStorefrontWords.reviewer)
             .accessibilityIdentifier("family-store-review")
+            if alone { Spacer(minLength: 0) }
         }
         .frame(height: small ? 104 : 122)
     }

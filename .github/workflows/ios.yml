@@ -83,6 +83,10 @@ jobs:
             device: iPad
             mac: macos-26
             pages: games play:glide pause:glide home rory-rainbow:-1 rosie-red-wagon:0 rosie-red-wagon:5 rosie-red-wagon:5:1 story-robo:3 read
+          - configuration: Debug
+            device: iPad
+            mac: macos-15
+            pages: setup:welcome setup:name setup:sounds setup:hard setup:demo setup:rachel setup:ready setup:remind store:yearly store:monthly
           - configuration: Release
             device: iPhone
             mac: macos-26

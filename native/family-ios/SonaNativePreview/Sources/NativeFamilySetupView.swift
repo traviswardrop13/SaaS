@@ -377,8 +377,9 @@ import SonaFamilyMigration
                 Text(kind).font(.system(.subheadline, design: .rounded).weight(.heavy)).foregroundColor(SetupStage.color(0x0f7a49))
                 Text(title).font(.system(compact ? .title3 : .title2, design: .rounded).weight(.heavy))
                     .foregroundColor(SetupStage.ink)
-                    .lineLimit(3).minimumScaleFactor(0.6)
+                    .lineLimit(3).fixedSize(horizontal: false, vertical: true)
             }
+            .layoutPriority(1)
             Spacer(minLength: 0)
         }
         .padding(12)

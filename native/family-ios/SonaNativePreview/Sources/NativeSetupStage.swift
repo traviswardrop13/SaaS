@@ -113,6 +113,7 @@ struct SetupBubble: View {
                     .offset(x: tailLeading ? 26 : -26, y: 20)
             }
             .background(RoundedRectangle(cornerRadius: size * 0.62, style: .continuous).fill(Color.white))
+            .compositingGroup() // one shadow for the whole bubble, none behind the letters
             .shadow(color: SetupStage.ink.opacity(0.22), radius: 9, y: 7)
     }
     private struct Tail: Shape {
