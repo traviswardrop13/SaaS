@@ -1,21 +1,16 @@
-# App Store words for 1.0.20
+# App Store words for 1.0.21
 
-Paste these in App Store Connect when 1.0.20 is submitted, not before: 1.0.19 does not do all of this. The screenshots can stay. They never showed Sona Studio, only the What's New note did.
+Paste these in App Store Connect when 1.0.21 is submitted, not before: 1.0.20 does not do all of this. The screenshots can stay. They never showed Sona Studio, only the What's New note did.
 
 ## What's New
 
-Your child's voice works better in the games!
+Bigger, smoother, quieter games!
 
-- Today's story: a new spot on Home. Read a book together, then play a game as the prize.
-- Every book page asks your child to say a word, and the pictures fill the screen.
-- Ten new books, for R, S, L, Z, F, K, G, SH, CH and TH.
-- Say the sound in a normal voice and the game slows right down.
-- Games speed up every 15 seconds, and Echo reminds your child to say their sound.
-- The charge-up before each game is back, with a big Echo.
-- Flappy Glide, Rise Up and Sound Sprint have new sounds and effects.
-- Fruit Slice has a sunny new orchard and its own fruit stand.
-- Rise Up climbs past clouds, balloons and planets, all the way to the stars.
-- We took out Sona Studio, the game and book maker, to focus on the games kids play most.
+- Games fill the whole screen, run more smoothly and have softer sounds.
+- Games speed up sooner, so there's always a reason to say the sound.
+- New pause screen: tap the top-left button to take a break.
+- After a game, see how many times your child said their sound.
+- Book pictures fill the page, and Echo says "Say Rosie, two times."
 
 ## Description
 

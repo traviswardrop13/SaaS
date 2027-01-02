@@ -58,9 +58,8 @@ So:
 - **Flappy Glide, Rise Up and Sound Sprint have sounds and effects**
   (`ArcadeCue`, made on the phone). The mic cannot listen through our own
   sounds, so they give way to the child (`mayPlayCue`): none plays over a
-  voice, taps wait for a 0.4 s gap, and a run of them ends after 0.9 s. A new
-  sound in these games must go through it. A gold edge shows while the child's
-  sound is slowing the game.
+  voice, and a run of them ends after 0.9 s. A new sound in these games must
+  go through it. A gold edge shows while the child's sound is slowing the game.
 - **Fruit Slice is a sunny orchard with a fruit stand (25 Dec 2026).** The
   charge screen's painting at full colour (the pale, blurred market is gone),
   a counter the fruit jump out from behind with Echo and the child's buddy on
@@ -72,22 +71,46 @@ So:
 - **Quick sounds (K, G, CH, P...) get longer quiet:** taps make no sound and
   1.5 seconds pass between the game's other sounds (`mayPlayCue`), because a
   "k" is over before a short gap comes.
-- **Games speed up every 15 seconds, the same for every age (Travis, 25 Dec
-  2026; `ArcadePace`).** 20% faster at 15 seconds, then 10% more every 15
-  seconds, up to three times the starting speed (nearly five minutes in).
-  Saying the sound still drops it to 55% for 6 seconds. Not Dino Dig.
+- **Games fill the screen, and the words sit under the hearts (Travis, 30 Dec
+  2026).** No coloured bar under any of the twelve games. `ArcadeBanner.swift`
+  holds the one line ("Say rrrr to slow it down!", gold when the game has just
+  sped up), SLOW-MO!, and the pause card. The top-left button pauses; leaving
+  is on the pause card. Six boards share `ArcadeRunSurface`, where the line's
+  height is fixed so a new one never moves the board under a finger.
+- **Games speed up every 8 seconds, the same for every age (Travis, 30 Dec
+  2026: "pick up speed faster"; `ArcadePace`).** 20% faster at 8 seconds, then
+  12% more every 8 seconds, up to three times the starting speed. Saying the
+  sound drops it to 55% for 3 seconds. Not Dino Dig. It was 15 and 6 seconds.
+- **Game sounds play at 0.3 of the volume** (`gameShare`), and a tap makes none.
+- **No piano note in Fruit Slice, ever.** It makes a slash, and a breath of air
+  when the child's sound slows it (`ArcadeCue.slash`, `.slow`). The other games'
+  slowdown chime is piano note 6. Check a change with the Debug launch argument
+  `--fruit-slice-audio-smoke` and `tests/fruit-slice-audio.py`.
+- **1.0.21 hears the child exactly as 1.0.20 did (Travis, 1 Jan 2027).** Two
+  changes from PR #371 were left out on purpose: counting a deep voice held
+  at 75 to 100 Hz, and turning down a quick noise for a sound that can be held.
+- **Every game is open (Travis, 31 Dec 2026: "leave them all unlocked for
+  right now").** `ArcadeUnlocks.on = false`. True brings back Rise Up at 30
+  reps and Dino Dig at 60, shown on the locked cards alone.
+- **No leaderboard, no ranked tries, one big number (Travis, 31 Dec 2026).** A
+  finished game says "12 times you said rrrr!", then Play again or Back.
+  `ArcadeLedger` stays only to remember which games a child has played.
+- **Settings ends with the version** ("Sona 1.0.21 (25) · Test version").
+- **Sona asks for an App Store review once**, after the first finished game
+  (`ReviewPromptGate`).
 - **Echo says it: "It's getting faster! Say rrrr to slow it down!"**, at the
   first speed-up and then every other one (`saySpeedUp`), never over the
   child or while their sound is slowing the game. His voice says the words and
   Rachel's own recording the sound; all three parts or nothing (never the
-  robot voice). **The mic is closed while he talks**, so he can never count as
-  the child. The bar under the game says "Faster!" at every speed-up.
+  robot voice). **The mic stays open while he talks or our chime plays, and
+  everything it hears then is thrown away** (`deafUntil`), so he can never
+  count as the child. Closing and reopening it froze the game each time.
   **For Rachel:** how often he asks, and the same speed for ages 2 to 4.
 - **Today's story, no more daily adventure (Travis, 30 Dec 2026: "drop
   today's adventure ... just have it be books ... the reward is to play a
   game afterwards").** Home's big card is one book from the child's own shelf
   for their sound (`DailyStory`), a new one each day, then a whole game as the
-  prize, with no charge-up and no ranked try (`storyReward`). The two have
+  prize, with no charge-up (`storyReward`). The two have
   nothing to do with each other. The old adventures are off Home and Games
   (`showsFoundAdventures`); ten that were built around one sound are books now
   (R S L Z F K G SH CH TH, `story-*` in `Books.json`, without their last page
@@ -97,7 +120,16 @@ So:
   was never asked (`anyAge` in `host.js`). **For Rachel:** asking at any age,
   and twice a page.
 - **The picture fills the screen** in the reader (`BookArtwork.bleed`): it
-  loses at most a tenth of an edge, and a soft copy of it fills the rest.
+  runs down behind the words, loses at most a twelfth of each side, and on a
+  tall phone its own top edge, softened, carries the sky on above it.
+- **Once the mic is allowed, the bottom of a page is one row** (Travis, 31 Dec
+  2026: "I want this bottom stuff to be simpler"): a round mic, "Can you say
+  rabbit?", two circles that fill, a small Skip. Echo says "Say Rosie, two
+  times.", then "One more time... Rosie." **For Rachel:** the word inside that
+  sentence, where Echo used to say it on its own.
+- **Homework passes the book age check** (`assignedBookWord` in `host.js`). The
+  shelf already asks at every age (`anyAge`), so this only matters to a request
+  without it.
 - **The app must open on every iPhone back to iOS 15.** On 31 Dec 2026 both
   versions closed at launch on iOS 18: one WebKit call (`callAsyncJavaScript`,
   the `async` one) needs a library that came with iOS 26. Use
@@ -105,7 +137,7 @@ So:
   1.0.19 has the same call.
 - `.github/workflows/ios.yml` builds the app on GitHub's Mac, runs its checks
   and takes pictures of Home and the books on every PR.
-- App Store words for 1.0.20: `native/family-ios/Review/APP-STORE-1.0.20.md`.
+- App Store words for 1.0.21: `native/family-ios/Review/APP-STORE-1.0.21.md`.
 
 **The grown-ups' pages, simplified (Travis, 5 Nov 2026: "simplify drastically
 the settings").** This supersedes every older note below that puts a goal

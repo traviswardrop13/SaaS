@@ -21,7 +21,7 @@ Open `SonaNativePreview.xcodeproj` and run the SonaNativePreview scheme on an iP
 
 ## Release settings
 
-The next release is 1.0.20 (22): the AI builder (Studio) is out of Release, see `Release.xcconfig`. The release before it is 1.0.19 (18). It uses the existing family identifier and automatic signing. Release has no Studio shelf, so games and books saved in Studio by 1.0.19 or earlier do not open in it. Their files stay on the phone until that child is removed, which deletes them. Debug builds still include Studio. Debug uses the Sona Worlds review identifier. The release app does not contain the review-only entitlement shortcuts.
+The next release is 1.0.21 (25). The release before it is 1.0.20 (24), which took the AI builder (Studio) out of Release, see `Release.xcconfig`. It uses the existing family identifier and automatic signing. Release has no Studio shelf, so games and books saved in Studio by 1.0.19 or earlier do not open in it. Their files stay on the phone until that child is removed, which deletes them. Debug builds still include Studio. Debug uses the Sona Worlds review identifier. The release app does not contain the review-only entitlement shortcuts.
 
 ### Family subscription plans
 
@@ -43,7 +43,7 @@ Access restored with a website email is checked again at launch and when the app
 
 ### Test an original activity
 
-These steps need a build that includes Studio. The 1.0.20 Release does not.
+These steps need a build that includes Studio. Release has not since 1.0.20.
 
 1. Open **Games → Create a game** or **Books → Create a book**. Pass the adult check. On a locked profile, buy or restore Premium in the sandbox and confirm the original format is still selected. Check that an expired subscription cannot create or save.
 2. Select R, enter “A dinosaur race in space” and choose **Review idea → Build offline**. Review all four rounds, then request “Make round two a swipe.” Save, restart and use **Revise a copy**. Check that the first game still plays and neither version appears under a sibling. Only the approved project and its fixed design choices should be in the local archive.
