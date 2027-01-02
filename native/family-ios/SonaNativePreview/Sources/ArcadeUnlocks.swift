@@ -1,5 +1,5 @@
-/// Four games are open from the start. The other two are earned with reps from
-/// anywhere: practice, a book or another game. The daily goal is 30, so a day
+/// With `on`, two games are earned and the rest are open from the start. Reps
+/// count from anywhere: practice, a book or another game. The daily goal is 30, so a day
 /// at the goal opens one game, and a child who does more gets there sooner.
 ///
 /// This is on top of `FamilyLibraryAccess`, which decides what a family has.

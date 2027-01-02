@@ -6,6 +6,9 @@ import SonaSpeechCore
 
 @main
 struct SonaNativePreviewApp: App {
+    #if DEBUG
+    private let audioTrace: Void = AudioTrace.startIfAsked()
+    #endif
     @AppStorage("sona.preview.welcome") private var hasSeenWelcome = false
     @AppStorage("sona.preview.buddy") private var buddy: PreviewBuddy = .echo
     @AppStorage("sona.preview.sound") private var targetSound = ""
@@ -656,6 +659,9 @@ struct SonaNativePreviewApp: App {
                     onPrepare: prepareFamilyChild,
                     onComplete: completeFamilySetup, onTherapistLogin: startTherapistLogin)
             }
+            #if DEBUG
+            if FruitSliceAudioSmoke.on { FruitSliceAudioSmokeView().zIndex(1) }
+            #endif
         }
     }
 

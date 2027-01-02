@@ -62,7 +62,11 @@ import SonaSpeechCore
         self.now = nowMilliseconds
         self.occurrenceNow = occurrenceNow
         #if os(iOS)
+        #if DEBUG
+        self.driver = driver ?? FruitSliceAudioSmoke.driver ?? ApplePracticeAudioDriver()
+        #else
         self.driver = driver ?? ApplePracticeAudioDriver()
+        #endif
         #else
         precondition(driver != nil, "A test driver is required outside iOS")
         self.driver = driver!
@@ -170,10 +174,13 @@ import SonaSpeechCore
 
     /// Games are much quieter than Echo and Rachel's voice, which play in full.
     static let gameShare: Float = 0.3
+    static let breath = ArcadeCue.slow.wave
 
     private func playCue(_ id: UUID, volume: Float) async {
-        // The chime is 0.14 seconds. A long tail would eat the next try.
-        await play([.init(text: "", encodedAudio: PianoSound.boostChime, volume: volume * Self.gameShare)], tail: 90, for: id)
+        // Both are 0.14 seconds. A long tail would eat the next try.
+        // The chime is a piano note, and Fruit Slice has no notes in it.
+        let chime = selection?.gameID == "slice" ? Self.breath : PianoSound.boostChime
+        await play([.init(text: "", encodedAudio: chime, volume: volume * Self.gameShare)], tail: 90, for: id)
     }
 
     private func play(_ prompts: [PracticePrompt], tail: Double = 0, for id: UUID) async {

@@ -297,15 +297,15 @@ struct NativeArcadeCheckpointSelection {
         slow.ear.speedUpReady = false
         await slow.install { .init(gameID: "glide") }
         slow.observe(.init(playing: true))
-        play(slow, 25)
+        play(slow, 21)
         slow.ear.speedUpReady = true
-        play(slow, 4)
+        play(slow, 2)
         check(slow.ear.said == 0, "a late line is not said mid-step")
         play(slow, 2)
         check(slow.ear.said == 1 && slow.pace.steppedUp, "it is said as the game next speeds up")
-        play(slow, 27)
+        play(slow, 14)
         check(slow.ear.said == 1, "then every other speed-up, as before")
-        play(slow, 3)
+        play(slow, 2)
         check(slow.ear.said == 2, "and on time")
         let soon = player.session()
         soon.ear.speedUpReady = false
@@ -332,7 +332,9 @@ struct NativeArcadeCheckpointSelection {
             let run = player.session(), gate = UUID()
             await run.install { .init(gameID: id) }
             run.observe(.init(playing: false, hearts: 3, score: 0))
-            check(run.ticket == nil && !run.ear.listening, "\(id) spends no try before input")
+            try await run.ear.send(1, UUID(), game: id)
+            check(run.ticket == nil && run.ear.listening && run.liveReps == 0 && player.ledger.history[ArcadeCalendar.day()]?.games[id] == nil,
+                  "\(id) opens the mic before input, and nothing counts or is kept yet")
             run.observe(.init(playing: true, hearts: 3, score: 1))
             let ticket = run.ticket!
             run.observe(.init(playing: true, hearts: 2, score: 12))

@@ -344,21 +344,6 @@ for name in boards:
     code = code.replace('ScrollView {', 'VerticalViewport {')
     code = code.replace('Slider(value:', 'SliderFrame(value:').replace('Stepper("Counterweights:', 'StepperFrame("Counterweights:')
     code = re.sub(r'Picker\("[^"]+", selection: \$(\w+)\) \{\s+ForEach\(names\.indices[^\n]+\s+\}\s+\.pickerStyle\(\.segmented\)', r'PickerFrame(names:names, selected:\1)', code)
-    if name == 'ArcadeRunSurface':
-        # The guided host normally reserves this space. Use the same SwiftUI
-        # strip and sample session values without starting the microphone.
-        host = src('NativeGuidedArcadeView')
-        code += '\n' + host[host.index('private struct ArcadeVoiceStrip:'):host.index('private struct GuidedArcadeRestoredLivesKey:')]
-        code = code.replace('        .onReceive(frames.timer)', """
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            ArcadeVoiceStrip(remaining: power.slowing ? 0.75 : 0, dino: false, target: "rrrr",
-                             listening: power.slowing, hearing: false, reps: power.slowing ? 1 : 0,
-                             instruction: "Charged up! Make your first move.", pause: {}, retry: nil)
-                .padding(.horizontal, 14).padding(.vertical, 6).foregroundStyle(.white)
-                .background(power.slowing ? Color(red: 0.01, green: 0.39, blue: 0.39)
-                                          : Color(red: 0.13, green: 0.12, blue: 0.25))
-        }
-        .onReceive(frames.timer)""")
     if name == 'ArcadeChargeScene' and args.fruit_backdrop:
         code = code.replace('/assets/crafted/fruit-market-v3.webp', f'/assets/crafted/{args.fruit_backdrop}.webp')
     if name == 'ArcadeRoundView' and args.piano_seconds:

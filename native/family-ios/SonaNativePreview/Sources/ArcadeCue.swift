@@ -6,14 +6,17 @@ import Foundation
 /// and a tap or a lane change makes none at all.
 enum ArcadeCue: Hashable {
     case slash, push, bump, gold, cheer
+    /// The child's sound just slowed Fruit Slice: a breath of air, with no note in it.
+    case slow
     /// Climbs one step for each star in a row.
     case star(Int)
 
-    static let all: [ArcadeCue] = [.slash, .push, .bump, .gold, .cheer] + (0..<5).map(ArcadeCue.star)
+    static let all: [ArcadeCue] = [.slash, .slow, .push, .bump, .gold, .cheer] + (0..<5).map(ArcadeCue.star)
 
     var duration: TimeInterval {
         switch self {
         case .slash: return 0.16
+        case .slow: return 0.14
         case .push: return 0.15
         case .star: return 0.20
         case .bump: return 0.24
@@ -57,6 +60,7 @@ enum ArcadeCue: Hashable {
             // A blade through the air, then the soft thump of the cut.
             air(7_500, 900, gain: 0.85)
             tone(210, 90, at: 0.07, for: 0.09, gain: 0.22)
+        case .slow: air(4_500, 700, gain: 1.3)
         case .push:
             tone(300, 120, at: 0, for: 0.15, gain: 0.42)
             air(1_800, 500, gain: 0.30)

@@ -10,11 +10,12 @@ import UIKit
     private let light = UIImpactFeedbackGenerator(style: .light)
     private let medium = UIImpactFeedbackGenerator(style: .medium)
 
-    func prepare() async {
+    /// Name the cues a game uses, and no other can play in it.
+    func prepare(_ cues: [ArcadeCue] = ArcadeCue.all) async {
         light.prepare()
         guard players.isEmpty else { return }
         let waves = await Task.detached(priority: .utility) {
-            ArcadeCue.all.map { ($0, $0.wave) }
+            cues.map { ($0, $0.wave) }
         }.value
         guard !Task.isCancelled else { return }
         for (cue, wave) in waves where players[cue] == nil {
@@ -31,7 +32,7 @@ import UIKit
         case .bump: medium.impactOccurred()
         case .push, .gold: light.impactOccurred(intensity: 0.65)
         case .star: light.impactOccurred(intensity: 0.4)
-        case .slash, .cheer: break
+        case .slash, .slow, .cheer: break
         }
         // Not ready yet means no sound this time. Asking the listener to
         // stop for a sound that never comes would only cost the child a try.

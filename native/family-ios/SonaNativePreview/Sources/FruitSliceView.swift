@@ -68,7 +68,10 @@ struct FruitSliceView: View {
             game.scene.setPower(power)
             game.prepareHaptics()
         }
-        .task { await cues.prepare() }
+        .task { await cues.prepare([.slash]) }
+        #if DEBUG && os(iOS)
+        .task { await FruitSliceAudioSmoke.run { game.scene.smokeSwipe() } }
+        #endif
         .onDisappear {
             game.scene.isPaused = true
             game.scene.resetClock()
@@ -448,6 +451,22 @@ private final class FruitSliceScene: SKScene {
         cutFruit(item, angle: .pi / 8)
         onProgress?(progress)
     }
+
+    #if DEBUG && os(iOS)
+    /// One stroke through every fruit in the air, for the audio smoke run.
+    func smokeSwipe() -> Int {
+        guard canPlay, activeTouch == nil, !fruit.isEmpty else { return 0 }
+        let before = progress.slicedFruit
+        strokeCount = 0
+        strokeTravel = 0
+        for target in fruit.map(\.node.position) {
+            lastPoint = CGPoint(x: target.x - 40, y: target.y - 15)
+            moveTouch(to: CGPoint(x: target.x + 40, y: target.y + 15))
+        }
+        lastPoint = nil
+        return progress.slicedFruit - before
+    }
+    #endif
 
     private func moveTouch(to end: CGPoint) {
         guard let start = lastPoint, start != end else { return }

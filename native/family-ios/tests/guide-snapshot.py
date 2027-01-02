@@ -10,7 +10,7 @@ views=src('GamesView').replace('@State private var showPowers = false','@State v
 views=views.replace('Image("daily-', 'sampleImage("daily-').replace('Image(game.cover)','sampleImage(game.cover)')
 views=views.replace('ScrollView {','Group {').replace('ScrollView(.horizontal, showsIndicators: false) {','Group {')
 daily=src('DailyArcade')+src('DailyArcadeView')
-swift=host+src('VoicePowers')+daily+r'''
+swift=host+src('ArcadeUnlocks')+src('VoicePowers')+daily+r'''
 private func sampleImage(_ name:String)->Image {
     let dir=URL(fileURLWithPath:CommandLine.arguments[1]).appendingPathComponent(name+".imageset")
     let file=try! FileManager.default.contentsOfDirectory(at:dir,includingPropertiesForKeys:nil).first{["png","jpg","jpeg"].contains($0.pathExtension)}!

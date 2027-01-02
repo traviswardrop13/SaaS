@@ -25,7 +25,7 @@ private struct Fixture: Decodable {
     var holdCheck = false, checkWait: CheckedContinuation<Void, Never>?
     func setInterruptionHandler(_ handler: (@MainActor () -> Void)?) { interruption = handler }
     func requestPermissions() async -> Bool { granted }
-    var spoken = [String]()
+    var spoken = [String](), chimes = [Data]()
     var holdCue = false, cueWait: CheckedContinuation<Void, Never>?
     func playPrompt(_ prompt: PracticePrompt) async throws {
         precondition(!opened)
@@ -37,8 +37,9 @@ private struct Fixture: Decodable {
     }
     private func play(_ prompt: PracticePrompt) async {
         models += 1; spoken.append(prompt.text)
+        if prompt.text.isEmpty, let chime = prompt.encodedAudio { chimes.append(chime) }
         if holdCue {
-            precondition(prompt.volume > 0 && (!prompt.text.isEmpty || prompt.encodedAudio == PianoSound.boostChime))
+            precondition(prompt.volume > 0 && (!prompt.text.isEmpty || [PianoSound.boostChime, NativeArcadePowerController.breath].contains(prompt.encodedAudio)))
             await withCheckedContinuation { cueWait = $0 }
         }
     }
@@ -363,6 +364,8 @@ private struct Fixture: Decodable {
         // The chime's tail runs on the real clock.
         try? await Task.sleep(nanoseconds: 200_000_000)
         check(a.models == 1 && a.opens == 1 && a.opened, f.game + " one powered-up cue, and the mic never closes for it")
+        check(a.chimes == [f.game == "slice" ? NativeArcadePowerController.breath : PianoSound.boostChime],
+              f.game + " powered-up cue, with no piano note in Fruit Slice")
         a.transcript = target
         a.emit(53, voice: true)
         await wait(f.game + " following rep during boost") { a.credits.count == 2 }

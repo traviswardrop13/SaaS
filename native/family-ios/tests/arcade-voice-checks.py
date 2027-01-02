@@ -18,7 +18,7 @@ SOURCES = [
     "GameSpeechGatePlan", "GameSpeechNarration", "GuidedPracticeController",
     "GuidedPracticePlan", "GuidedPracticeNarration", "PracticeDialogueCatalog",
     "NativeArcadeCheckpointAudio", "NativeArcadeCheckpointSelection", "NativeArcadeCheckpointController",
-    "NativeArcadePowerController", "PianoSound", "NativePracticeOccurrence",
+    "NativeArcadePowerController", "PianoSound", "ArcadeCue", "NativePracticeOccurrence",
 ]
 
 SELECT = """
