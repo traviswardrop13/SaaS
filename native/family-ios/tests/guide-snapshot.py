@@ -9,14 +9,13 @@ host=src('HomeView').split('struct HomeView:')[0].replace('import UIKit','import
 views=src('GamesView').replace('@State private var showPowers = false','@State var showPowers = true')
 views=views.replace('Image("daily-', 'sampleImage("daily-').replace('Image(game.cover)','sampleImage(game.cover)')
 views=views.replace('ScrollView {','Group {').replace('ScrollView(.horizontal, showsIndicators: false) {','Group {')
-daily=src('DailyArcade')+src('DailyArcadeView').split('private struct DailyBoardView:')[0]
+daily=src('DailyArcade')+src('DailyArcadeView')
 swift=host+src('VoicePowers')+daily+r'''
 private func sampleImage(_ name:String)->Image {
     let dir=URL(fileURLWithPath:CommandLine.arguments[1]).appendingPathComponent(name+".imageset")
     let file=try! FileManager.default.contentsOfDirectory(at:dir,includingPropertiesForKeys:nil).first{["png","jpg","jpeg"].contains($0.pathExtension)}!
     return Image(nsImage:NSImage(contentsOf:file)!)
 }
-struct DailyBoardView: View { let daily: DailyArcadeContext; var body: some View { EmptyView() } }
 struct FamilyLibraryAccess {
     var allowsStory=true, offersLockedContent=false
     func shows(_ game: NativeGame) -> Bool { NativeGame.featured.contains(game) }
@@ -33,7 +32,7 @@ struct NativeAdventure:Identifiable { let game:String, gameName:String;var id:St
         for symbol in symbols { precondition(NSImage(systemSymbolName:symbol,accessibilityDescription:nil) != nil, symbol) }
         let key = UUID().uuidString
         let day = ArcadeCalendar.day()
-        let context = DailyArcadeContext(owner: key, household:[key],
+        let context = DailyArcadeContext(owner: key,
             dates:[day, ArcadeCalendar.shift(day, days:-1)], games:NativeGame.featured)
         defer { context.ledger.erase() }
         for game in ["run", "run", "tiles"] {

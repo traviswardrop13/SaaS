@@ -371,7 +371,7 @@ struct SonaNativePreviewApp: App {
             Color.clear.onAppear(perform: close)
         } else if let round = route.round, let game = story.game {
             // The story was this run's warm-up, so it opens without a charge
-            // and never spends a ranked arcade try.
+            // and keeps no score.
             let live = { current() && family.libraryAccess.allows(game) }
             NativeGuidedArcadeView(game: game, ledger: ArcadeLedger(owner: arcadeOwner(owner)),
                 isCurrent: live, load: {
@@ -859,10 +859,9 @@ struct SonaNativePreviewApp: App {
     }
 
     private var dailyArcade: DailyArcadeContext? {
-        guard let child = records.activeID, let familyData = records.document?.primaryFamily else { return nil }
-        let peers = familyData.children.map { arcadeOwner($0.id) }
+        guard let child = records.activeID else { return nil }
         let unlocks = arcadeUnlocks
-        return DailyArcadeContext(owner: arcadeOwner(child), household: peers,
+        return DailyArcadeContext(owner: arcadeOwner(child),
                                   dates: Set(records.summary?.practiceDates ?? []),
                                   games: NativeGame.featured.filter { family.libraryAccess.allows($0) && unlocks.isOpen($0) })
     }
