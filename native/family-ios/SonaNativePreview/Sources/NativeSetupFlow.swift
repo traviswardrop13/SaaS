@@ -6,13 +6,13 @@ struct NativeSetupDraft: Codable, Equatable {
     enum Step: String, Codable, CaseIterable {
         case welcome, name, rachel, interests, therapy, sounds, demo, minutes
         case moment, companion, updates, ready
-        case reminder = "remind"
         init(from decoder: Decoder) throws {
             let value = try decoder.singleValueContainer().decode(String.self)
             if value == "days" { self = .moment; return } // Continue past the retired weekly question.
             if value == "format" { self = .minutes; return }
             if value == "buddy" { self = .name; return } // retired native draft alias
             if ["reel", "piano"].contains(value) { self = .sounds; return }
+            if value == "remind" { self = .ready; return } // The trial reminder now follows the purchase.
             guard let step = Self(rawValue: value) else {
                 throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath, debugDescription: "Unknown setup step"))
             }
@@ -132,17 +132,16 @@ struct NativeSetupDraft: Codable, Equatable {
         case .therapy: return Self.therapyIDs.contains(therapy)
         case .minutes: return minutes.map { [3, 5, 10].contains($0) } == true
         case .updates: return Self.isValidEmail(email)
-        case .reminder: return false // its own two actions finish the questions
         default: return true
         }
     }
-    @discardableResult mutating func next(in form: NativeSetupForm, reminderEligible: Bool = false) -> Bool {
+    @discardableResult mutating func next(in form: NativeSetupForm) -> Bool {
         guard canContinue(in: form) else { return false }
-        return advance(in: form, reminderEligible: reminderEligible)
+        return advance(in: form)
     }
-    @discardableResult mutating func back(in form: NativeSetupForm, reminderEligible: Bool = false) -> Bool {
+    @discardableResult mutating func back(in form: NativeSetupForm) -> Bool {
         guard !submitted else { return false }
-        let order = form.orderedSteps(reminderEligible: reminderEligible || step == .reminder)
+        let order = form.order
         guard let index = order.firstIndex(of: step), index > 0 else { return false }
         step = order[index - 1]; return true
     }
@@ -168,8 +167,8 @@ struct NativeSetupDraft: Codable, Equatable {
         }
         return advance(in: form)
     }
-    private mutating func advance(in form: NativeSetupForm, reminderEligible: Bool = false) -> Bool {
-        let order = form.orderedSteps(reminderEligible: reminderEligible)
+    private mutating func advance(in form: NativeSetupForm) -> Bool {
+        let order = form.order
         guard let index = order.firstIndex(of: step), index + 1 < order.count else { return false }
         step = order[index + 1]; return true
     }
@@ -350,8 +349,7 @@ struct NativeSetupForm: Decodable {
     // from a verified clinician family, an additional child, or a rewalk.
     // Neither depends on whether Apple can currently return an offering.
     var usesToyBoxQuiz: Bool { askQuestions && showTherapistLogin && !rewalk && !isClinician }
-    var order: [NativeSetupDraft.Step] { orderedSteps() }
-    func orderedSteps(reminderEligible: Bool = false) -> [NativeSetupDraft.Step] {
+    var order: [NativeSetupDraft.Step] {
         let sales = showSales && !rewalk && !isClinician
         var steps: [NativeSetupDraft.Step] = [.welcome,.name]
         if usesToyBoxQuiz || sales { steps.append(.rachel) }
@@ -365,7 +363,6 @@ struct NativeSetupForm: Decodable {
         }
         if askUpdates && !isClinician { steps.append(.updates) }
         steps.append(.ready)
-        if sales && showPlanMoment && reminderEligible { steps.append(.reminder) }
         return steps
     }
     var initialDraft: NativeSetupDraft {

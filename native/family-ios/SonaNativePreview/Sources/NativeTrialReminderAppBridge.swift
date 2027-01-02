@@ -25,28 +25,33 @@ extension NativeTrialReminderStatus {
             return calendar.date(byAdding: period.unit == .year ? .year : .month, value: period.count, to: date)
         }
     }
-    func canPromiseTrialReminder(for offer: FamilyStoreOffer?, at date: Date = Date(), timeZone: TimeZone = .current) -> Bool {
-        guard let offer, case .freeTrial(_, confirmedEligible: true) = offer.terms,
-              let end = Self.offeredFreeEnd(offer, at: date, timeZone: timeZone) else { return false }
-        return trialReminderOn(sureFreeEnd: end)
-    }
-    func receiveStorefront(_ event: FamilyStorefrontReminderEvent, at date: Date = Date(), timeZone: TimeZone = .current) {
-        switch event {
-        case .purchased(let info, let offer):
-            let end = Self.offeredFreeEnd(offer, at: date, timeZone: timeZone)
-            let sure: Date?
-            if case .freeTrial(_, confirmedEligible: true) = offer.terms { sure = end } else { sure = nil }
-            purchaseSucceeded(.init(periodType: info.fullEntitlement?.periodType ?? "",
-                expirationMilliseconds: info.fullEntitlement?.expirationDate.map { $0.timeIntervalSince1970 * 1_000 },
-                sureFreeEndMilliseconds: sure.map { $0.timeIntervalSince1970 * 1_000 },
-                offerFreeEndMilliseconds: end.map { $0.timeIntervalSince1970 * 1_000 }))
-        case .recoveredSale(_, let offer):
-            let sure: Date?
-            if let offer, case .freeTrial(_, confirmedEligible: true) = offer.terms {
-                sure = Self.offeredFreeEnd(offer, at: date, timeZone: timeZone)
-            } else { sure = nil }
-            saleRecovered(sureFreeEnd: sure)
+    /// What the price screen may say. Only for a monthly trial Apple has
+    /// confirmed this buyer will get, and never once notifications are refused.
+    func trialReminderPromise(for offer: FamilyStoreOffer, at date: Date = Date(), timeZone: TimeZone = .current) -> FamilyTrialReminderPromise {
+        guard offer.kind == .monthly, case .freeTrial(_, confirmedEligible: true) = offer.terms,
+              let end = Self.offeredFreeEnd(offer, at: date, timeZone: timeZone),
+              NativeTrialReminderPolicy.trial(end: end.timeIntervalSince1970 * 1_000,
+                                              now: date.timeIntervalSince1970 * 1_000) != nil else { return .none }
+        switch authorization {
+        case .granted: return .on
+        case .prompt: return .optional
+        case .denied, .unknown, .unavailable: return .none
         }
+    }
+    func receiveStorefront(_ event: FamilyStorefrontReminderEvent) {
+        switch event {
+        case .purchased(let info, let offer): confirmSale(info, offer: offer)
+        case .recoveredSale(let info, let offer): confirmSale(info, offer: offer)
+        }
+    }
+    private func confirmSale(_ info: FamilyPurchaseCustomerInfo, offer: FamilyStoreOffer?) {
+        let status = NativeTrialReminderStatus(customerInfo: info)
+        var trial: NativeConfirmedTrial?
+        if case .on = status.answer, let full = info.fullEntitlement, let end = full.expirationDate,
+           full.productIdentifier == FamilyStoreProductID.monthly, let offer, offer.kind == .monthly {
+            trial = .init(endsAt: end, renewalPrice: offer.localizedPrice + "/month")
+        }
+        purchaseSucceeded(status, trial: trial)
     }
     #if os(iOS)
     static func appDevice() -> NativeTrialReminderStore {
