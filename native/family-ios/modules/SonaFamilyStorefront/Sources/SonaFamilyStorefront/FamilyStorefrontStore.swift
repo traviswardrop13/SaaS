@@ -87,12 +87,14 @@ public final class FamilyStorefrontStore: ObservableObject {
 
     public var busy: Bool { operation != nil }
     public var canPurchase: Bool {
+        if picture { return true } // nothing is connected, so nothing can be bought
         authorized && phase == .ready && !busy && !needsSaveRetry && !awaitingApproval && !configuration.freeMode &&
         !access.premium && selectedOffer != nil
     }
     public var canRestore: Bool { authorized && !busy && !needsSaveRetry }
     public var selectedOffer: FamilyStoreOffer? { offers.first { $0.productID == selectedProductID } }
     public var freeMode: Bool { configuration.freeMode }
+    var leadsWithYearly: Bool { configuration.yearlyFirst && !configuration.freeMode }
 
     private let configuration: FamilyAccessConfiguration
     private let client: (any FamilyStorefrontClient)?
@@ -106,6 +108,7 @@ public final class FamilyStorefrontStore: ObservableObject {
     private var pendingPatch: FamilyAppleAccessUpdate?
     private var pendingSuccess: FamilyStorefrontNotice?
     private var loadingID: UUID?
+    private var picture = false
     private let trial: FamilyTrialEligibility
     private let trialOwner: @MainActor () -> String?
     private var trialTask: Task<Void, Never>?
@@ -154,6 +157,19 @@ public final class FamilyStorefrontStore: ObservableObject {
         } else { continuity = nil }
     }
 
+    #if DEBUG
+    /// The price page with made-up plans, for review pictures only. It has no
+    /// store behind it. No plans draws the page while the App Store answers.
+    public convenience init(picture offers: [FamilyStoreOffer], monthly: Bool, configuration: FamilyAccessConfiguration) {
+        self.init(configuration: configuration, initialAccess: .init(), readAppleRevision: { nil },
+                  persistAppleAccess: { .init(active: $0.active, checkedAt: nil) })
+        picture = true
+        self.offers = offers
+        selectedProductID = monthly ? offers.last?.productID : offers.first?.productID
+        phase = offers.isEmpty ? .loading : .ready
+    }
+    #endif
+
     /// The records store owns all persisted grants for this household,
     /// including changes made from outside this sheet.
     public func updateAccess(_ latest: FamilyEntitlementState) {
@@ -165,6 +181,7 @@ public final class FamilyStorefrontStore: ObservableObject {
     /// Start a new paywall visit with the yearly default. Keep a pending
     /// purchase tied to the plan the adult selected until Apple responds.
     public func open() async {
+        if picture { return }
         guard !busy, !needsSaveRetry else { return }
         if configuration.yearlyFirst, !awaitingApproval {
             selectedProductID = nil

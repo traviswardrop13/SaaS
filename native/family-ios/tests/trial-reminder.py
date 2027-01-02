@@ -16,8 +16,12 @@ start = '@MainActor final class NativeTrialReminderStepController'
 end = '@MainActor struct NativeTrialReminderStepView'
 assert step_view.count(start) == 1 and step_view.count(end) == 1
 
-# Nothing before the purchase may ask, and only a tap reaches iOS.
-for name in ('NativeFamilySetupView.swift', 'NativeSetupPreflight.swift', 'NativeStorefrontHost.swift'):
+# The price never asks. Setup asks once, for the daily reminder, and only from
+# the parent's own tap (Travis, 2 Jan 2027: a notification page before the price).
+setup = (src / 'NativeFamilySetupView.swift').read_text()
+assert setup.count('enablePracticeReminders()') == 1 and setup.count('askReminders(form)') == 1
+assert 'enableTrialReminder' not in setup and 'requestAuthorization' not in setup
+for name in ('NativeSetupPreflight.swift', 'NativeStorefrontHost.swift'):
     text = (src / name).read_text()
     assert 'enableTrialReminder' not in text and 'requestAuthorization' not in text, name
 assert (src / 'NativeTrialReminderStore.swift').read_text().count('client.requestAuthorization()') == 1

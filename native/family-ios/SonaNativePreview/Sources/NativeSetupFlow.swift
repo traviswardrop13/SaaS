@@ -4,22 +4,20 @@ import Foundation
 /// from this scratchpad. Eligibility comes from the canonical form projection.
 struct NativeSetupDraft: Codable, Equatable {
     enum Step: String, Codable, CaseIterable {
-        case welcome, name, rachel, interests, therapy, sounds, demo, minutes
-        case moment, companion, updates, ready
+        case welcome, name, sounds, hard, demo, rachel, ready
+        case reminder = "remind"
+        /// Questions that left setup on 2 Jan 2027. A draft saved on one goes
+        /// on from the next page that still exists.
+        private static let retired: [String: Step] = [
+            "buddy": .name, "interests": .sounds, "therapy": .sounds, "reel": .sounds, "piano": .sounds,
+            "format": .hard, "minutes": .ready, "days": .ready, "moment": .ready, "companion": .ready, "updates": .ready
+        ]
         init(from decoder: Decoder) throws {
             let value = try decoder.singleValueContainer().decode(String.self)
-            if value == "days" { self = .moment; return } // Continue past the retired weekly question.
-            if value == "format" { self = .minutes; return }
-            if value == "buddy" { self = .name; return } // retired native draft alias
-            if ["reel", "piano"].contains(value) { self = .sounds; return }
-            if value == "remind" { self = .ready; return } // The trial reminder now follows the purchase.
-            guard let step = Self(rawValue: value) else {
+            guard let step = Self(rawValue: value) ?? Self.retired[value] else {
                 throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath, debugDescription: "Unknown setup step"))
             }
             self = step
-        }
-        var isQuestion: Bool {
-            [.name, .interests, .therapy, .sounds, .minutes, .moment, .companion].contains(self)
         }
     }
 
@@ -39,10 +37,13 @@ struct NativeSetupDraft: Codable, Equatable {
         favorites.first { $0.id == id }?.label ?? id.capitalized
     }
     static let therapyIDs = ["t_yes", "t_none", "t_no"]
-    static let momentOptions = [(id: "beforeSchool", label: "Before school"), (id: "afterSchool", label: "After school"),
-                                (id: "afterDinner", label: "After dinner"), (id: "flexible", label: "Whenever it fits")]
-    static let companionOptions = [(id: "me", label: "Me"), (id: "grownup", label: "Another grown-up"),
-                                   (id: "sibling", label: "A sibling and me"), (id: "turns", label: "We’ll take turns")]
+    /// What makes practice hard, in the parent's words. The answer stays on this
+    /// phone, is never saved with the child, and only picks one line of the plan.
+    static let hardOptions = [(id: "bored", label: "{name} gets bored", answer: "No flashcards. Just games and stories."),
+                              (id: "forget", label: "We forget", answer: "Five minutes a day is plenty to start."),
+                              (id: "fight", label: "It turns into a fight", answer: "You just play together. No drills."),
+                              (id: "how", label: "I’m not sure how to help", answer: "Echo says every sound first.")]
+    var hard = ""
     var format = ""
     var moment = ""
     var companion = ""
@@ -66,7 +67,7 @@ struct NativeSetupDraft: Codable, Equatable {
     init() {}
     private enum CodingKeys: String, CodingKey {
         case name, age, focusSounds, mode, pathReason, minutes, character, interests, therapy, email, role, rewalk, owner, step, receipt, submitted
-        case format, moment, companion
+        case format, moment, companion, hard
     }
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -79,6 +80,7 @@ struct NativeSetupDraft: Codable, Equatable {
         format = try c.decodeIfPresent(String.self, forKey: .format) ?? ""
         moment = try c.decodeIfPresent(String.self, forKey: .moment) ?? ""
         companion = try c.decodeIfPresent(String.self, forKey: .companion) ?? ""
+        hard = try c.decodeIfPresent(String.self, forKey: .hard) ?? ""
         character = try c.decodeIfPresent(String.self, forKey: .character) ?? "fox"
         interests = try c.decodeIfPresent([String].self, forKey: .interests) ?? []
         therapy = try c.decodeIfPresent(String.self, forKey: .therapy) ?? ""
@@ -126,58 +128,36 @@ struct NativeSetupDraft: Codable, Equatable {
         switch step {
         case .name: return hasName && Self.isValidAge(age)
         case .sounds: return mode == "play" || mode == "speech" && !focusSounds.isEmpty && focusSounds.allSatisfy(Set(form.sounds.map(\.id)).contains)
-        case .interests: return interests.contains(where: Self.interestIDs.contains)
-        case .moment: return Self.momentOptions.contains { $0.id == moment }
-        case .companion: return Self.companionOptions.contains { $0.id == companion }
-        case .therapy: return Self.therapyIDs.contains(therapy)
-        case .minutes: return minutes.map { [3, 5, 10].contains($0) } == true
-        case .updates: return Self.isValidEmail(email)
+        case .hard: return Self.hardOptions.contains { $0.id == hard }
+        case .reminder: return false // its own two buttons finish setup
         default: return true
         }
     }
-    @discardableResult mutating func next(in form: NativeSetupForm) -> Bool {
+    @discardableResult mutating func next(in form: NativeSetupForm, reminders: Bool = false) -> Bool {
         guard canContinue(in: form) else { return false }
-        return advance(in: form)
+        return advance(in: form, reminders: reminders)
     }
     @discardableResult mutating func back(in form: NativeSetupForm) -> Bool {
         guard !submitted else { return false }
-        let order = form.order
+        let order = form.orderedSteps(reminders: step == .reminder)
         guard let index = order.firstIndex(of: step), index > 0 else { return false }
         step = order[index - 1]; return true
     }
-    @discardableResult mutating func answerTherapy(_ id: String, in form: NativeSetupForm) -> Bool {
-        guard !submitted, step == .therapy, Self.therapyIDs.contains(id) else { return false }
-        therapy = id; return advance(in: form)
-    }
-    @discardableResult mutating func answerMinutes(_ value: Int, in form: NativeSetupForm) -> Bool {
-        guard !submitted, step == .minutes, [3, 5, 10].contains(value) else { return false }
-        minutes = value; return advance(in: form)
-    }
+    /// Going on without an answer. The name and the sound are the two it needs.
     @discardableResult mutating func skipCurrent(in form: NativeSetupForm) -> Bool {
-        guard !submitted else { return false }
-        guard form.order.contains(step) else { return false }
+        guard !submitted, form.order.contains(step) else { return false }
         switch step {
-        case .interests: interests = []
-        case .moment: moment = ""
-        case .companion: companion = ""
-        case .therapy: therapy = ""
-        case .minutes: minutes = nil
-        case .updates: email = ""
+        case .hard: hard = ""
+        case .demo: break
         default: return false
         }
         return advance(in: form)
     }
-    private mutating func advance(in form: NativeSetupForm) -> Bool {
-        let order = form.order
+    private mutating func advance(in form: NativeSetupForm, reminders: Bool = false) -> Bool {
+        let order = form.orderedSteps(reminders: reminders)
         guard let index = order.firstIndex(of: step), index + 1 < order.count else { return false }
         step = order[index + 1]; return true
     }
-    // Compatibility for the previous essential-only caller; full UI uses form.
-    mutating func next(askMinutes: Bool) {
-        _ = next(in: .init(askMinutes: askMinutes, sounds: focusSounds.map { .init(id:$0,label:$0,pieces:[]) }))
-    }
-    mutating func back(askMinutes: Bool) { _ = back(in: .init(askMinutes: askMinutes)) }
-
     func normalized(in form: NativeSetupForm) -> Self {
         guard !submitted else { return self } // uncertain commit keeps exact payload
         var draft = self
@@ -190,8 +170,8 @@ struct NativeSetupDraft: Codable, Equatable {
         else { draft.focusSounds = [] }
         draft.interests = Self.interestIDs.filter(draft.interests.contains)
         draft.format = "" // Retired format answers remain decodable for a pending save.
-        if !form.usesToyBoxQuiz || !Self.momentOptions.contains(where: { $0.id == draft.moment }) { draft.moment = "" }
-        if !form.usesToyBoxQuiz || !Self.companionOptions.contains(where: { $0.id == draft.companion }) { draft.companion = "" }
+        draft.moment = ""; draft.companion = ""
+        if !Self.hardOptions.contains(where: { $0.id == draft.hard }) { draft.hard = "" }
         if !Self.therapyIDs.contains(draft.therapy) { draft.therapy = "" }
         if !form.askMinutes || form.isClinician { draft.minutes = nil }
         else if let value = draft.minutes, ![3, 5, 10].contains(value) { draft.minutes = nil }
@@ -214,83 +194,26 @@ struct NativeSetupDraft: Codable, Equatable {
     }
 }
 
-/// Rendering data for the grown-up's local plan and store screen. Never a
-/// receipt, a login credential, or a transaction/analytics payload.
+/// The first game for the grown-up's own ears: never a receipt, a login
+/// credential, or a transaction/analytics payload.
 struct NativeSetupPlanSummary: Equatable {
-    let title, paywallTitle, paywallSubtitle, sound, routine, moment, together, interest: String
-    let firstGameID, firstGameTitle, bookSoundID: String?
-    let recommendedBookID, recommendedBookTitle: String
-
-    // Editorial first-book picks. Display titles and sound associations come
-    // from the identical bundled content file that supplies the Books shelf.
-    fileprivate static let bookIDs: [String: String] = [
-        "R": "rosie-red-wagon",
-        "S": "sam-sailboat",
-        "L": "lion-locked-box",
-        "TH": "theo-thunder-day",
-        "THV": "this-bear-that-bee",
-        "P": "penny-pebble-party",
-        "B": "bo-beach-day",
-        "M": "mia-makes-muffins",
-        "N": "ned-needs-a-net",
-        "T": "toby-tiny-tuba",
-        "D": "dot-digs-a-pool",
-        "K": "kip-kite",
-        "G": "goldie-guitar",
-        "F": "finn-finds-a-feather",
-        "V": "val-the-van",
-        "Z": "zoe-and-the-zipper",
-        "SH": "shay-the-shy-shark",
-        "CH": "chip-the-chipmunk",
-        "J": "jax-and-the-jam-jar",
-    ]
-}
-
-struct NativeSetupBookCatalog: Decodable {
-    struct Book: Decodable {
-        let id, sound, title: String
-    }
-    let books: [Book]
-    static let bundled: Self = {
-        let bundle = Bundle.main
-        let file = bundle.url(forResource: "Books", withExtension: "json", subdirectory: "Content")
-            ?? bundle.url(forResource: "Books", withExtension: "json")
-        guard let file, let data = try? Data(contentsOf: file),
-              let catalog = try? JSONDecoder().decode(Self.self, from: data) else { return Self(books: []) }
-        return catalog
-    }()
+    let firstGameID, firstGameTitle: String
+    /// The one line that answers what the parent said is hard.
+    let line: String
 }
 
 extension NativeSetupDraft {
-    var planSummary: NativeSetupPlanSummary { planSummary(using: .bundled) }
-
-    func planSummary(using catalog: NativeSetupBookCatalog) -> NativeSetupPlanSummary {
-        let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        let family = name.isEmpty ? "Your family’s" : name + (name.lowercased().hasSuffix("s") ? "’" : "’s")
-        let selected = mode == "speech" ? focusSounds.first : nil
-        let chosenSound = selected == "THV" ? "voiced TH" : selected
-        let sound = chosenSound.map { $0 + " sound" } ?? "different sounds"
-        let bookID = selected.flatMap { NativeSetupPlanSummary.bookIDs[$0] } ?? "rory-rainbow"
-        let book = catalog.books.first { $0.id == bookID && (selected == nil || $0.sound == selected) }
+    var planSummary: NativeSetupPlanSummary {
         let favorite = interests.compactMap { id in Self.favorites.first { $0.id == id } }.first
-        let time = minutes.map { "\($0) minutes" }
-        let momentTitle = Self.momentOptions.first(where: { $0.id == moment })?.label ?? ""
-        let when = moment == "flexible" ? "" : momentTitle
-        let together = ["me": "With you", "grownup": "With another grown-up",
-                        "sibling": "With you and a sibling", "turns": "Take turns as a family"][companion] ?? ""
-        let bookTitle = book?.title ?? "Sound books"
-        // Never put these on-device strings into product metadata or analytics.
-        let duration = minutes.map { "\($0) min" } ?? ""
-        let schedule = duration.isEmpty ? when : (duration + (when.isEmpty ? "" : " " + when.lowercased()))
-        let details = [chosenSound == nil ? "Explore different sounds" : sound,
-                       favorite?.label ?? "", schedule].filter { !$0.isEmpty }
-        let title = family + " first session"
-        return NativeSetupPlanSummary(
-            title: title, paywallTitle: title, paywallSubtitle: details.joined(separator: " · "),
-            sound: sound, routine: time ?? "",
-            moment: momentTitle, together: together, interest: favorite?.label ?? "",
-            firstGameID: favorite?.gameID ?? "slice", firstGameTitle: favorite?.title ?? "Fruit Slice",
-            bookSoundID: selected, recommendedBookID: book?.id ?? "", recommendedBookTitle: bookTitle)
+        let answer = Self.hardOptions.first { $0.id == hard }?.answer ?? "About 5 minutes a day."
+        return NativeSetupPlanSummary(firstGameID: favorite?.gameID ?? "slice",
+                                      firstGameTitle: favorite?.title ?? "Fruit Slice", line: named(answer))
+    }
+    /// The child's own name in a line of setup.
+    func named(_ line: String) -> String {
+        let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        return name.isEmpty ? line.replacingOccurrences(of: "{name}", with: "Your child")
+            : line.replacingOccurrences(of: "{name}", with: name)
     }
 }
 
@@ -349,27 +272,22 @@ struct NativeSetupForm: Decodable {
     // from a verified clinician family, an additional child, or a rewalk.
     // Neither depends on whether Apple can currently return an offering.
     var usesToyBoxQuiz: Bool { askQuestions && showTherapistLogin && !rewalk && !isClinician }
-    var order: [NativeSetupDraft.Step] {
+    var order: [NativeSetupDraft.Step] { orderedSteps() }
+    /// `reminders` adds the notification page, the last one before the price.
+    func orderedSteps(reminders: Bool = false) -> [NativeSetupDraft.Step] {
         let sales = showSales && !rewalk && !isClinician
-        var steps: [NativeSetupDraft.Step] = [.welcome,.name]
+        var steps: [NativeSetupDraft.Step] = [.welcome, .name, .sounds]
+        if usesToyBoxQuiz { steps += [.hard, .demo] }
         if usesToyBoxQuiz || sales { steps.append(.rachel) }
-        if usesToyBoxQuiz {
-            steps += [.interests, .therapy, .sounds, .demo]
-            if askMinutes { steps.append(.minutes) }
-        } else {
-            if !sales && askQuestions && !isClinician { steps.append(.therapy) }
-            steps.append(.sounds)
-            if askMinutes && !isClinician { steps.append(.minutes) }
-        }
-        if askUpdates && !isClinician { steps.append(.updates) }
         steps.append(.ready)
+        if reminders && (usesToyBoxQuiz || sales) { steps.append(.reminder) }
         return steps
     }
     var initialDraft: NativeSetupDraft {
         var draft=NativeSetupDraft()
         draft.name=name; draft.age=age; draft.character=character; draft.email=email; draft.interests=interests
         draft.rewalk=rewalk; draft.role=isClinician ? "slp" : "parent"
-        draft.minutes=askMinutes && !rewalk && !isClinician && !usesToyBoxQuiz ? 5 : nil
+        draft.minutes=nil // not asked: the family gets the usual daily goal
         if rewalk { draft.focusSounds=focusSounds; draft.mode=mode; draft.pathReason=pathReason }
         if !rewalk, let raw=legacyDraftJSON, let data=raw.data(using:.utf8),
            let held=(try? JSONSerialization.jsonObject(with:data)) as? [String:Any], ownsLegacy(held) {

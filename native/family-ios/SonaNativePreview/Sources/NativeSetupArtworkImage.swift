@@ -60,30 +60,52 @@ enum NativeSetupArtworkStyle {
 struct NativeSetupRachelView: View {
     let compact: Bool
     var body: some View {
-        VStack(spacing: compact ? 16 : 24) {
-            NativeSetupArtworkImage(path: "/assets/rachel-wardrop-profile.jpg", contentMode: .fill)
-                .frame(width: compact ? 184 : 245, height: compact ? 202 : 270)
-                .clipShape(RoundedRectangle(cornerRadius: 17))
-                .padding(8)
-                .background(NativeSetupArtworkStyle.color(0xffd47c), in: RoundedRectangle(cornerRadius: 24))
-                .rotationEffect(.degrees(3))
-                .accessibilityHidden(true)
-            Text("Built with Rachel, MS, CF-SLP.")
-                .font(.system(.title, design: .rounded).weight(.heavy))
-                .foregroundStyle(NativeSetupArtworkStyle.ink)
+        VStack(spacing: 0) {
+            SetupTitle(text: "Built with Rachel,", compact: compact)
+            Text("a pediatric speech-language pathologist")
+                .font(.system(compact ? .title3 : .title2, design: .rounded).weight(.bold))
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
-                .frame(maxWidth: 278)
-                .accessibilityAddTraits(.isHeader)
-            Text("Sona co-founder")
-                .font(.system(.subheadline, design: .rounded).bold())
-                .foregroundStyle(NativeSetupArtworkStyle.coral)
-                .padding(.horizontal, 15).padding(.vertical, 8)
-                .background(Color.white, in: Capsule())
-                .overlay(Capsule().stroke(NativeSetupArtworkStyle.color(0xead7bf)))
+                .frame(maxWidth: 300)
+            GeometryReader { area in
+                let width = min(area.size.width * 0.8, area.size.height * 0.72, 320)
+                let frame = ArchShape()
+                Color.clear
+                    .overlay(NativeSetupArtworkImage(path: "/assets/rachel-wardrop-profile.jpg", contentMode: .fill))
+                    .clipShape(frame)
+                    .padding(9)
+                    .background(frame.fill(Color.white).shadow(color: SetupStage.color(0x6e4600).opacity(0.3), radius: 11, y: 9))
+                    .frame(width: width, height: min(width * 1.36, area.size.height))
+                    .overlay(alignment: .bottomLeading) {
+                        SetupPicture(name: "echo-welcome").frame(width: width * 0.56).offset(x: -width * 0.24, y: width * 0.1)
+                    }
+                    .frame(width: area.size.width, height: area.size.height)
+            }
+            .padding(.vertical, compact ? 10 : 18)
+            .accessibilityHidden(true)
+            Text("Rachel Wardrop, MS, CF-SLP")
+                .font(.system(.subheadline, design: .rounded).weight(.bold))
+                .frame(maxWidth: .infinity, alignment: .trailing)
+                .padding(.bottom, 8)
         }
-        .frame(maxWidth: .infinity)
+        .accessibilityElement(children: .combine)
         .accessibilityIdentifier("setup-rachel")
+    }
+
+    private struct ArchShape: Shape {
+        func path(in rect: CGRect) -> Path {
+            let top = rect.width / 2
+            var path = Path()
+            path.move(to: CGPoint(x: rect.minX, y: rect.minY + top))
+            path.addArc(center: CGPoint(x: rect.midX, y: rect.minY + top), radius: top,
+                        startAngle: .degrees(180), endAngle: .degrees(0), clockwise: false)
+            path.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY - 24))
+            path.addQuadCurve(to: CGPoint(x: rect.maxX - 24, y: rect.maxY), control: CGPoint(x: rect.maxX, y: rect.maxY))
+            path.addLine(to: CGPoint(x: rect.minX + 24, y: rect.maxY))
+            path.addQuadCurve(to: CGPoint(x: rect.minX, y: rect.maxY - 24), control: CGPoint(x: rect.minX, y: rect.maxY))
+            path.closeSubpath()
+            return path
+        }
     }
 }
 #endif

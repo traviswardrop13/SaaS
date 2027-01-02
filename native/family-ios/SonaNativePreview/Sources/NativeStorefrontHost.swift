@@ -13,21 +13,18 @@ struct NativeStorefrontHost: View {
     private let allowsWebsiteRestore: Bool
     private let reminders: NativeTrialReminderStore?
     private let headline: String
-    private let setupCopy: FamilyStorefrontSetupCopy?
+    /// Set at the end of setup, where the price is the next page, not a sheet.
+    private let onClose: (@MainActor () -> Void)?
 
     @MainActor
     init(records: NativeFamilyState, configuration: FamilyAccessConfiguration, origin: LegacyOrigin,
          allowsWebsiteRestore: Bool = false, reminders: NativeTrialReminderStore? = nil,
-         childName: String? = nil, setupPlan: NativeSetupPlanSummary? = nil) {
+         childName: String? = nil, onClose: (@MainActor () -> Void)? = nil) {
         // The offer names the child when the family gave a name; never "Player 2".
         let name = childName?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        self.headline = name.isEmpty ? "Unlock every game" : "Unlock every game for \(name)"
-        self.setupCopy = setupPlan.map { plan in
-            let game = NativeGame.featured.first { $0.shippingID == plan.firstGameID }
-            let covers = game.map { [Image($0.cover)] } ?? []
-            return .init(headline: plan.paywallTitle, subtitle: plan.paywallSubtitle,
-                         covers: covers, gameCover: game?.cover)
-        }
+        self.headline = name.isEmpty ? "Unlock Sona" : "Unlock Sona for \(name)"
+        self.onClose = onClose
+        _ = SonaDisplayFont.register
         self.records = records
         self.reminders = reminders
         self.origin = origin
@@ -50,13 +47,30 @@ struct NativeStorefrontHost: View {
         Group {
             if let reminders {
                 NativeReminderStorefrontContent(store: store, websiteRestore: allowsWebsiteRestore ? websiteRestore : nil,
-                    headline: headline, setupCopy: setupCopy, reminders: reminders)
+                    headline: headline, onClose: onClose, reminders: reminders)
             } else {
                 FamilyStorefrontView(store: store, websiteRestore: allowsWebsiteRestore ? websiteRestore : nil,
-                    headline: headline, mascot: setupCopy == nil ? "echo-cheer" : "toy-box-echo", setupCopy: setupCopy)
+                    headline: headline, displayFont: SonaDisplayFont.name, celebrates: onClose != nil, onClose: onClose)
             }
         }.onChange(of: records.entitlement(for: origin)) { state in store.updateAccess(state) }
     }
+
+    #if DEBUG
+    /// "yearly", "monthly" or "loading", for review pictures only.
+    @MainActor static func picture(_ which: String, childName: String) -> AnyView? {
+        guard let configuration = try? FamilyAccessConfiguration.bundled() else { return nil }
+        _ = SonaDisplayFont.register
+        let ids = configuration.products
+        let offers = FamilyStoreCompatibility.offers(configuration: configuration, products: [
+            .init(identifier: ids.annual, localizedPrice: "$59.99", perMonthWords: "Under $5 a month"),
+            .init(identifier: ids.monthly, localizedPrice: "$9.99", introduction: .free(.init(count: 1, unit: .week)), eligibility: .eligible)
+        ], offeringProductIDs: [ids.annual, ids.monthly])
+        let store = FamilyStorefrontStore(picture: which == "loading" ? [] : offers, monthly: which == "monthly",
+                                          configuration: configuration)
+        return AnyView(FamilyStorefrontView(store: store, headline: "Unlock Sona for \(childName)",
+            displayFont: SonaDisplayFont.name, celebrates: true, onClose: {}, reminder: { _ in .on }))
+    }
+    #endif
 
     static var canSell: Bool {
         #if canImport(RevenueCat)
@@ -85,11 +99,11 @@ private struct NativeReminderStorefrontContent: View {
     let store: FamilyStorefrontStore
     let websiteRestore: FamilyEmailRestoreStore?
     let headline: String
-    let setupCopy: FamilyStorefrontSetupCopy?
+    let onClose: (@MainActor () -> Void)?
     @ObservedObject var reminders: NativeTrialReminderStore
     var body: some View {
         FamilyStorefrontView(store: store, websiteRestore: websiteRestore, headline: headline,
-            mascot: setupCopy == nil ? "echo-cheer" : "toy-box-echo", setupCopy: setupCopy,
+            displayFont: SonaDisplayFont.name, celebrates: onClose != nil, onClose: onClose,
             reminder: { reminders.trialReminderPromise(for: $0) })
             .task {
                 _ = await reminders.refreshAuthorization()

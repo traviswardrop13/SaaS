@@ -94,7 +94,12 @@ jobs:
           - configuration: Debug
             device: iPhone
             mac: macos-15
-            pages: open
+            pages: open setup:welcome setup:name setup:sounds setup:hard setup:demo setup:heard setup:rachel setup:ready setup:remind store:yearly store:monthly store:loading
+          # The smallest phone families still use: everything must fit.
+          - configuration: Debug
+            device: iPhone SE
+            mac: macos-15
+            pages: setup:welcome setup:name setup:sounds setup:hard setup:demo setup:rachel setup:ready setup:remind store:yearly store:monthly
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -105,7 +110,7 @@ jobs:
         timeout-minutes: 45
         run: |
           tar -xzf "$RUNNER_TEMP/app/app.tgz" -C "$RUNNER_TEMP/app"
-          tests/cloud-pictures.sh "$RUNNER_TEMP/app/"*.app "$RUNNER_TEMP/pictures" ${{ matrix.device }} ${{ matrix.pages }}
+          tests/cloud-pictures.sh "$RUNNER_TEMP/app/"*.app "$RUNNER_TEMP/pictures" "${{ matrix.device }}" ${{ matrix.pages }}
       - uses: actions/upload-artifact@v4
         if: always()
         timeout-minutes: 8
@@ -130,6 +135,19 @@ jobs:
             echo "::endgroup::"
           done
           exit $failed
+      - name: Walk setup, the price and the reminders
+        if: always()
+        run: |
+          failed=0
+          for check in setup-preview first-game-route run-setup-continuation-tests trial-reminder; do
+            echo "::group::$check"
+            python3 "tests/$check.py" || { failed=1; echo "::error::$check failed"; }
+            echo "::endgroup::"
+          done
+          exit $failed
+      - name: Check the price screen's plans
+        if: always()
+        run: swift test --package-path modules/SonaFamilyStorefront
       - name: Check the family rules
         if: always()
         run: swift test --package-path modules/SonaFamilyRules

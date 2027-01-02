@@ -18,7 +18,7 @@ step_view = (src / 'NativeTrialReminderStepView.swift').read_text()
 gate = block('struct NativeTrialReminderGate:', '.background(', step_view)
 assert 'if unlocked {' in gate and gate.index('NativeTrialReminderStepView(') < gate.index('GrownUpsCodeCheck {')
 assert 'childName' not in step_view
-# The reminder records only; the route never opens iOS's permission box.
+# The route never opens iOS's permission box: only the parent's tap in setup does.
 policy = src / 'NativeTrialReminderPolicy.swift'
 # Compile the actual state transitions. Fake only persistence, presentation and the final game launch.
 code = (access / 'FamilyAccessPolicy.swift').read_text().replace('import SonaFamilyMigration','').replace('Bundle.module','Bundle.main')
@@ -55,7 +55,7 @@ class NativeFamilyState {
 }
 @main class Routing {
     enum Phase { case active, background }
-    enum Sheet { case setupStore, contentStore, consent, login, trialReminder }
+    enum Sheet { case setupStore, contentStore, consent, login, trialReminder, weeklyReport }
     enum Tab { case home, games }
     var scenePhase = Phase.active, section = Tab.home, sheet: Sheet?
     private enum Experience {
@@ -72,6 +72,8 @@ class NativeFamilyState {
         mutating func takeTrialStep() -> NativeTrialReminderStep? { defer { step = nil }; return step }
     }
     var trialReminders = Reminders()
+    var holdingSetup = false, reportAsk = false, reportAskDue = false
+    func storeClosed() { setupStoreClosed() }
     static let trial = NativeTrialReminderStep(trial: .init(endsAt: Date(timeIntervalSince1970: 1_800_000_000), renewalPrice: "CHF 9.90/month"))
     var setupTrialStep: NativeTrialReminderStep? {
         guard case .setup(let value) = experience else { return nil }
@@ -85,6 +87,7 @@ code += '\n'.join((
     block('private struct SetupContinuationDestination', 'private enum Experience:'),
     block('private var setupStoreContinuationKey:', 'private var targetSoundBinding:'),
     block('private func routeAfterSheet()', 'private var sessionQuickStart:'),
+    block('private func setupStoreClosed()', '/// The book Home will show'),
     block('private func completeFamilySetup(', 'private func makeSetupStoreProbe('),
     block('private func presentSetupContinuation(', 'private func prepareFamilyChild()'),
 ))
@@ -105,7 +108,9 @@ code += r'''
     }
     func dismissStore() { sheet = nil; routeAfterSheet() }
     func play() {
-        guard case .setup(let value) = experience else { fatalError("Missing microphone handoff") }
+        // Setup's own try already offered the microphone, so only a new trial's
+        // question stands between the price and the first game.
+        guard case .setup(let value) = experience else { return }
         finishSetupHandoff(value)
         experienceDismissed()
         experienceDismissed()
@@ -119,8 +124,9 @@ code += r'''
             precondition(app.sheet == .setupStore)
             app.grant(.apple)
             app.checkPurchase()
-            precondition(app.sheet == nil && app.experience == nil)
-            app.routeAfterSheet()
+            precondition(app.sheet == nil && app.experience == nil && app.holdingSetup, "Setup stays under the price")
+            app.storeClosed()
+            precondition(app.experience == nil && !app.holdingSetup, "No second microphone page")
             app.play()
             var draft = NativeSetupDraft()
             draft.interests = interest.isEmpty ? [] : [interest]
@@ -191,12 +197,14 @@ code += r'''
         precondition(switched.experience == nil)
         let changedAtMic = Routing()
         changedAtMic.grant(.apple)
+        changedAtMic.trialReminders.step = Routing.trial
         try await changedAtMic.save("music")
         changedAtMic.records.activeID = "other"
         changedAtMic.play()
         precondition(changedAtMic.opened.isEmpty)
         let restored = Routing()
         restored.grant(.apple)
+        restored.trialReminders.step = Routing.trial
         try await restored.save("sports")
         restored.records.entitlement = FamilyEntitlementState()
         restored.family.libraryAccess = FamilyLibraryAccess(link:nil, canSellHere:true)
@@ -228,6 +236,13 @@ code += r'''
         clinician.grant(.apple)
         try await clinician.save("sports", clinician:true)
         precondition(clinician.sheet == nil && clinician.experience == nil)
+        let report = Routing()
+        report.reportAsk = true; report.reportAskDue = true
+        report.experienceDismissed()
+        precondition(report.sheet == .weeklyReport && !report.reportAsk, "The weekly report is offered once, after a finished game")
+        report.sheet = nil
+        report.experienceDismissed()
+        precondition(report.sheet == nil)
         print("PASS first-session choices, Premium, existing plan, restrictions, trial reminder order, dismissal, retry and profile guards")
     }
 }

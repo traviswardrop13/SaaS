@@ -13,6 +13,8 @@ public struct NativeTrialReminderPhoneState: Codable, Equatable, Sendable {
     public var state: NativeTrialReminderAuthorization?
     public var asked, arm, end, sync, tried: Double?
     public var nudge: Int?
+    /// The parent said yes to a practice reminder each day, on any plan.
+    public var daily: Int?
     public var nudges: [NativeTrialReminderPending]?
     public var nend: Double?
     public var nclock: Int?
@@ -123,6 +125,36 @@ public struct NativeTrialReminderTimeouts: Sendable {
     public func enableTrialReminder(for trial: NativeConfirmedTrial) async -> NativeTrialReminderOutcome {
         guard client.isAvailable else { return .notificationsOff }
         seedLegacyIfNeeded()
+        switch await permission() {
+        case .granted:
+            let end = trial.endsAt.timeIntervalSince1970 * 1_000, gen = buys
+            var armed = false
+            await queue { armed = await self.armTrial(end, generation: gen) }.value
+            return armed ? .scheduled : .notScheduled
+        case .denied, .unavailable: return .notificationsOff
+        case .prompt, .unknown: return .notScheduled
+        }
+    }
+
+    /// Setup may offer the daily reminder until the parent has said yes to it
+    /// or iOS has been told no.
+    public var canOfferPracticeReminders: Bool {
+        client.isAvailable && localState.notify.daily != 1 && (authorization == .prompt || authorization == .granted)
+    }
+    /// The parent's own tap in setup, before the price. Nothing is sent until
+    /// the family has a plan or the child's first rep.
+    @discardableResult public func enablePracticeReminders() async -> Bool {
+        guard client.isAvailable else { return false }
+        seedLegacyIfNeeded()
+        guard await permission() == .granted else { return false }
+        return update {
+            $0.notify.daily = 1
+            $0.notify.nclock = NativeTrialReminderPolicy.clock(milliseconds, timeZone: timeZone())
+        }
+    }
+
+    /// iOS is asked only when it has never been asked.
+    private func permission() async -> NativeTrialReminderAuthorization {
         var status = await refreshAuthorization()
         if status == .prompt {
             update { $0.notify.asked = milliseconds }
@@ -135,15 +167,7 @@ public struct NativeTrialReminderTimeouts: Sendable {
             }
             status = allowed.map { $0 ? .granted : .denied } ?? .unknown
         }
-        switch status {
-        case .granted:
-            let end = trial.endsAt.timeIntervalSince1970 * 1_000, gen = buys
-            var armed = false
-            await queue { armed = await self.armTrial(end, generation: gen) }.value
-            return armed ? .scheduled : .notScheduled
-        case .denied, .unavailable: return .notificationsOff
-        case .prompt, .unknown: return .notScheduled
-        }
+        return status
     }
 
     /// Hands the step to one parent screen, once.
@@ -167,7 +191,10 @@ public struct NativeTrialReminderTimeouts: Sendable {
         var confirmed: Double?
         switch status.answer {
         case .paid, .cancelled:
-            purchaseTasks.append(queue { await self.cancelNudges(); await self.cancelTrial(generation: gen) })
+            purchaseTasks.append(queue {
+                await self.cancelTrial(generation: gen)
+                if self.practiceOn { await self.armPractice() } else { await self.cancelNudges() }
+            })
             return
         case .on(let end): confirmed = end
         case .unsure, .off: break
@@ -193,7 +220,10 @@ public struct NativeTrialReminderTimeouts: Sendable {
                 switch answer.answer {
                 case .on(let end): confirmed = end
                 case .paid, .cancelled:
-                    await queue { await self.cancelNudges(); await self.cancelTrial(generation: gen) }.value
+                    await queue {
+                        await self.cancelTrial(generation: gen)
+                        if !self.practiceOn { await self.cancelNudges() }
+                    }.value
                 case .unsure, .off: break // a record not caught up changes nothing
                 }
             }
@@ -202,7 +232,7 @@ public struct NativeTrialReminderTimeouts: Sendable {
             await queue {
                 guard gen == self.buys else { return }
                 armed = await self.armTrial(end, generation: gen)
-                await self.armNudges(end, start: start)
+                if self.practiceOn { await self.armPractice() } else { await self.armNudges(end, start: start) }
             }.value
             guard gen == buys else { return }
             if armed { trialStep = nil } else { offer(.notScheduled) }
@@ -232,7 +262,10 @@ public struct NativeTrialReminderTimeouts: Sendable {
         guard localState.playedDay != day else { return false }
         update { $0.playedDay = day }
         let id = NativeTrialReminderPolicy.nudgeID(when, timeZone: timeZone)
-        _ = queue { await self.cancelNudges { $0.id == id && $0.at > when } }
+        _ = queue {
+            await self.cancelNudges { $0.id == id && $0.at > when }
+            if self.practiceOn { await self.armPractice() }
+        }
         return true
     }
     public func waitForPendingWork() async {
@@ -253,10 +286,13 @@ public struct NativeTrialReminderTimeouts: Sendable {
             guard gen == self.buys else { result = .stale; return }
             switch answer.answer {
             case .off, .paid, .cancelled:
-                await self.cancelNudges(); await self.cancelTrial(generation: gen); result = .cancelled
+                // A covered family has no Apple plan to find, so a parent's own
+                // daily reminder is never taken back here. It runs out by itself.
+                if !self.practiceOn { await self.cancelNudges() }
+                await self.cancelTrial(generation: gen); result = .cancelled
             case .unsure, .on(nil): break
             case .on(let end?):
-                if let old = self.localState.notify.nend, abs(old - end) > NativeTrialReminderPolicy.hour {
+                if !self.practiceOn, let old = self.localState.notify.nend, abs(old - end) > NativeTrialReminderPolicy.hour {
                     await self.armNudges(end, start: nil)
                 }
                 if await self.armTrial(end, generation: gen) { result = .armed }
@@ -301,6 +337,19 @@ public struct NativeTrialReminderTimeouts: Sendable {
         }
         update { $0.notify.nudges = got.isEmpty ? nil : got; $0.notify.nend = got.isEmpty ? nil : end.rounded(); $0.notify.nclock = keepClock }
     }
+    private var practiceOn: Bool { localState.notify.daily == 1 }
+    private func armPractice() async {
+        guard client.isAvailable, authorization == .granted, practiceOn else { return }
+        let clock = localState.notify.nclock ?? NativeTrialReminderPolicy.clock(milliseconds, timeZone: timeZone())
+        let plan = NativeTrialReminderPolicy.practice(now: milliseconds, clock: clock, skip: localState.notify.arm, timeZone: timeZone())
+        await cancelNudges { old in !plan.contains { $0.id == old.id } }
+        var got: [NativeTrialReminderPending] = []
+        for request in plan {
+            let ok = await bounded(milliseconds: timeouts.status) { try? await self.client.schedule(request) } ?? false
+            if ok { got.append(.init(id: request.id, at: request.at)) }
+        }
+        update { $0.notify.nudges = got.isEmpty ? nil : got; $0.notify.nend = nil; $0.notify.nclock = clock }
+    }
     private func cancelNudges(where pick: (NativeTrialReminderPending) -> Bool = { _ in true }) async {
         let all = localState.notify.nudges ?? [], go = all.filter(pick)
         guard client.isAvailable, !go.isEmpty else { return }
@@ -323,6 +372,8 @@ public struct NativeTrialReminderTimeouts: Sendable {
                 state.notify.state = fresh.state ?? legacy.notify.state
                 state.notify.asked = fresh.asked ?? legacy.notify.asked
                 state.notify.nudge = fresh.nudge ?? legacy.notify.nudge
+                state.notify.daily = fresh.daily ?? legacy.notify.daily
+                state.notify.nclock = fresh.nclock ?? legacy.notify.nclock
             } else if state.notify.nudge == nil { state.notify.nudge = legacy.notify.nudge }
             if state.playedDay == nil { state.playedDay = legacy.playedDay }
             state.importedLegacy = true

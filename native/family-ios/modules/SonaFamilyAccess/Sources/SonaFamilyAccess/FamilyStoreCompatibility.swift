@@ -35,8 +35,11 @@ public struct FamilyStoreProduct: Sendable {
     public var localizedPrice: String
     public var introduction: FamilyStoreIntro
     public var eligibility: FamilyIntroEligibility
+    /// "Under $5 a month", worked out from the store's own yearly price.
+    public var perMonthWords: String?
     public init(identifier: String, localizedPrice: String, introduction: FamilyStoreIntro = .none,
-                eligibility: FamilyIntroEligibility = .unknown) {
+                eligibility: FamilyIntroEligibility = .unknown, perMonthWords: String? = nil) {
+        self.perMonthWords = perMonthWords
         self.identifier = identifier; self.localizedPrice = localizedPrice
         self.introduction = introduction; self.eligibility = eligibility
     }
@@ -54,6 +57,18 @@ public struct FamilyStoreOffer: Equatable, Sendable {
     public let productID: String
     public let localizedPrice: String
     public let terms: FamilyOfferTerms
+    public var perMonthWords: String? = nil
+}
+
+public extension FamilyStoreProduct {
+    /// Only when the whole number is honest: a twelfth of the yearly price sits
+    /// just under it. $59.99 is $4.9991 a month, so "Under $5 a month".
+    static func perMonthWords(yearly: Decimal, format: (Decimal) -> String?) -> String? {
+        var month = yearly / 12, whole = Decimal()
+        NSDecimalRound(&whole, &month, 0, .up)
+        guard yearly > 0, whole > month, whole - month <= whole / 20, let price = format(whole) else { return nil }
+        return "Under \(price) a month"
+    }
 }
 
 extension FamilyAccessConfiguration {
@@ -73,7 +88,8 @@ public enum FamilyStoreCompatibility {
                 guard offeringProductIDs.contains(configuration.products.id(for: kind)),
                       let p = product(kind, configuration: configuration, products: products),
                       case .none = p.introduction else { return nil }
-                return .init(kind: kind, productID: p.identifier, localizedPrice: p.localizedPrice, terms: .chargedToday)
+                return .init(kind: kind, productID: p.identifier, localizedPrice: p.localizedPrice,
+                             terms: .chargedToday, perMonthWords: p.perMonthWords)
             }
             // Never default to a shorter renewal if Apple omits the yearly plan.
             guard configuration.sellYearly, let year = paid(.annual) else { return [] }

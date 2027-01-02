@@ -106,6 +106,24 @@ public enum NativeTrialReminderPolicy {
         }
         return result
     }
+    /// The daily practice reminder a parent turned on in setup: the next seven
+    /// days from tomorrow, at the time of day they asked (kept between 3:30 and
+    /// 7:30 pm). Each day's first rep sets the next seven, so a family that
+    /// stops playing stops hearing from Sona within a week. `skip` is the
+    /// trial reminder's moment: never two on one day.
+    public static func practice(now: Double, clock: Int, skip: Double?, timeZone: TimeZone) -> [NativeTrialReminderRequest] {
+        guard now.isFinite else { return [] }
+        let c = calendar(timeZone), minute = max(930, min(1170, clock))
+        let today = c.startOfDay(for: Date(timeIntervalSince1970: now / 1_000))
+        let quiet = skip.map { localDay($0, timeZone: timeZone) }
+        return (1...7).compactMap { ahead in
+            guard let day = c.date(byAdding: .day, value: ahead, to: today),
+                  let when = c.date(bySettingHour: minute / 60, minute: minute % 60, second: 0, of: day) else { return nil }
+            let at = when.timeIntervalSince1970 * 1_000
+            guard localDay(at, timeZone: timeZone) != quiet else { return nil }
+            return .init(id: nudgeID(at, timeZone: timeZone), at: at, title: nudgeTitle, body: nudgeBody)
+        }
+    }
     static func calendar(_ timeZone: TimeZone) -> Calendar {
         var c = Calendar(identifier: .gregorian); c.timeZone = timeZone; return c
     }

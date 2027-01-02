@@ -170,10 +170,23 @@ private actor SyntheticStoreClient: FamilyStorefrontClient {
         let month = try XCTUnwrap(store.offers.last)
         XCTAssertNotNil(month.sureTrial)
         XCTAssertEqual(month.priceSuffix, "/month")
-        XCTAssertEqual(month.shortTerms, "7 days free, then CHF 9.90/month until you cancel.")
+        XCTAssertEqual(month.rowWords, "7 days free")
+        XCTAssertEqual(month.buttonTitle, "Start my free week")
+        XCTAssertEqual(month.billingLine, "7 days free, then CHF 9.90/month.")
+        XCTAssertEqual(month.trialSteps(days: 7, reminder: .on).map { $0.0 + " " + $0.1 },
+                       ["Today Free", "Day 5 Reminder", "Day 7 CHF 9.90/month"])
         XCTAssertTrue(month.purchaseDisclosure.contains("Renews at CHF 9.90"))
         XCTAssertEqual(store.offers.first?.priceSuffix, "/year")
-        XCTAssertNil(store.offers.first?.shortTerms)
+        XCTAssertEqual(store.offers.first?.buttonTitle, "Start practicing!")
+        XCTAssertTrue(store.offers.first?.billingLine.hasSuffix(" today, then yearly.") == true)
+    }
+
+    func testUnderAMonthPriceIsSaidOnlyWhenItIsTrue() {
+        let dollars: (Decimal) -> String? = { "$\($0)" }
+        XCTAssertEqual(SonaFamilyAccess.FamilyStoreProduct.perMonthWords(yearly: 59.99, format: dollars), "Under $5 a month")
+        XCTAssertNil(SonaFamilyAccess.FamilyStoreProduct.perMonthWords(yearly: 60, format: dollars))
+        XCTAssertNil(SonaFamilyAccess.FamilyStoreProduct.perMonthWords(yearly: 65, format: dollars))
+        XCTAssertNil(SonaFamilyAccess.FamilyStoreProduct.perMonthWords(yearly: 0, format: dollars))
     }
 
     func testIneligibleOrUncheckedMonthlyShowsThePlainPriceAndNoTrial() async throws {
@@ -186,15 +199,13 @@ private actor SyntheticStoreClient: FamilyStorefrontClient {
             XCTAssertEqual(month.terms, eligibility == .unknown ? .unconfirmed : .chargedToday)
             XCTAssertNil(month.sureTrial)
             if eligibility == .unknown {
-                XCTAssertNil(month.shortTerms)
-                XCTAssertEqual(month.termsNote, "Apple shows your exact terms before you confirm.")
+                XCTAssertEqual(month.billingLine, "Apple shows your exact terms before you confirm.")
                 XCTAssertFalse(month.purchaseDisclosure.contains("today"))
             } else {
-                XCTAssertEqual(month.shortTerms, "Charged today · Cancel anytime")
-                XCTAssertNil(month.termsNote)
+                XCTAssertEqual(month.billingLine, "CHF 9.90 today, then monthly.")
             }
             XCTAssertEqual(month.localizedPrice + month.priceSuffix, "CHF 9.90/month")
-            for text in [month.shortTerms ?? "", month.purchaseDisclosure] {
+            for text in [month.rowWords, month.buttonTitle, month.billingLine, month.purchaseDisclosure] {
                 XCTAssertFalse(text.lowercased().contains("free") || text.lowercased().contains("trial")
                                || text.lowercased().contains("remind"), text)
             }

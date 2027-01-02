@@ -63,7 +63,7 @@ import SonaFamilyStorefront
     }
 
     static func main() async {
-        await timing(); await priceWords(); await purchases(); await answers(); await laterChecks(); await question()
+        await timing(); await priceWords(); await purchases(); await answers(); await laterChecks(); await daily(); await question()
         print("PASS \(count) trial reminder checks")
     }
 
@@ -187,6 +187,40 @@ import SonaFamilyStorefront
             _ = await reminders.syncIfDue(context: .nonHome, force: true)
             check(phone.waiting.isEmpty && phone.cancelled.contains("sona-trial-end"), "taken back when the trial \(name)")
         }
+    }
+
+    static func daily() async {
+        let ms = now.timeIntervalSince1970 * 1_000, utc = TimeZone(identifier: "UTC")!
+        let week = NativeTrialReminderPolicy.practice(now: ms, clock: 1_000, skip: nil, timeZone: utc)
+        check(week.count == 7 && Set(week.map(\.id)).count == 7 && week.allSatisfy { $0.at > ms }, "one a day for a week, from tomorrow")
+        check(NativeTrialReminderPolicy.practice(now: ms, clock: 1_000, skip: week[2].at, timeZone: utc).count == 6, "never beside the trial reminder")
+
+        // Before the price: the tap asks iOS, and nothing is sent yet.
+        var phone = FakePhone(.prompt), memory = Memory(), reminders = await store(phone, memory)
+        check(reminders.canOfferPracticeReminders, "offered to a family never asked")
+        var on = await reminders.enablePracticeReminders()
+        check(on && phone.asked == 1 && phone.waiting.isEmpty && !reminders.canOfferPracticeReminders, "yes is kept, nothing is set before a plan")
+        reminders.receiveStorefront(.purchased(info("NORMAL", product: FamilyStoreProductID.annual), offer(.annual)))
+        await reminders.waitForPendingWork()
+        check(phone.waiting.count == 7 && phone.waiting["sona-trial-end"] == nil, "yearly: the week is set")
+        let first = phone.waiting.values.map(\.at).min()!
+        _ = reminders.countedRep(occurredAt: Date(timeIntervalSince1970: first / 1_000 - 3_600), timeZone: utc)
+        await reminders.waitForPendingWork()
+        check(phone.cancelled.contains(NativeTrialReminderPolicy.nudgeID(first, timeZone: utc)), "a day already played is not reminded")
+
+        // The free week keeps its own reminder, and the two share no day.
+        phone = FakePhone(.prompt); memory = Memory(); reminders = await store(phone, memory)
+        await reminders.enablePracticeReminders()
+        check(reminders.trialReminderPromise(for: offer(.monthly), at: now) == .on, "the price can promise the trial reminder")
+        reminders.receiveStorefront(.purchased(info("TRIAL"), offer(.monthly)))
+        await reminders.waitForPendingWork()
+        check(phone.waiting["sona-trial-end"] != nil && phone.waiting.count == 7 && reminders.trialStep == nil && phone.asked == 1,
+              "trial reminder and six practice ones, with no second question")
+
+        // No plan: a yes alone never sends anything.
+        phone = FakePhone(.prompt); phone.allows = false; reminders = await store(phone)
+        on = await reminders.enablePracticeReminders()
+        check(!on && phone.waiting.isEmpty && !reminders.canOfferPracticeReminders, "Don't Allow is the end of it")
     }
 
     static func question() async {

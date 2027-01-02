@@ -156,6 +156,30 @@ So:
   the `async` one) needs a library that came with iOS 26. Use
   `runLegacyScript`. `ios.yml` opens both versions on an iOS 18 iPhone and
   fails if the app insists on such a library; 1.0.19 has the same call.
+- **Setup and the price are the App Store pictures' loud look (Travis, 2 Jan
+  2027: "not the cream", then "I love it").** One solid colour a page, a wave, a
+  big Echo, Baloo 2 (`NativeSetupStage.swift`). A new family's pages: hello,
+  name and age, sound, **what's hard about practice**, **try it** (the child
+  says their sound and a watermelon splits), Rachel, the first day, **a
+  practice reminder**, the price, then straight into Fruit Slice. Gone: what
+  they love, speech therapy, minutes, practice time and partner, the watch-only
+  demo, the microphone and hand-off pages. The email is asked once, after the
+  first finished game (`reportAsk`).
+  - **The try** (`NativeSetupTaste`) uses the games' own ear. Nothing said there
+    is a rep or is kept, and Skip is always there. "Not sure yet" tries "mmm".
+  - **What's hard** stays on the phone and only picks one line of the plan.
+  - **The reminder** is real on every plan: one a day at the time they said
+    yes (3:30 to 7:30 pm), set once they have a plan, kept a week ahead by each
+    day's first rep, so a family that stops playing stops hearing from Sona.
+    Never on the trial reminder's day. The iOS question comes only from the tap.
+  - **The price is setup's next page, never a sheet** (`presentedSheet`): it
+    slides in over the same purple, and is drawn whole while Apple answers.
+    Three lines ("Every game and book", "Real speech practice", "No ads, ever"),
+    yearly picked, monthly "7 days free", Lindi's five-star review always on
+    screen, "No commitment · Cancel anytime", and under it what Apple charges
+    and when (`billingLine`, the store's own price). **Keep that line.**
+  - **For Rachel:** the try before any price, "mmm" for not sure, the four
+    "what's hard" answers, and her line without "in her clinical fellowship".
 - `.github/workflows/ios.yml` builds the app on GitHub's Mac, runs its checks
   and takes pictures of Home, the books and the games on every PR.
 - **1.0.20 is only the iOS 18 launch fix** (`claude/ios-crash-fix`, the live 1.0.19

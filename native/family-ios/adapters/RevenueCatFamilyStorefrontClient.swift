@@ -178,7 +178,16 @@ public actor RevenueCatFamilyStorefrontClient: FamilyStorefrontClient {
             purchase: SonaFamilyMigration.FamilyStoreProduct(identifier: product.productIdentifier,
                 localizedPrice: product.localizedPriceString, billingPeriod: billing, introductoryOffer: intro),
             display: SonaFamilyAccess.FamilyStoreProduct(identifier: product.productIdentifier,
-                localizedPrice: product.localizedPriceString, introduction: displayIntro, eligibility: display(eligibility)))
+                localizedPrice: product.localizedPriceString, introduction: displayIntro, eligibility: display(eligibility),
+                perMonthWords: billing == .year ? perMonthWords(product) : nil))
+    }
+
+    private nonisolated static func perMonthWords(_ product: StoreProduct) -> String? {
+        guard let formatter = product.priceFormatter?.copy() as? NumberFormatter else { return nil }
+        formatter.minimumFractionDigits = 0; formatter.maximumFractionDigits = 0
+        return SonaFamilyAccess.FamilyStoreProduct.perMonthWords(yearly: product.price) {
+            formatter.string(from: $0 as NSDecimalNumber)
+        }
     }
 }
 #endif
