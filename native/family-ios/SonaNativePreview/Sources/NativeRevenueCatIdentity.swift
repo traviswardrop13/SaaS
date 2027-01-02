@@ -40,15 +40,22 @@ enum NativeRevenueCatIdentity {
         return address
     }
 
+    /// Read the saved profile without NativeFamilyState.profile: that helper
+    /// sits on the main actor, and this lookup also runs from restore callbacks.
+    private static func savedProfile(of child: NativeFamilyChild) -> [String: Any] {
+        guard let raw = child.profileJSON, let data = raw.data(using: .utf8) else { return [:] }
+        return (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [:]
+    }
+
     static func parentEmail(in document: NativeFamilyDocument?) -> String? {
         guard let document else { return nil }
         if let family = document.primaryFamily {
             if let active = family.activeChild,
-               let email = normalizedEmail(NativeFamilyState.profile(of: active)["email"] as? String) {
+               let email = normalizedEmail(savedProfile(of: active)["email"] as? String) {
                 return email
             }
             for child in family.children {
-                if let email = normalizedEmail(NativeFamilyState.profile(of: child)["email"] as? String) {
+                if let email = normalizedEmail(savedProfile(of: child)["email"] as? String) {
                     return email
                 }
             }
@@ -75,7 +82,7 @@ enum NativeRevenueCatIdentity {
         guard let child = document?.activeChild ?? document?.primaryFamily?.children.first else {
             return attributes
         }
-        let profile = NativeFamilyState.profile(of: child)
+        let profile = savedProfile(of: child)
         if let interests = profile["interests"] as? [String] {
             let kept = interests.filter { ["dinosaurs", "music", "sports", "food"].contains($0) }
             if !kept.isEmpty { attributes["interests"] = kept.joined(separator: ",") }
