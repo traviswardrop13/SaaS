@@ -2,7 +2,6 @@ import Foundation
 import SonaFamilyMigration
 
 // The account store only needs the game ID and outgoing Studio credential.
-struct NativeGame { let shippingID: String }
 struct StudioConnection { let ticket, code: String }
 
 private final class Storage: FamilyConnectionStorage {

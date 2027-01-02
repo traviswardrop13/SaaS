@@ -7,6 +7,8 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 mkdir "$work/Sources"
 cp SonaNativePreview/Sources/{FamilyConnectionStore,FamilyConnectionScope,FamilyLoginClient}.swift tests/FamilyPasswordChecks.swift "$work/Sources/"
+# The store asks which games are offered. Take that list without the screens.
+{ echo 'import Foundation'; sed -n '/^enum NativeGame:/,/^}/p' SonaNativePreview/Sources/GamesView.swift; } > "$work/Sources/NativeGame.swift"
 ln -s "$PWD/modules" "$work/modules"
 cat >"$work/Package.swift" <<'SWIFT'
 // swift-tools-version: 5.9

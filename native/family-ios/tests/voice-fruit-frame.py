@@ -38,13 +38,14 @@ support = ('import AppKit\nimport SpriteKit\nimport SwiftUI\n' +
            part(host, 'struct NativeArcadeRoundRecord {', "''' + src('HomeView')") +
            src('ArcadeChargeScene')[src('ArcadeChargeScene').index('struct FruitOrchardBackdrop:'):] +
            src('PianoSound') +
+           (root / 'modules/SonaFamilyStorefront/Sources/SonaFamilyStorefront/EchoAction.swift').read_text() +
            src('HomeView').split('struct HomeView:')[0].replace('import UIKit', '') +
-           part(src('ArcadeRoundView'), 'private struct GuidedReplayKey:', 'struct RoundActionStyle:') +
+           part(src('ArcadeRoundView'), 'private struct GuidedReplayKey:', 'private struct PianoBoard:') +
            src('NativeArcadeRun') +
            src('ArcadeBanner') + src('ArcadeCue') + src('ArcadeCuePlayer').replace('import UIKit', '') +
            src('NativeArcadePowerBoard') + src('NativeArcadeDifficulty') + src('NativeArcadeMotionClock'))
 support = support.replace('Image(uiImage:', 'Image(nsImage:')
-scene = (src('FruitSliceView').replace('import UIKit', '')
+scene = (src('FruitSliceView').replace('import UIKit', '').replace('Image(uiImage:', 'Image(nsImage:')
          .replace('override func didMove(to view: SKView)', 'func prepareFrame()')
          .replace('override func touches', 'func touches')
          .replace('SKSpriteNode(imageNamed:', 'sprite(named:')

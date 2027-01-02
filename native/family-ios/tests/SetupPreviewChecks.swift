@@ -60,9 +60,10 @@ struct SetupPreviewChecks {
         precondition(preview.clock.phase == .afterPractice)
         precondition(preview.fruit.time < normal.fruit.time)
         precondition((preview.previewPace?.remaining ?? 0) > 0)
-        for n in 31...165 { preview.advance(now: 3 + Double(n) / 30) }
+        // The slowdown holds for three seconds, then eases off over one.
+        for n in 31...85 { preview.advance(now: 3 + Double(n) / 30) }
         precondition(preview.clock.phase == .afterPractice && preview.previewPace?.help == 1)
-        for n in 166...216 { preview.advance(now: 3 + Double(n) / 30) }
+        for n in 86...126 { preview.advance(now: 3 + Double(n) / 30) }
         precondition(preview.clock.phase == .normal && preview.previewPace?.remaining == 0)
         preview.select(.afterPractice, now: 11)
         preview.foreground(false, now: 11.1)
