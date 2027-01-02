@@ -88,7 +88,7 @@ public final class FamilyStorefrontStore: ObservableObject {
     public var busy: Bool { operation != nil }
     public var canPurchase: Bool {
         if picture { return true } // nothing is connected, so nothing can be bought
-        authorized && phase == .ready && !busy && !needsSaveRetry && !awaitingApproval && !configuration.freeMode &&
+        return authorized && phase == .ready && !busy && !needsSaveRetry && !awaitingApproval && !configuration.freeMode &&
         !access.premium && selectedOffer != nil
     }
     public var canRestore: Bool { authorized && !busy && !needsSaveRetry }
