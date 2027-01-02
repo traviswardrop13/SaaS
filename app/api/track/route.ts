@@ -114,7 +114,7 @@ const EVENTS = new Set([
 // said — an unlisted key is dropped silently, which is the whole point of an
 // allow-list. `kind`, `item` and `cost` are the Buddy Shop's ("characters",
 // "dragon", 150): a catalog entry and its coin price, never a balance.
-const PROPS = new Set(["sound", "game", "duration_seconds", "attempts_count", "code", "plan", "surface", "source", "level", "kind", "item", "cost", "days", "platform", "setup_step", "question", "choice", "environment", "app_version", "app_build", "session_id", "price", "trial", "trial_days"]);
+const PROPS = new Set(["sound", "game", "duration_seconds", "attempts_count", "code", "plan", "surface", "source", "level", "kind", "item", "cost", "days", "platform", "setup_step", "question", "choice", "environment", "app_version", "app_build", "session_id", "price", "trial", "trial_days", "offering", "package", "product"]);
 const NATIVE_STEPS = new Set(["welcome", "name", "rachel", "interests", "therapy", "sounds", "demo", "minutes", "moment", "companion", "updates", "ready", "remind"]);
 // The speech-therapy yes/no answer is not collected: the app keeps it on the phone.
 const NATIVE_QUESTIONS = new Set(["interests", "sounds", "minutes", "moment", "companion", "updates", "mode"]);
@@ -125,6 +125,7 @@ const NATIVE_SURFACES = new Set(["setup", "rewalk", "arcade", "practice", "daily
 const NATIVE_PLANS = new Set(["annual", "weekly", "monthly", "lifetime"]);
 const NATIVE_TRIALS = new Set(["none", "free"]);
 const NATIVE_PRICE = /^[\p{L}\p{N}\p{Sc}\p{Zs}.,+\-'٫٬]{1,40}$/u;
+const NATIVE_STORE_ID = /^[A-Za-z0-9._$-]{1,40}$/;
 
 export async function POST(req: NextRequest) {
   try {
@@ -170,6 +171,9 @@ export async function POST(req: NextRequest) {
       if (typeof props.session_id === "string" && !/^[A-Za-z0-9_-]{8,40}$/.test(props.session_id)) delete props.session_id;
       if (typeof props.app_version === "string" && !/^[A-Za-z0-9._-]{1,40}$/.test(props.app_version)) delete props.app_version;
       if (typeof props.app_build === "string" && !/^[A-Za-z0-9._-]{1,40}$/.test(props.app_build)) delete props.app_build;
+      for (const key of ["offering", "package", "product"] as const) {
+        if (typeof props[key] === "string" && !NATIVE_STORE_ID.test(props[key])) delete props[key];
+      }
     } else if (props.platform !== "ios" && props.platform !== "web") {
       // platform is only the two words the web shell is allowed to claim.
       // Native Swift events take the branch above and keep ios-native.

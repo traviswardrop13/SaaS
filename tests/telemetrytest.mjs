@@ -108,7 +108,7 @@ const ok = (n, p, extra) => { if (!p) fails++; console.log((p ? "PASS " : "FAIL 
   const allowed = (analytics.match(/var ALLOWED = \{([\s\S]*?)\};/) || ["", ""])[1];
   for (const [list, name] of [[props, "the relay's PROPS"], [allowed, "analytics.js ALLOWED"]]) {
     ok(`${name} carries no child identity`,
-      !/child|name|age|email|word|transcript|clip|audio/i.test(list), list.trim().slice(0, 120));
+      !/child|name|age|email|word|transcript|clip|audio/i.test(list.replace(/"package"/g, "")), list.trim().slice(0, 120));
   }
   ok("the relay still drops unlisted keys rather than passing them through",
     /if \(!PROPS\.has\(k\)\) continue;/.test(relay),
@@ -123,6 +123,8 @@ const ok = (n, p, extra) => { if (!p) fails++; console.log((p ? "PASS " : "FAIL 
   ok("native paywall counts accept monthly with a free trial, and a storefront price",
     /NATIVE_PLANS/.test(relay) && /"monthly"/.test(relay) && /NATIVE_TRIALS/.test(relay) && /"free"/.test(relay)
     && /"price"/.test(props) && /"trial_days"/.test(props));
+  ok("native paywall counts accept the offering, package and product",
+    /"offering"/.test(props) && /"package"/.test(props) && /"product"/.test(props) && /NATIVE_STORE_ID/.test(relay));
   ok("native paywall counts still drop a receipt, transaction or customer id",
     !/"receipt"|"transaction"|"customer_id"|"revenuecat"/.test(props));
   ok("native Swift events keep platform ios-native, distinct from the web shell's ios",
