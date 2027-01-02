@@ -114,14 +114,14 @@ struct NativeArcadeCheckpointSelection {
         try await ear.send(1, gate)
         check(run.state == .ready && run.ticket == nil && player.ledger.history.isEmpty,
               "no ticket before a real gesture")
-        check(!run.loadFailed && run.volume == 0.75 && !ear.listening && player.requests.isEmpty,
-              "retry installs without listening early")
+        check(!run.loadFailed && run.volume == 0.75 && ear.listening && ear.starts == 2 && player.requests.isEmpty,
+              "the mic opens before the first tap, and nothing it hears counts yet")
         run.observe(.init(playing: true))
         let ticket = run.ticket!
         run.observe(.init(playing: true, score: 8))
         run.observe(.init(playing: true, score: 3))
-        check(run.state == .playing && ticket.number == 1 && run.ticket == ticket && ear.starts == 1,
-              "only the first playing report starts the mic and consumes a try")
+        check(run.state == .playing && ticket.number == 1 && run.ticket == ticket && ear.starts == 2,
+              "only the first playing report consumes a try, and it never restarts the mic")
         check(run.total == 5 && player.ledger.board(ticket.day).best("glide") == 5 && run.score == 8,
               "opening reps stay separate from the board high score")
         player.accept = false
@@ -147,7 +147,7 @@ struct NativeArcadeCheckpointSelection {
         run.resume()
         run.resume()
         try await ear.send(1, UUID())
-        check(run.ticket == ticket && ear.starts == 2 && run.total == 7 && ear.cues == 1,
+        check(run.ticket == ticket && ear.starts == 3 && run.total == 7 && ear.cues == 1,
               "new capture can start a new sequence without spending another try")
         run.finish { player.finishes += 1 }
         run.finish { player.finishes += 1 }
@@ -250,7 +250,7 @@ struct NativeArcadeCheckpointSelection {
               "neither player inherits an unverified late result")
     }
 
-    /// Echo says the game is getting faster at 15 seconds, then every other
+    /// Echo says the game is getting faster at eight seconds, then every other
     /// speed-up, never while the child's sound is slowing it.
     static func speedUps(_ prefs: UserDefaults) async throws {
         func play(_ run: ArcadeSession, _ seconds: Double) {
@@ -262,19 +262,22 @@ struct NativeArcadeCheckpointSelection {
         play(run, 20)
         check(run.ear.asked == 0, "nothing is said before the first move")
         run.observe(.init(playing: true))
-        play(run, 14)
+        play(run, 7)
         check(run.ear.said == 0, "nothing before the first speed-up")
         play(run, 2)
         check(run.ear.said == 1, "said at the first speed-up")
-        play(run, 27)
+        play(run, 14)
         check(run.ear.said == 1, "and not at every one")
         try await run.ear.send(1, gate)
-        play(run, 5)
+        check(run.slowing && run.boostStrength == 0, "the board hears about a slowdown at once")
+        play(run, 2)
         check(run.pace.remaining > 0 && run.ear.asked == 1, "never while the sound is slowing the game")
+        check(abs(run.speed - run.pace.speed) < 0.01 && run.boostStrength == 1 && run.meter.remaining > 0,
+              "the board and the banner see the slowdown")
         play(run, 4)
-        check(run.ear.said == 2, "said once the slowdown is over")
+        check(run.ear.said == 2 && !run.slowing && run.meter.remaining == 0, "said once the slowdown is over")
         run.ear.free = false
-        play(run, 28)
+        play(run, 20)
         let tries = run.ear.asked
         check(run.ear.said == 2 && tries > 2, "it waits for a quiet moment")
         run.pause(); play(run, 60)

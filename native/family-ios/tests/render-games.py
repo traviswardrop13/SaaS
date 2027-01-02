@@ -26,6 +26,7 @@ parser.add_argument('--out', type=Path)
 parser.add_argument('--turn', action='store_true', help='Show the live Say & Play panel over each game with one accepted saying')
 parser.add_argument('--charge', type=int, choices=range(6), help='Render the twelve speech loading scenes after this many reps')
 parser.add_argument('--powered', action='store_true', help='Show a speech-earned move and the active arcade effects')
+parser.add_argument('--voice', action='store_true', help='Show the line about the voice under the hearts, the pause button and the pause card')
 parser.add_argument('--simple', action='store_true', help='Use the younger story paths and motor settings')
 parser.add_argument('--only', nargs='+', help='Render only these board IDs, for example --only hoops soccer')
 parser.add_argument('--dino-find', type=int, choices=range(1, 9), help='Capture the find banner after brushing this many bones')
@@ -40,7 +41,7 @@ out.mkdir(parents=True, exist_ok=True)
 root = args.project.resolve()
 app = root / 'SonaNativePreview'
 rules = root / 'modules/SonaFamilyRules/Sources/SonaFamilyRules'
-sizes = [(320, 540), (390, 755)]
+sizes = [(320, 568), (393, 852)] if args.voice else [(320, 540), (390, 755)]
 live = {
     'bubbles': 'LiveBubbleBoard(onLoss:{})',
     'feed': 'LiveFeedBoard(onLoss:{})',
@@ -226,7 +227,6 @@ struct NativeArcadeRoundContext {
 }
 extension EnvironmentValues {
     var arcadeRoundContext: NativeArcadeRoundContext? { nil }
-    var guidedArcadeRestoredLives: Int { 0 }
 }
 typealias UIEvent = NSEvent
 class UITouch: NSObject { func location(in scene: SKScene) -> CGPoint { .zero } }
@@ -293,7 +293,7 @@ boards = arcade + discovery + live_support + [
     'NativeSpeechGameProgress', 'NativeArcadePowerBoard', 'NativeArcadeDifficulty',
     'NativeArcadeMotionClock', 'StoryMovePower', 'NativeRobotCircuit', 'NativeChefPower',
     'NativeRaceCourse', 'NativeSpaceFlight', 'NativeDinoDig', 'NativeDinoBoard',
-    'ArcadeRoundView', 'SprintView', 'JourneyGamesView', 'NativeTreasureBoard',
+    'ArcadeBanner', 'ArcadeRoundView', 'SprintView', 'JourneyGamesView', 'NativeTreasureBoard',
     'NativeRaceBoard', 'NativeSpaceFlightBoard', 'MakerGamesView', 'MeadowGamesView',
     'StoryGamesView', 'StoryVillageGamesView', 'StoryWorkshopGamesView',
     'DiscoveryGamesView', 'FlyingGamesView', 'FruitSliceView',
@@ -374,6 +374,9 @@ for name in boards:
         }
         _roll = State(initialValue: preview)
         """)
+    if name == 'ArcadeBanner':
+        # ImageRenderer never runs onAppear, which is what fades the card in.
+        code = code.replace('private var shown = false', 'private var shown = true')
     if name == 'DiscoveryGamesView':
         code = code.replace('let age = started ? clock.position(at: frame.date.timeIntervalSinceReferenceDate) : 3', 'let age = 3.0')
     if name == 'MakerGamesView':
@@ -488,7 +491,7 @@ supports_help = set(re.findall(r'"(\w+)"', speech_host))
 if args.only:
     entries = {key:entries[key] for key in args.only}
     keep = {'NativeSpeechGameProgress','NativeArcadePowerBoard','NativeArcadeDifficulty',
-            'NativeArcadeMotionClock','StoryMovePower','NativeDinoDig','ArcadeRoundView'}
+            'NativeArcadeMotionClock','StoryMovePower','NativeDinoDig','ArcadeRoundView','ArcadeBanner'}
     keep.update(arcade)
     if args.turn: keep.update(['DiscoveryWordPicture','WordTurnPanel'])
     if entries.keys() & live.keys(): keep.update(live_support)
@@ -532,6 +535,11 @@ for key, view in entries.items():
         view = view.replace('requestHelp:', 'voicePower:{true},requestHelp:')
     if key in featured and args.charge is None:
         view += rf'.environment(\.arcadePowerEffect, {arcade_effect})'
+        if args.voice:
+            line = 'Say rrrr to brush more' if key == 'dino' else 'Say rrrr to slow it down!'
+            bright = 'false' if key == 'dino' else 'true'
+            view += (rf'.environment(\.arcadeBanner, AnyView(ArcadeBannerPill(text:"{line}", bright:{bright}).frame(maxWidth:480)))'
+                     r'.environment(\.arcadePause, {})')
     if args.turn and has_word_turn:
         view += '.overlay { WordTurnPanel(word:"rocket", marked:AttributedString("rocket"), emoji:"🚀", echo:"echo-listen", status:"Your turn", heard:1, required:2, listening:true, canReplay:true, canPause:true, reward:' + json.dumps(power_names[key], ensure_ascii=False) + ',close:{}, pause:{}, replay:{}) }'
     calls.append(f'try capture("{key}", {view})')
@@ -539,6 +547,9 @@ for key, view in entries.items():
         calls.append(rf'try capture("robot-probe", {view}.environment(\.probeButton, true))')
     if key in ('pizza','castle','robot','trainline','kite','nestlift','concert','rooftops','observatory'):
         calls.append(rf'try capture("{key}-end", {view}.environment(\.atBottom, true))')
+
+if args.voice:
+    calls.append('try capture("paused", ArcadePauseCard(title:"Flappy Glide", reps:3, exitLabel:"Back to games", resume:{}, exit:{}))')
 
 # Verify that the symbol-only music keys and the balance hints actually draw.
 # Apple silently returns an empty icon for an unknown system symbol.

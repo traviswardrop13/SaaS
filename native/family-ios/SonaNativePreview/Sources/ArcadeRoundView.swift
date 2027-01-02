@@ -11,7 +11,6 @@ struct ArcadeRoundView: View {
     @Environment(\.arcadeRoundContext) private var arcadeRound
     @Environment(\.guidedReplay) private var guidedReplay
     @Environment(\.guidedArcadeExit) private var guidedArcadeExit
-    @Environment(\.guidedArcadeRestoredLives) private var restoredLives
     @Environment(\.arcadePowerEffect) private var power
     @Environment(\.arcadeStartingHearts) private var startingHearts
     @Environment(\.speechGameProgress) private var speechGameProgress
@@ -45,11 +44,16 @@ struct ArcadeRoundView: View {
             } else {
                 board.id(round)
                     .padding(.top, musicOrTower ? 0 : 60)
+                    // The keys run all the way to the bottom of the screen.
+                    .ignoresSafeArea(edges: game == .tiles ? .bottom : [])
                     .allowsHitTesting(lives.hearts > 0 && moves < goal)
             }
             if game == .tiles {
-                ArcadeRunHeader(symbol: "music.note", count: streak, unit: "best note streak",
-                                hearts: lives.hearts, close: close)
+                VStack(spacing: 4) {
+                    ArcadeRunHeader(symbol: "music.note", count: streak, unit: "best note streak",
+                                    hearts: lives.hearts, close: close)
+                    ArcadeBannerSlot().padding(.horizontal, 14)
+                }
             } else {
                 ArcadeHUD(game: game, stage: stage, level: level, moves: stackCelebrating ? goal : moves, goal: goal,
                           streak: streak, hearts: powerBoard && moves < goal ? lives.hearts : nil,
@@ -66,7 +70,6 @@ struct ArcadeRoundView: View {
         }
         .onDisappear { piano.stop() }
         .onChange(of: scenePhase) { phase in if phase != .active { piano.stop() } }
-        .onChange(of: restoredLives) { _ in lives.restore(at: ProcessInfo.processInfo.systemUptime) }
         .preference(key: NativeArcadePowerBoardPreference.self, value: NativeArcadePowerBoard(
             playing: powerBoard && !stackCelebrating && moves < goal && lives.hearts > 0 && (game != .tiles || moves > 0),
             fractionComplete: game == .tiles ? nil : Double(moves) / Double(goal),
@@ -161,12 +164,7 @@ struct ArcadeRunHeader: View {
 
     var body: some View {
         HStack(spacing: 10) {
-            Button(action: close) {
-                Image(systemName: "xmark").frame(width: 46, height: 46).background(.white, in: Circle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Back to games")
-            .accessibilityIdentifier("arcade-close")
+            ArcadeLeaveButton(close: close).buttonStyle(.plain)
             HStack(spacing: 6) {
                 Image(systemName: symbol).foregroundStyle(Color(red: 0.77, green: 0.3, blue: 0.11))
                 Text("\(count)").monospacedDigit()

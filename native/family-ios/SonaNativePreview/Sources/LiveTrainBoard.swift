@@ -136,7 +136,7 @@ struct LiveTrainBoard: View {
         if run.tick(dt, speed: effect.speed, help: boost) {
             play(.bump)
         } else if !wasInside && arrived {
-            play(.lane)
+            cues.tap()
         }
     }
 

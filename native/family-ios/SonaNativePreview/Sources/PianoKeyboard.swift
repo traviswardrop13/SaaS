@@ -35,7 +35,8 @@ struct PianoKeyboard: View {
             .lineLimit(1).minimumScaleFactor(0.75)
             .padding(.horizontal, 14).padding(.vertical, 7)
             .background(color(0x251441).opacity(0.8), in: Capsule())
-            .padding(.top, 60)
+            // Under the hearts and the line about the voice.
+            .padding(.top, 116)
         }
         .allowsHitTesting(false)
         .accessibilityHidden(true)

@@ -96,7 +96,8 @@ struct LiveBubbleBoard: View {
         guard power.speed > 0 else { return }
         let count = meadow.sweep(from: a, to: b, in: layout)
         guard count > 0 else { return }
-        cues.play(count > 1 ? .gold : .lane, volume: power.effectsVolume, allowed: mayPlayCue)
+        // One bubble is a tap: felt, not heard. A linked pair rings.
+        if count > 1 { cues.play(.gold, volume: power.effectsVolume, allowed: mayPlayCue) } else { cues.tap() }
     }
 
     private func sky(in size: CGSize) -> some View {

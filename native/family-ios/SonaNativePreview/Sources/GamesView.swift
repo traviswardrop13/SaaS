@@ -117,9 +117,12 @@ struct GamesView: View {
     var foundStories: [NativeAdventure] = []
     var onReplayStory: (NativeAdventure) -> Void = { _ in }
     var onWorld: (() -> Void)? = nil
+    var unlocks = ArcadeUnlocks()
+    var onRead: (() -> Void)? = nil
     let onPlay: (NativeGame) -> Void
 
     @Environment(\.arcadeGameCards) private var levelCards
+    @State private var earning: NativeGame?
     @State private var quietGames = false
     @State private var showPowers = false
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -202,9 +205,11 @@ struct GamesView: View {
                 }
                 LazyVGrid(columns: columns, alignment: .leading, spacing: 16) {
                     ForEach(games) { game in
-                        let unlocked = access.allows(game)
+                        let allowed = access.allows(game)
+                        let toEarn = allowed ? unlocks.left(game) : 0
+                        let unlocked = allowed && toEarn == 0
                         Button {
-                            onPlay(game)
+                            if toEarn > 0 { earning = game } else { onPlay(game) }
                         } label: {
                             VStack(alignment: .leading, spacing: 0) {
                                 // Size to the grid cell first. A wide cover must not dictate
@@ -215,6 +220,7 @@ struct GamesView: View {
                                     .clipped()
                                     .allowsHitTesting(false)
                                     .accessibilityHidden(true)
+                                    .overlay { if toEarn > 0 { lock } }
                                     .overlay(alignment: .bottomTrailing) {
                                         if showPowers, unlocked, let power = VoicePower.guide[game.shippingID] {
                                             VoicePowerSeal(symbol: power.symbol, size: 34).padding(9)
@@ -237,7 +243,9 @@ struct GamesView: View {
                                         if card.info.pick > 1 { Text("Level \(card.info.pick)").font(.caption.bold()).foregroundStyle(SonaPalette.teal) }
                                         if card.best > 0 { Label("Best: \(card.best)", systemImage: "trophy.fill").font(.caption.bold()).foregroundStyle(SonaPalette.teal) }
                                     }
-                                    if showPowers, unlocked, let power = VoicePower.guide[game.shippingID] {
+                                    if toEarn > 0 {
+                                        earned(game)
+                                    } else if showPowers, unlocked, let power = VoicePower.guide[game.shippingID] {
                                         VoicePowerDetails(power: power)
                                     } else {
                                         Text(unlocked ? game.instruction : "Premium")
@@ -255,8 +263,8 @@ struct GamesView: View {
                             .overlay(RoundedRectangle(cornerRadius: 20).strokeBorder(SonaPalette.ink.opacity(0.10)))
                         }
                         .buttonStyle(SonaPressStyle())
-                        .disabled(!unlocked && !access.offersLockedContent)
-                        .opacity(unlocked ? 1 : 0.60)
+                        .disabled(!allowed && !access.offersLockedContent)
+                        .opacity(allowed ? 1 : 0.60)
                         .accessibilityElement(children: .combine)
                         .accessibilityValue(game == .dino && completed.contains(game.id) ? "Finished" : "")
                         .accessibilityIdentifier("play-\(game.id)")
@@ -311,6 +319,34 @@ struct GamesView: View {
         }
         .foregroundStyle(SonaPalette.ink)
         .background(SonaPalette.paper.ignoresSafeArea())
+        .alert(earning.map { "\($0.title) opens at \(ArcadeUnlocks.goals[$0] ?? 0) reps" } ?? "",
+               isPresented: Binding(get: { earning != nil }, set: { if !$0 { earning = nil } }), presenting: earning) { _ in
+            if let onRead { Button("Read a book") { onRead() } }
+            Button("Pick another game", role: .cancel) { }
+        } message: { game in
+            Text("Say your sound \(unlocks.left(game)) more times in a book or a game to open it.")
+        }
+    }
+
+    private var lock: some View {
+        ZStack {
+            SonaPalette.ink.opacity(0.45)
+            Image(systemName: "lock.fill")
+                .font(.system(size: 24, weight: .bold)).foregroundStyle(SonaPalette.ink)
+                .frame(width: 54, height: 54).background(SonaPalette.yellow, in: Circle())
+        }
+        .accessibilityHidden(true)
+    }
+
+    private func earned(_ game: NativeGame) -> some View {
+        let goal = ArcadeUnlocks.goals[game] ?? 1, done = goal - unlocks.left(game)
+        return VStack(alignment: .leading, spacing: 5) {
+            ProgressView(value: Double(done), total: Double(goal)).tint(SonaPalette.teal)
+            Text("\(done) of \(goal) reps").font(.system(.footnote, design: .rounded).weight(.bold))
+                .monospacedDigit().foregroundStyle(SonaPalette.teal)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Locked. \(done) of \(goal) reps")
     }
 
     private func filterButton(_ title: String, showsGentle: Bool) -> some View {

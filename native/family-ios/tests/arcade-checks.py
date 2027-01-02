@@ -54,7 +54,7 @@ def make_source():
     result += "\n" + block(read("NativeArcadePowerBoard"), "struct NativeArcadePowerEffect:")
     # An older checkout passed in for comparison has no cues.
     cue = SRC / "ArcadeCue.swift"
-    result += "\n" + (cue.read_text() if cue.exists() else "enum ArcadeCue: Hashable { case star(Int), lane }")
+    result += "\n" + (cue.read_text() if cue.exists() else "enum ArcadeCue: Hashable { case star(Int) }")
     result += "\n" + block(flying, "enum FlyingGame {")
     if "enum RiseSight:" in flying:
         result += "\n" + block(flying, "enum RiseSight:")
@@ -121,7 +121,7 @@ final class Sprint {
     var power = NativeArcadePowerEffect(live: true)
     var arcadeRound: Round? = Round()
     var onLifeLost: (() -> Void)?
-    var mayPlayCue: (TimeInterval, Bool) -> Bool = { _, _ in true }
+    var mayPlayCue: (TimeInterval) -> Bool = { _ in true }
     let cues = CueLog()
 """
     result += state(sprint) + "\n"
@@ -133,7 +133,7 @@ final class Sprint {
     result += """
 final class CueLog {
     var played = [ArcadeCue]()
-    func play(_ cue: ArcadeCue, volume: Float?, allowed: (TimeInterval, Bool) -> Bool) { played.append(cue) }
+    func play(_ cue: ArcadeCue, volume: Float?, allowed: (TimeInterval) -> Bool) { played.append(cue) }
 }
 final class AudioGate {
     struct Selection { var voiceOn = true; var volume: Float = 0.8 }

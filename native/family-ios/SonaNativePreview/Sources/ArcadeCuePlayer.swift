@@ -23,17 +23,20 @@ import UIKit
         }
     }
 
-    func play(_ cue: ArcadeCue, volume: Float?, allowed: @MainActor (TimeInterval, Bool) -> Bool) {
+    /// A tap is felt in the hand and makes no sound.
+    func tap() { light.impactOccurred(intensity: 0.4) }
+
+    func play(_ cue: ArcadeCue, volume: Float?, allowed: @MainActor (TimeInterval) -> Bool) {
         switch cue {
         case .bump: medium.impactOccurred()
         case .push, .gold: light.impactOccurred(intensity: 0.65)
-        case .star, .lane: light.impactOccurred(intensity: 0.4)
-        case .flap, .cheer: break
+        case .star: light.impactOccurred(intensity: 0.4)
+        case .slash, .cheer: break
         }
         // Not ready yet means no sound this time. Asking the listener to
         // stop for a sound that never comes would only cost the child a try.
         guard let volume, volume.isFinite, volume > 0, let player = players[cue],
-              allowed(cue.duration, cue.minor) else { return }
+              allowed(cue.duration) else { return }
         player.currentTime = 0
         player.volume = min(1, volume)
         player.play()
@@ -41,12 +44,12 @@ import UIKit
 }
 
 private struct ArcadeCueGateKey: EnvironmentKey {
-    static let defaultValue: @MainActor (TimeInterval, Bool) -> Bool = { _, _ in true }
+    static let defaultValue: @MainActor (TimeInterval) -> Bool = { _ in true }
 }
 
 extension EnvironmentValues {
-    /// Asked before each cue: how long it is, and whether it is a minor one.
-    var mayPlayArcadeCue: @MainActor (TimeInterval, Bool) -> Bool {
+    /// Asked before each cue: how long it is.
+    var mayPlayArcadeCue: @MainActor (TimeInterval) -> Bool {
         get { self[ArcadeCueGateKey.self] }
         set { self[ArcadeCueGateKey.self] = newValue }
     }
@@ -60,12 +63,14 @@ struct ArcadeSlowGlow: View {
     var body: some View {
         let gold = Color(red: 1, green: 0.86, blue: 0.35)
         ZStack {
-            Rectangle().strokeBorder(gold.opacity(0.55), lineWidth: 16).blur(radius: 9)
+            // No blur: redrawing one over the whole moving board costs frames.
+            Rectangle().strokeBorder(gold.opacity(0.18), lineWidth: 18)
+            Rectangle().strokeBorder(gold.opacity(0.32), lineWidth: 11)
             Rectangle().strokeBorder(gold, lineWidth: 5)
         }
         .opacity(on ? 1 : 0)
         .animation(reduceMotion ? nil : .easeOut(duration: 0.25), value: on)
-        .ignoresSafeArea(edges: [.top, .horizontal])
+        .ignoresSafeArea()
         .allowsHitTesting(false)
         .accessibilityHidden(true)
     }

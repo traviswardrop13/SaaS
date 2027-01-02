@@ -54,6 +54,8 @@ struct NativePracticeSummary: Decodable, Equatable {
     let quest: Quest
     var home: NativeHomePresentation? = nil
     var practiceDates: [String]? = nil
+    /// Practice, book and game reps from the last year.
+    var totalReps: Int? = nil
 }
 
 struct NativePracticeSelection: Decodable {

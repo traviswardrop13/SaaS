@@ -104,7 +104,8 @@ struct LiveSportBoard: View {
     private func launch(_ aim: Double, from start: SIMD3<Double>, lift: Double = 1) {
         guard active, run.shoot(aim: aim, from: start, assisted: power.slowing,
                                 lift: lift, strength: power.boostStrength) else { return }
-        cues.play(soccer ? .push : .flap, volume: power.effectsVolume, allowed: allowed)
+        // A throw is silent; the basket makes the sound.
+        if soccer { cues.play(.push, volume: power.effectsVolume, allowed: allowed) }
     }
 
     private func step(_ dt: Double, _ power: NativeArcadePowerEffect) {

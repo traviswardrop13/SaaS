@@ -5,14 +5,15 @@ import SonaSpeechCore
 /// The arcade has one foreground microphone session. The board owns time,
 /// hearts and boosts. The ear only reports distinct accepted practice events.
 @MainActor final class NativeArcadePowerController: ObservableObject {
-    enum Phase { case idle, starting, listening, feedback, unavailable, interrupted }
+    enum Phase { case idle, starting, listening, unavailable, interrupted }
     @Published private(set) var phase = Phase.idle
     @Published private(set) var title = ""
-    /// The mic can hear a voice right now, so the bar can show it.
+    /// The mic can hear a voice right now, so our own sounds give way to it.
     @Published private(set) var hearing = false
-    /// Heard a clear different word. The bar asks again; nothing is taken away.
+    /// Heard a clear different word. The banner asks again; nothing is taken away.
     @Published private(set) var askAgain = false
-    /// Echo is saying the game got faster. The mic is off and the board silent.
+    /// Echo is saying the game got faster. Nothing heard counts, and the board
+    /// is silent.
     @Published private(set) var talking = false
 
     private static let voice = NativeArcadeCheckpointAudio()
@@ -45,6 +46,8 @@ import SonaSpeechCore
     private var held = HeldSoundMeter()
     private var askAgainUntil = -Double.infinity
     private var speakerUntil = -Double.infinity
+    /// Everything heard up to here is thrown away: it is our own voice or chime.
+    private var deafUntil = -Double.infinity
     private var overlapUntil = -Double.infinity
     private var cueRunStart = -Double.infinity
 
@@ -146,9 +149,9 @@ import SonaSpeechCore
     }
 
     /// "It's getting faster! Say rrrr to slow it down!" False when it is not
-    /// the moment: the child is talking or a try is still being checked. The
-    /// mic is closed while Echo talks, so his voice can never count as the
-    /// child's, and it opens again right after.
+    /// the moment: the child is talking or a try is still being checked.
+    /// Everything heard while Echo talks is thrown away, so his voice can never
+    /// count as the child's.
     func saySpeedUp() -> Bool {
         guard phase == .listening, let id = capture, current(id), !hearing, recognizing == nil,
               !detector.hasBurst, let selection else { return false }
@@ -158,35 +161,36 @@ import SonaSpeechCore
         recognizing = Task { [weak self] in
             guard let self, self.current(id) else { return }
             await self.play(line, tail: min(250, selection.voiceTailMilliseconds), for: id)
-            if self.current(id) { self.recognizing = nil }
+            guard self.current(id) else { return }
+            self.talking = false
+            self.recognizing = nil
         }
         return true
     }
 
+    /// Games are much quieter than Echo and Rachel's voice, which play in full.
+    static let gameShare: Float = 0.3
+
     private func playCue(_ id: UUID, volume: Float) async {
-        await play([.init(text: "", encodedAudio: PianoSound.boostChime, volume: volume * 0.6)], for: id)
+        // The chime is 0.14 seconds. A long tail would eat the next try.
+        await play([.init(text: "", encodedAudio: PianoSound.boostChime, volume: volume * Self.gameShare)], tail: 90, for: id)
     }
 
     private func play(_ prompts: [PracticePrompt], tail: Double = 0, for id: UUID) async {
-        // Keep the board moving. Detach the tap for one short local chime,
-        // then resume the original gate and sequence. Never treat time off
-        // the mic as the quiet needed between two distinct attempts.
-        phase = .feedback
-        inputGeneration += 1
-        previousFrame = nil
-        quietSince = nil
-        hearing = false
-        held.reset()
-        _ = await driver.closeMicrophone()
+        // Leave the microphone running. Turning it off and on again froze the
+        // board for a moment each time. Instead we go deaf until our own sound
+        // is over, and never treat that time as the quiet between two tries.
+        deafUntil = .infinity
+        if hearing { hearing = false }
         for prompt in prompts {
             guard current(id) else { return }
-            try? await driver.playPrompt(prompt)
+            try? await driver.playOverMicrophone(prompt)
         }
-        if tail > 0 { try? await Task.sleep(nanoseconds: UInt64(tail * 1_000_000)) }
         guard current(id) else { return }
-        await startInput(id)
-        // A stop while the mic was opening has already cleared this.
-        if current(id), talking { talking = false }
+        deafUntil = now() + tail
+        // Start the word check again: it was listening to us too.
+        if tail > 0 { try? await Task.sleep(nanoseconds: UInt64(tail * 1_000_000)) }
+        await openRecognition(id)
     }
 
     func retry() {
@@ -207,17 +211,15 @@ import SonaSpeechCore
     }
 
     /// The moving games' cues give way to the child. We cannot listen through
-    /// our own sound, so nothing plays over a voice we can hear, a minor cue
-    /// waits for a real gap, and a run of cues ends after 0.9 seconds. A quick
-    /// sound ("k", "ch") is over before a gap comes, so its games skip minor
-    /// cues and keep a longer gap after the rest.
-    func mayPlayCue(duration: TimeInterval, minor: Bool) -> Bool {
+    /// our own sound, so nothing plays over a voice we can hear, and a run of
+    /// cues ends after 0.9 seconds. A quick sound ("k", "ch") is over before a
+    /// gap comes, so its games keep a longer one.
+    func mayPlayCue(duration: TimeInterval) -> Bool {
         guard isCurrent(), let selection, selection.volume > 0, !hearing, !talking,
               duration.isFinite, duration > 0 else { return false }
         let time = now(), end = time + duration * 1_000 + 120
         let rest = time - speakerUntil
         let quick = !HeldSoundMeter.sounds.contains(selection.sound)
-        if minor && (quick || rest < 400) { return false }
         if quick && rest >= 0 && rest < 1_500 { return false }
         if rest >= 250 { cueRunStart = time } else if end - cueRunStart > 900 { return false }
         speakerUntil = max(speakerUntil, end)
@@ -248,6 +250,7 @@ import SonaSpeechCore
         if hearing { hearing = false }
         if askAgain { askAgain = false }
         if talking { talking = false }
+        deafUntil = -Double.infinity
         held.reset()
         guard capture != nil else { return }
         capture = nil
@@ -294,10 +297,15 @@ import SonaSpeechCore
             return
         }
         if gap { breakPartialBurst(selection) }
+        if time <= deafUntil {
+            breakPartialBurst(selection)
+            return
+        }
         if time <= speakerUntil && !quiet {
-            // Non-musical effects can contain an actual voice or roar. For
-            // piano and slice, keep hearing a distinct voice over the note.
-            let musical = selection.gameID == "tiles" || selection.gameID == "slice"
+            // Non-musical effects can contain an actual voice or roar, or a
+            // swish close to "sss". For piano, keep hearing a distinct voice
+            // over the note.
+            let musical = selection.gameID == "tiles"
             if !musical || Self.isSpeakerNote(frame, threshold: threshold, overlapping: time <= overlapUntil) {
                 breakPartialBurst(selection)
                 return

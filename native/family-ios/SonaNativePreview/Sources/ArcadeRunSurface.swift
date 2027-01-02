@@ -37,6 +37,12 @@ struct ArcadeRunSurface<Playfield: View>: View {
         VStack(spacing: 0) {
             ArcadeRunHeader(symbol: symbol, count: score, unit: game.scoreUnit,
                             hearts: hearts, close: { close?() })
+            // Always the same height, so a new line never moves the board
+            // under the child's finger.
+            ArcadeBannerSlot()
+                .dynamicTypeSize(...DynamicTypeSize.xLarge)
+                .padding(.horizontal, 14)
+                .frame(maxWidth: .infinity).frame(height: 58)
             playfield()
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .clipped()

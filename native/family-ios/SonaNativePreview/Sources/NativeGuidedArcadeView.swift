@@ -18,7 +18,13 @@ extension EnvironmentValues {
 @MainActor private final class ArcadeSession: ObservableObject {
     enum State: Equatable { case ready, playing, paused, results, leaving }
     @Published private(set) var state = State.ready
-    @Published private(set) var pace = ArcadePace()
+    /// Moves twenty times a second. Publish only what changes the picture, or
+    /// the whole board is rebuilt that often and the game stutters.
+    private(set) var pace = ArcadePace() { didSet { show() } }
+    @Published private(set) var speed = ArcadePace.start
+    @Published private(set) var slowing = false
+    @Published private(set) var boostStrength = 0.0
+    let meter = ArcadeMeter()
     @Published private(set) var liveReps = 0
     @Published private(set) var ticket: ArcadeLedger.Ticket?
     @Published private(set) var loadFailed = false
@@ -67,6 +73,7 @@ extension EnvironmentValues {
         self.ledger = ledger
         self.isCurrent = isCurrent
         self.credit = credit
+        if game == .dino { speed = 1 }
     }
 
     func install(_ load: () async throws -> NativeArcadeCheckpointSelection) async {
@@ -78,7 +85,9 @@ extension EnvironmentValues {
             volume = selection.volume
             ear.install(selection)
             if game != .dino { ear.prepareSpeedUp() }
-            if state == .playing { ear.poll(playing: true) }
+            // Open the microphone now, not at the child's first tap, where it
+            // froze the board. Nothing counts until the game has started.
+            if state == .playing || state == .ready { ear.poll(playing: true) }
         } catch { if !Task.isCancelled { loadFailed = true } }
     }
 
@@ -118,6 +127,15 @@ extension EnvironmentValues {
         }
     }
 
+    private func show() {
+        let next = game == .dino ? 1 : pace.speed
+        if abs(next - speed) >= 0.01 { speed = next }
+        if (pace.remaining > 0) != slowing { slowing = pace.remaining > 0 }
+        let help = (pace.help * 20).rounded() / 20
+        if help != boostStrength { boostStrength = help }
+        meter.show(remaining: pace.remaining, faster: game != .dino && pace.steppedUp)
+    }
+
     func pause() {
         guard state == .playing || state == .ready else { return }
         beforePause = state
@@ -129,7 +147,8 @@ extension EnvironmentValues {
     func resume() {
         guard state == .paused, isCurrent() else { return }
         state = beforePause
-        if state == .playing { tick(); ear.poll(playing: true) }
+        if state == .playing { tick() }
+        ear.poll(playing: true)
     }
 
     func finish(_ action: () -> Void) {
@@ -151,6 +170,17 @@ extension EnvironmentValues {
             // A failed reload leaves a working Back button on the old result.
             if previous == .results { state = .results }
         }
+    }
+}
+
+/// The parts that move all the time. Only the small banner watches this.
+@MainActor private final class ArcadeMeter: ObservableObject {
+    @Published private(set) var remaining = 0.0
+    @Published private(set) var faster = false
+    func show(remaining next: Double, faster: Bool) {
+        let step = (next * 40).rounded(.up) / 40
+        if step != remaining { remaining = step }
+        if faster != self.faster { self.faster = faster }
     }
 }
 
@@ -185,9 +215,10 @@ extension EnvironmentValues {
         scenePhase == .active && (run.state == .playing || run.state == .ready)
     }
     private var effect: NativeArcadePowerEffect {
-        NativeArcadePowerEffect(speed: active ? (game == .dino ? 1 : run.pace.speed) : 0,
-            revision: run.liveReps, live: true, slowing: run.pace.remaining > 0,
-            effectsVolume: run.volume, boostStrength: run.pace.help)
+        NativeArcadePowerEffect(speed: active ? run.speed : 0,
+            revision: run.liveReps, live: true, slowing: run.slowing,
+            effectsVolume: run.volume.map { $0 * NativeArcadePowerController.gameShare },
+            boostStrength: run.boostStrength)
     }
 
     var body: some View {
@@ -199,14 +230,13 @@ extension EnvironmentValues {
                     .environment(\.guidedArcadeExit, { run.leave(onExit) })
                     .environment(\.arcadePowerEffect, effect)
                     .environment(\.willPlayArcadeGameAudio, { run.ear.willPlayGameAudio(duration: $0) })
-                    .environment(\.mayPlayArcadeCue, { run.ear.mayPlayCue(duration: $0, minor: $1) })
+                    .environment(\.mayPlayArcadeCue, { run.ear.mayPlayCue(duration: $0) })
+                    .environment(\.arcadePause, { run.pause() })
+                    .environment(\.arcadeBanner, AnyView(ArcadeVoiceBanner(ear: run.ear, run: run, meter: run.meter, game: game,
+                                                                          retry: { loadAttempt += 1 })))
+                    .background(ArcadeEarWatcher(ear: run.ear) { run.pause() })
                     .allowsHitTesting(active)
                     .accessibilityHidden(!active)
-                    .safeAreaInset(edge: .bottom, spacing: 0) {
-                        ArcadeMicrophoneBar(ear: run.ear, run: run, game: game, reward: reward,
-                                            retry: { loadAttempt += 1 })
-                            .disabled(!active)
-                    }
                     .onPreferenceChange(NativeArcadePowerBoardPreference.self) { report in
                         if let report, scenePhase == .active { run.observe(report, reward: reward) }
                     }
@@ -215,24 +245,21 @@ extension EnvironmentValues {
         }
         .onReceive(clock) { _ in if active { run.tick() } }
         .onChange(of: scenePhase) { if $0 != .active { run.pause() } }
-        .task(id: loadAttempt) { await run.install(load) }
+        .task(id: loadAttempt) {
+            #if DEBUG
+            // No microphone, so no permission question over the picture.
+            if ArcadePicture.posing { if ArcadePicture.paused { run.pause() }; return }
+            #endif
+            await run.install(load)
+        }
         .nativeReminderAudioOwner(run.ear) { await $0.interrupt() }
         .onDisappear { run.ear.cancel() }
     }
 
     private var paused: some View {
-        ZStack {
-            Color.black.opacity(0.55).ignoresSafeArea()
-            VStack(spacing: 16) {
-                Text("Taking a break").font(.title2.bold())
-                Text("\(run.repCount(reward: reward)) reps").font(.headline)
-                Button("Resume") { run.resume() }.buttonStyle(RoundActionStyle())
-                Button(reward ? "Back to Home" : "Back to games") { run.leave(onExit) }.frame(minHeight: 44)
-            }
-            .foregroundStyle(SonaPalette.ink)
-            .padding(24).frame(maxWidth: 360)
-            .background(SonaPalette.paper, in: RoundedRectangle(cornerRadius: 28)).padding()
-        }
+        ArcadePauseCard(title: game.title, reps: run.repCount(reward: reward),
+                        exitLabel: reward ? "Back to Home" : "Back to games",
+                        resume: { run.resume() }, exit: { run.leave(onExit) })
     }
 
     private var result: some View {
@@ -273,156 +300,67 @@ extension EnvironmentValues {
     }
 }
 
-@MainActor private struct ArcadeMicrophoneBar: View {
+/// Pauses the run when a call or another app takes the microphone.
+@MainActor private struct ArcadeEarWatcher: View {
+    @ObservedObject var ear: NativeArcadePowerController
+    let onInterrupt: () -> Void
+    var body: some View {
+        Color.clear.accessibilityHidden(true)
+            .onChange(of: ear.phase) { if $0 == .interrupted { onInterrupt() } }
+    }
+}
+
+/// One line under the hearts: what to say, and what saying it does.
+@MainActor private struct ArcadeVoiceBanner: View {
     @ObservedObject var ear: NativeArcadePowerController
     @ObservedObject var run: ArcadeSession
+    @ObservedObject var meter: ArcadeMeter
     let game: NativeGame
-    private var dino: Bool { game == .dino }
-    let reward: Bool
     let retry: () -> Void
-
-    private var active: Bool { run.pace.remaining > 0 }
-    private var text: String {
-        if run.loadFailed || ear.phase == .unavailable { return "Retry microphone" }
-        if run.state == .ready { return reward ? "Make your first move!" : "Charged up! Make your first move." }
-        if ear.talking { return "It’s getting faster!" }
-        if ear.title.isEmpty || ear.phase != .listening { return "Getting ready…" }
-        if ear.askAgain { return "One more time! Say \(ear.title)" }
-        if !dino && !active && run.pace.steppedUp { return "Faster! Say \(ear.title) to slow down" }
-        switch game {
-        case .dino: return "Say \(ear.title) to brush more"
-        case .bubbles: return "Say \(ear.title) to slow the bubbles"
-        case .feed: return "Say \(ear.title) to slow the plates"
-        case .soccer: return "Say \(ear.title) to help your kick"
-        case .hoops: return "Say \(ear.title) to help your shot"
-        case .stack: return "Say \(ear.title) to slow the block"
-        case .train: return "Say \(ear.title) to help you stop"
-        default: return "Say \(ear.title) to slow down"
-        }
-    }
-    var body: some View {
-        VStack(spacing: 4) {
-            microphone
-        }
-        .buttonStyle(.plain)
-        .padding(.horizontal, 14).padding(.vertical, 6)
-        .foregroundStyle(.white)
-        .background(active ? Color(red: 0.01, green: 0.39, blue: 0.39) : Color(red: 0.13, green: 0.12, blue: 0.25))
-        .onChange(of: ear.phase) { if $0 == .interrupted { run.pause() } }
-    }
-
-    private var boostTarget: String? {
-        switch game {
-        case .bubbles, .feed, .soccer, .hoops, .stack, .train:
-            return ear.title.isEmpty ? nil : ear.title
-        default:
-            return nil
-        }
-    }
-
-    private var microphone: some View {
-        ArcadeVoiceStrip(
-            remaining: run.state == .playing ? run.pace.remaining : 0, dino: dino, target: boostTarget,
-            listening: ear.phase == .listening, hearing: ear.hearing, reps: run.repCount(reward: reward),
-            instruction: text, pause: run.pause,
-            retry: run.loadFailed || ear.phase == .unavailable ? {
-                if run.loadFailed { retry() } else { ear.retry() }
-            } : nil)
-    }
-}
-
-// Keep the celebration in the existing control area. A floating overlay
-// could hide an approaching obstacle, piano key or fruit.
-private struct ArcadeVoiceStrip: View {
-    let remaining: Double
-    let dino: Bool
-    let target: String?
-    let listening: Bool
-    // The mic glows while a voice is loud enough, so a child can see they are heard.
-    let hearing: Bool
-    let reps: Int
-    let instruction: String
-    let pause: () -> Void
-    let retry: (() -> Void)?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
+    private var dino: Bool { game == .dino }
+    private var broken: Bool { run.loadFailed || ear.phase == .unavailable }
+
+    /// Empty when there is nothing worth covering the board for.
+    private var line: (text: String, bright: Bool) {
+        #if DEBUG
+        if ArcadePicture.posing { return dino ? ("Say rrrr to brush more", false) : ("Say rrrr to slow it down!", true) }
+        #endif
+        if run.state == .ready {
+            // These boards open with their own card about the first move.
+            let own: [NativeGame] = [.glide, .rise, .sprint, .slice]
+            return (own.contains(game) ? "" : "Make your first move!", false)
+        }
+        guard !ear.title.isEmpty, ear.phase == .listening else { return ("", false) }
+        if ear.askAgain { return ("One more time! Say \(ear.title)", true) }
+        if dino { return ("Say \(ear.title) to brush more", false) }
+        // Gold for a moment when the game has just sped up.
+        return ("Say \(ear.title) to slow it down!", ear.talking || meter.faster)
+    }
+
     var body: some View {
-        HStack(spacing: 10) {
-            Button(action: pause) {
-                Image(systemName: "pause.fill").frame(width: 44, height: 44)
-                    .background(.white.opacity(0.18), in: Circle())
-            }.accessibilityLabel("Pause game")
-            if let retry {
-                Button(action: retry) {
-                    Label(instruction, systemImage: "mic.slash.fill").frame(minHeight: 44)
+        VStack(spacing: 6) {
+            if broken {
+                Button { if run.loadFailed { retry() } else { ear.retry() } } label: {
+                    ArcadeBannerPill(text: "Retry microphone", symbol: "mic.slash.fill", bright: true).frame(minHeight: 44)
                 }
-            } else {
-                Image(systemName: listening ? "mic.fill" : "mic")
-                    .frame(width: 34, height: 34)
-                    .background(Color(red: 0.07, green: 0.68, blue: 0.67).opacity(listening && hearing ? 1 : 0), in: Circle())
-                    .scaleEffect(listening && hearing && !reduceMotion ? 1.15 : 1)
-                    .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: hearing)
-                    .accessibilityLabel(listening ? "Listening" : "Microphone idle")
-                Group {
-                    if remaining > 0 {
-                        banner.transition(reduceMotion ? .identity : .scale(scale: 0.88).combined(with: .opacity))
-                    } else {
-                        Text(instruction).font(.system(.subheadline, design: .rounded).bold())
-                            .minimumScaleFactor(0.8).lineLimit(2)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                    }
-                }
-                .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: remaining > 0)
-            }
-            Spacer(minLength: 0)
-            Text("\(reps)").monospacedDigit().font(.headline)
-                .accessibilityLabel("\(reps) reps")
-        }
-    }
-
-    private var banner: some View {
-        let ink = Color(red: 0.16, green: 0.12, blue: 0.32)
-        return HStack(spacing: 7) {
-            Image(systemName: dino ? "paintbrush.fill" : "tortoise.fill")
-                .accessibilityHidden(true)
-            VStack(spacing: 0) {
-                Text(dino ? "BIG BRUSH!" : "SLOW-MO!")
-                    .font(.system(.title3, design: .rounded).weight(.black))
-                    .minimumScaleFactor(0.65).lineLimit(1)
-                if let target {
-                    Text(target)
-                        .font(.system(.footnote, design: .rounded).bold())
-                        .minimumScaleFactor(0.7).lineLimit(1)
-                }
+                .buttonStyle(.plain)
+            } else if run.state == .playing && meter.remaining > 0 {
+                ArcadeBannerPill(text: dino ? "BIG BRUSH!" : "SLOW-MO!", symbol: dino ? "paintbrush.fill" : "tortoise.fill",
+                                 bright: true, remaining: meter.remaining)
+                    .transition(reduceMotion ? .identity : .scale(scale: 0.88).combined(with: .opacity))
+                    .allowsHitTesting(false)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(dino ? "Big brush active" : "Slow motion active")
+                    .accessibilityIdentifier("arcade-active-boost")
+            } else if !line.text.isEmpty {
+                ArcadeBannerPill(text: line.text, bright: line.bright)
+                    .allowsHitTesting(false)
+                    .accessibilityIdentifier("arcade-voice-line")
             }
         }
-        .foregroundStyle(ink)
-        .padding(.horizontal, 8).padding(.bottom, 5)
-        .frame(maxWidth: .infinity, minHeight: 44)
-        .background(Color(red: 1, green: 0.86, blue: 0.35))
-        .overlay(alignment: .bottom) {
-            GeometryReader { g in
-                Rectangle().fill(ink.opacity(0.15))
-                    .overlay(alignment: .leading) {
-                        Rectangle().fill(ink)
-                            .frame(width: g.size.width * CGFloat(remaining))
-                    }
-            }
-            .frame(height: 5)
-        }
-        .clipShape(RoundedRectangle(cornerRadius: 12))
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(dino ? "Big brush active" : (target.map { "Slow motion active. Say \($0) again to keep going." } ?? "Slow motion active"))
-        .accessibilityIdentifier("arcade-active-boost")
-    }
-}
-
-private struct GuidedArcadeRestoredLivesKey: EnvironmentKey {
-    static let defaultValue = 0
-}
-extension EnvironmentValues {
-    var guidedArcadeRestoredLives: Int {
-        get { self[GuidedArcadeRestoredLivesKey.self] }
-        set { self[GuidedArcadeRestoredLivesKey.self] = newValue }
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: meter.remaining > 0)
+        .frame(maxWidth: 480)
     }
 }
