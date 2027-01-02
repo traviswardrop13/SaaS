@@ -71,6 +71,7 @@ final class NativeFamilyRulesTests: XCTestCase {
             try value(NativeFamilyRules.evaluate(.summary, input: [String: String](), storage: storage))
         }
         XCTAssertEqual(try summary()["practiceDates"] as? [String], [])
+        XCTAssertEqual(try summary()["totalReps"] as? Int, 0)
         let charge = try NativeFamilyRules.evaluate(.attempt, input: Charge(), storage: storage)
         storage.merge(charge.changes) { _, new in new }
         for _ in 0..<3 {
@@ -82,6 +83,7 @@ final class NativeFamilyRulesTests: XCTestCase {
         let progress = try XCTUnwrap(saved["parentProgress"] as? [String: Any])
         XCTAssertEqual(progress["thisWeek"] as? Int, 5)
         XCTAssertEqual(progress["gameWeek"] as? Int, 3)
+        XCTAssertEqual(saved["totalReps"] as? Int, 8, "Every counted rep opens games, whether practice, book or game")
         // A new book or game rep on its own also lights up the streak.
         var gameOnly = family
         let single = try NativeFamilyRules.evaluate(.gameRep, input: ["sound": "S"], storage: gameOnly)

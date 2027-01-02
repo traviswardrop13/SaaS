@@ -81,6 +81,9 @@ public protocol PracticeAudioDriver: AnyObject {
     /// permission follows it. Recognition denial must still allow acoustic checks.
     func requestPermissions() async -> Bool
     func playPrompt(_ prompt: PracticePrompt) async throws
+    /// Plays a prompt while the microphone stays open. The caller must throw
+    /// away everything it hears until this returns.
+    func playOverMicrophone(_ prompt: PracticePrompt) async throws
     func stopPlayback()
     func openMicrophone(
         onFrame: @escaping @MainActor (PracticeAcousticFrame) -> Void,
@@ -104,6 +107,8 @@ public enum PracticeRecognitionResult: Equatable, Sendable {
 }
 
 public extension PracticeAudioDriver {
+    /// Drivers that only take turns do not support it.
+    func playOverMicrophone(_ prompt: PracticePrompt) async throws { throw CancellationError() }
     func startWordRecognition(onUnavailable: @escaping @MainActor () -> Void) async -> Bool {
         await startRecognition(words: [], maxMilliseconds: 15_000)
     }

@@ -114,7 +114,7 @@ checks = r"""
             require(cues.isEmpty, "A waiting balloon must be silent, or it covers the child's voice")
             noisy.beginInput()
             for frame in 121...218 { noisy.update(Double(frame) / 60) }
-            require(cues == [.flap, .star(0)], "A tap and a caught star each make one sound, got \(cues)")
+            require(cues == [.star(0)], "A caught star makes one sound and a tap makes none, got \(cues)")
             noisy.bump(); noisy.bump()
             require(cues.filter { $0 == .bump }.count == 1 && noisy.hearts == 2 && noisy.starRun == 0,
                     "One crash: one heart, one sound, and the star notes start again")

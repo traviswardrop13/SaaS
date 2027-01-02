@@ -42,27 +42,32 @@ public struct NativeTrialReminderStatus: Equatable, Sendable {
     }
 }
 
-public struct NativeTrialReminderPurchase: Sendable {
-    public let periodType: String
-    public let expirationMilliseconds: Double?
-    /// Only the selected offer's actual, confirmed-eligible free period may supply this.
-    public let sureFreeEndMilliseconds: Double?
-    /// An available free period may supply the end when Apple explicitly says TRIAL.
-    public let offerFreeEndMilliseconds: Double?
-    public init(periodType: String, expirationMilliseconds: Double?, sureFreeEndMilliseconds: Double?, offerFreeEndMilliseconds: Double? = nil) {
-        self.periodType = periodType; self.expirationMilliseconds = expirationMilliseconds
-        self.sureFreeEndMilliseconds = sureFreeEndMilliseconds
-        self.offerFreeEndMilliseconds = offerFreeEndMilliseconds
+/// A trial Apple has confirmed, for the one question asked after it starts.
+/// It never carries a child's details.
+public struct NativeConfirmedTrial: Equatable, Sendable {
+    public let endsAt: Date
+    /// The store's localized price with its period, such as "$9.99/month".
+    public let renewalPrice: String
+    public init(endsAt: Date, renewalPrice: String) { self.endsAt = endsAt; self.renewalPrice = renewalPrice }
+}
+public enum NativeTrialReminderOutcome: Equatable, Sendable { case scheduled, notificationsOff, notScheduled }
+public struct NativeTrialReminderStep: Equatable, Sendable {
+    public let trial: NativeConfirmedTrial
+    /// nil while the parent still has a choice to make.
+    public let outcome: NativeTrialReminderOutcome?
+    public init(trial: NativeConfirmedTrial, outcome: NativeTrialReminderOutcome? = nil) {
+        self.trial = trial; self.outcome = outcome
     }
 }
 
 public enum NativeTrialReminderPolicy {
     public static let day = 86_400_000.0
     public static let hour = 3_600_000.0
-    public static let trialLead = 30 * hour
+    /// Two days. Apple counts a cancellation only 24 hours before the end.
+    public static let trialLead = 48 * hour
     public static let trialID = "sona-trial-end"
     public static let trialTitle = "Sona"
-    public static let trialBody = "Your free trial ends tomorrow."
+    public static let trialBody = "Your free trial ends in 2 days."
     public static let nudgeTitle = "Sona"
     public static let nudgeBody = "Ready for 5 minutes of practice? Echo is waiting to play."
 
@@ -100,6 +105,24 @@ public enum NativeTrialReminderPolicy {
             result.append(.init(id: nudgeID(at, timeZone: timeZone), at: at, title: nudgeTitle, body: nudgeBody))
         }
         return result
+    }
+    /// The daily practice reminder a parent turned on in setup: the next seven
+    /// days from tomorrow, at the time of day they asked (kept between 3:30 and
+    /// 7:30 pm). Each day's first rep sets the next seven, so a family that
+    /// stops playing stops hearing from Sona within a week. `skip` is the
+    /// trial reminder's moment: never two on one day.
+    public static func practice(now: Double, clock: Int, skip: Double?, timeZone: TimeZone) -> [NativeTrialReminderRequest] {
+        guard now.isFinite else { return [] }
+        let c = calendar(timeZone), minute = max(930, min(1170, clock))
+        let today = c.startOfDay(for: Date(timeIntervalSince1970: now / 1_000))
+        let quiet = skip.map { localDay($0, timeZone: timeZone) }
+        return (1...7).compactMap { ahead in
+            guard let day = c.date(byAdding: .day, value: ahead, to: today),
+                  let when = c.date(bySettingHour: minute / 60, minute: minute % 60, second: 0, of: day) else { return nil }
+            let at = when.timeIntervalSince1970 * 1_000
+            guard localDay(at, timeZone: timeZone) != quiet else { return nil }
+            return .init(id: nudgeID(at, timeZone: timeZone), at: at, title: nudgeTitle, body: nudgeBody)
+        }
     }
     static func calendar(_ timeZone: TimeZone) -> Calendar {
         var c = Calendar(identifier: .gregorian); c.timeZone = timeZone; return c

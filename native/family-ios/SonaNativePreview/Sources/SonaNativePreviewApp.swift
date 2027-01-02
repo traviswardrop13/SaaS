@@ -43,14 +43,22 @@ struct SonaNativePreviewApp: App {
     @State private var openingFamilyAction = false
     @State private var clearingRemovedPlayers = false
     @State private var setupHandoff: SetupSession?
+    @State private var trialReminderPrompt: NativeTrialReminderStep?
     @State private var queuedSetupPractice: SetupSession?
     @State private var firstSetupGuide: NativeSetupHandoff?
     @State private var firstSetupGuidePresented = false
     @State private var setupRewalkOwner: NativeFamilyChildID?
     @State private var childPreparation: Task<NativeFamilyChildID, Error>?
+    /// Setup stays on screen while it saves and under the price, so Home never
+    /// flashes between the two.
+    @State private var holdingSetup = false
+    /// The weekly report is offered once, after the first finished game.
+    @AppStorage("sona.native.report-ask.v1") private var reportAsk = false
+    @State private var reportAskDue = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private enum FamilySheet: String, Identifiable {
-        case grownUps, login, consent, buddies, collection, contentStore, setupStore, arcadeLevels
+        case grownUps, login, consent, buddies, collection, contentStore, setupStore, arcadeLevels, trialReminder, weeklyReport
         #if DEBUG || SONA_STUDIO
         case studioCatalog
         #endif
@@ -62,6 +70,7 @@ struct SonaNativePreviewApp: App {
         let owner: NativeFamilyChildID
         let name: String
         let session: SetupSession
+        let trialStep: NativeTrialReminderStep?
     }
 
     // The local plan travels with its expiring profile marker, including when
@@ -69,6 +78,8 @@ struct SonaNativePreviewApp: App {
     private struct SetupSession: Equatable {
         let marker: NativeSetupHandoff
         let plan: NativeSetupPlanSummary?
+        /// Setup had its own try, so the microphone was already offered.
+        var triedMicrophone = false
 
         func firstGame(in access: FamilyLibraryAccess) -> NativeGame? {
             if let id = plan?.firstGameID,
@@ -286,8 +297,10 @@ struct SonaNativePreviewApp: App {
         let day = ArcadeCalendar.day(today)
         let shelf = catalog.shelf(sound: selectedSound, on: day).filter { $0.isOpen(on: day) }
         let open = shelf.filter { access.allowsBook(named: $0.title) }
+        // The prize is a game the child already has, never one still being earned.
+        let unlocks = arcadeUnlocks
         return DailyStory.selected(day: day, sound: selectedSound, books: open.isEmpty ? shelf : open,
-                                   games: DailyStory.games.filter(access.allows))
+                                   games: DailyStory.games.filter { access.allows($0) && unlocks.isOpen($0) })
     }
 
     private var dailyProgress: DailyStoryProgress {
@@ -351,7 +364,7 @@ struct SonaNativePreviewApp: App {
             Color.clear.onAppear(perform: close)
         } else if let round = route.round, let game = story.game {
             // The story was this run's warm-up, so it opens without a charge
-            // and never spends a ranked arcade try.
+            // and keeps no score.
             let live = { current() && family.libraryAccess.allows(game) }
             NativeGuidedArcadeView(game: game, ledger: ArcadeLedger(owner: arcadeOwner(owner)),
                 isCurrent: live, load: {
@@ -403,12 +416,21 @@ struct SonaNativePreviewApp: App {
     #if DEBUG
     /// For review pictures of the demo phone: "--picture rosie-red-wagon:3"
     /// opens that page, and "--picture read" shows Home after the story.
+    /// "games", "play:glide" and "pause:glide" show the arcade.
     private func openForPicture() {
         let args = ProcessInfo.processInfo.arguments
         guard records.isPreview, let owner = records.activeID, let story = dailyStory,
               let at = args.firstIndex(of: "--picture"), args.indices.contains(at + 1) else { return }
         if args[at + 1] == "read" { bookmarks(owner).finishReading(story); today = Date(); return }
+        if args[at + 1] == "games" { section = .games; return }
         let wanted = args[at + 1].split(separator: ":")
+        if wanted.count == 2, ["play", "pause"].contains(wanted[0]),
+           let game = NativeGame.featured.first(where: { $0.shippingID == String(wanted[1]) }) {
+            let prize = DailyStory(day: story.day, sound: story.sound, book: story.book, game: game)
+            bookmarks(owner).finishReading(prize)
+            openDailyGame(prize, owner: owner, replacing: nil)
+            return
+        }
         guard wanted.count >= 2, let page = Int(wanted[1]), let catalog = try? NativeBookCatalog.bundled.get(),
               let book = catalog.books.first(where: { $0.id == String(wanted[0]) }) else { return }
         let picture = DailyStory(day: story.day, sound: book.sound, book: book, game: story.game)
@@ -449,7 +471,8 @@ struct SonaNativePreviewApp: App {
             .alert("Sona practice", isPresented: Binding(get: { practiceStatus != nil }, set: { if !$0 { practiceStatus = nil } })) {
                 Button("OK", role: .cancel) { practiceStatus = nil }
             } message: { Text(practiceStatus ?? "") }
-            .sheet(item: $sheet, onDismiss: routeAfterSheet, content: sheetContent)
+            .sheet(item: presentedSheet, onDismiss: routeAfterSheet, content: sheetContent)
+            .onChange(of: sheet == .setupStore) { open in if !open { setupStoreClosed() } }
             .task(id: setupStoreContinuationKey) {
                 guard let key = setupStoreContinuationKey, let marker = setupHandoff?.marker else { return }
                 try? await Task.sleep(nanoseconds: 1_200_000_000)
@@ -597,9 +620,50 @@ struct SonaNativePreviewApp: App {
 
     private var appContent: some View {
         ZStack {
+            Group {
+            #if DEBUG
+            if let setupPicture, records.stage == .ready {
+                setupPicturePage(setupPicture)
+            } else { currentPage }
+            #else
+            currentPage
+            #endif
+            }
+            .accessibilityHidden(sheet == .setupStore)
+            // The price is setup's next page: it slides in over the same purple
+            // instead of a sheet rising over Home.
+            if sheet == .setupStore, let storefront = storefront(onClose: { sheet = nil }) {
+                storefront()
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .transition(reduceMotion ? .opacity : .move(edge: .trailing))
+                    .zIndex(1)
+            }
+        }
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.4), value: sheet == .setupStore)
+    }
+
+    #if DEBUG
+    /// "--picture setup:hard" and "--picture store:monthly".
+    private var setupPicture: [String]? {
+        let args = ProcessInfo.processInfo.arguments
+        guard records.isPreview, let at = args.firstIndex(of: "--picture"), args.indices.contains(at + 1) else { return nil }
+        let wanted = args[at + 1].split(separator: ":").map(String.init)
+        return wanted.count == 2 && ["setup", "store"].contains(wanted[0]) ? wanted : nil
+    }
+    @ViewBuilder private func setupPicturePage(_ wanted: [String]) -> some View {
+        if wanted[0] == "store" {
+            if let page = NativeStorefrontHost.picture(wanted[1], childName: "Milo") { page }
+        } else {
+            NativeFamilySetupView(records: records, picture: wanted[1], firstBook: firstSetupBook,
+                onPrepare: prepareFamilyChild, onComplete: { _, _, _ in }, onTherapistLogin: {})
+        }
+    }
+    #endif
+
+    @ViewBuilder private var currentPage: some View {
             if records.stage == .loading || records.stage == .chooseOrigin || records.stage == .unavailable {
                 startupStatus
-            } else if didOnboard {
+            } else if didOnboard && !holdingSetup {
                 mainTabs
             } else if records.isPreview {
                 FirstRunView(
@@ -611,15 +675,31 @@ struct SonaNativePreviewApp: App {
             } else {
                 NativeFamilySetupView(records: records, rewalk: setupRewalkOwner != nil && setupRewalkOwner == records.activeID,
                     priceFollows: family.libraryAccess.requiresTrialFirst,
-                    reminders: NativeSetupReminderActions(
-                        refreshAuthorization: { _ = await trialReminders.refreshAuthorization() },
-                        shouldOfferSetup: { trialReminders.shouldOfferSetup(priceFollows: $0, confirmedFreeTrial: $1) },
-                        enableReminders: { await trialReminders.enableReminders() }),
+                    reminders: trialReminders, firstBook: firstSetupBook,
                     makeStoreProbe: makeSetupStoreProbe,
                     onPrepare: prepareFamilyChild,
                     onComplete: completeFamilySetup, onTherapistLogin: startTherapistLogin)
             }
+    }
+
+    /// Every sheet but the price at the end of setup, which is a page.
+    private var presentedSheet: Binding<FamilySheet?> {
+        Binding { sheet == .setupStore ? nil : sheet } set: { next in
+            if next != nil || sheet != .setupStore { sheet = next }
         }
+    }
+
+    private func setupStoreClosed() {
+        holdingSetup = false
+        if sheet == nil { routeAfterSheet() }
+    }
+
+    /// The book Home will show today for this sound once the family is in.
+    private func firstSetupBook(_ sound: String) -> NativeBook? {
+        guard let catalog = try? NativeBookCatalog.bundled.get() else { return nil }
+        let day = ArcadeCalendar.day(today)
+        return DailyStory.selected(day: day, sound: sound,
+            books: catalog.shelf(sound: sound, on: day).filter { $0.isOpen(on: day) }, games: [])?.book
     }
 
     #if DEBUG || SONA_STUDIO
@@ -822,18 +902,28 @@ struct SonaNativePreviewApp: App {
     }
 
     private var dailyArcade: DailyArcadeContext? {
-        guard let child = records.activeID, let familyData = records.document?.primaryFamily else { return nil }
-        let peers = familyData.children.map { arcadeOwner($0.id) }
-        return DailyArcadeContext(owner: arcadeOwner(child), household: peers,
+        guard let child = records.activeID else { return nil }
+        let unlocks = arcadeUnlocks
+        return DailyArcadeContext(owner: arcadeOwner(child),
                                   dates: Set(records.summary?.practiceDates ?? []),
-                                  games: NativeGame.featured.filter { family.libraryAccess.allows($0) })
+                                  games: NativeGame.featured.filter { family.libraryAccess.allows($0) && unlocks.isOpen($0) })
+    }
+
+    private var arcadeUnlocks: ArcadeUnlocks {
+        guard ArcadeUnlocks.on, let child = records.activeID, let summary = records.summary else { return ArcadeUnlocks() }
+        // A game this child has already played, or was given, stays open.
+        var kept = Set(summary.bestGameIDs).union(summary.preferredGameIDs ?? [])
+        for day in ArcadeLedger(owner: arcadeOwner(child)).history.values { kept.formUnion(day.games.keys) }
+        for game in NativeGame.featured where player.completedGames.contains(game.id) { kept.insert(game.shippingID) }
+        return ArcadeUnlocks(reps: summary.totalReps, kept: kept)
     }
 
     private var gamesShelf: some View {
         NativeArcadeLevelCards(access: arcadeLevelsAccess, refresh: experience?.id ?? "") {
             GamesView(completed: player.completedGames, access: family.libraryAccess,
                       preferredGameIDs: Set(records.summary?.preferredGameIDs ?? []), foundStories: foundStories,
-                      onReplayStory: { openFoundStory($0) }, onWorld: worldAction, onPlay: openGame)
+                      onReplayStory: { openFoundStory($0) }, onWorld: worldAction,
+                      unlocks: arcadeUnlocks, onRead: { section = .books }, onPlay: openGame)
         }
     }
 
@@ -916,7 +1006,9 @@ struct SonaNativePreviewApp: App {
             studioPlay(seat, owner: owner, focus: focus, id: id)
         #endif
         case .setup(let destination):
-            NativeSetupContinuationView(childName: destination.name,
+            NativeSetupContinuationView(childName: destination.name, trialStep: destination.trialStep,
+                asksMicrophone: !destination.session.triedMicrophone,
+                enableTrialReminder: { await trialReminders.enableTrialReminder(for: $0) },
                 isCurrent: { !reminderExiting && records.activeID == destination.owner && self.experience?.id == destination.id.uuidString },
                 onPlay: { finishSetupHandoff(destination) })
                 .id(destination.id)
@@ -1028,11 +1120,26 @@ struct SonaNativePreviewApp: App {
                     launchGame(choice.game, round: round)
                 }, close: { arcadeLevelChoice = nil; sheet = nil })
             }
-        case .setupStore, .contentStore:
+        case .setupStore: // a page, never a sheet: see appContent
+            EmptyView()
+        case .contentStore:
             SonaNavigation {
-                if let storefront = storefront(setupPlan: destination == .setupStore ? setupHandoff?.plan : nil) {
-                    storefront()
-                }
+                if let storefront = storefront() { storefront() }
+            }
+        case .weeklyReport:
+            SonaNavigation {
+                Group { if let weeklyReport { weeklyReport() } }
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar {
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button("Done") { sheet = nil }.accessibilityIdentifier("first-report-done")
+                        }
+                    }
+            }
+        case .trialReminder:
+            if let step = trialReminderPrompt {
+                NativeTrialReminderGate(step: step,
+                    enable: { await trialReminders.enableTrialReminder(for: $0) }) { sheet = nil }
             }
         #if DEBUG || SONA_STUDIO
         case .studioCatalog:
@@ -1119,6 +1226,7 @@ struct SonaNativePreviewApp: App {
         #endif
         let sessionGame = sessionGameAfterSettings
         sessionGameAfterSettings = nil
+        trialReminderPrompt = nil
         if family.needsSharingChoice {
             sheet = .consent
         } else if openLoginAfterSettings {
@@ -1133,6 +1241,11 @@ struct SonaNativePreviewApp: App {
         } else if let sessionGame, sessionGame.owner == records.activeID, sheet == nil,
                   family.libraryAccess.allows(sessionGame.game) {
             openGame(sessionGame.game)
+        } else if sheet == nil, experience == nil, let step = trialReminders.takeTrialStep() {
+            // A trial started outside setup: a child may be holding the phone,
+            // so the question waits behind the grown-ups check.
+            trialReminderPrompt = step
+            sheet = .trialReminder
         }
     }
 
@@ -1163,15 +1276,18 @@ struct SonaNativePreviewApp: App {
     private func completeFamilySetup(_ draft: NativeSetupDraft, form: NativeSetupForm,
                                      owner: NativeFamilyChildID) async throws {
         guard owner == records.activeID else { throw NativeFamilyRuleError.playerChanged }
+        holdingSetup = true
+        defer { if sheet != .setupStore { holdingSetup = false } }
         let receipt = "setup/" + draft.receipt.uuidString
         var input = NativeRuleFields(name: draft.name, age: draft.age, focusSounds: draft.focusSounds,
             mode: draft.mode, pathReason: draft.pathReason, minutes: draft.minutes, character: draft.character)
         input.rewalk = form.rewalk
         input.interests = form.showSales && draft.interests != form.interests ? draft.interests : nil
-        let acceptedEmail = form.askUpdates && !draft.email.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? draft.email : nil
+        // Setup no longer asks for an email. The weekly report is offered after
+        // the first finished game, so nothing here was shown or accepted.
         let consent = NativeFamilySetupConsent(askQuestions: form.askQuestions,
-            therapy: form.askQuestions ? draft.therapy : "", displayedUpdates: form.askUpdates,
-            acceptedReportEmail: acceptedEmail)
+            therapy: form.askQuestions ? draft.therapy : "", displayedUpdates: false,
+            acceptedReportEmail: nil)
         do {
             _ = try await records.completeFamilySetup(input: input, consent: consent, owner: owner, receipt: receipt)
         } catch NativeFamilyRuleError.replayed {
@@ -1183,9 +1299,11 @@ struct SonaNativePreviewApp: App {
         else { throw NativeFamilyRuleError.playerChanged }
         setupRewalkOwner = nil; section = .home
         guard !form.isClinician else { return }
+        reportAsk = reportAsk || form.askUpdates
         let scope = NativeFamilyState.scope(of: owner)
         let session = SetupSession(marker: NativeSetupHandoff(owner: scope),
-                                   plan: form.usesToyBoxQuiz ? draft.planSummary : nil)
+                                   plan: form.usesToyBoxQuiz ? draft.planSummary : nil,
+                                   triedMicrophone: form.order.contains(.demo))
         switch NativeSetupHandoff.afterSave(owner: scope, currentOwner: records.scope,
             requiresTrialFirst: family.libraryAccess.requiresTrialFirst, allowsPractice: family.libraryAccess.allowsPractice) {
         case .store:
@@ -1206,14 +1324,23 @@ struct SonaNativePreviewApp: App {
             persist: { patch in
                 _ = try await records.recordAppleAccess(active: patch.active, checkedAt: patch.lastAuthoritativeRefresh,
                                                        origin: owner.origin, source: patch.source)
-            }, isCurrent: { records.activeID == owner })
+            }, trial: records.trialEligibility, trialOwner: NativeFamilyState.scope(of: owner),
+            isCurrent: { records.activeID == owner })
     }
 
     private func presentSetupContinuation(_ session: SetupSession) {
         guard session.marker.isValid(currentOwner: records.scope), let owner = records.activeID,
               sheet == nil, experience == nil, !family.needsSharingChoice, family.libraryAccess.allowsPractice else { return }
+        let trialStep = trialReminders.takeTrialStep()
+        if session.triedMicrophone && trialStep == nil {
+            // Straight into the first game.
+            queuedSetupPractice = session
+            experienceDismissed()
+            return
+        }
         let name = records.activeChild.map { NativeFamilyState.profile(of: $0)["childName"] as? String ?? "" } ?? ""
-        experience = .setup(.init(owner: owner, name: name.isEmpty ? "your child" : name, session: session))
+        experience = .setup(.init(owner: owner, name: name.isEmpty ? "your child" : name, session: session,
+                                   trialStep: trialStep))
     }
 
     private func finishSetupHandoff(_ destination: SetupContinuationDestination) {
@@ -1246,6 +1373,10 @@ struct SonaNativePreviewApp: App {
                 break
             }
             return
+        }
+        if reportAskDue, sheet == nil {
+            reportAskDue = false; reportAsk = false
+            sheet = .weeklyReport
         }
         guard firstSetupGuidePresented else { return }
         firstSetupGuidePresented = false
@@ -1358,13 +1489,13 @@ struct SonaNativePreviewApp: App {
         }
     }
 
-    private func storefront(allowsWebsiteRestore: Bool = false, setupPlan: NativeSetupPlanSummary? = nil) -> (() -> AnyView)? {
+    private func storefront(allowsWebsiteRestore: Bool = false, onClose: (@MainActor () -> Void)? = nil) -> (() -> AnyView)? {
         guard let origin = records.document?.primaryOrigin,
               let configuration = try? FamilyAccessConfiguration.bundled() else { return nil }
         return {
             AnyView(NativeStorefrontHost(records: records, configuration: configuration, origin: origin,
                 allowsWebsiteRestore: allowsWebsiteRestore, reminders: trialReminders,
-                childName: player.displayName, setupPlan: setupPlan)
+                childName: player.displayName, onClose: onClose)
                 .id(origin))
         }
     }
@@ -1522,6 +1653,7 @@ struct SonaNativePreviewApp: App {
     private func finishVerifiedGame(_ game: NativeGame, after practice: PracticeDestination, won: Bool) {
         guard practiceLaunch?.id == practice.id, records.activeID == practice.owner else { return }
         if won && records.isPreview { finish(game, playerID: practice.playerID) }
+        if reportAsk, weeklyReport != nil { reportAskDue = true }
         // A completed daily outing can still earn its sticker on a loss.
         // Only a win adds a Finished star to the games shelf.
         saveQuestCompletion(game, owner: practice.owner, id: practice.id, won: won)
@@ -1545,6 +1677,7 @@ struct SonaNativePreviewApp: App {
     private func openGame(_ game: NativeGame) {
         guard family.libraryAccess.shows(game) else { return }
         guard family.libraryAccess.allows(game) else { openStoreIfEligible(); return }
+        guard arcadeUnlocks.isOpen(game) else { section = .games; return }
         guard arcadeLevelLoad == nil, practiceLoad == nil, experience == nil,
               let owner = records.activeID, let access = arcadeLevelsAccess else { return }
         let token = UUID(); arcadeLevelLoad = token

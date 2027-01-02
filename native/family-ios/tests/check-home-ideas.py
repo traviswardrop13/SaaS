@@ -28,7 +28,9 @@ gate = adult.split('struct StudioCatalogGate:',1)[1].split('struct GrownUpsCodeC
 assert 'GrownUpsCodeCheck' in gate and 'if unlocked {' in gate and 'entry.editor()' in gate
 for view in [games, source('BookShelfView')]:
     assert 'StudioCreateButton' not in view
-daily = source('DailyArcadeView')
-assert 'Two tries per game today' not in daily and 'tries left' not in daily
-assert 'Best today:' in daily and 'Best today:' in source("NativeGuidedArcadeView")
-print("PASS child Home, three tabs, adult creation, goal, rewards, ranked messaging and My world on Games")
+# No leaderboard and no ranked tries; a finished game shows one number (31 Dec 2026).
+result = source("NativeGuidedArcadeView").split("private var result: some View",1)[1]
+for view in [source('DailyArcadeView'), games, result]:
+    assert not any(s in view for s in ['eaderboard', 'anked reps', 'tries left', 'Best today', 'Best ever', 'Practice round', 'Play for practice'])
+assert result.count('.font(.system(size:') == 1 and 'run.total' in result
+print("PASS child Home, three tabs, adult creation, goal, rewards, one number after a game, and My world on Games")

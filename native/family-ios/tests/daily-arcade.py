@@ -22,21 +22,21 @@ with tempfile.TemporaryDirectory() as temp:
             for frame in 0...180*hz {
                 let t = Double(frame)/Double(hz)
                 pace.advance(to:t, active:true)
-                if frame == 30*hz || frame == 31*hz { pace.boost() }
-                if (32*hz...37*hz).contains(frame) {
-                    precondition(abs(pace.speed / (0.90 * pace.climb) - 0.55) < 0.0001, "Spoken rep should set 55% speed for six seconds")
+                if frame == 26*hz || frame == 27*hz { pace.boost() }
+                if (28*hz...30*hz).contains(frame) {
+                    precondition(abs(pace.speed / (0.90 * pace.climb) - 0.55) < 0.0001, "Spoken rep should set 55% speed for three seconds")
                 }
-                if frame == 37*hz + hz/2 { precondition(abs(pace.help - 0.5) < 0.001) }
-                if frame == 38*hz { precondition(abs(pace.speed - 0.90 * 1.3) < 0.0001 && pace.help == 0 && pace.remaining == 0) }
-                // 20% faster after 15 seconds, then 10% more every 15 seconds.
-                for (seconds, times) in [(14, 1.0), (19, 1.2), (44, 1.3), (59, 1.4), (74, 1.5), (134, 1.9), (179, 2.2)] where frame == seconds*hz {
+                if frame == 30*hz + hz/2 { precondition(abs(pace.help - 0.5) < 0.001) }
+                if frame == 31*hz { precondition(abs(pace.speed - 0.90 * 1.44) < 0.0001 && pace.help == 0 && pace.remaining == 0) }
+                // 20% faster after 8 seconds, then 12% more every 8 seconds.
+                for (seconds, times) in [(7, 1.0), (11, 1.2), (23, 1.32), (39, 1.56), (47, 1.68), (87, 2.28), (127, 2.88), (179, 3.0)] where frame == seconds*hz {
                     precondition(abs(pace.speed - 0.90 * times) < 0.0001, "Speed at \(seconds) seconds")
-                    precondition(!pace.steppedUp || seconds == 19)
+                    precondition(!pace.steppedUp || seconds == 11)
                 }
-                if frame == 16*hz { precondition(pace.steppedUp && pace.steps == 1 && pace.climb > 1 && pace.climb < 1.2) }
+                if frame == 9*hz { precondition(pace.steppedUp && pace.steps == 1 && pace.climb > 1 && pace.climb < 1.2) }
                 distance += pace.speed / Double(hz)
             }
-            precondition(distance > 235 && distance < 275, "distance \(distance)")
+            precondition(distance > 325 && distance < 375, "distance \(distance)")
             var long = pace
             for t in 181...1200 { for part in 1...5 { long.advance(to:Double(t - 1) + Double(part)/5, active:true) } }
             precondition(abs(long.speed - 2.7) < 0.0001, "The climb stops at three times the start")
@@ -57,9 +57,6 @@ with tempfile.TemporaryDirectory() as temp:
         defer { prefs.removePersistentDomain(forName:suite) }
         let first = ArcadeLedger(owner:"a", defaults:prefs)
         let second = ArcadeLedger(owner:"b", defaults:prefs)
-        precondition(!first.joinsFamilyBoard && !second.joinsFamilyBoard)
-        first.joinsFamilyBoard = true
-        precondition(ArcadeLedger(owner:"a",defaults:prefs).joinsFamilyBoard && !second.joinsFamilyBoard)
         let d="2026-12-17"
         let id = UUID()
         precondition(first.board(d).total == 0)
@@ -85,11 +82,9 @@ with tempfile.TemporaryDirectory() as temp:
         precondition(ArcadeCalendar.streak(days,on:"2026-03-10")==3)
         precondition(ArcadeCalendar.streak(days,on:"2026-03-11")==0)
         precondition(ArcadeCalendar.streak(["2026-12-31","2027-01-01"],on:"2027-01-01")==2)
-        let ranked = ArcadeStanding.ranked([("You",11),("Fox",12),("Owl",11),("Star",0)])
-        precondition(ranked.map(\.rank) == [1,2,2])
         restored.erase()
-        precondition(first.board(d).total==0 && !first.joinsFamilyBoard)
-        print("PASS 6 boards, daily tries/replay/midnight, owner and deletion, streak, ties, motion at 30/60/120 Hz")
+        precondition(first.board(d).total==0)
+        print("PASS 6 games, played today/replay/midnight, owner and deletion, streak, motion at 30/60/120 Hz")
     }
 }
 """)

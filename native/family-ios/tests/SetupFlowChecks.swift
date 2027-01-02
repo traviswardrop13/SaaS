@@ -17,42 +17,48 @@ struct SetupFlowChecks {
     }
     static func checkRoutes() {
         let form = family(), ordinary = form.order
-        let keys = ["name", "interests", "therapy", "sounds", "minutes"]
-        check(ordinary.filter(\.isQuestion).map(\.rawValue) == keys, "five questions before the first plan")
-        check(ordinary == [.welcome, .name, .rachel, .interests, .therapy, .sounds, .demo,
-                           .minutes, .ready], "Rachel follows the name, demo follows sounds and plan precedes store")
+        check(ordinary == [.welcome, .name, .sounds, .hard, .demo, .rachel, .ready],
+              "who, which sound, what is hard, one real try, Rachel, the first day")
+        check(form.orderedSteps(reminders: true) == ordinary + [.reminder], "the reminder is the last page before the price")
         check(family(sales: false).order == ordinary, "household questions do not depend on sale capability")
-        check(family(updates: true).order.suffix(2) == [.updates, .ready], "weekly email consent outside quiz count")
-        check(form.orderedSteps(reminderEligible: true).last == .reminder, "trial reminder requires separate eligibility")
-        check(family(sales: false).orderedSteps(reminderEligible: true).last == .ready, "no reminder without sales")
+        check(family(updates: true).order == ordinary, "the email is asked after the first game, not in setup")
         check(family(sales: false, login: false, asks: false, clinician: true).order == [.welcome,.name,.sounds,.ready], "clinician path")
         check(family(sales: false, login: false, asks: false, rewalk: true).order == [.welcome,.name,.sounds,.ready], "rewalk path")
         check(family(sales: false, login: false, asks: false).order == [.welcome,.name,.sounds,.ready], "additional child path")
-        check(family(login: false).order == [.welcome,.name,.rachel,.sounds,.minutes,.ready], "verified family sees Rachel right after the name")
+        check(family(sales: false, login: false, asks: false).orderedSteps(reminders: true).last == .ready, "a second child is not asked about reminders")
+        check(family(login: false).order == [.welcome,.name,.sounds,.rachel,.ready], "verified family still meets Rachel")
+        for (old, page): (String, NativeSetupDraft.Step) in [("remind", .reminder), ("interests", .sounds), ("therapy", .sounds),
+            ("minutes", .ready), ("updates", .ready), ("moment", .ready), ("days", .ready), ("format", .hard), ("buddy", .name)] {
+            let saved = try? JSONDecoder().decode([NativeSetupDraft.Step].self, from: Data("[\"\(old)\"]".utf8))
+            check(saved == [page], "a draft left on the old page goes on: " + old)
+        }
     }
 
     static func checkWalking() {
         let form = family()
         var d = form.initialDraft
+        check(d.minutes == nil, "no daily goal is invented for a family that was not asked")
         check(d.next(in: form) && d.step == .name, "welcome continues immediately")
         d.name = "  "
         check(!d.next(in: form), "trimmed required nickname")
         d.name = "James"; d.selectAge("6")
-        check(d.next(in: form) && d.step == .rachel, "Rachel follows nickname")
-        check(d.normalized(in: form) == d, "resuming Rachel does not require answering later questions")
-        check(d.back(in: form) && d.step == .name && d.name == "James" && d.age == "6", "back from Rachel preserves name and age")
-        check(d.next(in: form) && d.next(in: form) && d.step == .interests, "interests follow Rachel")
-        check(d.back(in: form) && d.step == .rachel && d.next(in: form), "back from interests returns to Rachel")
-        check(!d.next(in: form), "pick an interest or explicitly skip")
-        d.interests = ["music"]
-        check(d.next(in: form) && d.step == .therapy && d.back(in: form) && d.interests == ["music"], "back keeps interest")
-        check(d.skipCurrent(in: form) && d.interests.isEmpty && d.step == .therapy, "skip clears interest")
-        check(d.skipCurrent(in: form) && d.step == .sounds, "therapy optional")
+        check(d.next(in: form) && d.step == .sounds, "the sound follows the name")
         check(!d.skipCurrent(in: form) && !d.next(in: form), "sound or unsure required")
-        d.chooseAllSounds(); check(d.next(in: form) && d.step == .demo, "unsure accepted")
-        check(d.next(in: form) && d.step == .minutes, "demo leads directly to length without a format or time question")
-        check(d.minutes == nil && d.skipCurrent(in: form) && d.step == .ready, "skip minutes and see the plan")
-        check(d.back(in: form) && d.step == .minutes, "the plan returns to the last quiz question")
+        check(d.back(in: form) && d.step == .name && d.name == "James" && d.age == "6", "back preserves name and age")
+        check(d.next(in: form), "forward again")
+        d.chooseAllSounds(); check(d.next(in: form) && d.step == .hard, "unsure accepted")
+        check(!d.next(in: form), "pick what is hard or explicitly skip")
+        d.hard = "forget"
+        check(d.next(in: form) && d.step == .demo && d.back(in: form) && d.hard == "forget", "back keeps the answer")
+        check(d.skipCurrent(in: form) && d.hard.isEmpty && d.step == .demo, "skip clears it")
+        check(d.skipCurrent(in: form) && d.step == .rachel, "the try never holds anyone back")
+        check(d.normalized(in: form) == d, "resuming Rachel does not require answering anything again")
+        check(d.next(in: form) && d.step == .ready, "the first day")
+        check(!d.next(in: form), "without reminders this is the last page")
+        check(d.next(in: form, reminders: true) && d.step == .reminder, "the reminder page")
+        check(!d.next(in: form, reminders: true) && !d.skipCurrent(in: form), "only its own two buttons finish it")
+        check(d.normalized(in: form).step == .ready, "opened again later, setup goes back to the plan")
+        check(d.back(in: form) && d.step == .ready, "back to the plan")
     }
 
     static func checkPersistence() throws {
@@ -63,13 +69,12 @@ struct SetupFlowChecks {
         let other = NativeSetupDraftStore(defaults: defaults, owner: "child-b")
         let f = family()
         var d = f.initialDraft
-        d.name = "Tara"; d.owner = "child-a"; d.step = .moment; d.format = "game"
+        d.name = "Tara"; d.owner = "child-a"; d.step = .ready; d.hard = "bored"; d.format = "game"
         d.moment = "afterDinner"; d.companion = "me"; d.focusSounds = ["R"]; d.interests = ["sports"]
         try store.save(d)
         check(store.read() == d && other.read() == nil, "local, owner-scoped restart and round-trip")
-        check(store.read()?.normalized(in: f).step == .ready, "a retired question resumes at the plan")
-        check(store.read()?.normalized(in: family(updates: true)).step == .updates, "a resumed draft retains the email choice")
-        check(store.read()?.normalized(in: f).moment == "afterDinner", "the existing routine choice survives")
+        check(store.read()?.normalized(in: f).step == .ready, "a saved setup resumes at the plan")
+        check(store.read()?.normalized(in: f).hard == "bored", "the answer survives a restart")
         do {
             try other.save(d); check(false, "should block cross-child write")
         } catch NativeSetupDraftStore.Failure.ownerMismatch { check(true, "cross-child write rejected") }
@@ -90,13 +95,11 @@ struct SetupFlowChecks {
         check(!NativeSetupDraft.Step.allCases.map(\.rawValue).contains("days"), "no weekly frequency question")
         let saved = try JSONSerialization.jsonObject(with: JSONEncoder().encode(now)) as! [String:Any]
         check(saved["days"] == nil && now.minutes == 5, "no stored weekly frequency or invented default")
-        let optIn = try decode(retired).normalized(in: family(updates: true))
-        check(optIn.step == .updates, "retired question preserves the email choice")
         let legacy = try decode(held)
         check(legacy.normalized(in: f).step == .ready, "completed plan is not sent back to the old question")
         held["step"] = "format"; held["format"] = "story"
         let oldFormat = try decode(held).normalized(in: f)
-        check(oldFormat.step == .minutes && oldFormat.receipt == d.receipt, "retired format step goes to routine without losing answers")
+        check(oldFormat.step == .hard && oldFormat.receipt == d.receipt, "retired format step goes on without losing answers")
         check(oldFormat.planSummary.firstGameID == "run", "former story choice cannot override selected game")
         held["step"] = "rachel"
         let intro = try decode(held).normalized(in: f)
@@ -115,59 +118,36 @@ struct SetupFlowChecks {
         held.removeValue(forKey: "receipt")
         do { _ = try decode(held); check(false, "submitted draft requires its receipt") }
         catch is DecodingError { check(true, "never invent receipts for submitted transactions") }
-        var invalid = d; invalid.format = "x"; invalid.moment = "outside"; invalid.companion = "unknown"
+        var invalid = d; invalid.format = "x"; invalid.moment = "outside"; invalid.companion = "unknown"; invalid.hard = "x"
         invalid = invalid.normalized(in: f)
-        check(invalid.format.isEmpty && invalid.moment.isEmpty && invalid.companion.isEmpty && invalid.step == .ready,
+        check(invalid.format.isEmpty && invalid.moment.isEmpty && invalid.companion.isEmpty && invalid.hard.isEmpty && invalid.step == .ready,
               "stale optional choices sanitized")
     }
-    static func checkSummary() throws {
-        let location = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("SonaNativePreview/Content/Books.json")
-        let catalog = try JSONDecoder().decode(NativeSetupBookCatalog.self, from: Data(contentsOf: location))
+    static func checkSummary() {
         var d = NativeSetupDraft()
-        d.name = "James"; d.interests = ["music"]; d.mode = "speech"; d.focusSounds = ["L"]; d.format = "both"
-        d.minutes = 5; d.moment = "afterDinner"; d.companion = "me"
-        let plan = d.planSummary(using: catalog)
-        check(plan.title == "James’ first session" && plan.paywallTitle == "James’ first session", "personalized titles")
-        check(plan.paywallSubtitle == "L sound · Music · 5 min after dinner", "paywall copy reflects minutes, sound and routine")
-        check(plan.routine == "5 minutes" && plan.moment == "After dinner" && plan.together == "With you", "routine recap")
-        check(plan.firstGameID == "tiles" && plan.firstGameTitle == "Piano Tiles" && plan.recommendedBookTitle == "Lion and the Lock", "play then read")
+        d.name = "James"
+        check(d.planSummary == .init(firstGameID: "slice", firstGameTitle: "Fruit Slice", line: "About 5 minutes a day."),
+              "Fruit Slice first, with no answer needed")
         let games = ["sports":"run", "music":"tiles", "dinosaurs":"dino", "food":"slice"]
         check(Set(NativeSetupDraft.interestIDs) == Set(games.keys), "only interests with a matching live game")
         for (interest, id) in games {
             d.interests = [interest]
-            check(d.planSummary(using: catalog).firstGameID == id, "playable game for " + interest)
+            check(d.planSummary.firstGameID == id, "a favorite saved earlier still picks the game: " + interest)
         }
-        d.moment = ""
-        d.interests = ["music"]
-        check(d.planSummary(using: catalog).paywallSubtitle == "L sound · Music · 5 min", "no invented practice time")
-        d.format = "story"
-        d.interests = ["dinosaurs"]
-        check(d.planSummary(using: catalog).firstGameID == "dino", "a legacy format does not suppress the first game")
-        d.interests = ["building"]
-        check(d.normalized(in: family()).interests.isEmpty, "a retired interest is not offered again")
-        let changedCatalog = NativeSetupBookCatalog(books: [.init(id: "lion-locked-box", sound: "L", title: "Updated title")])
-        check(d.planSummary(using: changedCatalog).recommendedBookTitle == "Updated title", "recommendation uses current bundled title")
-        let missing = d.planSummary(using: .init(books: []))
-        check(missing.recommendedBookID.isEmpty && !missing.paywallSubtitle.contains("Lion"),
-              "missing resource cannot promise a specific book")
-        for id in sounds {
-            d.focusSounds = [id]; let summary = d.planSummary(using: catalog)
-            check(catalog.books.contains { $0.id == summary.recommendedBookID && $0.title == summary.recommendedBookTitle && $0.sound == id },
-                  "actual bundled sound book for " + id)
+        for option in NativeSetupDraft.hardOptions {
+            d.hard = option.id
+            check(!d.planSummary.line.isEmpty && !d.planSummary.line.contains("{"), "an answer for " + option.id)
         }
-        d.chooseAllSounds(); d.name = ""; d.minutes = nil; d.moment = "flexible"; d.companion = ""; d.interests = []; d.format = "game"
-        let skipped = d.planSummary(using: catalog)
-        check(skipped.title == "Your family’s first session" && skipped.routine.isEmpty && skipped.together.isEmpty, "optional answer fallbacks")
-        check(skipped.bookSoundID == nil && skipped.recommendedBookID == "rory-rainbow" && skipped.firstGameID == "slice", "unsure and skipped interest recommendations")
-        check(!skipped.paywallSubtitle.lowercased().contains("whenever") && skipped.paywallSubtitle == "Explore different sounds", "flexible/unsure phrasing")
+        check(d.named("{name} gets bored") == "James gets bored", "the child's own name")
+        d.name = " "
+        check(d.named("{name} gets bored") == "Your child gets bored", "or none")
     }
 
     static func main() throws {
         checkRoutes()
         checkWalking()
         try checkPersistence()
-        try checkSummary()
-        print("PASS \(count) native Toy Box setup checks")
+        checkSummary()
+        print("PASS \(count) native setup checks")
     }
 }

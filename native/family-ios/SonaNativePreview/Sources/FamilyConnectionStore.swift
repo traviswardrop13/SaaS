@@ -115,8 +115,22 @@ final class FamilyConnectionStore: ObservableObject {
     #endif
 
     var libraryAccess: FamilyLibraryAccess {
-        FamilyLibraryAccess(link: link, state: baseAccess, canSellHere: canSellHere,
+        FamilyLibraryAccess(link: link, state: accessState, canSellHere: canSellHere,
                             games: link?.consentAt != nil && !needsSharingChoice ? saved?.games : nil)
+    }
+
+    private var accessState: FamilyEntitlementState {
+        #if DEBUG && targetEnvironment(simulator)
+        // The review pictures show Premium books and games. Without this the
+        // demo family is turned away, and every picture is of Home.
+        let arguments = ProcessInfo.processInfo.arguments
+        if arguments.contains("--demo-roster"), arguments.contains("--picture") {
+            var state = baseAccess
+            state.grants.insert(.founder)
+            return state
+        }
+        #endif
+        return baseAccess
     }
 
     init(client: FamilyLoginClient = FamilyLoginClient(), defaults: UserDefaults = .standard,

@@ -10,8 +10,7 @@ struct SetupPreviewChecks {
             return .init(id: id, label: id, pieces: [.init(text: word, marked: false)])
         }, showSales: true, askQuestions: true, showTherapistLogin: true)
         let steps = form.order
-        precondition(steps.filter(\.isQuestion).count == 5)
-        precondition(steps.firstIndex(of: .demo) == steps.firstIndex(of: .sounds)! + 1)
+        precondition(steps.firstIndex(of: .demo)! > steps.firstIndex(of: .sounds)!)
         var draft = form.initialDraft
         draft.step = .demo
         for id in ids {
@@ -28,7 +27,7 @@ struct SetupPreviewChecks {
         precondition(NativeSetupDemoCopy.target(draft: draft, form: form) == "the voiced TH sound in “mother”")
         draft.chooseAllSounds()
         precondition(NativeSetupDemoCopy.target(draft: draft, form: form) == "a practice sound")
-        precondition(draft.next(in: form) && draft.step == .minutes)
+        precondition(draft.next(in: form) && draft.step == .rachel)
 
         var preview = NativeSetupDemoSession(kind: .fruit)
         preview.reconfigure(kind: .fruit, now: 0, foreground: true, reducedMotion: false, interactive: true)
@@ -47,9 +46,11 @@ struct SetupPreviewChecks {
         precondition(preview.clock.phase == .afterPractice)
         precondition(preview.fruit.time < normal.fruit.time)
         precondition((preview.previewPace?.remaining ?? 0) > 0)
-        for n in 31...165 { preview.advance(now: 3 + Double(n) / 30) }
+        // The preview slows for as long as a real game does, whatever that is set to.
+        let held = Int(30 * (ArcadePace.hold - 0.3)), over = Int(30 * (ArcadePace.hold + ArcadePace.recover + 0.4))
+        for n in 31...held { preview.advance(now: 3 + Double(n) / 30) }
         precondition(preview.clock.phase == .afterPractice && preview.previewPace?.help == 1)
-        for n in 166...216 { preview.advance(now: 3 + Double(n) / 30) }
+        for n in (held + 1)...over { preview.advance(now: 3 + Double(n) / 30) }
         precondition(preview.clock.phase == .normal && preview.previewPace?.remaining == 0)
         preview.select(.afterPractice, now: 11)
         preview.foreground(false, now: 11.1)

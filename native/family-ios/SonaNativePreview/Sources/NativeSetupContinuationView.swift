@@ -94,16 +94,41 @@ enum NativeSetupMicrophonePermission {
 
 @MainActor struct NativeSetupContinuationView: View {
     let childName: String
+    private let isCurrent: () -> Bool
+    /// False when setup already asked: the trial question leads straight to play.
+    private let asksMicrophone: Bool
+    private let onPlay: () -> Void
+    private let enableTrialReminder: (NativeConfirmedTrial) async -> NativeTrialReminderOutcome
+    /// Still the parent's part of setup, right after Apple confirms the trial.
+    @State private var trialStep: NativeTrialReminderStep?
     @StateObject private var controller: NativeSetupContinuationController
     @Environment(\.scenePhase) private var scenePhase
 
-    init(childName: String, isCurrent: @escaping () -> Bool,
+    init(childName: String, trialStep: NativeTrialReminderStep? = nil, asksMicrophone: Bool = true,
+         enableTrialReminder: @escaping (NativeConfirmedTrial) async -> NativeTrialReminderOutcome = { _ in .notScheduled },
+         isCurrent: @escaping () -> Bool,
          requestPermission: @escaping () async -> NativeSetupMicrophoneResult = NativeSetupMicrophonePermission.request,
          onPlay: @escaping () -> Void) {
         self.childName = childName
+        self.isCurrent = isCurrent
+        self.enableTrialReminder = enableTrialReminder
+        self.asksMicrophone = asksMicrophone
+        self.onPlay = onPlay
+        _trialStep = State(initialValue: trialStep)
         _controller = StateObject(wrappedValue: .init(isCurrent: isCurrent, requestPermission: requestPermission, onPlay: onPlay))
     }
     var body: some View {
+        if let step = trialStep {
+            NativeTrialReminderStepView(step: step, isCurrent: isCurrent, enable: enableTrialReminder) {
+                if asksMicrophone { trialStep = nil } else { onPlay() }
+            }
+                .interactiveDismissDisabled()
+        } else {
+            microphone
+        }
+    }
+
+    private var microphone: some View {
         VStack(spacing: 0) {
             ScrollView {
                 VStack(spacing: 24) {

@@ -41,7 +41,7 @@ support = ('import AppKit\nimport SpriteKit\nimport SwiftUI\n' +
            src('HomeView').split('struct HomeView:')[0].replace('import UIKit', '') +
            part(src('ArcadeRoundView'), 'private struct GuidedReplayKey:', 'struct RoundActionStyle:') +
            src('NativeArcadeRun') +
-           part(src('NativeGuidedArcadeView'), 'private struct ArcadeVoiceStrip:', 'private struct GuidedArcadeRestoredLivesKey:') +
+           src('ArcadeBanner') + src('ArcadeCue') + src('ArcadeCuePlayer').replace('import UIKit', '') +
            src('NativeArcadePowerBoard') + src('NativeArcadeDifficulty') + src('NativeArcadeMotionClock'))
 support = support.replace('Image(uiImage:', 'Image(nsImage:')
 scene = (src('FruitSliceView').replace('import UIKit', '')
@@ -95,10 +95,9 @@ extension FruitSliceView {
         await Task.yield()
         let view = VStack(spacing:0) {
             self.frame(width:width, height:height)
-            ArcadeVoiceStrip(remaining: pace.remaining, dino:false, listening:true, reps:6,
-                instruction:"", pause:{}, retry:nil)
-                .padding(.horizontal,14).padding(.vertical,6).foregroundStyle(.white)
-                .background(Color(red: 0.01, green: 0.39, blue: 0.39))
+                .environment(\.arcadePause, {})
+                .environment(\.arcadeBanner, AnyView(ArcadeBannerPill(text: "SLOW-MO!", symbol: "tortoise.fill", bright: true,
+                                                                      remaining: pace.remaining)))
         }.frame(width:width)
             .environment(\.colorScheme,.light).environment(\.scenePhase,.active)
             .environment(\.dynamicTypeSize,.large).buttonStyle(.plain)

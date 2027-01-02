@@ -302,7 +302,8 @@ func sprite(named: String) -> SKSpriteNode { SKSpriteNode(color: .white, size: .
         var pace = ArcadePace()
         for frame in 0...3600 { pace.advance(to: Double(frame)/60, active: true) }
         let baseline = pace.speed
-        check(abs(baseline - 0.90 * 1.4) < 0.001, "Ramp disappeared")
+        // A minute is seven steps of eight seconds: 1.08 + 0.12 * 7.
+        check(abs(baseline - 0.90 * 1.92) < 0.001, "Ramp disappeared")
         pace.boost()
         pace.advance(to: 60.2, active: true)
         check(abs(pace.speed / baseline - 0.55) < 0.01, "Spoken rep must slow the moving world")
@@ -398,7 +399,7 @@ func sprite(named: String) -> SKSpriteNode { SKSpriteNode(color: .white, size: .
         runner.tapLane(1)
         check(runner.cues.played.count == 1, "Sprint: tapping the lane we are in must be silent")
         runner.tapLane(2)
-        check(runner.cues.played.last == .lane, "Sprint: changing lanes makes a sound")
+        check(runner.course.lane == 2 && runner.cues.played.count == 1, "Sprint: changing lanes is silent, so the mic keeps hearing the child")
         let compact = FlyingScene(game: .glide)
         compact.size = CGSize(width: 320, height: 480)
         compact.reduceMotion = true

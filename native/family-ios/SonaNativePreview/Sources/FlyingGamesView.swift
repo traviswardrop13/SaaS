@@ -75,7 +75,7 @@ struct FlyingGamesView: View {
     @ViewBuilder private var interactiveScene: some View {
         let board = SpriteView(scene: round.scene)
             .background(bounds { round.scene.boardFrame = $0 })
-            .ignoresSafeArea(edges: [.top, .horizontal])
+            .ignoresSafeArea()
             .accessibilityLabel(game.title + ". " + game.instruction)
             .accessibilityIdentifier(game == .glide ? "nativeGlideBoard" : "nativeRiseBoard")
         if game == .rise {
@@ -96,14 +96,7 @@ struct FlyingGamesView: View {
 
             VStack {
                 HStack(spacing: 8) {
-                    Button(action: close) {
-                        Image(systemName: "xmark")
-                            .font(.system(size: 20, weight: .bold))
-                            .frame(width: 46, height: 46)
-                            .background(cream, in: Circle())
-                    }
-                    .accessibilityLabel("Back to games")
-                    .accessibilityIdentifier("nativeFlyingClose")
+                    ArcadeLeaveButton(fill: cream, identifier: "nativeFlyingClose", close: close)
 
                     HStack(spacing: 3) {
                         Image(game == .glide ? "flying-star" : "flying-block-purple")
@@ -139,6 +132,7 @@ struct FlyingGamesView: View {
                     }
                 }
                 .shadow(color: .black.opacity(0.16), radius: 1, y: 3)
+                ArcadeBannerSlot()
                 if round.phase == .ready {
                     VStack(spacing: 4) {
                         Text(game.title)
@@ -176,6 +170,9 @@ struct FlyingGamesView: View {
             if round.phase == .ready { round.start(hearts: startingHearts) }
         }
         .task { await cues.prepare() }
+        // Load every picture before the first move. Reading one from storage in
+        // the middle of a run holds up the frame it first appears in.
+        .task { await round.scene.preload() }
         .task {
             guard game == .rise else { return }
             for sky in ["rise-clouds", "rise-stars"] {
@@ -400,6 +397,17 @@ private final class FlyingScene: SKScene {
         passenger.addChild(portrait)
     }
 
+    /// Held for the whole run, so the pictures stay ready.
+    private var ready: [SKTexture] = []
+    func preload() async {
+        guard ready.isEmpty else { return }
+        let names = game == .glide
+            ? ["flying-beam", "flying-star", "flying-cloud"]
+            : ["flying-block-bumpy", "flying-block-yellow", "flying-block-purple", "flying-star", "flying-cloud"]
+        ready = names.map { SKTexture(imageNamed: $0) }
+        await SKTexture.preload(ready)
+    }
+
     func installSky(_ texture: SKTexture) {
         guard skyTextures.count < 3 else { return }
         skyTextures.append(texture)
@@ -587,7 +595,7 @@ private final class FlyingScene: SKScene {
     }
 
     private var floorY: CGFloat { min(95, size.height * 0.19) }
-    private var ceilingY: CGFloat { size.height - min(145, size.height * 0.28) }
+    private var ceilingY: CGFloat { size.height - min(190, size.height * 0.28) }
     private var flightSpeed: CGFloat { 86 * NativeArcadeDifficulty.glideSpeed(level: level) }
 
     private func updateGlide(_ seconds: CGFloat, worldSeconds: CGFloat) {
@@ -856,7 +864,7 @@ private final class FlyingScene: SKScene {
         card.fillColor = SKColor(red: 1, green: 0.86, blue: 0.35, alpha: 1)
         card.strokeColor = .white
         card.lineWidth = 3
-        card.position = CGPoint(x: size.width / 2, y: size.height * 0.80)
+        card.position = CGPoint(x: size.width / 2, y: size.height * 0.70)
         card.zPosition = 20
         label.zPosition = 1
         card.addChild(label)
@@ -931,7 +939,6 @@ private final class FlyingScene: SKScene {
     private func lift() {
         if game == .glide {
             verticalSpeed = min(165, sqrt(220 * (ceilingY - floorY) * 0.68))
-            onCue?(.flap)
             if !reduceMotion {
                 let puff = SKSpriteNode(imageNamed: "flying-cloud")
                 puff.size = CGSize(width: 45, height: 30)

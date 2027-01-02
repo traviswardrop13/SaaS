@@ -29,6 +29,13 @@ private struct Fixture: Decodable {
     var holdCue = false, cueWait: CheckedContinuation<Void, Never>?
     func playPrompt(_ prompt: PracticePrompt) async throws {
         precondition(!opened)
+        await play(prompt)
+    }
+    func playOverMicrophone(_ prompt: PracticePrompt) async throws {
+        precondition(opened)
+        await play(prompt)
+    }
+    private func play(_ prompt: PracticePrompt) async {
         models += 1; spoken.append(prompt.text)
         if holdCue {
             precondition(prompt.volume > 0 && (!prompt.text.isEmpty || prompt.encodedAudio == PianoSound.boostChime))
@@ -80,20 +87,24 @@ private struct Fixture: Decodable {
     func handoff(selection: NativeArcadeCheckpointSelection) async -> PracticePrompt? { nil }
 
     // A periodic 187.5-Hz artificial signal with 24 harmonics. No child audio.
-    static let signal = (0..<3200).map { index -> Float in
-        let phase = 2 * Double.pi * 187.5 * Double(index) / 48_000
-        return Float((1...24).reduce(0.0) { $0 + 0.12 / Double($1) * sin(Double($1) * phase) })
+    static let signal: [Float] = (0..<3200).map { index in
+        let phase: Double = 2 * Double.pi * 187.5 * Double(index) / 48_000
+        var total = 0.0
+        for harmonic in 1...24 { total += 0.12 / Double(harmonic) * sin(Double(harmonic) * phase) }
+        return Float(total)
+    }
+    static func tones(_ parts: [(Double, Double)]) -> [Float] {
+        (0..<800).map { index in
+            let phase: Double = 2 * Double.pi * Double(index) / 48_000
+            var total = 0.0
+            for (gain, hertz) in parts { total += gain * sin(hertz * phase) }
+            return Float(total)
+        }
     }
     // A low, three-harmonic tone rather than the 24-harmonic voice fixture.
     // The latter has energy above 3.5 kHz and can validly pass both families.
-    static let lowTone = (0..<800).map { index -> Float in
-        let phase = 2 * Double.pi * Double(index) / 48_000
-        return Float(0.1 * sin(180 * phase) + 0.05 * sin(360 * phase) + 0.03 * sin(540 * phase))
-    }
-    static let hiss = (0..<800).map { index -> Float in
-        let phase = 2 * Double.pi * Double(index) / 48_000
-        return Float(0.09 * sin(4200 * phase) + 0.08 * sin(5760 * phase) + 0.05 * sin(7680 * phase))
-    }
+    static let lowTone = tones([(0.1, 180), (0.05, 360), (0.03, 540)])
+    static let hiss = tones([(0.09, 4200), (0.08, 5760), (0.05, 7680)])
     func emit(_ count: Int, voice: Bool = false, extra: [Float]? = nil) {
         for i in 0..<count {
             let k = (i % 4) * 800
@@ -315,7 +326,7 @@ private struct Fixture: Decodable {
         await Task.yield()
         check(a.checked == 0 && a.credits.isEmpty, f.game + " quiet background hum never earns a boost")
         check(power.willPlayGameAudio(duration: 0.55), f.game + " audible during live listening")
-        if f.game == "tiles" || f.game == "slice" {
+        if f.game == "tiles" {
             for pitch in PianoSound.notes.indices {
                 _ = power.willPlayGameAudio(duration: PianoSound.duration(pitch))
                 a.piano(pitch)
@@ -341,14 +352,17 @@ private struct Fixture: Decodable {
         a.say("taco")
         await wait(f.game + " recognition checked") { a.checked == 1 }
         check(a.credits.isEmpty, f.game + " wrong word veto")
-        if f.game == "tiles" || f.game == "slice" {
+        if f.game == "tiles" {
             _ = power.willPlayGameAudio(duration: 0.55)
             a.transcript = target
             a.piano(4, withVoice: true)
             a.emit(32)
         } else { a.say(target) }
         await wait(f.game + " live credit") { a.credits.count == 1 && power.phase == .listening }
-        check(a.models == 1 && a.opens == 2 && a.opened, f.game + " one powered-up cue with the mic closed, then live again")
+        await wait(f.game + " powered-up cue") { a.models == 1 }
+        // The chime's tail runs on the real clock.
+        try? await Task.sleep(nanoseconds: 200_000_000)
+        check(a.models == 1 && a.opens == 1 && a.opened, f.game + " one powered-up cue, and the mic never closes for it")
         a.transcript = target
         a.emit(53, voice: true)
         await wait(f.game + " following rep during boost") { a.credits.count == 2 }
@@ -367,10 +381,10 @@ private struct Fixture: Decodable {
         a.interruption?()
         power.poll(playing: true)
         await wait(f.game + " interruption closes") { !a.opened && power.phase == .interrupted }
-        check(a.opens == 2 && a.models == 1, f.game + " waits for explicit resume, no extra cues during boost")
+        check(a.opens == 1 && a.models == 1, f.game + " waits for explicit resume, no extra cues during boost")
         power.poll(playing: false)
         power.poll(playing: true)
-        await wait(f.game + " resume") { a.opens == 3 && power.phase == .listening }
+        await wait(f.game + " resume") { a.opens == 2 && power.phase == .listening }
         let fresh = a.frameHandler
         a.frameHandler = stale
         a.emit(34)
@@ -391,10 +405,11 @@ private struct Fixture: Decodable {
         power.retry()
         await wait(f.game + " mic recovered") { power.phase == .listening }
         a.emit(45)
-        a.say(target)
+        // With no word check on this phone, the sound has to be held.
+        a.emit(40, voice: true); a.emit(28)
         await wait(f.game + " acoustic fallback") { a.credits.count == 4 }
         await power.interrupt()
-        check(!a.opened && a.opens == 4 && a.credits.last?.gateID != a.credits.first?.gateID,
+        check(!a.opened && a.opens == 3 && a.credits.last?.gateID != a.credits.first?.gateID,
               f.game + " fresh owner after re-entry")
         print("CHECK", f.game, "live target", target, "held sound, veto, bleed, interruption, recovery")
     }
@@ -463,19 +478,49 @@ private struct Fixture: Decodable {
         check(a.checked == 0, "a held sound never waits for the word check")
         // The moving games' sounds give way to the child.
         a.emit(60)
-        check(power.mayPlayCue(duration: 0.12, minor: true), "a tap may make a sound in the quiet")
-        check(!power.mayPlayCue(duration: 0.12, minor: true), "taps in a row must leave the mic a gap")
-        check(power.mayPlayCue(duration: 0.24, minor: false), "a crash is heard over a tap")
+        check(power.mayPlayCue(duration: 0.24), "a crash is heard in the quiet")
         var ran = 0
-        while ran < 30, power.mayPlayCue(duration: 0.15, minor: false) { a.emit(6); ran += 1 }
+        while ran < 30, power.mayPlayCue(duration: 0.15) { a.emit(6); ran += 1 }
         check(ran < 10, "a long run of sounds must end so the child can be heard, ran \(ran)")
         a.emit(60)
         for i in 0..<6 {
             let k = (i % 4) * 800
             a.emit(1, extra: Input.signal[k..<(k + 800)].map { Float(Double($0) * level) })
         }
-        check(power.hearing && !power.mayPlayCue(duration: 0.24, minor: false), "nothing plays over a child's voice")
+        check(power.hearing && !power.mayPlayCue(duration: 0.24), "nothing plays over a child's voice")
         await power.interrupt()
+    }
+
+    /// "Not sure" used to be a yes: a quick noise slowed the game for "rrrr".
+    static func shortNoise(_ f: Fixture) async {
+        for apple in [true, false] {
+            let a = Input()
+            a.recognition = apple
+            let power = NativeArcadePowerController(isCurrent: { true }, credit: { a.credits.append($0); return false },
+                driver: a, nowMilliseconds: { a.now })
+            power.install(f.cards[0])
+            power.poll(playing: true)
+            guard await wait("short noise opens", { power.phase == .listening }) else { return }
+            a.emit(45)
+            for _ in 0..<3 {
+                a.transcript = ""
+                a.emit(9, voice: true); a.emit(60)
+                await wait("a quick noise is asked for again, Apple \(apple)") { power.askAgain }
+                a.emit(60)
+                try? await Task.sleep(nanoseconds: 10_000_000)
+            }
+            check(a.credits.isEmpty, "a quick noise never counts as \(f.cards[0].bare.text), Apple \(apple)")
+            // Starts wobbly, then settles: it has until the sound ends.
+            for i in 0..<48 { a.emit(1, voice: (i / 4).isMultiple(of: 2), extra: Input.lowTone) }
+            a.emit(40, voice: true); a.emit(50)
+            await wait("a wobbly start still counts once it is held, Apple \(apple)") { a.credits.count == 1 }
+            if apple {
+                a.transcript = f.cards[0].bare.text
+                a.emit(9, voice: true); a.emit(60)
+                await wait("a quick good try Apple heard still counts") { a.credits.count == 2 }
+            }
+            await power.interrupt()
+        }
     }
 
     /// A "k" is over in a moment, so its games leave the microphone longer gaps.
@@ -487,12 +532,11 @@ private struct Fixture: Decodable {
         power.poll(playing: true)
         guard await wait("quick sound opens", { power.phase == .listening }) else { return }
         a.emit(60)
-        check(!power.mayPlayCue(duration: 0.12, minor: true), "a tap stays silent for a quick sound")
-        check(power.mayPlayCue(duration: 0.20, minor: false), "a star may still ding")
+        check(power.mayPlayCue(duration: 0.20), "a star may still ding")
         a.emit(60)
-        check(!power.mayPlayCue(duration: 0.20, minor: false), "a second after a ding is too soon for a quick sound")
+        check(!power.mayPlayCue(duration: 0.20), "a second after a ding is too soon for a quick sound")
         a.emit(60)
-        check(power.mayPlayCue(duration: 0.20, minor: false), "and then a star may ding again")
+        check(power.mayPlayCue(duration: 0.20), "and then a star may ding again")
         await power.interrupt()
     }
 
@@ -514,7 +558,9 @@ private struct Fixture: Decodable {
                   "muted play never interrupts the listener for a cue")
         } else {
             guard await wait("speaker owns the session", { a.cueWait != nil }) else { return }
-            check(!a.opened && a.opens == 1 && power.phase == .feedback, "cue after physical mic close")
+            check(a.opened && a.opens == 1 && power.phase == .listening, "the cue plays without closing the mic")
+            a.emit(16, voice: true); a.emit(40)
+            check(a.credits.count == 1 && !power.hearing, "nothing counts while our own cue is playing")
         }
         await power.interrupt()
         check(a.cueWait == nil && !a.opened && a.opens == 1 && a.credits.count == 1,
@@ -555,16 +601,17 @@ private struct Fixture: Decodable {
         try? await Task.sleep(nanoseconds: 20_000_000)
         a.emit(3, voice: true)
         check(power.hearing && !power.saySpeedUp() && a.opened, "Echo never talks over the child")
-        a.emit(10, voice: true); a.emit(40)
+        a.emit(40, voice: true); a.emit(40)
         guard await wait("the child's try still counts", { a.credits.count == 1 && power.phase == .listening }) else { return }
         a.emit(20)
         a.holdCue = true
         check(power.saySpeedUp() && power.talking && !power.saySpeedUp(), "one line at a time")
-        check(!power.willPlayGameAudio(duration: 0.3) && !power.mayPlayCue(duration: 0.1, minor: false),
+        check(!power.willPlayGameAudio(duration: 0.3) && !power.mayPlayCue(duration: 0.1),
               "game sounds wait for Echo")
         guard await wait("Echo owns the session", { a.cueWait != nil }) else { return }
-        check(!a.opened && power.phase == .feedback, "the mic is closed while Echo talks")
-        a.emit(16, voice: true)
+        check(a.opened && a.opens == 1 && power.phase == .listening, "the mic stays open while Echo talks")
+        a.emit(60, voice: true); a.emit(40)
+        check(!power.hearing && a.credits.count == 1 && a.checked <= 1, "but what it hears is Echo, so it is thrown away")
         a.holdCue = false
         a.stopPlayback()
         guard await wait("the mic opens again", { power.phase == .listening && !power.talking }) else { return }
@@ -641,6 +688,7 @@ private struct Fixture: Decodable {
         await recovery(fixtures[0])
         await continuousListening(fixtures[0])
         await ordinaryVoice(fixtures[0])
+        await shortNoise(fixtures[0])
         await overlappingMusic(fixtures.first { $0.game == "tiles" }!)
         await boostAudio(fixtures[0].cards[0])
         let data = try Data(contentsOf: URL(fileURLWithPath: CommandLine.arguments[1]))

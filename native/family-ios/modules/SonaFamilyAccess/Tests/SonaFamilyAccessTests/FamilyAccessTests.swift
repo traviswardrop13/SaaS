@@ -8,8 +8,61 @@ final class FamilyAccessTests: XCTestCase {
         config.freeMode = false // Exercise both policies, not the current business choice.
         config.sellYearly = false
         config.sellWeekly = false
+        config.sellMonthly = false
         config.annualOnlyNoTrial = false
         return config
+    }
+
+    /// What the shipping app sells today.
+    private func sellingPlans(introduction: FamilyStoreIntro = .free(.init(count: 1, unit: .week)),
+                              eligibility: FamilyIntroEligibility, available: Set<String>? = nil,
+                              yearIntroduction: FamilyStoreIntro = .none) throws -> [FamilyStoreOffer] {
+        let config = try FamilyAccessConfiguration.bundled(), ids = config.products
+        let products = [
+            FamilyStoreProduct(identifier: ids.weekly, localizedPrice: "CHF 5.90"),
+            FamilyStoreProduct(identifier: ids.monthly, localizedPrice: "CHF 10", introduction: introduction, eligibility: eligibility),
+            FamilyStoreProduct(identifier: ids.lifetime, localizedPrice: "CHF 80"),
+            FamilyStoreProduct(identifier: ids.annual, localizedPrice: "CHF 60", introduction: yearIntroduction),
+        ]
+        return FamilyStoreCompatibility.offers(configuration: config, products: products,
+                                               offeringProductIDs: available ?? ids.restorableIDs)
+    }
+
+    func testShippingPlansAreAnnualChargedTodayThenMonthlyWithItsTrial() throws {
+        let plans = try sellingPlans(eligibility: .eligible)
+        XCTAssertEqual(plans.map(\.productID), ["com.speaksona.app.annual", "com.speaksona.app.monthly"])
+        XCTAssertEqual(plans.map(\.terms), [.chargedToday, .freeTrial(.init(count: 1, unit: .week), confirmedEligible: true)])
+        XCTAssertEqual(plans.map(\.localizedPrice), ["CHF 60", "CHF 10"])
+    }
+
+    func testMonthlyPromisesNoTrialUnlessThisBuyerIsConfirmed() throws {
+        for eligibility: FamilyIntroEligibility in [.ineligible, .unknown] {
+            let plans = try sellingPlans(eligibility: eligibility)
+            XCTAssertEqual(plans.map(\.kind), [.annual, .monthly])
+            // Unknown is neither a trial nor a claim that today is charged.
+            XCTAssertEqual(plans.map(\.terms), [.chargedToday, eligibility == .unknown ? .unconfirmed : .chargedToday])
+        }
+        XCTAssertEqual(try sellingPlans(introduction: .none, eligibility: .eligible).last?.terms, .chargedToday)
+    }
+
+    func testAnnualStaysTheAnchorAndNeverCarriesAnIntroduction() throws {
+        let ids = try FamilyAccessConfiguration.bundled().products
+        XCTAssertEqual(try sellingPlans(eligibility: .eligible, available: [ids.annual, ids.weekly]).map(\.kind), [.annual])
+        XCTAssertTrue(try sellingPlans(eligibility: .eligible, available: [ids.monthly, ids.weekly]).isEmpty)
+        XCTAssertTrue(try sellingPlans(eligibility: .eligible, yearIntroduction: .free(.init(count: 7, unit: .day))).isEmpty)
+        let config = try FamilyAccessConfiguration.bundled()
+        XCTAssertFalse(config.allowsIntroductoryOffer(on: ids.annual))
+        XCTAssertTrue(config.allowsIntroductoryOffer(on: ids.monthly))
+    }
+
+    func testWeeklyIsNoLongerSoldButStillOpensAndRestores() throws {
+        let config = try FamilyAccessConfiguration.bundled()
+        XCTAssertNotEqual(config.sellWeekly, true)
+        XCTAssertFalse(try sellingPlans(eligibility: .eligible).contains { $0.kind == .weekly })
+        XCTAssertTrue(config.products.restorableIDs.contains("com.speaksona.app.weekly"))
+        let subscriber = try JSONSerialization.data(withJSONObject: ["entitlements": ["active": [config.entitlement:
+            ["productIdentifier": "com.speaksona.app.weekly", "periodType": "NORMAL"]]]])
+        XCTAssertEqual(FamilyStoreCompatibility.customerInfoAnswer(subscriber, entitlementID: config.entitlement), .confirmed(active: true))
     }
 
     func testAnnualWeeklyOfferFiltersLegacyProductsAndNeverAdvertisesTrials() throws {

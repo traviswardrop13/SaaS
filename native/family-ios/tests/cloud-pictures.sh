@@ -44,7 +44,9 @@ finish() {
 }
 
 id=$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$app/Info.plist")
-device=$(xcrun simctl list devices available | grep -E "^ +$kind" | grep -oE '[0-9A-F-]{36}' | head -1)
+device=$(xcrun simctl list devices available | grep -E "^ +$kind" | grep -oE '[0-9A-F]{8}-[0-9A-F-]{27}' | head -1)
+# The small phone is not always set up on a fresh Mac, so make one.
+[ -n "$device" ] || device=$(xcrun simctl create "$kind" "$(xcrun simctl list devicetypes | grep -F "$kind" | tail -1 | grep -oE 'com\.apple[^)]*')")
 [ -n "$device" ] || { echo "::error::no $kind here"; exit 1; }
 
 xcrun simctl list devices available | grep -E "^--|$device" | grep -B1 "$device"
@@ -80,11 +82,19 @@ for page in "$@"; do
   sim 30 terminate "$device" "$id" 2>/dev/null
   if [ "$page" = open ]; then args=(--demo-roster); wait=20
   else args=(--demo-roster --picture "$page" -sona.preview.welcome YES); wait=9; fi
+  # The setup and price pages are flat colour, so their files are small.
+  case $page in setup:*|store:*) full=120000;; *) full=400000;; esac
   taken=0
   for try in 1 2; do
     sim 150 launch "$device" "$id" "${args[@]}" || continue
     sleep $wait
-    sim 90 io "$device" screenshot "$out/$name.png" && { taken=1; break; }
+    # A blank page is a small file: the app is still opening, so look again.
+    for look in 1 2 3 4; do
+      sim 90 io "$device" screenshot "$out/$name.png" && taken=1
+      [ "$(stat -f %z "$out/$name.png" 2>/dev/null || echo 0)" -gt $full ] && break
+      sleep 12
+    done
+    [ $taken = 1 ] && break
   done
   busy
   [ $taken = 1 ] || { echo "::error::no picture of $name"; failed=1; }

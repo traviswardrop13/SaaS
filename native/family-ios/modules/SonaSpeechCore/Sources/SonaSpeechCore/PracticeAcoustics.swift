@@ -472,8 +472,23 @@ private struct SpeechEvidence: Sendable {
         if low <= high { for index in low...high { if bins[index] >= bg[index] + 12 { wide += 1 } } }
         let broad = Double(wide) * binHz >= 1200
         let fundamental = pitch(frame.samples)
-        let voiced = fundamental >= 100 && fundamental <= 700 &&
+        var voiced = fundamental >= 100 && fundamental <= 700 &&
             (broad || overtones(fundamental, bins: bins, background: bg) >= (fundamental >= 250 ? 2 : 3))
+        // Just under 100 Hz, the usual search stops at its own edge and says 100.
+        if !voiced, fundamental < 102 {
+            // A grown-up's deep voice holding "rrrr" sits below 100 Hz, and used
+            // to earn nothing at all. Its overtones are too close together to
+            // tell apart here, so ask for a steady pitch and, at the same time,
+            // sound well up in the range of speech, where a hum or a room's
+            // rumble has none.
+            let from = Int(ceil(350 / binHz)), through = min(bins.count - 1, Int(Foundation.floor(4000 / binHz)))
+            var speech = 0
+            if from <= through { for index in from...through where bins[index] >= bg[index] + 12 { speech += 1 } }
+            if Double(speech) * binHz >= 450 {
+                let deep = pitch(frame.samples, floor: 75)
+                voiced = deep >= 75 && deep < 102
+            }
+        }
         let sibilant = broad && max(band(2500, 5000, bins: bins), band(5000, min(10000, sampleRate / 2 - 200), bins: bins)) - band(300, 1500, bins: bins) >= 8
         event.last = now
         event.frames += 1
@@ -533,8 +548,10 @@ private struct SpeechEvidence: Sendable {
         }
         return count
     }
-    private func pitch(_ samples: [Float]) -> Double {
-        let maxLag = min(Int(Foundation.floor(sampleRate / 100)), samples.count / 2), width = samples.count - maxLag
+    private func pitch(_ samples: [Float], floor lowest: Double = 100) -> Double {
+        // A deep voice's period is longer than half the window.
+        let longest = lowest < 100 ? samples.count * 5 / 8 : samples.count / 2
+        let maxLag = min(Int(Foundation.floor(sampleRate / lowest)), longest), width = samples.count - maxLag
         guard maxLag >= 2, width > 0 else { return 0 }
         var run = 0.0, best = 0, bestDifference = 0.2, second = false, end = maxLag, alternate = 0, alternateDifference = 1.0
         var lag = 1

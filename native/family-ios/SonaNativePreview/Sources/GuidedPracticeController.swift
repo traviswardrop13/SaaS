@@ -251,15 +251,21 @@ import SonaSpeechCore
         value.startAfterGrownUpConsent()
     }
 
+    /// The machine reports with every sound frame. Assigning the same value
+    /// again would still redraw the whole charge-up scene, 60 times a second.
+    private func set<Value: Equatable>(_ path: ReferenceWritableKeyPath<GuidedPracticeController, Value>, _ value: Value) {
+        if self[keyPath: path] != value { self[keyPath: path] = value }
+    }
+
     private func observe(_ machine: PracticeTurnMachine, id: PracticeFlowMachine.TurnID, banked: Int) {
         guard current(), flow?.currentTurn?.id == id else { return }
         if machine.phase == .quiet || machine.phase == .microphoneUnavailable || machine.phase == .completed {
-            reps = flow?.isArcadeCharge == true ? flow?.chargedReps ?? 0 : machine.reps
+            set(\.reps, flow?.isArcadeCharge == true ? flow?.chargedReps ?? 0 : machine.reps)
         } else {
-            reps = banked + machine.reps
+            set(\.reps, banked + machine.reps)
         }
         let chargeComplete = flow?.isArcadeCharge == true && machine.reps == machine.requiredReps
-        canReplay = foreground && machine.phase == .listening && machine.listeningReady && !chargeComplete
+        set(\.canReplay, foreground && machine.phase == .listening && machine.listeningReady && !chargeComplete)
         switch machine.phase {
         case .quiet, .microphoneUnavailable:
             guard var flow else { return }
@@ -268,17 +274,17 @@ import SonaSpeechCore
             self.flow = flow
             enqueue(next)
         case .paused:
-            presentation = audioFailed ? .failure : .paused
-            if !audioFailed { status = "Practice paused" }
+            set(\.presentation, audioFailed ? .failure : .paused)
+            if !audioFailed { set(\.status, "Practice paused") }
         case .listening:
-            presentation = machine.listeningReady ? .listening : .preparing
-            status = machine.listeningReady ? "Your turn" : "Getting ready…"
+            set(\.presentation, machine.listeningReady ? .listening : .preparing)
+            set(\.status, machine.listeningReady ? "Your turn" : "Getting ready…")
         case .prompting:
-            if presentation != .preparing { presentation = .speaking; status = "Listen to Echo" }
+            if presentation != .preparing { set(\.presentation, .speaking); set(\.status, "Listen to Echo") }
         case .finishingEvidence, .completed:
-            presentation = .checking; status = "Echo is checking…"
+            set(\.presentation, .checking); set(\.status, "Echo is checking…")
         case .permission, .openingRoom, .measuringRoom, .closing, .settlingOutput, .quietTail, .openingMicrophone:
-            if !audioFailed { presentation = .preparing; status = "Getting ready…" }
+            if !audioFailed { set(\.presentation, .preparing); set(\.status, "Getting ready…") }
         case .idle, .cancelled: break
         }
     }

@@ -54,6 +54,8 @@ struct NativePracticeSummary: Decodable, Equatable {
     let quest: Quest
     var home: NativeHomePresentation? = nil
     var practiceDates: [String]? = nil
+    /// Practice, book and game reps from the last year.
+    var totalReps: Int? = nil
 }
 
 struct NativePracticeSelection: Decodable {
@@ -164,6 +166,8 @@ final class NativeFamilyState: ObservableObject {
     var activeChild: NativeFamilyChild? { document?.activeChild }
     var activeID: NativeFamilyChildID? { activeChild?.id }
     var scope: String? { activeID.map(Self.scope(of:)) }
+    /// Memory only: setup asks early, the price screen reads it.
+    let trialEligibility = FamilyTrialEligibility()
     var isPreview: Bool { NativeFamilyRepository.isPreviewContainer && ProcessInfo.processInfo.arguments.contains("--demo-roster") }
     var entitlement: FamilyEntitlementState {
         guard let origin = document?.primaryOrigin else { return FamilyEntitlementState() }

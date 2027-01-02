@@ -58,7 +58,8 @@ jobs:
           name: built-${{ matrix.configuration }}
           path: ${{ runner.temp }}/app.tgz
           compression-level: 0
-          retention-days: 1
+          # Three days: the picture jobs can wait past one for a free Mac.
+          retention-days: 3
 
   # Opened on a Mac with an older iPhone inside. On the Xcode 27 Macs the
   # pretend iPhone's own background chores (searchd, voicebankingd...) put the
@@ -77,11 +78,15 @@ jobs:
           - configuration: Debug
             device: iPhone
             mac: macos-26
-            pages: open home rory-rainbow:-1 rosie-red-wagon:0 rosie-red-wagon:5 rosie-red-wagon:5:1 story-robo:3 read
+            pages: open games play:glide pause:glide play:run play:rise play:tiles play:slice play:dino home rory-rainbow:-1 rosie-red-wagon:0 rosie-red-wagon:5 rosie-red-wagon:5:1 story-robo:3 read
           - configuration: Debug
             device: iPad
             mac: macos-26
-            pages: home rory-rainbow:-1 rosie-red-wagon:0 rosie-red-wagon:5 rosie-red-wagon:5:1 story-robo:3 read
+            pages: games play:glide pause:glide home rory-rainbow:-1 rosie-red-wagon:0 rosie-red-wagon:5 rosie-red-wagon:5:1 story-robo:3 read
+          - configuration: Debug
+            device: iPad
+            mac: macos-15
+            pages: setup:welcome setup:name setup:sounds setup:hard setup:demo setup:rachel setup:ready setup:remind store:yearly store:monthly
           - configuration: Release
             device: iPhone
             mac: macos-26
@@ -93,7 +98,12 @@ jobs:
           - configuration: Debug
             device: iPhone
             mac: macos-15
-            pages: open
+            pages: open setup:welcome setup:name setup:sounds setup:hard setup:demo setup:heard setup:rachel setup:ready setup:remind store:yearly store:monthly store:loading
+          # The smallest phone families still use: everything must fit.
+          - configuration: Debug
+            device: iPhone SE
+            mac: macos-15
+            pages: setup:welcome setup:name setup:sounds setup:hard setup:demo setup:rachel setup:ready setup:remind store:yearly store:monthly
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -104,7 +114,7 @@ jobs:
         timeout-minutes: 45
         run: |
           tar -xzf "$RUNNER_TEMP/app/app.tgz" -C "$RUNNER_TEMP/app"
-          tests/cloud-pictures.sh "$RUNNER_TEMP/app/"*.app "$RUNNER_TEMP/pictures" ${{ matrix.device }} ${{ matrix.pages }}
+          tests/cloud-pictures.sh "$RUNNER_TEMP/app/"*.app "$RUNNER_TEMP/pictures" "${{ matrix.device }}" ${{ matrix.pages }}
       - uses: actions/upload-artifact@v4
         if: always()
         timeout-minutes: 8
@@ -129,9 +139,36 @@ jobs:
             echo "::endgroup::"
           done
           exit $failed
+      - name: Walk setup, the price and the reminders
+        if: always()
+        run: |
+          failed=0
+          for check in setup-preview first-game-route run-setup-continuation-tests trial-reminder; do
+            echo "::group::$check"
+            python3 "tests/$check.py" || { failed=1; echo "::error::$check failed"; }
+            echo "::endgroup::"
+          done
+          exit $failed
+      - name: Check the price screen's plans
+        if: always()
+        run: swift test --package-path modules/SonaFamilyStorefront
       - name: Check the family rules
         if: always()
         run: swift test --package-path modules/SonaFamilyRules
       - name: Check moving a family over from the older app
         if: always()
         run: swift test --package-path modules/SonaFamilyMigration
+      - name: Draw the games without a simulator
+        if: always()
+        timeout-minutes: 15
+        run: |
+          python3 -m venv "$RUNNER_TEMP/venv" && "$RUNNER_TEMP/venv/bin/pip" install -q pillow
+          "$RUNNER_TEMP/venv/bin/python" tests/render-games.py --voice --only glide sprint rise tiles slice dino --out "$RUNNER_TEMP/games"
+          mkdir -p "$RUNNER_TEMP/drawn" && cp "$RUNNER_TEMP"/games/*.png "$RUNNER_TEMP"/games/*.jpg "$RUNNER_TEMP/drawn/"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        timeout-minutes: 8
+        with:
+          name: games-drawn
+          path: ${{ runner.temp }}/drawn
+          retention-days: 7
