@@ -52,60 +52,40 @@ public actor RevenueCatFamilyStorefrontClient: FamilyStorefrontClient {
         let offerings: Offerings
         do { offerings = try await Purchases.shared.offerings() }
         catch { throw RevenueCatFamilyPurchaseClient.failure(from: error) }
-        // Build 17 and older apps still read the current offering, and 1.0.19
-        // reads family_annual_weekly. This paywall needs no change to either:
-        // monthly is in default, yearly in both.
-        let monthly = configuration.offersMonthlyTrial
-        let weekly = !monthly && configuration.sellWeekly == true && configuration.annualOnlyNoTrial != true
-        let family = offerings.offering(identifier: "family_annual_weekly")
-        let standard = offerings.offering(identifier: "default") ?? offerings.current
-        let packages: [Package]
-        if monthly { packages = (standard?.availablePackages ?? []) + (family?.availablePackages ?? []) }
-        else { packages = (weekly ? family : offerings.current)?.availablePackages ?? [] }
+        // Experiments and Targeting assign offerings.current. If that offering
+        // is missing, fall back to default rather than a hardcoded weekly flag.
+        let offering = offerings.current ?? offerings.offering(identifier: "default")
+        let packages = offering?.availablePackages ?? []
         let offered = Set(packages.map { $0.storeProduct.productIdentifier })
-        let actual: [StoreProduct]
-        if monthly {
-            // Yearly must charge today. Monthly may carry Apple's free trial;
-            // project() refuses a paid one or an unexpected period.
-            actual = [configuration.products.annual, configuration.products.monthly].compactMap { id in
-                packages.map(\.storeProduct).first {
-                    $0.productIdentifier == id && $0.price > 0 && $0.subscriptionGroupIdentifier == "22245134" &&
-                    ($0.introductoryDiscount == nil || configuration.allowsIntroductoryOffer(on: id))
-                }
-            }
-        } else if configuration.yearlyFirst {
-            // Keep the exact StoreKit products from the designated packages.
-            // If a storefront has no weekly plan yet, yearly remains usable.
-            actual = packages.compactMap { package in
-                let product = package.storeProduct
-                let year = configuration.sellYearly && package.packageType == .annual &&
-                    product.productIdentifier == configuration.products.annual
-                let week = weekly && package.packageType == .weekly &&
-                    product.productIdentifier == configuration.products.weekly
-                guard year || week, product.introductoryDiscount == nil, product.price > 0,
-                      product.subscriptionGroupIdentifier == "22245134" else { return nil }
-                return product
-            }
-        } else {
-            var ids = [configuration.products.monthly]
-            if offered.contains(configuration.products.lifetime) { ids.append(configuration.products.lifetime) }
-            if configuration.sellYearly && offered.contains(configuration.products.annual) { ids.append(configuration.products.annual) }
-            actual = await Purchases.shared.products(ids)
+        let recognized: Set<String> = [
+            configuration.products.annual, configuration.products.monthly,
+            configuration.products.weekly, configuration.products.lifetime
+        ]
+        let chosen = packages.filter { package in
+            let product = package.storeProduct
+            guard recognized.contains(product.productIdentifier), product.price > 0 else { return false }
+            if product.productIdentifier == configuration.products.lifetime { return product.introductoryDiscount == nil }
+            guard product.subscriptionGroupIdentifier == "22245134" else { return false }
+            if product.productIdentifier == configuration.products.annual { return product.introductoryDiscount == nil }
+            if product.productIdentifier == configuration.products.weekly { return product.introductoryDiscount == nil }
+            return product.introductoryDiscount == nil || configuration.allowsIntroductoryOffer(on: product.productIdentifier)
         }
-        // The monthly trial's answer is asked separately, so a slow one never
-        // holds back the prices. Older catalogs still ask here.
-        let trials = monthly ? [] : actual.filter { $0.introductoryDiscount != nil }.map(\.productIdentifier)
-        let eligible = trials.isEmpty ? [:] : await Self.eligibility(for: trials)
-        let projected = actual.compactMap { Self.project($0, eligibility: eligible[$0.productIdentifier] ?? .unknown) }
+        let actual = chosen.map(\.storeProduct)
+        // Monthly trial eligibility is asked beside the prices. Other intros
+        // are refused above, so this catalog does not wait on eligibility.
+        let projected = actual.compactMap { Self.project($0, eligibility: .unknown) }
         registered = Dictionary(projected.map { ($0.purchase.identifier, $0.purchase) }, uniquingKeysWith: { _, last in last })
-        await purchases.register(products: actual.filter { registered[$0.productIdentifier] != nil })
-        return FamilyStorefrontCatalog(products: projected, offeringProductIDs: offered)
+        let kept = chosen.filter { registered[$0.storeProduct.productIdentifier] != nil }
+        await purchases.register(packages: kept)
+        let packageIDs = Dictionary(kept.map { ($0.storeProduct.productIdentifier, $0.identifier) }, uniquingKeysWith: { _, last in last })
+        return FamilyStorefrontCatalog(products: projected, offeringProductIDs: offered,
+                                       offeringIdentifier: offering?.identifier, packageIdentifiers: packageIDs)
     }
 
     /// Reads eligibility only. It never signs in, restores or buys.
     public func monthlyTrialEligibility(configuration: FamilyAccessConfiguration) async -> FamilyIntroEligibility {
         let id = configuration.products.monthly
-        guard configuration.offersMonthlyTrial, id == FamilyStoreProductID.monthly,
+        guard id == FamilyStoreProductID.monthly,
               (try? await configurePreservingIdentity()) != nil else { return .unknown }
         let answer = await Purchases.shared.checkTrialOrIntroDiscountEligibility(productIdentifiers: [id])
         return Self.display(answer[id]?.status ?? .unknown)

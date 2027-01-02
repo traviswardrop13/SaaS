@@ -8,6 +8,7 @@ import SonaFamilyMigration
 public actor RevenueCatFamilyPurchaseClient: FamilyPurchaseClient {
     private let publicAPIKey: String
     private var registeredProducts: [String: StoreProduct] = [:]
+    private var registeredPackages: [String: Package] = [:]
 
     public init(publicAPIKey: String) { self.publicAPIKey = publicAPIKey }
 
@@ -15,6 +16,15 @@ public actor RevenueCatFamilyPurchaseClient: FamilyPurchaseClient {
     /// lookup or purchase is triggered here; each buy uses that exact object.
     public func register(products: [StoreProduct]) {
         for product in products { registeredProducts[product.productIdentifier] = product }
+    }
+
+    /// Packages from the offering RevenueCat returned. A purchase uses the
+    /// package so Experiments can attribute the sale to that offering.
+    public func register(packages: [Package]) {
+        for package in packages {
+            registeredPackages[package.storeProduct.productIdentifier] = package
+            registeredProducts[package.storeProduct.productIdentifier] = package.storeProduct
+        }
     }
 
     public func configurePreservingIdentity() async throws {
@@ -53,7 +63,12 @@ public actor RevenueCatFamilyPurchaseClient: FamilyPurchaseClient {
         do {
             // One actual SDK purchase call. Never retry another API after Apple
             // returns cancellation, Ask to Buy, already-owned or any failure.
-            let result = try await Purchases.shared.purchase(product: actual)
+            let result: PurchaseResultData
+            if let package = registeredPackages[product.identifier] {
+                result = try await Purchases.shared.purchase(package: package)
+            } else {
+                throw FamilyPurchaseFailure.unavailable
+            }
             if result.userCancelled { throw FamilyPurchaseFailure.cancelled }
             return Self.snapshot(from: result.customerInfo)
         } catch { throw Self.failure(from: error) }

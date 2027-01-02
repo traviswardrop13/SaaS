@@ -141,14 +141,14 @@ private actor SyntheticStoreClient: FamilyStorefrontClient {
         let ids = config.products
         let (year, week) = paidPlans(config)
         let month = product(ids.monthly, price: "CHF 9.90", eligibility: eligibility)
-        let client = SyntheticStoreClient(.init(products: [week, month, year], offeringProductIDs: ids.restorableIDs))
+        let client = SyntheticStoreClient(.init(products: [week, month, year], offeringProductIDs: [ids.annual, ids.monthly]))
         await client.setEligibility(eligibility)
         let store = try make(client, config: config)
         await store.open()
         return (store, client)
     }
 
-    func testShippingPaywallDefaultsToAnnualAndSellsMonthlyInPlaceOfWeekly() async throws {
+    func testShippingPaywallDefaultsToAnnualAndSellsTheOfferingPlans() async throws {
         let (store, client) = try await shippingStore(.eligible)
         XCTAssertEqual(store.offers.map(\.kind), [.annual, .monthly])
         XCTAssertTrue(store.offers.leadWithYearly)
@@ -356,7 +356,7 @@ private actor SyntheticStoreClient: FamilyStorefrontClient {
     func testOpeningAgainDefaultsToYearlyWhileRefreshingRetainsWeekly() async throws {
         let config = try paidConfiguration()
         let (year, week) = paidPlans(config)
-        let client = SyntheticStoreClient(.init(products: [week, year], offeringProductIDs: config.products.restorableIDs))
+        let client = SyntheticStoreClient(.init(products: [week, year], offeringProductIDs: [config.products.annual, config.products.weekly]))
         let store = try make(client, config: config)
         await store.open()
         XCTAssertEqual(store.selectedOffer?.kind, .annual)
@@ -373,13 +373,13 @@ private actor SyntheticStoreClient: FamilyStorefrontClient {
     func testOpeningAnnualOnlyIgnoresWeeklyPackageEvenOnReopen() async throws {
         let config = try annualConfiguration()
         let (year, week) = paidPlans(config)
-        let client = SyntheticStoreClient(.init(products: [week, year], offeringProductIDs: config.products.restorableIDs))
+        let client = SyntheticStoreClient(.init(products: [week, year], offeringProductIDs: [config.products.annual, config.products.weekly]))
         let store = try make(client, config: config)
         await store.open()
         XCTAssertEqual(store.selectedOffer?.kind, .annual)
         store.selectedProductID = config.products.weekly
         await store.open()
-        XCTAssertEqual(store.offers.map(\.kind), [.annual])
+        XCTAssertEqual(store.offers.map(\.kind), [.annual, .weekly])
         XCTAssertEqual(store.selectedOffer?.kind, .annual)
         XCTAssertEqual(store.selectedOffer?.terms, .chargedToday)
     }
@@ -387,7 +387,7 @@ private actor SyntheticStoreClient: FamilyStorefrontClient {
     func testOpeningDoesNotInterruptWeeklyPurchaseRestoreOrPendingApproval() async throws {
         let config = try paidConfiguration()
         let (year, week) = paidPlans(config)
-        let client = SyntheticStoreClient(.init(products: [week, year], offeringProductIDs: config.products.restorableIDs))
+        let client = SyntheticStoreClient(.init(products: [week, year], offeringProductIDs: [config.products.annual, config.products.weekly]))
         let store = try make(client, config: config)
         await store.open()
         store.selectedProductID = config.products.weekly
@@ -422,7 +422,7 @@ private actor SyntheticStoreClient: FamilyStorefrontClient {
         for selected in [year, week] {
             let client = SyntheticStoreClient(.init(
                 products: [week, product(config.products.monthly), product(config.products.lifetime), year],
-                offeringProductIDs: config.products.restorableIDs))
+                offeringProductIDs: [config.products.annual, config.products.weekly]))
             await client.setBought(.init(activeEntitlements: ["full": .init(productIdentifier: selected.purchase.identifier)]))
             let store = try make(client, config: config)
             await store.load()
@@ -457,7 +457,7 @@ private actor SyntheticStoreClient: FamilyStorefrontClient {
         ]
         for item in invalid {
             let bad = FamilyStorefrontProduct(purchase: item, display: .init(identifier: id, localizedPrice: "£5"))
-            let client = SyntheticStoreClient(.init(products: [year, bad], offeringProductIDs: config.products.restorableIDs))
+            let client = SyntheticStoreClient(.init(products: [year, bad], offeringProductIDs: [config.products.annual, config.products.weekly]))
             let store = try make(client, config: config)
             await store.load()
             XCTAssertEqual(store.offers.map(\.kind), [.annual])
@@ -488,7 +488,7 @@ private actor SyntheticStoreClient: FamilyStorefrontClient {
             display: .init(identifier: id, localizedPrice: "$59.99"))
         let client = SyntheticStoreClient(.init(
             products: [year, product(config.products.lifetime), product(config.products.monthly)],
-            offeringProductIDs: config.products.restorableIDs))
+            offeringProductIDs: [config.products.annual]))
         let store = try make(client, config: config)
         await store.load()
         let offer = try XCTUnwrap(store.selectedOffer)

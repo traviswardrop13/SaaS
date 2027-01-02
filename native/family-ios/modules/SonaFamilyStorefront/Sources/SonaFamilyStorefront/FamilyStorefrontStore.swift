@@ -16,9 +16,21 @@ public struct FamilyStorefrontProduct: Sendable {
 public struct FamilyStorefrontCatalog: Sendable {
     public let products: [FamilyStorefrontProduct]
     public let offeringProductIDs: Set<String>
-    public init(products: [FamilyStorefrontProduct], offeringProductIDs: Set<String>) {
+    /// RevenueCat offering identifier the packages came from, for Experiments.
+    public let offeringIdentifier: String?
+    /// Package identifier for each product, so a purchase can name the package.
+    public let packageIdentifiers: [String: String]
+    public init(products: [FamilyStorefrontProduct], offeringProductIDs: Set<String>,
+                offeringIdentifier: String? = nil, packageIdentifiers: [String: String] = [:]) {
         self.products = products; self.offeringProductIDs = offeringProductIDs
+        self.offeringIdentifier = offeringIdentifier; self.packageIdentifiers = packageIdentifiers
     }
+}
+
+public enum FamilyPaywallCount: Sendable {
+    case shown(offering: String?)
+    case planSelected(plan: String, offering: String?, price: String)
+    case purchaseCompleted(product: String, package: String, offering: String?, price: String, plan: String)
 }
 
 public protocol FamilyStorefrontClient: FamilyPurchaseClient {
@@ -113,7 +125,11 @@ public final class FamilyStorefrontStore: ObservableObject {
     private let trialOwner: @MainActor () -> String?
     private var trialTask: Task<Void, Never>?
     private var offeringProductIDs: Set<String> = []
+    private var offeringIdentifier: String?
+    private var packageIdentifiers: [String: String] = [:]
     private var shownEligibility: FamilyIntroEligibility?
+    private let onPaywallCount: @MainActor (FamilyPaywallCount) -> Void
+    private var reportedShown = false
 
     public convenience init(configuration: FamilyAccessConfiguration,
                             initialAccess: FamilyEntitlementState,
@@ -122,10 +138,12 @@ public final class FamilyStorefrontStore: ObservableObject {
                             trialOwner: @escaping @MainActor () -> String? = { "household" },
                             readAppleRevision: @escaping @MainActor () async throws -> UUID?,
                             onReminderEvent: @escaping @MainActor (FamilyStorefrontReminderEvent) -> Void = { _ in },
+                            onPaywallCount: @escaping @MainActor (FamilyPaywallCount) -> Void = { _ in },
                             persistAppleAccess: @escaping @MainActor (FamilyAppleAccessUpdate) async throws -> NativeFamilyAppleAccess) {
         self.init(configuration: configuration, initialAccess: initialAccess, client: client,
                   actualBundleIdentifier: Bundle.main.bundleIdentifier, trial: trial, trialOwner: trialOwner,
-                  readAppleRevision: readAppleRevision, onReminderEvent: onReminderEvent, persistAppleAccess: persistAppleAccess)
+                  readAppleRevision: readAppleRevision, onReminderEvent: onReminderEvent,
+                  onPaywallCount: onPaywallCount, persistAppleAccess: persistAppleAccess)
     }
 
     // Internal environment seam is for synthetic tests. The public initializer
@@ -135,12 +153,14 @@ public final class FamilyStorefrontStore: ObservableObject {
          trial: FamilyTrialEligibility = .init(), trialOwner: @escaping @MainActor () -> String? = { "household" },
          readAppleRevision: @escaping @MainActor () async throws -> UUID? = { nil },
          onReminderEvent: @escaping @MainActor (FamilyStorefrontReminderEvent) -> Void = { _ in },
+         onPaywallCount: @escaping @MainActor (FamilyPaywallCount) -> Void = { _ in },
                             persistAppleAccess: @escaping @MainActor (FamilyAppleAccessUpdate) async throws -> NativeFamilyAppleAccess) {
         self.configuration = configuration; self.access = initialAccess; self.client = client
         self.trial = trial; self.trialOwner = trialOwner
         self.readAppleRevision = readAppleRevision
         self.persistAppleAccess = persistAppleAccess
         self.onReminderEvent = onReminderEvent
+        self.onPaywallCount = onPaywallCount
         authorized = actualBundleIdentifier == "com.speaksona.app" && client != nil
         phase = authorized ? .idle : .preview
         if let client, authorized {
@@ -186,6 +206,7 @@ public final class FamilyStorefrontStore: ObservableObject {
         if configuration.yearlyFirst, !awaitingApproval {
             selectedProductID = nil
         }
+        reportedShown = false
         await load()
     }
 
@@ -239,11 +260,20 @@ public final class FamilyStorefrontStore: ObservableObject {
                 ($0.purchase.introductoryOffer == nil || configuration.allowsIntroductoryOffer(on: $0.purchase.identifier))
             }
             offeringProductIDs = catalog.offeringProductIDs
+            offeringIdentifier = catalog.offeringIdentifier
+            packageIdentifiers = catalog.packageIdentifiers
             // A purchase waiting for approval keeps the terms it was made under.
             if !awaitingApproval { shownEligibility = trial.known(for: trialOwner()) }
             offers = currentOffers()
             selectedProductID = offers.first(where: { $0.productID == selectedProductID })?.productID ?? offers.first?.productID
             phase = offers.isEmpty ? .unavailable : .ready
+            if phase == .ready, !reportedShown {
+                reportedShown = true
+                onPaywallCount(.shown(offering: offeringIdentifier))
+                if let offer = selectedOffer {
+                    onPaywallCount(.planSelected(plan: offer.kind.rawValue, offering: offeringIdentifier, price: offer.localizedPrice))
+                }
+            }
         } catch {
             guard loadingID == request, !Task.isCancelled else { return }
             offers = []; selectedProductID = nil; phase = .unavailable
@@ -253,7 +283,7 @@ public final class FamilyStorefrontStore: ObservableObject {
 
     /// Asked beside the prices, never in front of them.
     private func askAboutTrial(_ client: any FamilyStorefrontClient) {
-        guard configuration.offersMonthlyTrial, !awaitingApproval, !access.premium else { return }
+        guard !awaitingApproval, !access.premium else { return }
         let configuration = self.configuration, trial = self.trial, owner = trialOwner()
         trialTask?.cancel()
         trialTask = Task { [weak self] in
@@ -276,13 +306,22 @@ public final class FamilyStorefrontStore: ObservableObject {
     private func currentOffers() -> [FamilyStoreOffer] {
         let displayed = products.map { product -> SonaFamilyAccess.FamilyStoreProduct in
             var display = product.display
-            if let shownEligibility, configuration.offersMonthlyTrial, display.identifier == configuration.products.monthly {
+            if let shownEligibility, display.identifier == configuration.products.monthly {
                 display.eligibility = shownEligibility
             }
             return display
         }
         return FamilyStoreCompatibility.offers(configuration: configuration, products: displayed,
             offeringProductIDs: offeringProductIDs, alreadyPremium: access.premium)
+    }
+
+    public func selectPlan(_ productID: String) {
+        guard offers.contains(where: { $0.productID == productID }) else { return }
+        let changed = selectedProductID != productID
+        selectedProductID = productID
+        if changed, let offer = selectedOffer {
+            onPaywallCount(.planSelected(plan: offer.kind.rawValue, offering: offeringIdentifier, price: offer.localizedPrice))
+        }
     }
 
     public func purchaseSelected() async {
@@ -294,6 +333,9 @@ public final class FamilyStorefrontStore: ObservableObject {
         case .purchased(let info):
             pendingReminderOffer = nil
             onReminderEvent(.purchased(info, offer))
+            onPaywallCount(.purchaseCompleted(product: offer.productID,
+                package: packageIdentifiers[offer.productID] ?? offer.productID,
+                offering: offeringIdentifier, price: offer.localizedPrice, plan: offer.kind.rawValue))
             await saveVerifiedGrant(using: continuity, success: .purchased)
         case .restored(let info):
             if let pending = pendingReminderOffer {

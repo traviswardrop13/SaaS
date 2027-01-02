@@ -414,6 +414,7 @@ final class NativeFamilyState: ObservableObject {
     func websiteRestoreStore(for origin: LegacyOrigin, client: (any FamilyEmailRestoreClient)? = nil) -> FamilyEmailRestoreStore {
         FamilyEmailRestoreStore(repository: repository, origin: origin, client: client) { [weak self] in
             try? await self?.refresh()
+            await NativeRevenueCatIdentity.sync(document: self?.document)
         }
     }
 
@@ -548,6 +549,7 @@ final class NativeFamilyState: ObservableObject {
             document = new
             summary = nil
             stage = new.requiresPrimaryOriginSelection ? .chooseOrigin : .needsSetup
+            Task { await NativeRevenueCatIdentity.sync(document: new) }
             return
         }
         let canSell = NativeStorefrontHost.canSell
@@ -562,5 +564,6 @@ final class NativeFamilyState: ObservableObject {
         document = current
         summary = try JSONDecoder().decode(NativePracticeSummary.self, from: data)
         stage = .ready
+        Task { await NativeRevenueCatIdentity.sync(document: current) }
     }
 }
