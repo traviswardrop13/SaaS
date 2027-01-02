@@ -97,6 +97,9 @@ struct NativeFamilyReportView: View {
         changeSwitch {
             emailFocused = false
             await store.turnOn(email: address, premium: premium)
+            if store.status?.on == true {
+                Task { await NativeRevenueCatIdentity.sync(document: nil, email: address) }
+            }
             if store.status?.on == false, store.error != nil { emailFocused = true }
         }
     }

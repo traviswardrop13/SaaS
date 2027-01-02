@@ -25,7 +25,7 @@ final class FamilyAccessTests: XCTestCase {
             FamilyStoreProduct(identifier: ids.annual, localizedPrice: "CHF 60", introduction: yearIntroduction),
         ]
         return FamilyStoreCompatibility.offers(configuration: config, products: products,
-                                               offeringProductIDs: available ?? ids.restorableIDs)
+                                               offeringProductIDs: available ?? [ids.annual, ids.monthly])
     }
 
     func testShippingPlansAreAnnualChargedTodayThenMonthlyWithItsTrial() throws {
@@ -47,7 +47,7 @@ final class FamilyAccessTests: XCTestCase {
 
     func testAnnualStaysTheAnchorAndNeverCarriesAnIntroduction() throws {
         let ids = try FamilyAccessConfiguration.bundled().products
-        XCTAssertEqual(try sellingPlans(eligibility: .eligible, available: [ids.annual, ids.weekly]).map(\.kind), [.annual])
+        XCTAssertEqual(try sellingPlans(eligibility: .eligible, available: [ids.annual, ids.weekly]).map(\.kind), [.annual, .weekly])
         XCTAssertTrue(try sellingPlans(eligibility: .eligible, available: [ids.monthly, ids.weekly]).isEmpty)
         XCTAssertTrue(try sellingPlans(eligibility: .eligible, yearIntroduction: .free(.init(count: 7, unit: .day))).isEmpty)
         let config = try FamilyAccessConfiguration.bundled()
@@ -55,10 +55,11 @@ final class FamilyAccessTests: XCTestCase {
         XCTAssertTrue(config.allowsIntroductoryOffer(on: ids.monthly))
     }
 
-    func testWeeklyIsNoLongerSoldButStillOpensAndRestores() throws {
+    func testWeeklyIsSoldWhenTheOfferingIncludesItAndStillRestores() throws {
         let config = try FamilyAccessConfiguration.bundled()
-        XCTAssertNotEqual(config.sellWeekly, true)
+        let ids = config.products
         XCTAssertFalse(try sellingPlans(eligibility: .eligible).contains { $0.kind == .weekly })
+        XCTAssertEqual(try sellingPlans(eligibility: .eligible, available: [ids.annual, ids.weekly]).map(\.kind), [.annual, .weekly])
         XCTAssertTrue(config.products.restorableIDs.contains("com.speaksona.app.weekly"))
         let subscriber = try JSONSerialization.data(withJSONObject: ["entitlements": ["active": [config.entitlement:
             ["productIdentifier": "com.speaksona.app.weekly", "periodType": "NORMAL"]]]])
@@ -249,7 +250,9 @@ final class FamilyAccessTests: XCTestCase {
         XCTAssertEqual(offers.first?.terms, .chargedToday)
         let month = FamilyStoreProduct(identifier: config.products.monthly, localizedPrice: "CHF 10.00")
         XCTAssertEqual(FamilyStoreCompatibility.offers(configuration: config, products: [month, year, lifetime],
-                                                        offeringProductIDs: config.products.restorableIDs), offers)
+                                                        offeringProductIDs: [config.products.annual]).map(\.kind), [.annual])
+        XCTAssertEqual(FamilyStoreCompatibility.offers(configuration: config, products: [month, year, lifetime],
+                                                        offeringProductIDs: config.products.restorableIDs).map(\.kind), [.annual, .monthly])
     }
 
     func testAnnualOfferRejectsMissingOfferingAndAnyIntroduction() throws {

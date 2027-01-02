@@ -204,7 +204,7 @@ public struct FamilyStorefrontView: View {
         return Button {
             guard !picked else { return }
             UISelectionFeedbackGenerator().selectionChanged()
-            store.selectedProductID = offer.productID
+            store.selectPlan(offer.productID)
         } label: {
             HStack(spacing: 13) {
                 ZStack {
@@ -515,7 +515,7 @@ public struct FamilyStorefrontView: View {
             Button {
                 guard !picked else { return }
                 UISelectionFeedbackGenerator().selectionChanged()
-                store.selectedProductID = offer.productID
+                store.selectPlan(offer.productID)
             } label: {
                 HStack(alignment: .center, spacing: 12) {
                     Image(systemName: picked ? "largecircle.fill.circle" : "circle")

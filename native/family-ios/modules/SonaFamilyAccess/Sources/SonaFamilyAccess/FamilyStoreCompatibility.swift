@@ -74,7 +74,7 @@ public extension FamilyStoreProduct {
 extension FamilyAccessConfiguration {
     /// Yearly is always charged today; only monthly may carry free days.
     public func allowsIntroductoryOffer(on productID: String) -> Bool {
-        !yearlyFirst || (offersMonthlyTrial && productID == products.monthly)
+        !yearlyFirst || productID == products.monthly
     }
 }
 
@@ -92,18 +92,19 @@ public enum FamilyStoreCompatibility {
                              terms: .chargedToday, perMonthWords: p.perMonthWords)
             }
             // Never default to a shorter renewal if Apple omits the yearly plan.
+            // The offering decides the other plans: Experiments assign
+            // offerings.current, so a bundled sellWeekly/sellMonthly flag must
+            // not hide a package RevenueCat actually returned.
             guard configuration.sellYearly, let year = paid(.annual) else { return [] }
-            if configuration.offersMonthlyTrial {
-                guard offeringProductIDs.contains(configuration.products.monthly),
-                      let month = product(.monthly, configuration: configuration, products: products),
-                      let terms = confirmedTerms(month) else { return [year] }
-                return [year, .init(kind: .monthly, productID: month.identifier,
-                                    localizedPrice: month.localizedPrice, terms: terms)]
+            var result = [year]
+            if offeringProductIDs.contains(configuration.products.monthly),
+               let month = product(.monthly, configuration: configuration, products: products),
+               let terms = confirmedTerms(month) {
+                result.append(.init(kind: .monthly, productID: month.identifier,
+                                    localizedPrice: month.localizedPrice, terms: terms))
             }
-            if configuration.sellWeekly == true, configuration.annualOnlyNoTrial != true, let week = paid(.weekly) {
-                return [year, week]
-            }
-            return [year]
+            if let week = paid(.weekly) { result.append(week) }
+            return result
         }
 
         // Older catalogs use the monthly product as their anchor.

@@ -36,6 +36,17 @@ struct NativeStorefrontHost: View {
             trial: records.trialEligibility, trialOwner: { records.scope },
             readAppleRevision: { try await records.appleAccessRevision(for: origin) },
             onReminderEvent: { event in reminders?.receiveStorefront(event) },
+            onPaywallCount: { event in
+                let surface = onClose == nil ? "store" : "setup"
+                switch event {
+                case .shown(let offering):
+                    NativeFamilyPaywallAnalytics.paywallShown(offering: offering, surface: surface)
+                case .planSelected(let plan, let offering, let price):
+                    NativeFamilyPaywallAnalytics.planSelected(plan: plan, offering: offering, price: price, surface: surface)
+                case .purchaseCompleted(let product, let package, let offering, let price, let plan):
+                    NativeFamilyPaywallAnalytics.purchaseCompleted(product: product, package: package, offering: offering, price: price, plan: plan, surface: surface)
+                }
+            },
             persistAppleAccess: { patch in
                 try await records.recordAppleAccess(active: patch.active, checkedAt: patch.lastAuthoritativeRefresh,
                                                     origin: origin, source: patch.source)
