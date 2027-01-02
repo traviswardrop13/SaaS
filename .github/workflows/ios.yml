@@ -58,7 +58,8 @@ jobs:
           name: built-${{ matrix.configuration }}
           path: ${{ runner.temp }}/app.tgz
           compression-level: 0
-          retention-days: 1
+          # Three days: the picture jobs can wait past one for a free Mac.
+          retention-days: 3
 
   # Opened on a Mac with an older iPhone inside. On the Xcode 27 Macs the
   # pretend iPhone's own background chores (searchd, voicebankingd...) put the
