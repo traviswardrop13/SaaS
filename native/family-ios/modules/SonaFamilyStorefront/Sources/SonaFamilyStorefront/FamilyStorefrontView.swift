@@ -102,14 +102,17 @@ public struct FamilyStorefrontView: View {
     private func familyOffer(_ selected: FamilyStoreOffer?) -> some View {
         GeometryReader { area in
             let small = area.size.height < 690
-            let pictures = max(0, min(176, area.size.height - (small ? 528 : 590)))
+            // An iPad held upright draws the same page bigger.
+            let z: CGFloat = area.size.width >= 700 && area.size.height >= 960
+                ? max(1, min(1.5, area.size.width / 580, area.size.height / 800)) : 1
+            let pictures = max(0, min(176 * z, area.size.height - (small ? 528 : 590 * z)))
             VStack(spacing: 0) {
                 familyArtwork
                     .frame(width: 390, height: 176)
                     .scaleEffect(pictures < 70 ? 0 : pictures / 176)
                     .frame(width: area.size.width, height: pictures)
-                offerSheet(selected, small: small)
-                    .frame(maxWidth: 560)
+                offerSheet(selected, small: small, z: z)
+                    .frame(maxWidth: 560 * z)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .background(OfferSheetShape().fill(Color.white)
                         .shadow(color: purpleDeep.opacity(0.45), radius: 14, y: -5)
@@ -124,60 +127,60 @@ public struct FamilyStorefrontView: View {
         .accessibilityIdentifier("family-store-plans")
     }
 
-    private func offerSheet(_ selected: FamilyStoreOffer?, small: Bool) -> some View {
+    private func offerSheet(_ selected: FamilyStoreOffer?, small: Bool, z: CGFloat) -> some View {
         VStack(spacing: 0) {
             Text(headline)
-                .font(display(small ? 28 : 32))
+                .font(display(z * (small ? 28 : 32)))
                 .foregroundStyle(ink).lineLimit(1).minimumScaleFactor(0.6)
-                .frame(height: small ? 36 : 42)
+                .frame(height: z * (small ? 36 : 42))
                 .accessibilityAddTraits(.isHeader)
                 .privacySensitive()
                 .accessibilityIdentifier("family-store-headline")
-            familyBenefits(small: small)
-                .padding(.top, small ? 2 : 4)
-            familyRows(small: small)
-                .padding(.top, small ? 14 : 18)
+            familyBenefits(small: small, z: z)
+                .padding(.top, z * (small ? 2 : 4))
+            familyRows(small: small, z: z)
+                .padding(.top, z * (small ? 14 : 18))
             Spacer(minLength: small ? 4 : 8)
-            proof(selected, small: small)
+            proof(selected, small: small, z: z)
             Button { Task { await store.purchaseSelected() } } label: {
                 HStack(spacing: 10) {
                     if store.operation == .purchasing { ProgressView().tint(.white) }
-                    Text(selected?.buttonTitle ?? "One moment…").font(display(small ? 23 : 25))
+                    Text(selected?.buttonTitle ?? "One moment…").font(display(z * (small ? 23 : 25)))
                 }
                 .foregroundColor(.white)
-                .frame(maxWidth: .infinity, minHeight: small ? 50 : 58)
+                .frame(maxWidth: .infinity, minHeight: z * (small ? 50 : 58))
                 .background(Capsule().fill(coral).shadow(color: coralDeep, radius: 0, y: 5))
                 .contentShape(Capsule())
             }
             .buttonStyle(.plain)
             .disabled(!store.canPurchase || websiteRestore.busy || websiteRestore.needsSaveRetry)
             .opacity(store.canPurchase || store.operation == .purchasing ? 1 : 0.6)
-            .padding(.top, small ? 8 : 12)
+            .padding(.top, z * (small ? 8 : 12))
             .accessibilityHint(selected?.purchaseDisclosure ?? "")
             .accessibilityIdentifier("family-store-buy")
             VStack(spacing: 1) {
                 Text("No commitment · Cancel anytime")
-                    .font(.system(size: 15, weight: .bold, design: .rounded)).foregroundStyle(ink)
+                    .font(.system(size: 15 * z, weight: .bold, design: .rounded)).foregroundStyle(ink)
                     .accessibilityIdentifier("family-store-cancellation")
                 Text(selected?.billingLine ?? " ")
-                    .font(.system(size: 13.5, weight: .semibold, design: .rounded)).foregroundStyle(muted)
+                    .font(.system(size: 13.5 * z, weight: .semibold, design: .rounded)).foregroundStyle(muted)
                     .accessibilityIdentifier("family-store-billing-terms")
             }
             .lineLimit(1).minimumScaleFactor(0.7)
-            .padding(.top, small ? 11 : 14)
+            .padding(.top, z * (small ? 11 : 14))
             footerLinks
         }
         .padding(.horizontal, 20)
-        .padding(.top, small ? 10 : 16)
+        .padding(.top, z * (small ? 10 : 16))
     }
 
-    private func familyBenefits(small: Bool) -> some View {
-        VStack(alignment: .leading, spacing: small ? 2 : 5) {
+    private func familyBenefits(small: Bool, z: CGFloat) -> some View {
+        VStack(alignment: .leading, spacing: z * (small ? 2 : 5)) {
             ForEach(FamilyStorefrontWords.benefits, id: \.self) { text in
                 HStack(spacing: 10) {
-                    Image(systemName: "checkmark").font(.system(size: 14, weight: .black))
+                    Image(systemName: "checkmark").font(.system(size: 14 * z, weight: .black))
                         .foregroundStyle(green).accessibilityHidden(true)
-                    Text(text).font(.system(size: small ? 16 : 17.5, weight: .bold, design: .rounded)).foregroundStyle(ink)
+                    Text(text).font(.system(size: z * (small ? 16 : 17.5), weight: .bold, design: .rounded)).foregroundStyle(ink)
                 }
                 .lineLimit(1)
             }
@@ -185,21 +188,21 @@ public struct FamilyStorefrontView: View {
         .accessibilityElement(children: .combine)
     }
 
-    private func familyRows(small: Bool) -> some View {
+    private func familyRows(small: Bool, z: CGFloat) -> some View {
         VStack(spacing: 10) {
             if store.offers.isEmpty {
                 ForEach(0..<2, id: \.self) { _ in
-                    RoundedRectangle(cornerRadius: 22).fill(rowFill).frame(height: small ? 58 : 66)
+                    RoundedRectangle(cornerRadius: 22).fill(rowFill).frame(height: z * (small ? 58 : 66))
                 }
                 .accessibilityHidden(true)
             }
             ForEach(store.offers, id: \.productID) { offer in
-                familyRow(offer, picked: store.selectedProductID == offer.productID, small: small)
+                familyRow(offer, picked: store.selectedProductID == offer.productID, small: small, z: z)
             }
         }
     }
 
-    private func familyRow(_ offer: FamilyStoreOffer, picked: Bool, small: Bool) -> some View {
+    private func familyRow(_ offer: FamilyStoreOffer, picked: Bool, small: Bool, z: CGFloat) -> some View {
         let shape = RoundedRectangle(cornerRadius: 22, style: .continuous)
         return Button {
             guard !picked else { return }
@@ -210,30 +213,30 @@ public struct FamilyStorefrontView: View {
                 ZStack {
                     Circle().fill(picked ? coral : Color.white)
                     Circle().strokeBorder(picked ? coral : outline, lineWidth: 2.5)
-                    if picked { Image(systemName: "checkmark").font(.system(size: 12, weight: .black)).foregroundColor(.white) }
+                    if picked { Image(systemName: "checkmark").font(.system(size: 12 * z, weight: .black)).foregroundColor(.white) }
                 }
-                .frame(width: 26, height: 26).accessibilityHidden(true)
+                .frame(width: 26 * z, height: 26 * z).accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 0) {
-                    Text(title(offer)).font(display(21)).foregroundStyle(ink)
+                    Text(title(offer)).font(display(21 * z)).foregroundStyle(ink)
                     Text(offer.rowWords)
-                        .font(.system(size: 14, weight: .bold, design: .rounded))
+                        .font(.system(size: 14 * z, weight: .bold, design: .rounded))
                         .foregroundStyle(picked ? coralDeep : muted)
                 }
                 .lineLimit(1).minimumScaleFactor(0.8)
                 Spacer(minLength: 4)
-                Text(offer.localizedPrice + offer.priceSuffix).font(display(20)).foregroundStyle(ink)
+                Text(offer.localizedPrice + offer.priceSuffix).font(display(20 * z)).foregroundStyle(ink)
                     .lineLimit(1).minimumScaleFactor(0.6)
             }
             .padding(.horizontal, 16)
-            .frame(maxWidth: .infinity).frame(height: small ? 58 : 66)
+            .frame(maxWidth: .infinity).frame(height: z * (small ? 58 : 66))
             .background(shape.fill(picked ? pickedFill : rowFill))
             .overlay(shape.strokeBorder(picked ? coral : outline, lineWidth: picked ? 3.5 : 2))
             .overlay(alignment: .topTrailing) {
                 if offer.kind == .annual {
-                    Text("Best value").font(.system(size: 13, weight: .heavy, design: .rounded)).foregroundStyle(ink)
+                    Text("Best value").font(.system(size: 13 * z, weight: .heavy, design: .rounded)).foregroundStyle(ink)
                         .padding(.horizontal, 12).padding(.vertical, 3)
                         .background(Capsule().fill(yellow))
-                        .offset(x: -18, y: -12)
+                        .offset(x: -18 * z, y: -12 * z)
                 }
             }
             .contentShape(shape)
@@ -245,20 +248,20 @@ public struct FamilyStorefrontView: View {
 
     /// One fixed height for both plans: the review always, and the free week's
     /// three steps above it.
-    private func proof(_ selected: FamilyStoreOffer?, small: Bool) -> some View {
+    private func proof(_ selected: FamilyStoreOffer?, small: Bool, z: CGFloat) -> some View {
         // With no timeline the review has the room to itself, so it is bigger.
         let days = selected.flatMap(timelineDays), alone = days == nil
-        return VStack(spacing: small ? 6 : 12) {
+        return VStack(spacing: z * (small ? 6 : 12)) {
             Spacer(minLength: 0)
-            if let selected, let days { familyTimeline(selected, days: days) }
+            if let selected, let days { familyTimeline(selected, days: days, z: z) }
             VStack(spacing: alone ? 6 : 1) {
                 HStack(spacing: alone ? 5 : 3) {
                     ForEach(0..<5, id: \.self) { _ in Image(systemName: "star.fill") }
                 }
-                .font(.system(size: (small ? 15 : 18) + (alone ? 8 : 0))).foregroundStyle(star)
+                .font(.system(size: z * (small ? 15 : 18) + (alone ? 8 * z : 0))).foregroundStyle(star)
                 (Text(FamilyStorefrontWords.review).fontWeight(.bold).foregroundColor(ink)
                  + Text("  " + FamilyStorefrontWords.reviewer).foregroundColor(muted))
-                    .font(.system(size: alone ? 18 : 15, weight: .medium, design: .rounded))
+                    .font(.system(size: z * (alone ? 18 : 15), weight: .medium, design: .rounded))
                     .lineLimit(1).minimumScaleFactor(0.75)
             }
             .accessibilityElement(children: .ignore)
@@ -266,24 +269,24 @@ public struct FamilyStorefrontView: View {
             .accessibilityIdentifier("family-store-review")
             if alone { Spacer(minLength: 0) }
         }
-        .frame(height: small ? 104 : 122)
+        .frame(height: z * (small ? 104 : 122))
     }
 
-    private func familyTimeline(_ offer: FamilyStoreOffer, days: Int) -> some View {
+    private func familyTimeline(_ offer: FamilyStoreOffer, days: Int, z: CGFloat) -> some View {
         let steps = offer.trialSteps(days: days, reminder: reminder(offer))
         return HStack(alignment: .top, spacing: 0) {
             ForEach(Array(steps.enumerated()), id: \.offset) { index, step in
                 VStack(spacing: 1) {
-                    Circle().fill([coral, peach, peachPale][index]).frame(width: 20, height: 20).padding(.bottom, 2)
-                    Text(step.0).font(.system(size: 14, weight: .heavy, design: .rounded)).foregroundStyle(ink)
-                    Text(step.1).font(.system(size: 13, weight: .semibold, design: .rounded)).foregroundStyle(muted)
+                    Circle().fill([coral, peach, peachPale][index]).frame(width: 20 * z, height: 20 * z).padding(.bottom, 2)
+                    Text(step.0).font(.system(size: 14 * z, weight: .heavy, design: .rounded)).foregroundStyle(ink)
+                    Text(step.1).font(.system(size: 13 * z, weight: .semibold, design: .rounded)).foregroundStyle(muted)
                 }
                 .lineLimit(1).minimumScaleFactor(0.8)
                 .frame(maxWidth: .infinity)
             }
         }
         .background(alignment: .top) {
-            Rectangle().fill(peachPale).frame(height: 4).padding(.horizontal, 58).offset(y: 8)
+            Rectangle().fill(peachPale).frame(height: 4).padding(.horizontal, 58 * z).offset(y: 8 * z)
         }
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("family-store-timeline")

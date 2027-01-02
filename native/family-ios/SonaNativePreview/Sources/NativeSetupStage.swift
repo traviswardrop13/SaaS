@@ -13,9 +13,26 @@ enum SonaDisplayFont {
             ?? Bundle.main.url(forResource: name, withExtension: "ttf", subdirectory: "Resources/Fonts")
         if let found { CTFontManagerRegisterFontsForURL(found as CFURL, .process, nil) }
     }()
-    static func font(_ size: CGFloat) -> Font {
+    static func font(_ size: CGFloat, _ zoom: CGFloat = 1) -> Font {
         _ = register
-        return .custom(name, size: size, relativeTo: .title)
+        // The larger text size an iPad page asks for already grows a title by 1.21.
+        return .custom(name, size: size * max(1, zoom / 1.21), relativeTo: .title)
+    }
+}
+
+/// An iPad held upright has room to spare, so the same page is drawn bigger
+/// instead of leaving a phone-sized column in the middle. 1 everywhere else.
+enum SetupZoom {
+    static func fit(_ size: CGSize) -> CGFloat {
+        guard size.width >= 700, size.height >= 1_000 else { return 1 }
+        return max(1, min(1.5, size.width / 580, size.height / 840))
+    }
+}
+private struct SetupZoomKey: EnvironmentKey { static let defaultValue: CGFloat = 1 }
+extension EnvironmentValues {
+    var setupZoom: CGFloat {
+        get { self[SetupZoomKey.self] }
+        set { self[SetupZoomKey.self] = newValue }
     }
 }
 
@@ -81,8 +98,10 @@ struct SetupTitle: View {
     let text: String
     var compact = false
     @ScaledMetric(relativeTo: .title) private var scale: CGFloat = 1
+    @Environment(\.setupZoom) private var zoom
     var body: some View {
-        let size: CGFloat = compact ? 33 : 41
+        let plain: CGFloat = compact ? 33 : 41
+        let size = plain * max(1, zoom / 1.21)
         VStack(spacing: -size * 0.5 * scale) {
             ForEach(Array(text.components(separatedBy: "\n").enumerated()), id: \.offset) { _, line in
                 Text(line).font(SonaDisplayFont.font(size))
@@ -102,15 +121,17 @@ struct SetupBubble: View {
     let text: String
     var size: CGFloat = 60
     var tailLeading = true
+    @Environment(\.setupZoom) private var zoom
     var body: some View {
-        Text(text).font(SonaDisplayFont.font(size)).foregroundColor(SetupStage.sound)
+        let size = self.size * zoom
+        return Text(text).font(SonaDisplayFont.font(self.size, zoom)).foregroundColor(SetupStage.sound)
             .lineLimit(1).minimumScaleFactor(0.5)
             .frame(height: size * 1.1)
             .padding(.horizontal, size * 0.44).padding(.top, size * 0.16).padding(.bottom, size * 0.06)
             .background(alignment: tailLeading ? .bottomLeading : .bottomTrailing) {
-                Tail().fill(Color.white).frame(width: 34, height: 32)
+                Tail().fill(Color.white).frame(width: 34 * zoom, height: 32 * zoom)
                     .scaleEffect(x: tailLeading ? 1 : -1)
-                    .offset(x: tailLeading ? 26 : -26, y: 20)
+                    .offset(x: (tailLeading ? 26 : -26) * zoom, y: 20 * zoom)
             }
             .background(RoundedRectangle(cornerRadius: size * 0.62, style: .continuous).fill(Color.white))
             .compositingGroup() // one shadow for the whole bubble, none behind the letters
@@ -133,12 +154,13 @@ struct SetupButtonLabel: View {
     let color: UInt32
     var compact = false
     @Environment(\.isEnabled) private var enabled
+    @Environment(\.setupZoom) private var zoom
     var body: some View {
-        Text(title).font(SonaDisplayFont.font(compact ? 22 : 24))
+        Text(title).font(SonaDisplayFont.font(compact ? 22 : 24, zoom))
             .lineLimit(1).minimumScaleFactor(0.6)
             .foregroundColor(SetupStage.color(color))
             .padding(.horizontal, 18)
-            .frame(maxWidth: .infinity, minHeight: compact ? 54 : 62)
+            .frame(maxWidth: .infinity, minHeight: zoom * (compact ? 54 : 62))
             .background(Capsule().fill(Color.white).shadow(color: Color.black.opacity(0.17), radius: 0, y: 5))
             .contentShape(Capsule())
             .opacity(enabled ? 1 : 0.55)

@@ -10,7 +10,7 @@ words = view.split('enum FamilyStorefrontWords', 1)[1].split('extension FamilySt
 assert 'Create games and books with Studio' not in view, 'Unreleased creator is advertised'
 assert not any(s in offer for s in ('ScrollView', 'Billed today', 'Renews at'))
 assert offer.count('No commitment · Cancel anytime') == 1 and 'selected?.billingLine' in offer, 'What Apple charges is always under the button'
-order = ['familyArtwork', 'Text(headline)', 'familyBenefits(small: small)', 'familyRows(small: small)', 'proof(selected', 'purchaseSelected()', 'No commitment', 'footerLinks']
+order = ['familyArtwork', 'Text(headline)', 'familyBenefits(small: small', 'familyRows(small: small', 'proof(selected', 'purchaseSelected()', 'No commitment', 'footerLinks']
 assert [offer.index(x) for x in order] == sorted(offer.index(x) for x in order)
 assert all(x in words for x in ('"Every game and book"', '"Real speech practice"', '"No ads, ever"', '“Makes practicing fun!”', 'Lindi, parent'))
 assert 'Text("Best value")' in view and 'Recommended' not in view

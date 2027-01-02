@@ -117,6 +117,7 @@ struct NativeSetupTasteView: View {
     let childName: String
     let compact: Bool
     @Environment(\.accessibilityReduceMotion) private var still
+    @Environment(\.setupZoom) private var zoom
     @State private var pulse = false
 
     private var heard: Bool { taste.phase == .heard }
@@ -140,9 +141,9 @@ struct NativeSetupTasteView: View {
             fruit.frame(maxHeight: .infinity)
             HStack(alignment: .bottom, spacing: 4) {
                 SetupPicture(name: heard ? "echo-cheer" : "echo-talk")
-                    .frame(maxWidth: compact ? 138 : 190)
+                    .frame(maxWidth: zoom * (compact ? 138 : 190))
                 if !heard {
-                    VStack(spacing: compact ? 20 : 28) {
+                    VStack(spacing: zoom * (compact ? 20 : 28)) {
                         if !taste.text.isEmpty { SetupBubble(text: taste.text, size: compact ? 42 : 54) }
                         microphone
                     }
@@ -197,7 +198,7 @@ struct NativeSetupTasteView: View {
     }
 
     private var microphone: some View {
-        let side: CGFloat = compact ? 76 : 92
+        let side: CGFloat = zoom * (compact ? 76 : 92)
         let listening = taste.phase == .listening
         return Button { taste.listen() } label: {
             Image(systemName: "mic.fill").font(.system(size: side * 0.42, weight: .bold)).foregroundColor(.white)

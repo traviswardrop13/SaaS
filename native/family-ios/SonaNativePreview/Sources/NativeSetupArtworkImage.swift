@@ -59,6 +59,7 @@ enum NativeSetupArtworkStyle {
 
 struct NativeSetupRachelView: View {
     let compact: Bool
+    @Environment(\.setupZoom) private var zoom
     var body: some View {
         VStack(spacing: 0) {
             SetupTitle(text: "Built with Rachel,", compact: compact)
@@ -66,9 +67,9 @@ struct NativeSetupRachelView: View {
                 .font(.system(compact ? .title3 : .title2, design: .rounded).weight(.bold))
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
-                .frame(maxWidth: 300)
+                .frame(maxWidth: 300 * zoom)
             GeometryReader { area in
-                let width = min(area.size.width * 0.8, area.size.height * 0.72, 320)
+                let width = min(area.size.width * 0.8, area.size.height * 0.72, 320 * zoom)
                 let frame = ArchShape()
                 Color.clear
                     .overlay(NativeSetupArtworkImage(path: "/assets/rachel-wardrop-profile.jpg", contentMode: .fill))

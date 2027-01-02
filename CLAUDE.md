@@ -178,6 +178,8 @@ So:
     yearly picked, monthly "7 days free", Lindi's five-star review always on
     screen, "No commitment · Cancel anytime", and under it what Apple charges
     and when (`billingLine`, the store's own price). **Keep that line.**
+  - **An iPad held upright draws the same pages bigger** (`SetupZoom`, up to
+    1.5), never a phone-sized column in the middle. New sizes there take `zoom`.
   - **For Rachel:** the try before any price, "mmm" for not sure, the four
     "what's hard" answers, and her line without "in her clinical fellowship".
 - `.github/workflows/ios.yml` builds the app on GitHub's Mac, runs its checks

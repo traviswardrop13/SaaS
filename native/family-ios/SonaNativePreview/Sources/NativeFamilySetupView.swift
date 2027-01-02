@@ -30,6 +30,7 @@ import SonaFamilyMigration
     @State private var completed = false
     @State private var message = ""
     @State private var forward = true
+    @State private var zoom = SetupZoom.fit(UIScreen.main.bounds.size)
     @State private var askingReminders = false
     @StateObject private var taste = NativeSetupTaste()
     @State private var visible = false
@@ -62,12 +63,18 @@ import SonaFamilyMigration
     var body: some View {
         ZStack {
             SetupBackdrop(step: draft.step)
+            // Turning an iPad changes the room there is. The keyboard does not.
+            GeometryReader { area in
+                Color.clear.onAppear { zoom = SetupZoom.fit(area.size) }
+                    .onChange(of: area.size) { zoom = SetupZoom.fit($0) }
+            }
+            .ignoresSafeArea()
             if let form, let owner, owner == records.activeID {
                 VStack(spacing: 0) {
                     header(form)
                     ZStack {
                         page(form)
-                            .frame(maxWidth: 500)
+                            .frame(maxWidth: 500 * zoom)
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
                             .padding(.horizontal, 24)
                             .id(draft.step)
@@ -80,7 +87,7 @@ import SonaFamilyMigration
                             .accessibilityAddTraits(.updatesFrequently)
                             .accessibilityIdentifier("setup-status")
                     }
-                    footer(form).frame(maxWidth: 500).padding(.horizontal, 24)
+                    footer(form).frame(maxWidth: 500 * zoom).padding(.horizontal, 24)
                         .padding(.top, 8).padding(.bottom, typing ? 10 : 4)
                 }
             } else if message.isEmpty || loading {
@@ -97,6 +104,8 @@ import SonaFamilyMigration
             }
         }
         .foregroundColor(look.text)
+        .environment(\.setupZoom, zoom)
+        .dynamicTypeSize((zoom > 1 ? DynamicTypeSize.xxxLarge : .xSmall)...)
         .animation(still ? nil : .easeInOut(duration: 0.36), value: draft.step)
         .preferredColorScheme(.light)
         .onAppear { visible = true }
@@ -136,10 +145,10 @@ import SonaFamilyMigration
         return HStack(spacing: 14) {
             if draft.step != .welcome {
                 Button(action: back) {
-                    Image(systemName: "chevron.left").font(.system(size: 17, weight: .black))
-                        .frame(width: 38, height: 38)
+                    Image(systemName: "chevron.left").font(.system(size: 17 * zoom, weight: .black))
+                        .frame(width: 38 * zoom, height: 38 * zoom)
                         .background(Circle().fill(look.text.opacity(look.dark ? 0.1 : 0.22)))
-                        .frame(width: 44, height: 44)
+                        .frame(width: 44 * zoom, height: 44 * zoom)
                 }
                 .buttonStyle(.plain)
                 .disabled(pageBlocked)
@@ -151,7 +160,7 @@ import SonaFamilyMigration
                                 .frame(width: area.size.width * CGFloat(place) / CGFloat(max(1, pages.count - 1)))
                         }
                 }
-                .frame(height: 9)
+                .frame(height: 9 * zoom)
                 .accessibilityElement()
                 .accessibilityLabel("Step \(place) of \(max(1, pages.count - 1))")
                 .accessibilityIdentifier("setup-progress")
@@ -163,8 +172,8 @@ import SonaFamilyMigration
                 }
             }
         }
-        .frame(maxWidth: 560).frame(height: 44)
-        .padding(.horizontal, 18).padding(.top, 2).padding(.bottom, compact ? 2 : 10)
+        .frame(maxWidth: 560 * zoom).frame(height: 44 * zoom)
+        .padding(.horizontal, 18).padding(.top, 2).padding(.bottom, zoom * (compact ? 2 : 10))
     }
 
     @ViewBuilder private func page(_ form: NativeSetupForm) -> some View {
@@ -183,7 +192,7 @@ import SonaFamilyMigration
     private var welcomePage: some View {
         VStack(spacing: 0) {
             SetupTitle(text: "Speech practice,\nbut fun.", compact: compact)
-                .padding(.top, compact ? 0 : 14)
+                .padding(.top, zoom * (compact ? 0 : 14))
             ZStack {
                 GeometryReader { area in
                     let w = area.size.width, h = area.size.height
@@ -194,18 +203,18 @@ import SonaFamilyMigration
                     fruit("fruit-apple", 92, 12).position(x: w * 0.99, y: h * 0.85)
                 }
                 .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: compact ? 6 : 12) {
+                VStack(alignment: .leading, spacing: zoom * (compact ? 6 : 12)) {
                     SetupBubble(text: "rrrr!", size: compact ? 50 : 66).rotationEffect(.degrees(-6))
                         .padding(.leading, 10)
-                    SetupPicture(name: "echo-cheer").frame(maxWidth: 360)
+                    SetupPicture(name: "echo-cheer").frame(maxWidth: 360 * zoom)
                 }
                 .frame(maxHeight: .infinity)
-                .padding(.vertical, compact ? 4 : 14)
+                .padding(.vertical, zoom * (compact ? 4 : 14))
             }
         }
     }
     private func fruit(_ name: String, _ size: CGFloat, _ turn: Double) -> some View {
-        Image(name).resizable().scaledToFit().frame(width: compact ? size * 0.8 : size)
+        Image(name).resizable().scaledToFit().frame(width: zoom * (compact ? size * 0.8 : size))
             .rotationEffect(.degrees(turn))
             .shadow(color: SetupStage.ink.opacity(0.25), radius: 7, y: 6)
     }
@@ -214,18 +223,18 @@ import SonaFamilyMigration
         VStack(spacing: 0) {
             SetupTitle(text: "Who’s practicing?", compact: compact)
             TextField("", text: $draft.name, prompt: Text("First name").foregroundColor(SetupStage.muted.opacity(0.6)))
-                .font(SonaDisplayFont.font(compact ? 30 : 36)).multilineTextAlignment(.center)
+                .font(SonaDisplayFont.font(compact ? 30 : 36, zoom)).multilineTextAlignment(.center)
                 .textContentType(nil).textInputAutocapitalization(.words).disableAutocorrection(true)
                 .submitLabel(.done).onSubmit { focusedField = nil }
                 .focused($focusedField, equals: .name)
                 .foregroundColor(SetupStage.ink).tint(SetupStage.color(0x0b84c6))
-                .padding(.horizontal, 16).frame(height: compact ? 62 : 80)
+                .padding(.horizontal, 16).frame(height: zoom * (compact ? 62 : 80))
                 .background(RoundedRectangle(cornerRadius: 28, style: .continuous).fill(Color.white)
                     .shadow(color: SetupStage.ink.opacity(0.2), radius: 9, y: 7))
-                .padding(.top, compact ? 10 : 22)
+                .padding(.top, zoom * (compact ? 10 : 22))
                 .privacySensitive().accessibilityLabel("First name or nickname").accessibilityIdentifier("setup-name")
             Text("How old?").font(.system(.title3, design: .rounded).weight(.bold))
-                .padding(.top, compact ? 10 : 24).padding(.bottom, compact ? 6 : 10)
+                .padding(.top, zoom * (compact ? 10 : 24)).padding(.bottom, zoom * (compact ? 6 : 10))
             HStack(spacing: 12) {
                 ForEach([("4", "2–4"), ("6", "5–6"), ("8", "7+")], id: \.0) { band, label in
                     let picked = draft.ageBand == band
@@ -235,9 +244,9 @@ import SonaFamilyMigration
                         draft.selectAge(band)
                         if typing { focusedField = .name }
                     } label: {
-                        Text(label).font(SonaDisplayFont.font(compact ? 23 : 27))
+                        Text(label).font(SonaDisplayFont.font(compact ? 23 : 27, zoom))
                             .foregroundColor(picked ? SetupStage.ink : .white)
-                            .frame(maxWidth: .infinity).frame(height: compact ? 54 : 70)
+                            .frame(maxWidth: .infinity).frame(height: zoom * (compact ? 54 : 70))
                             .background(RoundedRectangle(cornerRadius: 24, style: .continuous)
                                 .fill(picked ? SetupStage.sun : Color.white.opacity(0.22)))
                             .contentShape(Rectangle())
@@ -250,7 +259,7 @@ import SonaFamilyMigration
             if typing {
                 Spacer(minLength: 0)
             } else {
-                SetupPicture(name: "echo-welcome").frame(maxWidth: 310)
+                SetupPicture(name: "echo-welcome").frame(maxWidth: 310 * zoom)
                     .frame(maxHeight: .infinity, alignment: .bottom).padding(.top, 14)
             }
         }
@@ -260,14 +269,14 @@ import SonaFamilyMigration
         VStack(spacing: 0) {
             SetupTitle(text: "Which sound is\n\(displayName) working on?", compact: compact)
             ScrollView(showsIndicators: false) {
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: typeSize.isAccessibilitySize ? 120 : 72), spacing: 10)], spacing: 10) {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: typeSize.isAccessibilitySize ? 120 : zoom > 1 ? 86 * zoom : 72), spacing: 10)], spacing: 10) {
                     ForEach(form.sounds) { sound in soundTile(sound) }
                     Button { if !pageBlocked { draft.chooseAllSounds() } } label: {
                         let picked = draft.mode == "play"
-                        Text("Not sure\nyet").font(.system(size: 15, weight: .heavy, design: .rounded))
+                        Text("Not sure\nyet").font(.system(size: 15 * zoom, weight: .heavy, design: .rounded))
                             .multilineTextAlignment(.center)
                             .foregroundColor(picked ? SetupStage.ink : .white)
-                            .frame(maxWidth: .infinity, minHeight: compact ? 62 : 74)
+                            .frame(maxWidth: .infinity, minHeight: zoom * (compact ? 62 : 74))
                             .background(tile(picked ? SetupStage.sun : Color.white.opacity(0.22)))
                             .overlay(ring(picked))
                     }
@@ -280,7 +289,7 @@ import SonaFamilyMigration
                     .font(.system(.footnote, design: .rounded).weight(.semibold))
                     .multilineTextAlignment(.center).padding(.vertical, 8)
             }
-            .padding(.horizontal, -5).padding(.top, compact ? 4 : 14)
+            .padding(.horizontal, -5).padding(.top, zoom * (compact ? 4 : 14))
         }
     }
     private func soundTile(_ sound: NativeSetupForm.Sound) -> some View {
@@ -290,13 +299,13 @@ import SonaFamilyMigration
         }
         return Button { if !pageBlocked { draft.toggleSound(sound.id) } } label: {
             VStack(spacing: -4) {
-                Text(sound.id == "THV" ? "TH" : sound.label).font(SonaDisplayFont.font(compact ? 25 : 29)).frame(height: compact ? 32 : 38)
-                word.font(.system(size: 14, weight: .heavy, design: .rounded)).frame(height: 18)
+                Text(sound.id == "THV" ? "TH" : sound.label).font(SonaDisplayFont.font(compact ? 25 : 29, zoom)).frame(height: zoom * (compact ? 32 : 38))
+                word.font(.system(size: 14 * zoom, weight: .heavy, design: .rounded)).frame(height: 18 * zoom)
             }
             .lineLimit(1).minimumScaleFactor(0.5)
             .foregroundColor(SetupStage.ink)
             .padding(.horizontal, 4)
-            .frame(maxWidth: .infinity, minHeight: compact ? 62 : 74)
+            .frame(maxWidth: .infinity, minHeight: zoom * (compact ? 62 : 74))
             .background(tile(picked ? SetupStage.sun : .white))
             .overlay(ring(picked))
         }
@@ -316,16 +325,16 @@ import SonaFamilyMigration
     private var hardPage: some View {
         VStack(spacing: 0) {
             SetupTitle(text: "What’s hard\nabout practice?", compact: compact)
-            VStack(spacing: compact ? 10 : 14) {
+            VStack(spacing: zoom * (compact ? 10 : 14)) {
                 ForEach(NativeSetupDraft.hardOptions, id: \.id) { option in
                     let picked = draft.hard == option.id
                     Button { if !pageBlocked { draft.hard = option.id } } label: {
-                        Text(draft.named(option.label)).font(SonaDisplayFont.font(compact ? 20 : 23))
+                        Text(draft.named(option.label)).font(SonaDisplayFont.font(compact ? 20 : 23, zoom))
                             .lineLimit(1).minimumScaleFactor(0.5)
                             .foregroundColor(SetupStage.ink)
                             .padding(.horizontal, 22)
                             .frame(maxWidth: .infinity, alignment: .leading)
-                            .frame(height: compact ? 56 : 66)
+                            .frame(height: zoom * (compact ? 56 : 66))
                             .background(tile(picked ? SetupStage.sun : .white))
                             .overlay(ring(picked))
                     }
@@ -334,9 +343,9 @@ import SonaFamilyMigration
                     .accessibilityIdentifier("setup-hard-" + option.id)
                 }
             }
-            .padding(.top, compact ? 14 : 24)
+            .padding(.top, zoom * (compact ? 14 : 24))
             NativeSetupArtworkImage(path: "/assets/crafted/echo-think.webp")
-                .frame(maxWidth: 200).accessibilityHidden(true)
+                .frame(maxWidth: 200 * zoom).accessibilityHidden(true)
                 .frame(maxHeight: .infinity, alignment: .bottom).padding(.top, 10)
         }
     }
@@ -348,7 +357,7 @@ import SonaFamilyMigration
         return VStack(spacing: 0) {
             SetupTitle(text: guided ? "\(possessive) first day\nis ready!" : "\(possessive) practice\nis ready!", compact: compact)
                 .accessibilityIdentifier("setup-ready")
-            VStack(spacing: compact ? 12 : 18) {
+            VStack(spacing: zoom * (compact ? 12 : 18)) {
                 card("1. Play", plan.firstGameTitle) {
                     if let game { Image(game.cover).resizable().scaledToFill() }
                 }
@@ -358,18 +367,18 @@ import SonaFamilyMigration
                         .rotationEffect(.degrees(1.5))
                 }
             }
-            .padding(.top, compact ? 14 : 26)
+            .padding(.top, zoom * (compact ? 14 : 26))
             Text(plan.line).font(.system(.title3, design: .rounded).weight(.bold))
                 .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
-                .padding(.top, compact ? 14 : 24)
+                .padding(.top, zoom * (compact ? 14 : 24))
                 .privacySensitive().accessibilityIdentifier("setup-plan-line")
-            SetupPicture(name: "echo-cheer").frame(maxWidth: 200)
+            SetupPicture(name: "echo-cheer").frame(maxWidth: 200 * zoom)
                 .frame(maxHeight: .infinity, alignment: .bottom).padding(.top, 8)
         }
     }
     private func card<Art: View>(_ kind: String, _ title: String, @ViewBuilder art: () -> Art) -> some View {
         HStack(spacing: 16) {
-            Color.clear.frame(width: compact ? 112 : 142, height: compact ? 84 : 112)
+            Color.clear.frame(width: zoom * (compact ? 112 : 142), height: zoom * (compact ? 84 : 112))
                 .overlay(art())
                 .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
                 .accessibilityHidden(true)
@@ -394,8 +403,8 @@ import SonaFamilyMigration
             Text("One a day.").font(.system(.title3, design: .rounded).weight(.bold)).padding(.top, 4)
             // The real notification, word for word.
             HStack(spacing: 14) {
-                NativeSetupArtworkImage(path: "/icon-192.png").frame(width: 52, height: 52)
-                    .clipShape(RoundedRectangle(cornerRadius: 13)).accessibilityHidden(true)
+                NativeSetupArtworkImage(path: "/icon-192.png").frame(width: 52 * zoom, height: 52 * zoom)
+                    .clipShape(RoundedRectangle(cornerRadius: 13 * zoom)).accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(NativeTrialReminderPolicy.nudgeTitle).font(.system(.headline, design: .rounded))
                     Text(NativeTrialReminderPolicy.nudgeBody).font(.system(.subheadline, design: .rounded).weight(.medium))
@@ -408,10 +417,10 @@ import SonaFamilyMigration
             .background(RoundedRectangle(cornerRadius: 26, style: .continuous).fill(Color.white)
                 .shadow(color: SetupStage.ink.opacity(0.3), radius: 11, y: 9))
             .rotationEffect(.degrees(-1.5))
-            .padding(.top, compact ? 16 : 28)
+            .padding(.top, zoom * (compact ? 16 : 28))
             .accessibilityElement(children: .combine)
             NativeSetupArtworkImage(path: "/assets/crafted/echo-wave.webp")
-                .frame(maxWidth: 310).accessibilityHidden(true)
+                .frame(maxWidth: 310 * zoom).accessibilityHidden(true)
                 .frame(maxHeight: .infinity, alignment: .bottom).padding(.top, 14)
         }
     }
@@ -456,7 +465,7 @@ import SonaFamilyMigration
     private func quiet(_ title: String, id: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Text(title).font(.system(.body, design: .rounded).weight(.bold))
-                .frame(maxWidth: .infinity, minHeight: 48).contentShape(Rectangle())
+                .frame(maxWidth: .infinity, minHeight: 48 * zoom).contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .foregroundColor(draft.step == .demo ? SetupStage.ink : look.text)
